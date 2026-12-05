@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "google/protobuf/duration.proto";
+import "kurcl/v1/common.proto";
+
+// Monitor streams start from the request cursor. If replay is impossible or a
+// gap is detected the server emits ResyncRequired; clients then call
+// DaemonService.GetSnapshot and continue from its cursor.
+service MonitorService {
+  rpc WatchEvents(WatchEventsRequest) returns (stream Event);
+  rpc WatchTraffic(WatchTrafficRequest) returns (stream TrafficSample);
+  rpc WatchLogs(WatchLogsRequest) returns (stream LogEntry);
+}
+
+message WatchEventsRequest {
+  EventCursor after = 1;
+  uint32 max_replay = 2;
+}
+
+message WatchTrafficRequest {
+  google.protobuf.Duration interval = 1;
+}
+
+message WatchLogsRequest {
+  EventCursor after = 1;
+  LogLevel min_level = 2;
+  string source = 3;
+  bool follow = 4;
+  uint32 buffer_lines = 5;
+}

@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "google/protobuf/duration.proto";
+import "kurcl/v1/common.proto";
+
+service SubscriptionService {
+  rpc List(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
+  rpc Add(AddSubscriptionRequest) returns (AddSubscriptionResponse);
+  rpc Remove(RemoveSubscriptionRequest) returns (RemoveSubscriptionResponse);
+  rpc Enable(EnableSubscriptionRequest) returns (EnableSubscriptionResponse);
+  rpc Disable(DisableSubscriptionRequest) returns (DisableSubscriptionResponse);
+  rpc Refresh(RefreshSubscriptionsRequest) returns (stream RefreshEvent);
+}
+
+message ListSubscriptionsRequest {}
+message ListSubscriptionsResponse {
+  repeated Subscription subscriptions = 1;
+}
+
+message AddSubscriptionRequest {
+  // Raw URL is accepted only here; responses and logs use redacted_url.
+  string url = 1;
+  string name = 2;
+  google.protobuf.Duration refresh_interval = 3;
+}
+message AddSubscriptionResponse {
+  Subscription subscription = 1;
+  uint32 imported_nodes = 2;
+}
+
+message RemoveSubscriptionRequest {
+  string subscription_id = 1;
+  bool keep_manual_nodes = 2;
+}
+message RemoveSubscriptionResponse {
+  bool removed = 1;
+  uint32 removed_nodes = 2;
+}
+
+message EnableSubscriptionRequest {
+  string subscription_id = 1;
+}
+message EnableSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message DisableSubscriptionRequest {
+  string subscription_id = 1;
+}
+message DisableSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message RefreshSubscriptionsRequest {
+  oneof target {
+    string subscription_id = 1;
+    bool all = 2;
+  }
+}
+
+// RefreshEvent reports real completed/total counters and the committed result.
+message RefreshEvent {
+  string subscription_id = 1;
+  Progress progress = 2;
+  Subscription subscription = 3;
+  string error = 4;
+  bool done = 5;
+}

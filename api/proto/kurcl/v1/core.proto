@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "kurcl/v1/common.proto";
+
+message ProtocolCapability {
+  Protocol protocol = 1;
+  bool supported = 2;
+  string reason = 3;
+  repeated string missing = 4;
+}
+
+message ReloadCapability {
+  bool supported = 1;
+  bool atomic = 2;
+  bool disrupts_sessions = 3;
+  string reason = 4;
+}
+
+message StreamCapabilities {
+  bool traffic = 1;
+  bool logs = 2;
+  bool lifecycle = 3;
+}
+
+message ProbeCapabilities {
+  bool supported = 1;
+  bool exact_http_status = 2;
+  bool latency = 3;
+  string reason = 4;
+}
+
+message RejectCapability {
+  bool supported = 1;
+  bool stops_listener = 2;
+  string reason = 3;
+}
+
+// CoreCapabilities is a truthful inventory. Unsupported optional features are
+// visible to users instead of being silently simulated.
+message CoreCapabilities {
+  repeated ProtocolCapability protocols = 1;
+  ReloadCapability reload = 2;
+  StreamCapabilities streams = 3;
+  ProbeCapabilities probe = 4;
+  bool select = 5;
+  RejectCapability reject = 6;
+  bool udp_associate = 7;
+  uint32 max_nodes = 8;
+}
+
+service CoreService {
+  rpc Status(GetCoreStatusRequest) returns (GetCoreStatusResponse);
+  rpc Version(GetCoreVersionRequest) returns (GetCoreVersionResponse);
+  rpc Capabilities(GetCoreCapabilitiesRequest) returns (GetCoreCapabilitiesResponse);
+  rpc Restart(RestartCoreRequest) returns (RestartCoreResponse);
+}
+
+message GetCoreStatusRequest {}
+message GetCoreStatusResponse {
+  CoreStatus status = 1;
+  CoreCapabilities capabilities = 2;
+}
+
+message GetCoreVersionRequest {}
+message GetCoreVersionResponse {
+  string core_id = 1;
+  string version = 2;
+}
+
+message GetCoreCapabilitiesRequest {}
+message GetCoreCapabilitiesResponse {
+  string core_id = 1;
+  string version = 2;
+  CoreCapabilities capabilities = 3;
+}
+
+message RestartCoreRequest {
+  // When true the daemon restores desired connectivity after restart. When
+  // false it leaves the core stopped and desired connectivity unchanged.
+  bool restore_connectivity = 1;
+}
+message RestartCoreResponse {
+  CoreStatus status = 1;
+  DaemonStatus daemon = 2;
+}

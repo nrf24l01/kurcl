@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "kurcl/v1/common.proto";
+import "kurcl/v1/core.proto";
+
+service DaemonService {
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  rpc Reconnect(ReconnectRequest) returns (ReconnectResponse);
+}
+
+message GetStatusRequest {}
+message GetStatusResponse {
+  DaemonStatus status = 1;
+}
+
+message GetSnapshotRequest {}
+message GetSnapshotResponse {
+  DaemonStatus status = 1;
+  repeated NodeSummary nodes = 2;
+  repeated Subscription subscriptions = 3;
+  CoreCapabilities core_capabilities = 4;
+  EventCursor cursor = 5;
+}
+
+message ConnectRequest {}
+message ConnectResponse {
+  DesiredConnectivity desired_connectivity = 1;
+  DaemonStatus status = 2;
+}
+
+message DisconnectRequest {}
+message DisconnectResponse {
+  DesiredConnectivity desired_connectivity = 1;
+  DaemonStatus status = 2;
+}
+
+message ReconnectRequest {
+  // Optional single-node preference. Empty means automatic selection.
+  string node_id = 1;
+}
+message ReconnectResponse {
+  DaemonStatus status = 1;
+}

@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "kurcl/v1/common.proto";
+
+service NodeService {
+  rpc List(ListNodesRequest) returns (ListNodesResponse);
+  rpc Get(GetNodeRequest) returns (GetNodeResponse);
+  rpc Add(AddNodeRequest) returns (AddNodeResponse);
+  rpc Select(SelectNodeRequest) returns (SelectNodeResponse);
+  rpc Enable(EnableNodeRequest) returns (EnableNodeResponse);
+  rpc Disable(DisableNodeRequest) returns (DisableNodeResponse);
+  rpc Test(TestNodesRequest) returns (stream TestEvent);
+}
+
+message ListNodesRequest {
+  bool include_disabled = 1;
+  string search = 2;
+  string subscription_id = 3;
+}
+message ListNodesResponse {
+  repeated NodeSummary nodes = 1;
+}
+
+message GetNodeRequest {
+  string node_id = 1;
+}
+message GetNodeResponse {
+  NodeDetail node = 1;
+}
+
+message AddNodeRequest {
+  // A single supported proxy URI. Raw URIs and credentials are never logged.
+  string uri = 1;
+}
+message AddNodeResponse {
+  NodeSummary node = 1;
+}
+
+message SelectNodeRequest {
+  string node_id = 1;
+}
+message SelectNodeResponse {
+  DaemonStatus status = 1;
+}
+
+message EnableNodeRequest {
+  string node_id = 1;
+}
+message EnableNodeResponse {
+  NodeSummary node = 1;
+}
+
+message DisableNodeRequest {
+  string node_id = 1;
+}
+message DisableNodeResponse {
+  NodeSummary node = 1;
+}
+
+message TestNodesRequest {
+  oneof target {
+    string node_id = 1;
+    bool all = 2;
+  }
+  repeated CheckType checks = 3;
+}
+
+// TestEvent streams probe progress and final per-check results. In-progress
+// state never overwrites the last completed health state.
+message TestEvent {
+  string node_id = 1;
+  CheckType check = 2;
+  Progress progress = 3;
+  HealthCheckResult result = 4;
+  string error = 5;
+  bool done = 6;
+}

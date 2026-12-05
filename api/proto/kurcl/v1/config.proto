@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package kurcl.v1;
+
+option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
+
+import "kurcl/v1/common.proto";
+
+service ConfigService {
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  rpc Reload(ReloadConfigRequest) returns (ReloadConfigResponse);
+}
+
+message GetConfigRequest {}
+message GetConfigResponse {
+  // Redacted effective configuration. Credentials, tokens and raw subscription
+  // URLs are removed.
+  string yaml = 1;
+  string path = 2;
+  repeated string warnings = 3;
+}
+
+message ReloadConfigRequest {
+  // Optional replacement YAML. Empty reloads the on-disk configuration.
+  // Validation failure preserves the working runtime configuration.
+  string yaml = 1;
+}
+message ReloadConfigResponse {
+  bool applied = 1;
+  string warnings = 2;
+  DaemonStatus status = 3;
+}
