@@ -622,3 +622,139 @@ ok  	github.com/Technik12345/kurcl/internal/healthcheck	0.044s	coverage: 78.1% o
 $ go test -race -count=1 ./internal/healthcheck ./internal/selector ./internal/core ./internal/core/fake ./internal/core/mihomo ./internal/supervisor ./internal/node ./internal/archtest ./internal/boundarytest
 ok  	... all packages
 ```
+
+## Review fixes — `docs/reports/healthcheck-review.md` (2026-12-06)
+
+Reviewer verdict was FAIL on production-path defects. All P1 items and the P2
+items are addressed in `internal/healthcheck` only; the selector fault contract
+(`docs/reports/selector-fault-contract.md`) is consumed, not modified.
+
+### P1-1 (Critical) — real-clock `Run` busy-spin and ignored cancellation
+
+Root cause: `Run` computed `wait := nextWait(now)`, created a timer, then
+recomputed `recheck := nextWait(clock.Now())` and `continue`d whenever
+`recheck < wait`. On a real clock `Now()` always advances, so for any future-due
+node `recheck` was strictly smaller and the loop spun forever, creating/stopping
+timers and never reaching the cancellation `select`. The fake clock froze `Now()`
+between the two calls, hiding it.
+
+Fix:
+- Removed the `recheck < wait` pattern. `Run` computes one `wait` and an absolute
+  `deadline = now + wait`, records it as `expectedWake`, creates the timer, and
+  then blocks in a `select` on `runCtx.Done()`, `wakeCh`, and `timer.C()`.
+- A single post-timer check handles a clock that jumped past the deadline while
+  the timer was created (fake jumps / real suspend): stop the timer, check
+  cancellation, and dispatch again. This cannot spin because `nextWaitLocked`
+  always returns a positive wait when nodes exist.
+- `nextWaitLocked` now returns `(duration, blocked)` and never returns zero; due
+  but capacity-blocked work waits on the finish `wakeCh`.
+- Early wakes (`wakeCh`) rebase `expectedWake` to the current time so they are
+  never mistaken for suspend.
+- `Stop()`/context cancellation now terminate promptly.
+
+Regression: `TestSchedulerRealClockRunDoesNotBusySpinAndCancels` uses a
+`countingClock` wrapping `RealClock`, runs for 150 ms with 20 ms intervals, and
+asserts fewer than 100 timers are created (the pre-fix loop created tens of
+thousands) and that cancellation returns within 1 s. This is a real-elapsed
+test, not a fake-clock test.
+
+### P1-2 (High) — `Verify` must accept a working fallback target
+
+`Checker.Verify` now applies the same primary-then-same-node-fallback policy as
+the connectivity checks, both through `VerifyProductionPath=true`:
+
+1. probe `vpn_connect`; exact status OK ⇒ success;
+2. else probe `fallback_connect`; exact status OK ⇒ success (`DEGRADED` eligible);
+3. canceled result ⇒ canceled error; otherwise `unavailable`/`rejected`.
+
+A global primary-target outage no longer fails verification or cools down a
+usable node. Regression: `TestCheckerVerifyAcceptsFallbackSuccessOnProductionPath`
+(primary timeout, fallback 204 ⇒ `Verify` nil; both probes production-path, same
+node) and `TestSelectorConnectsDegradedNodeWhenPrimaryTargetDown` (selector
+connects the degraded node and applies no cooldown).
+
+### P1-3 (High) — suspend detection false-positive on standby-only pools
+
+Root cause: suspend was detected from an absolute inter-dispatch gap threshold
+(`max(MaxResultAge, 3*ActiveInterval)` = 120 s = default `StandbyInterval`), so
+every normal standby wake looked like suspend/resume.
+
+Fix: suspend detection now compares the current time against `expectedWake`, the
+instant `Run` expected its timer to fire. Deviation beyond a tolerance (active
+interval, floor 1 s) in either direction is suspend-like; a normal standby wake
+occurs at the expected instant (`extra ≈ 0`) and is not. Early wakes rebase
+`expectedWake`. `invalidateLocked` also resets the baseline.
+
+Regressions: `TestSchedulerStandbyIntervalIsNotSuspend` (fake clock, standby-only,
+advance exactly one `StandbyInterval` ⇒ generation unchanged, no stale marking)
+and `TestSchedulerSuspendDetectionUsesExpectedWakeNotAbsoluteGap` /
+`TestSchedulerRealClockOverdueExpectedWakeInvalidates` (real clock, overdue wake ⇒
+invalidate + stale).
+
+### P1-4 (Medium-High) — faults must not become selector node failures
+
+Per `docs/reports/selector-fault-contract.md`, `*Fault` now implements the
+optional marker and the package asserts it at compile time:
+
+```go
+// NodeFailure reports that this error is not a remote node failure.
+func (f *Fault) NodeFailure() bool { return false }
+
+var _ selector.NodeFailureClassifier = (*Fault)(nil)
+```
+
+The selector classifies the marker as `ProbeFailureBackend`, aborts the round,
+fails closed, and applies **no** cooldown. No selector import of healthcheck and
+no healthcheck import of a concrete adapter. Regression:
+`TestCheckerFaultAbortsSelectorRoundWithoutCooldown` (not-ready core ⇒
+`OutcomeBackendFault`, no cooldown, wrapped `core.ErrNotReady`),
+`TestFaultClassifiesAsBackendForSelector` (core/production-path/selection faults ⇒
+`ProbeFailureBackend`), `TestFaultImplementsSelectorMarker`.
+
+### P2 items
+
+- P2-1: test-only `waitIdle` moved to `scheduler_testhelper_test.go`; production
+  no longer exposes an unused quiescence method. The scheduler still broadcasts
+  `idle` in `finishJob` for the test helper.
+- P2-2: real-clock `Run` test added (see P1-1).
+- P2-3: documented connectivity vs ping sample semantics. Connectivity issues
+  exactly one request per target (binary reachability); `Samples`/`Aggregate` are
+  honored for ping only. `hasExpectedSample` documents the partial-success rule.
+- P2-4: cancellation is no longer a fault. `classifyProbeError` returns `nil` for
+  canceled errors and `classifyProbeResult` no longer maps `canceled` to a fault;
+  `CheckConnectivity`/`CheckPing`/`Verify` return a canceled error and the
+  scheduler drops canceled cycles without observing node health. Timeouts from the
+  core remain `FaultCore` (target timeouts are data in `ProbeResult`). Regressions:
+  `TestCheckerCancellationIsNotCoreFault`,
+  `TestCheckerCanceledProbeResultIsNotCoreFault`.
+
+### Verification (real-clock included)
+
+```text
+$ go test -race -count=20 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	5.187s
+
+$ go test -race -run 'TestSchedulerRealClockRunDoesNotBusySpinAndCancels' -count=40 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	7.072s
+
+$ go test -race -run 'TestSchedulerStandbyIntervalIsNotSuspend|TestSchedulerRealClock|TestSchedulerRunUsesInjectedClock|TestSchedulerPrioritizes|TestSchedulerBounds|TestSchedulerCancels|TestSchedulerSuspend' -count=40 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	9.635s
+
+$ go test -race -count=1 ./internal/healthcheck ./internal/selector ./internal/archtest ./internal/boundarytest
+ok  	... all packages
+
+$ go vet ./internal/healthcheck
+exit 0
+
+$ go test -cover ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	0.199s	coverage: 79.7% of statements
+```
+
+### Daemon coordination
+
+- Round-level faults from the selector now surface as
+  `selector.OutcomeBackendFault` plus a wrapped typed error; the daemon must fail
+  closed and reconcile the core, not cool down the node. `CycleResult.Fault` keeps
+  the scheduler-side contract (`Completed=false`).
+- `internal/node` currently has an unrelated build failure from concurrent work
+  (`RedactTransportPath`); it is outside healthcheck ownership and was not touched.

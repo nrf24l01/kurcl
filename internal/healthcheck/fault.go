@@ -1,10 +1,16 @@
 package healthcheck
 
 import (
+	"context"
 	"errors"
 
 	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/selector"
 )
+
+// Fault implements the selector's optional probe-fault marker so a real
+// *Fault aborts a selection round as a backend fault without cooling the node.
+var _ selector.NodeFailureClassifier = (*Fault)(nil)
 
 // FaultKind classifies a check-infrastructure failure that must not be charged
 // to a remote node. Faults are local/control-plane conditions: the daemon should
@@ -65,6 +71,12 @@ func (f *Fault) Unwrap() error {
 	return f.Err
 }
 
+// NodeFailure implements the selector's optional NodeFailureClassifier marker
+// (see docs/reports/selector-fault-contract.md). A Fault is a local/control-plane
+// condition, never a remote node failure, so the selector must abort the round
+// without cooling the node down.
+func (f *Fault) NodeFailure() bool { return false }
+
 // AsFault extracts a typed fault from an error chain.
 func AsFault(err error) (*Fault, bool) {
 	var fault *Fault
@@ -76,8 +88,17 @@ func AsFault(err error) (*Fault, bool) {
 
 // classifyProbeError maps a Go error from core.Probe to a local fault. Target
 // measurement failures are reported in ProbeResult, not as Go errors.
+//
+// Cancellation/deadline is not a fault: the caller returns it as a canceled
+// cycle so it is neither node health nor a core fault to reconcile.
 func classifyProbeError(op string, err error) *Fault {
 	if err == nil {
+		return nil
+	}
+	// Cancellation is not a fault (handled as a canceled cycle). A timeout is a
+	// backend/core fault: target timeouts are reported in ProbeResult, so a Go
+	// timeout error means the core/control plane failed.
+	if errors.Is(err, context.Canceled) || errors.Is(err, core.ErrCanceled) {
 		return nil
 	}
 	switch {
@@ -92,16 +113,29 @@ func classifyProbeError(op string, err error) *Fault {
 
 // classifyProbeResult maps rejected/core terminal result categories to a fault.
 // Remote target failures (timeout/network/DNS/TLS/HTTP status) return nil and are
-// handled as node health failures.
+// handled as node health failures. Canceled results return nil and are handled as
+// a canceled cycle, not a core fault.
 func classifyProbeResult(op string, result core.ProbeResult) *Fault {
 	switch result.Failure {
 	case core.ProbeFailureRejected:
 		return NewFault(FaultProductionPath, op, core.ErrRejected)
 	case core.ProbeFailureCore:
 		return NewFault(FaultCore, op, core.ErrInternal)
-	case core.ProbeFailureCanceled:
-		return NewFault(FaultCore, op, core.ErrCanceled)
 	default:
 		return nil
 	}
+}
+
+// isCanceledResult reports whether a probe result was canceled rather than a
+// target-level remote failure.
+func isCanceledResult(result core.ProbeResult) bool {
+	return result.Failure == core.ProbeFailureCanceled
+}
+
+func canceledError(op string, result core.ProbeResult) error {
+	detail := "probe canceled"
+	if result.Failure != core.ProbeFailureNone {
+		detail = "probe " + string(result.Failure)
+	}
+	return core.NewError(core.ErrorKindCanceled, op, context.Canceled, detail)
 }

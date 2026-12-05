@@ -203,15 +203,27 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 		return outcome, nil
 	}
 
-	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, c.cfg.VPNConnect.Samples, verifyProduction)
-	primary, err := c.core.Probe(ctx, primaryReq)
-	if err != nil {
+	// Connectivity is binary: one exact-status HTTPS request per target proves
+	// reachability. Multi-sample median semantics apply to ping only.
+	handleErr := func(op string, err error) (ConnectivityOutcome, error) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fail(ctxErr)
 		}
-		return failFault(classifyProbeError("healthcheck.vpn_connect", err))
+		if fault := classifyProbeError(op, err); fault != nil {
+			return failFault(fault)
+		}
+		return fail(err)
+	}
+
+	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, verifyProduction)
+	primary, err := c.core.Probe(ctx, primaryReq)
+	if err != nil {
+		return handleErr("healthcheck.vpn_connect", err)
 	}
 	outcome.Primary = primary
+	if isCanceledResult(primary) {
+		return fail(canceledError("healthcheck.vpn_connect", primary))
+	}
 	if fault := classifyProbeResult("healthcheck.vpn_connect", primary); fault != nil {
 		return failFault(fault)
 	}
@@ -227,16 +239,16 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 		return c.finish(outcome)
 	}
 
-	fallbackReq := c.request(n.ID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, c.cfg.FallbackConnect.Samples, verifyProduction)
+	fallbackReq := c.request(n.ID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, 1, verifyProduction)
 	fallback, err := c.core.Probe(ctx, fallbackReq)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fail(ctxErr)
-		}
-		return failFault(classifyProbeError("healthcheck.fallback_connect", err))
+		return handleErr("healthcheck.fallback_connect", err)
 	}
 	outcome.Fallback = fallback
 	outcome.FallbackRan = true
+	if isCanceledResult(fallback) {
+		return fail(canceledError("healthcheck.fallback_connect", fallback))
+	}
 	if fault := classifyProbeResult("healthcheck.fallback_connect", fallback); fault != nil {
 		return failFault(fault)
 	}
@@ -281,18 +293,26 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 // returned. If both node-bound targets also fail, the remote node is genuinely
 // unhealthy and nil is returned.
 func (c *Checker) diagnoseProduction(ctx context.Context, n node.Node) (*Fault, error) {
-	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, false)
-	primary, err := c.core.Probe(ctx, primaryReq)
-	if err != nil {
+	diagnoseErr := func(err error) (*Fault, error) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		// A Go error here is a control-plane failure (not a target measurement),
-		// so it must not be blamed on the remote node.
-		return classifyProbeError("healthcheck.production_diagnosis", err), nil
+		if fault := classifyProbeError("healthcheck.production_diagnosis", err); fault != nil {
+			return fault, nil
+		}
+		return nil, err
+	}
+
+	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, false)
+	primary, err := c.core.Probe(ctx, primaryReq)
+	if err != nil {
+		return diagnoseErr(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if isCanceledResult(primary) {
+		return nil, canceledError("healthcheck.production_diagnosis", primary)
 	}
 	if fault := classifyProbeResult("healthcheck.production_diagnosis", primary); fault != nil {
 		return fault, nil
@@ -304,13 +324,13 @@ func (c *Checker) diagnoseProduction(ctx context.Context, n node.Node) (*Fault, 
 	fallbackReq := c.request(n.ID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, 1, false)
 	fallback, err := c.core.Probe(ctx, fallbackReq)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		return classifyProbeError("healthcheck.production_diagnosis", err), nil
+		return diagnoseErr(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if isCanceledResult(fallback) {
+		return nil, canceledError("healthcheck.production_diagnosis", fallback)
 	}
 	if fault := classifyProbeResult("healthcheck.production_diagnosis", fallback); fault != nil {
 		return fault, nil
@@ -331,15 +351,26 @@ func (c *Checker) CheckPing(ctx context.Context, n node.Node, generation uint64)
 	}
 	outcome := PingOutcome{NodeID: n.ID, Generation: generation}
 
-	primaryReq := c.request(n.ID, core.ProbePing, c.cfg.Ping, c.cfg.Ping.Samples, false)
-	primary, err := c.core.Probe(ctx, primaryReq)
-	if err != nil {
+	pingErr := func(err error) (PingOutcome, error) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return outcome, ctxErr
+		}
+		// Cancellation is not a measurement failure; surface it as canceled.
+		if classifyProbeError("healthcheck.ping", err) == nil {
+			return outcome, err
 		}
 		outcome.At = c.clock.Now()
 		outcome.Failure = "core_error"
 		return c.storePing(outcome, generation), nil
+	}
+
+	primaryReq := c.request(n.ID, core.ProbePing, c.cfg.Ping, c.cfg.Ping.Samples, false)
+	primary, err := c.core.Probe(ctx, primaryReq)
+	if err != nil {
+		return pingErr(err)
+	}
+	if isCanceledResult(primary) {
+		return outcome, canceledError("healthcheck.ping", primary)
 	}
 	if pingOK(primary, c.cfg.Ping) {
 		outcome.Target = c.cfg.Ping.URL
@@ -359,12 +390,10 @@ func (c *Checker) CheckPing(ctx context.Context, n node.Node, generation uint64)
 	fallbackReq := c.request(n.ID, core.ProbePing, fallbackTarget, c.cfg.Ping.Samples, false)
 	fallback, err := c.core.Probe(ctx, fallbackReq)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return outcome, ctxErr
-		}
-		outcome.At = c.clock.Now()
-		outcome.Failure = "core_error"
-		return c.storePing(outcome, generation), nil
+		return pingErr(err)
+	}
+	if isCanceledResult(fallback) {
+		return outcome, canceledError("healthcheck.ping", fallback)
 	}
 	outcome.SamplesTotal = len(primary.Samples) + len(fallback.Samples)
 	outcome.SamplesFailed = failedSamples(primary.Samples) + failedSamples(fallback.Samples)
@@ -419,6 +448,12 @@ func (c *Checker) ProbeCandidate(ctx context.Context, n node.Node) (selector.Can
 // Verify implements selector.PathVerifier. It proves the selected production
 // path through core.Probe with VerifyProductionPath, or delegates to an injected
 // verifier. It never changes production selection.
+//
+// It applies the same primary-then-same-node-fallback policy as the connectivity
+// checks: a working fallback target verifies the selection as DEGRADED, so a
+// global primary-target outage does not cool down a usable node. Both probes use
+// the confirmed production path with exact-status/TLS semantics supplied by the
+// adapter. Cancellation is returned as a canceled error, never a node failure.
 func (c *Checker) Verify(ctx context.Context, selection core.Selection) error {
 	if c.verifier != nil {
 		return c.verifier.Verify(ctx, selection)
@@ -426,18 +461,45 @@ func (c *Checker) Verify(ctx context.Context, selection core.Selection) error {
 	if selection.NodeID == "" {
 		return core.NewError(core.ErrorKindInvalidConfig, "healthcheck.Verify", nil, "selection node id is required")
 	}
-	result, err := c.core.Probe(ctx, c.request(selection.NodeID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, true))
+
+	primary, err := c.core.Probe(ctx, c.request(selection.NodeID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, true))
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		return err
 	}
-	if probeOK(result, c.cfg.VPNConnect) {
+	if isCanceledResult(primary) {
+		return canceledError("healthcheck.Verify", primary)
+	}
+	if probeOK(primary, c.cfg.VPNConnect) {
 		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	fallback, err := c.core.Probe(ctx, c.request(selection.NodeID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, 1, true))
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		return err
+	}
+	if isCanceledResult(fallback) {
+		return canceledError("healthcheck.Verify", fallback)
+	}
+	if probeOK(fallback, c.cfg.FallbackConnect) {
+		return nil
+	}
+
 	kind := core.ErrorKindUnavailable
-	if result.Failure == core.ProbeFailureRejected {
+	if primary.Failure == core.ProbeFailureRejected || fallback.Failure == core.ProbeFailureRejected {
 		kind = core.ErrorKindRejected
 	}
-	return core.NewError(kind, "healthcheck.Verify", nil, "production path "+failureText(result))
+	return core.NewError(kind, "healthcheck.Verify", nil,
+		fmt.Sprintf("production path vpn_connect=%s fallback_connect=%s",
+			failureText(primary), failureText(fallback)))
 }
 
 // Snapshot returns the last known health for a node. Fresh is false after
@@ -608,8 +670,14 @@ func pingOK(result core.ProbeResult, target TargetConfig) bool {
 }
 
 // hasExpectedSample accepts the adapter's aggregate success shape even when a
-// later failed sample left ProbeResult.StatusCode at a non-expected value. A
-// successful sample proves the exact expected status was observed.
+// later failed sample left ProbeResult.StatusCode at a non-expected value.
+//
+// Semantics differ by check type:
+//   - Connectivity always requests exactly one sample (see checkConnectivity), so
+//     this reduces to "that sample was OK with the exact expected status".
+//   - Ping requests cfg.Ping.Samples and the adapter reports the median of
+//     successful values; any successful sample carrying the exact expected status
+//     proves the measured value came from a valid response.
 func hasExpectedSample(result core.ProbeResult, expected int) bool {
 	if len(result.Samples) == 0 {
 		return result.StatusCode == expected

@@ -198,7 +198,7 @@ func (o *fakeObserver) count() int {
 	return len(o.results)
 }
 
-func newTestScheduler(t *testing.T, cfg Config, runner Runner, observer Observer, clock *fakeClock) *Scheduler {
+func newTestScheduler(t *testing.T, cfg Config, runner Runner, observer Observer, clock Clock) *Scheduler {
 	t.Helper()
 	s, err := NewScheduler(cfg, runner, observer, clock)
 	if err != nil {
@@ -436,6 +436,10 @@ func TestSchedulerSuspendGapInvalidatesStaleWork(t *testing.T) {
 		t.Fatalf("first generation = %d, want %d", first.Generation, gen1)
 	}
 
+	// Simulate Run having scheduled a wake that the wall clock overshot.
+	s.mu.Lock()
+	s.expectedWake = clock.Now()
+	s.mu.Unlock()
 	clock.Advance(cfg.MaxResultAge + time.Second)
 	s.dispatch(clock.Now())
 	s.waitIdle()

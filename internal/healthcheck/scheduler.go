@@ -112,10 +112,13 @@ type Scheduler struct {
 	queueCap     int
 	running      map[node.ID]*runningCheck
 	runningCount int
-	lastTick     time.Time
+	// expectedWake is the wall-clock instant Run expects its next timer to fire.
+	// Suspend/resume is detected by overshoot past this instant, never by an
+	// absolute inter-dispatch gap (which can equal a normal standby interval).
+	expectedWake time.Time
 	wakeCh       chan struct{}
-	// idle is broadcast whenever a running check finishes so tests can wait for
-	// quiescence without polling or sleeping.
+	// idle is broadcast whenever a running check finishes. Tests wait on it for
+	// deterministic quiescence; see waitIdle in scheduler_testhelper_test.go.
 	idle *sync.Cond
 
 	ctx     context.Context
@@ -213,7 +216,6 @@ func (s *Scheduler) Update(update Update) uint64 {
 		nodes[n.ID] = &schedNode{node: n, nextDue: nextDue}
 	}
 	s.nodes = nodes
-	s.lastTick = now
 	s.wakeLocked()
 	return s.generation
 }
@@ -229,7 +231,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.ctx = runCtx
 	s.cancel = cancel
 	s.started = true
-	s.lastTick = s.clock.Now()
+	s.expectedWake = time.Time{}
 	s.mu.Unlock()
 
 	defer func() {
@@ -246,27 +248,42 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		s.dispatch(now)
 
 		s.mu.Lock()
-		wait := s.nextWaitLocked(now)
+		wait, _ := s.nextWaitLocked(now)
+		deadline := now.Add(wait)
+		s.expectedWake = deadline
 		s.mu.Unlock()
 
 		timer := s.clock.NewTimer(wait)
-		// The clock may have advanced while the timer was being created (fake
-		// clocks jump instantly; real suspend/resume also jumps). Recompute so a
-		// timer based on a stale "now" cannot hide due work.
-		s.mu.Lock()
-		recheck := s.nextWaitLocked(s.clock.Now())
-		s.mu.Unlock()
-		if recheck < wait {
+		// A clock may jump past the deadline while the timer is being created
+		// (fake clocks jump instantly; real suspend/resume also jumps). Handle
+		// that once per iteration by dispatching again. This cannot busy-spin:
+		// nextWaitLocked returns a positive wait for blocked work, and dispatch
+		// advances started work so the following deadline is in the future.
+		if !s.clock.Now().Before(deadline) {
 			timer.Stop()
+			select {
+			case <-runCtx.Done():
+				return nil
+			default:
+			}
 			continue
 		}
+
 		select {
 		case <-runCtx.Done():
 			timer.Stop()
 			return nil
 		case <-s.wakeCh:
 			timer.Stop()
+			// Early wake (a check finished or Update arrived): this is normal,
+			// never suspend. Rebase the expected wake so the next dispatch does
+			// not compare against the abandoned timer deadline.
+			s.mu.Lock()
+			s.expectedWake = s.clock.Now()
+			s.mu.Unlock()
 		case <-timer.C():
+			// Timer fired at ~deadline. If the wall clock jumped far past it
+			// (suspend/resume), the next dispatch detects the overshoot.
 		}
 	}
 }
@@ -287,7 +304,6 @@ func (s *Scheduler) dispatch(now time.Time) {
 
 	s.detectSuspendLocked(now)
 	if len(s.nodes) == 0 {
-		s.lastTick = now
 		return
 	}
 
@@ -360,7 +376,6 @@ func (s *Scheduler) dispatch(now time.Time) {
 		s.runningCount++
 		go s.runJob(runCtx, job, running)
 	}
-	s.lastTick = now
 }
 
 func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCheck) {
@@ -381,8 +396,13 @@ func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCh
 		return
 	}
 	if err != nil {
-		fault := classifyProbeError("healthcheck.scheduler", err)
 		if ctx.Err() != nil {
+			return
+		}
+		fault := classifyProbeError("healthcheck.scheduler", err)
+		if fault == nil {
+			// Cancellation/deadline: not a node failure and not a fault to
+			// reconcile. Drop the cycle without observing it.
 			return
 		}
 		s.observeFault(ctx, job, outcome, fault)
@@ -475,31 +495,26 @@ func (s *Scheduler) finishJob(job schedJob, running *runningCheck) {
 	s.mu.Unlock()
 }
 
-// waitIdle blocks until no check is running. It lets deterministic tests observe
-// completion without polling or sleeping.
-func (s *Scheduler) waitIdle() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for s.runningCount > 0 {
-		s.idle.Wait()
-	}
-}
-
+// detectSuspendLocked treats a large deviation from the instant Run expected its
+// timer to fire as suspend/resume. It compares against the expected wake, not an
+// absolute inter-dispatch gap, so a normal standby wake (which occurs at the
+// expected instant) is never misclassified.
+//
+// Waking early is normal (finishJob signals wakeCh before the deadline); only a
+// deviation beyond the tolerance in either direction is suspend-like. The
+// tolerance is the active interval (floor 1s): normal scheduling overhead and
+// early wakeups are far smaller, while a real suspend leaves the process
+// unscheduled for longer or jumps the wall clock.
 func (s *Scheduler) detectSuspendLocked(now time.Time) {
-	if s.lastTick.IsZero() {
-		s.lastTick = now
+	if s.expectedWake.IsZero() {
 		return
 	}
-	gap := now.Sub(s.lastTick)
-	if gap < 0 {
-		s.invalidateLocked(now)
-		return
+	tolerance := s.cfg.ActiveInterval
+	if tolerance < time.Second {
+		tolerance = time.Second
 	}
-	threshold := s.cfg.MaxResultAge
-	if minimum := 3 * s.cfg.ActiveInterval; minimum > threshold {
-		threshold = minimum
-	}
-	if gap > threshold {
+	extra := now.Sub(s.expectedWake)
+	if extra > tolerance || extra < -tolerance {
 		s.invalidateLocked(now)
 	}
 }
@@ -520,6 +535,9 @@ func (s *Scheduler) invalidateLocked(now time.Time) {
 		state.queued = false
 		state.nextDue = now
 	}
+	// Reset the suspend baseline so a burst of Update/dispatch calls does not
+	// re-invalidate the same gap.
+	s.expectedWake = now
 }
 
 func (s *Scheduler) evictStandbyLocked() bool {
@@ -549,11 +567,19 @@ func (s *Scheduler) priorityLocked(id node.ID) bool {
 	return ok
 }
 
-func (s *Scheduler) nextWaitLocked(now time.Time) time.Duration {
+// nextWaitLocked returns the duration until the next timer wake and whether
+// work is blocked on capacity (so the caller waits for a finish/wake rather than
+// spinning). It always returns a positive duration when nodes exist, which keeps
+// the Run loop from busy-spinning.
+func (s *Scheduler) nextWaitLocked(now time.Time) (time.Duration, bool) {
 	if len(s.queue) >= s.queueCap {
-		return s.cfg.ActiveInterval
+		return s.cfg.ActiveInterval, true
 	}
 	next := time.Duration(-1)
+	// Queued work is blocked on a running check finishing; a finish wakes the
+	// loop, so a short fallback wait is safe and prevents a long sleep if a wake
+	// were ever missed.
+	blocked := len(s.queue) > 0
 	for _, state := range s.nodes {
 		if state.queued {
 			continue
@@ -562,17 +588,23 @@ func (s *Scheduler) nextWaitLocked(now time.Time) time.Duration {
 			continue
 		}
 		wait := state.nextDue.Sub(now)
-		if wait < 0 {
-			wait = 0
+		if wait <= 0 {
+			// Due but not started: blocked by concurrency or queue capacity.
+			// A finishing check wakes the loop.
+			blocked = true
+			continue
 		}
 		if next < 0 || wait < next {
 			next = wait
 		}
 	}
 	if next < 0 {
-		return s.cfg.StandbyInterval
+		if blocked {
+			return s.cfg.ActiveInterval, true
+		}
+		return s.cfg.StandbyInterval, false
 	}
-	return next
+	return next, blocked
 }
 
 func (s *Scheduler) wakeLocked() {

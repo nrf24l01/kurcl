@@ -2,6 +2,7 @@ package healthcheck
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -114,4 +115,41 @@ func TestCheckerUsesOneFallbackPingTargetWhenPrimaryIsGloballyDown(t *testing.T)
 func TestCheckerImplementsSelectorInterfaces(t *testing.T) {
 	var _ selector.Prober = (*Checker)(nil)
 	var _ selector.PathVerifier = (*Checker)(nil)
+}
+
+// P1-4: a typed Fault from ProbeCandidate must abort the selector round as a
+// backend fault and must not cool down the node.
+func TestCheckerFaultAbortsSelectorRoundWithoutCooldown(t *testing.T) {
+	cfg := DefaultConfig()
+	a := newTestNode(t, "A")
+	script := &probeScript{}
+	script.setError(func(core.ProbeRequest) error {
+		return core.NewError(core.ErrorKindNotReady, "probe", nil, "core not ready")
+	})
+	fakeCore := newFakeCore(t, []node.Node{a}, script)
+	clock := newFakeClock()
+	checker, err := NewChecker(fakeCore, cfg, clock)
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+	s, err := selector.New(selector.DefaultConfig(), selector.Deps{
+		Core: fakeCore, Prober: checker, Verifier: checker, Clock: clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+
+	outcome, err := s.Connect(context.Background(), []node.Node{a})
+	if err == nil {
+		t.Fatalf("Connect() error = nil, want typed backend fault")
+	}
+	if outcome.State != selector.OutcomeBackendFault {
+		t.Fatalf("outcome state = %q, want backend fault (%+v)", outcome.State, outcome)
+	}
+	if _, cooling := s.Cooldown(a.ID); cooling {
+		t.Fatal("core fault cooled down the node")
+	}
+	if !errors.Is(err, core.ErrNotReady) {
+		t.Fatalf("Connect() error = %v, want wrapped core.ErrNotReady", err)
+	}
 }

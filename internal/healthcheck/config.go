@@ -19,6 +19,11 @@ const (
 )
 
 // TargetConfig configures one logical check target.
+//
+// Connectivity checks (vpn_connect, fallback_connect) are binary: the checker
+// always issues exactly one request per target and requires its exact status, so
+// Samples/Aggregate are ignored for them (they remain validated for symmetry and
+// forward compatibility). Ping honors Samples and Aggregate (median).
 type TargetConfig struct {
 	URL            string
 	ExpectedStatus int
