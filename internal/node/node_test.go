@@ -350,7 +350,11 @@ func TestRedactedRemovesSecretsButKeepsSecurityMetadata(t *testing.T) {
 		t.Fatalf("Redacted() did not clear opaque payload: %+v", r.Extensions)
 	}
 	if len(r.ProtocolOptions.Extra) != 0 {
-		t.Fatalf("Redacted() did not clear protocol extras: %+v", r.ProtocolOptions.Extra)
+		for key, value := range r.ProtocolOptions.Extra {
+			if sensitiveKey(key) && value != "<redacted>" {
+				t.Fatalf("Redacted() did not redact sensitive option %q", key)
+			}
+		}
 	}
 	if r.Security.ServerName != "edge.example.net" || len(r.Security.ALPN) != 2 {
 		t.Fatalf("Redacted() removed non-secret security metadata: %+v", r.Security)

@@ -242,15 +242,16 @@ func (c Connection) Clone() Connection {
 }
 
 // Redacted returns a copy safe for logs, CLI output and default RPC responses.
-// Security metadata is retained; credentials and opaque payloads are removed.
+// Credentials are cleared, opaque extensions are omitted entirely, sensitive
+// header values are fully replaced, credential-bearing transport paths are
+// replaced and sensitive protocol options are redacted. Non-secret protocol,
+// transport and security metadata is preserved.
+//
 // The result is display-only and intentionally no longer satisfies Validate,
-// because its credentials and extensions no longer reproduce the stable ID.
+// because its credentials and extensions no longer reproduce the stable ID. The
+// original node is never mutated and its identity is unchanged.
 func (n Node) Redacted() Node {
-	n = n.Clone()
-	n.Credential = Credential{}
-	n.Extensions = Extensions{Format: "redacted"}
-	n.ProtocolOptions.Extra = nil
-	return n
+	return redactNode(n)
 }
 
 // SecurityWarnings reports explicit insecure or ignored security settings.

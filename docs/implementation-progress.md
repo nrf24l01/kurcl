@@ -21,6 +21,13 @@ Updated: 2026-12-06
   name and source/subscription metadata (`Node.Metadata`). Opaque `Extensions` is
   restricted to effective connection options and included in identity because it may
   carry connectivity-affecting options that must not be silently dropped.
+- Node redaction (`docs/reports/node-redaction.md`, Stage 3 review P1-10):
+  `Node.Redacted()` is display-only. It clears credentials, omits opaque
+  extensions entirely, fully replaces credential-like header values (including
+  `Authorization`/`Proxy-Authorization`/`Cookie`, case-insensitive), redacts
+  token-bearing transport paths and sensitive protocol options, and preserves
+  non-secret protocol/transport/security metadata. The original node and its
+  stable ID are never mutated; the redacted copy intentionally fails `Validate`.
 - ALPN order is identity-bearing; protocol option keys preserve case; trimmed-key
   collisions are rejected. Extension payloads are bounded to 64 KiB.
 - Selector ranking: valid fresh comparable ping first, then healthy before degraded, then
@@ -64,7 +71,10 @@ Updated: 2026-12-06
 - `docs/reports/stage-1-final-review.md` reviewed commit `aea988a`:
   Stage 1 spec compliance **PASS**, code quality **PASS with non-blocking residuals**,
   R1–R9 **resolved**, no Stage 2 foundation blocker.
-- No further Stage 1 implementation changes were made after this acceptance.
+- No Stage 1 implementation changes were made after this acceptance until the
+  scoped Stage 3 P1-10 redaction follow-up in `internal/node` (see
+  `docs/reports/node-redaction.md`); that change is additive and does not touch
+  RPC, adapters, health or selector behavior.
 - The Stage 1 package set remains verified. Stage 2 packages
   (`internal/supervisor`, `internal/core/mihomo`, `internal/boundarytest`) are
   now complete and independently verified.
