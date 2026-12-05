@@ -33,10 +33,15 @@ complete.
   an optional `TUI` callback so `internal/cli` has no compile-time TUI
   dependency.
 - `cmd/curclctl`: real entrypoint with signal-driven context cancellation,
-  version/commit/date injection and TUI wiring through the callback.
+  version/commit/date injection and **the production TUI callback**
+  (`newRoot`/`newTUICallback`) that adapts `internal/tui.Run` to the shared
+  `pkg/client.API`. `curclctl tui` launches the real Bubble Tea UI; there is no
+  unsupported placeholder in the shipped binary.
 
 Stage 4-owned paths (`internal/daemon`, `internal/events`) were **not edited**.
-The RPC layer only consumes the published contract.
+The RPC layer only consumes the published contract. Stage 6 owns
+`internal/tui`; Stage 5 only adapts its exported `Run(ctx, Client)` signature in
+`cmd/curclctl`.
 
 ## Public APIs
 
@@ -166,25 +171,31 @@ exit 0
 $ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
 exit 0 (no output)
 
-$ go test -count=1 -timeout 120s ./internal/rpc/... ./pkg/client/... ./internal/cli/...
-ok   github.com/Technik12345/kurcl/internal/rpc          0.020s
-?    github.com/Technik12345/kurcl/internal/rpc/contract [no test files]
-?    github.com/Technik12345/kurcl/internal/rpc/rpctest  [no test files]
-ok   github.com/Technik12345/kurcl/pkg/client            0.388s
-ok   github.com/Technik12345/kurcl/internal/cli          0.007s
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           0.020s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.003s
+?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
+ok   github.com/Technik12345/kurcl/pkg/client             0.387s
+ok   github.com/Technik12345/kurcl/internal/cli           0.007s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           0.004s
 
-$ go test -race -count=1 -timeout 120s ./internal/rpc/... ./pkg/client/... ./internal/cli/...
-ok   github.com/Technik12345/kurcl/internal/rpc          1.056s
-ok   github.com/Technik12345/kurcl/pkg/client            1.403s
-ok   github.com/Technik12345/kurcl/internal/cli          1.015s
+$ go test -race -count=1 -timeout 120s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           1.067s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  1.012s
+ok   github.com/Technik12345/kurcl/pkg/client             1.401s
+ok   github.com/Technik12345/kurcl/internal/cli           1.027s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           1.017s
 
 $ go mod verify
 all modules verified
 ```
 
-Repository-wide `go test ./...` is currently blocked by concurrently owned WIP
-(`internal/healthcheck` scheduler tests and `internal/tui` fake test compile
-errors) that this stage does not own. Stage 5 packages pass explicitly.
+Repository-wide `go test ./...` is currently affected by concurrently owned WIP
+that this stage does not own: at the time of writing, `internal/config` test
+files referenced a not-yet-added `Core.MaxNodes`, and the Stage 7
+`tests/integration` composition test saw `Disconnect` return `STOPPING` instead
+of `IDLE`. Stage 5 packages pass explicitly and are re-verified on the final
+commit (see below).
 
 ## Integration state observed during Stage 5
 
@@ -222,13 +233,14 @@ The concurrently owned Stage 4 work already imports this contract:
    `contract.RefreshEvent` with true completed/total counters and a final
    `Done`. Stub-less requirement: if the backend cannot implement a check, it
    must report an error, not a synthetic healthy result.
-5. **TUI.** `internal/tui` (Stage 6 WIP) declares
-   `var _ Client = (*client.Client)(nil)` against `pkg/client.API`, so the
-   shared client is the integration point. `cmd/curclctl` intentionally does
-   **not** import `internal/tui` yet: the binary must build before Stage 6 is
-   complete. Wiring one line
-   `TUI: func(ctx context.Context, api client.API) error { return tui.Run(ctx, api) }`
-   enables `curclctl tui` once the TUI package builds cleanly.
+5. **TUI.** Wired. `internal/tui` exports
+   `Run(ctx, Client)` and asserts `var _ Client = (*client.Client)(nil)`, so the
+   shared client is the integration point. `cmd/curclctl` installs
+   `newTUICallback()` (`tui.Run(ctx, api)`) into `cli.Options.TUI`, so the
+   shipped binary launches the real Bubble Tea UI. The TUI stays a pure RPC
+   client and never disconnects/stops the daemon on quit. `internal/cli` still
+   exposes the `TUI` hook for embedders and keeps a clear error only when no
+   callback is installed.
 6. **Dependency file.** `go get github.com/spf13/cobra@v1.10.2` added Cobra and
    its transitive modules. The concurrent Stage 6 work also added Charm modules
    to `go.mod`; `go mod tidy` was deliberately **not** run to avoid deleting
@@ -243,19 +255,41 @@ The concurrently owned Stage 4 work already imports this contract:
   listener).
 - No client-side reconnect/backoff loop yet for `WatchEvents`; the CLI prints
   the server's `ResyncRequired` semantics via the daemon contract and exits on
-  stream end. TUI reconnect belongs to Stage 6.
+  stream end. The TUI performs its own reconnect/resync (Stage 6).
 - `logs`/`traffic` depend on daemon support; they return `Unimplemented` when
   unsupported rather than synthesizing data.
 - The socket probe uses `net.DialTimeout` plus `ECONNREFUSED`/`ENOENT`
   classification. Other dial errors leave the path in place and return
   `ErrSocketProbeFailed`; this is intentional to avoid deleting an unknown
   path.
-- Full-repository build/race/vet gates remain pending on Stage 4/6 WIP.
+- Full-repository build/race/vet gates remain pending on Stage 4/7 WIP; the one
+  failing test (`tests/integration` `TestCompositionAutoConnectMergeStickyDisconnectRestart`,
+  `Disconnect` returning `STOPPING` instead of `IDLE`) is Stage 7
+  `internal/app` state, outside Stage 5.
+
+## TUI integration (shipped)
+
+`cmd/curclctl` installs the production callback via `newRoot` →
+`newTUICallback`, which adapts `internal/tui.Run(ctx, Client)` to the shared
+`pkg/client.API`. Verified end-to-end with a live gRPC daemon under a PTY:
+
+- `curclctl tui` rendered `RPC CONNECTED`, Dashboard / Nodes / Subscriptions /
+  Logs / Settings views, daemon state, `mihomo v1.19.34 (READY)`,
+  `socks5: 127.0.0.1:1080` and the active `Tokyo` node with `VLESS/XHTTP/TLS`
+  and `24 ms`.
+- `q` exited the program with code 0; the daemon stayed running.
+- With no daemon, `curclctl tui` prints the systemd hint and exits 3; it never
+  prints the old "not available in this build" placeholder.
+- `cmd/curclctl/main_test.go` proves `newRoot` installs the callback, the
+  `tui` command invokes it with the injected `pkg/client.API`, callback errors
+  propagate, and the placeholder only appears when no callback is configured.
 
 ## Commit
 
-Stage 5 commit contains only Stage 5-owned paths (`internal/rpc/**`,
+Stage 5 commits contain only Stage 5-owned paths (`internal/rpc/**`,
 `pkg/client/**`, `internal/cli/**`, `cmd/curclctl/**`, `docs/reports/rpc-contract.md`,
 `docs/reports/stage-5.md`, the progress ledger) plus the `go.mod`/`go.sum`
 Cobra addition. Stage 4 `internal/daemon`/`internal/events`, Stage 6
-`internal/tui` and Stage 2 adapter changes are not included.
+`internal/tui` and Stage 2 adapter changes are not included. The TUI wiring
+commit touches only `cmd/curclctl/` (production callback + tests) and this
+report.
