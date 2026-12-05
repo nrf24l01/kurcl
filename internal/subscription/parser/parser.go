@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -95,11 +96,12 @@ func Parse(body []byte, opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("%w: payload exceeds %d bytes", ErrLimitExceeded, opts.MaxBytes)
 	}
 	trimmed := bytes.TrimSpace(body)
+	trimmed = bytes.TrimPrefix(trimmed, []byte{0xef, 0xbb, 0xbf})
 	if len(trimmed) == 0 {
 		return Result{}, ErrEmptyPayload
 	}
 	if isClashDocument(trimmed) {
-		return ParseClash(body, opts)
+		return ParseClash(trimmed, opts)
 	}
 	if decoded, ok := decodeBase64Payload(trimmed); ok {
 		return parseURIList(decoded, opts, FormatBase64)
@@ -283,11 +285,38 @@ func schemeOf(raw string) string {
 	return strings.ToLower(raw[:index])
 }
 
+var (
+	yamlLinePattern      = regexp.MustCompile(`(?i)line\s+(\d+)`)
+	backtickValuePattern = regexp.MustCompile("`[^`]*`")
+)
+
+// safeYAMLError converts a yaml.v3 error into a category and optional line
+// number. It deliberately never includes the raw decoder text because YAML type
+// errors echo the offending scalar, which may be a token or credential.
+func safeYAMLError(err error) string {
+	if err == nil {
+		return ""
+	}
+	category := "syntax error"
+	if strings.Contains(err.Error(), "cannot unmarshal") {
+		category = "type error"
+	}
+	if match := yamlLinePattern.FindStringSubmatch(err.Error()); match != nil {
+		return fmt.Sprintf("%s at line %s", category, match[1])
+	}
+	return category
+}
+
 func sanitizeReason(err error) string {
 	if err == nil {
 		return ""
 	}
 	message := err.Error()
+	if strings.Contains(message, "cannot unmarshal") {
+		return "invalid payload value"
+	}
+	// yaml.v3 quotes offending scalars with backticks.
+	message = backtickValuePattern.ReplaceAllString(message, "`<redacted>`")
 	// Defensive: callers must never include raw URIs, but strip a leading URI
 	// scheme payload if a future error accidentally embeds one.
 	if index := strings.Index(message, "://"); index >= 0 {

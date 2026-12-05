@@ -82,8 +82,11 @@ func RedactURL(raw string) string {
 
 // NodeRecord is a stored node plus provenance that is not identity-bearing.
 type NodeRecord struct {
-	Node      node.Node
-	Manual    bool
+	Node   node.Node
+	Manual bool
+	// InPool reports effective-pool eligibility: the node is enabled and is
+	// either manual or referenced by at least one enabled subscription.
+	InPool    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

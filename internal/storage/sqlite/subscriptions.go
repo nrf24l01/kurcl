@@ -15,6 +15,7 @@ import (
 
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/storage"
+	sqlitedriver "modernc.org/sqlite"
 )
 
 const subscriptionSelect = `SELECT s.id, s.name, s.url, s.enabled, s.refresh_interval_ns,
@@ -383,5 +384,12 @@ func boolInt(value bool) int {
 }
 
 func isUniqueViolation(err error) bool {
+	var sqliteErr *sqlitedriver.Error
+	if errors.As(err, &sqliteErr) {
+		// SQLITE_CONSTRAINT is 19; extended UNIQUE codes share the low byte.
+		if sqliteErr.Code()&0xff == 19 {
+			return strings.Contains(strings.ToLower(sqliteErr.Error()), "unique")
+		}
+	}
 	return strings.Contains(strings.ToLower(err.Error()), "unique constraint failed")
 }

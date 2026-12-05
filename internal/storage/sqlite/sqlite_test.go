@@ -128,7 +128,11 @@ func TestDatabaseAndWALArePrivate(t *testing.T) {
 	if _, _, err := db.InitDesiredConnectivity(ctx, true); err != nil {
 		t.Fatalf("InitDesiredConnectivity() error = %v", err)
 	}
-	if err := db.SetLastSelectedNode(ctx, testNode(t, "A", "198.51.100.1", "11111111-2222-3333-4444-555555555555").ID); err != nil {
+	selected := testNode(t, "A", "198.51.100.1", "11111111-2222-3333-4444-555555555555")
+	if _, err := db.AddManualNode(ctx, selected); err != nil {
+		t.Fatalf("AddManualNode() error = %v", err)
+	}
+	if err := db.SetLastSelectedNode(ctx, selected.ID); err != nil {
 		t.Fatalf("SetLastSelectedNode() error = %v", err)
 	}
 

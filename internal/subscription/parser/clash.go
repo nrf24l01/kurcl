@@ -18,6 +18,7 @@ import (
 // downloaded routing configuration.
 func ParseClash(body []byte, opts Options) (Result, error) {
 	opts = opts.withDefaults()
+	body = bytes.TrimPrefix(bytes.TrimSpace(body), []byte{0xef, 0xbb, 0xbf})
 	if len(body) == 0 {
 		return Result{}, ErrEmptyPayload
 	}
@@ -29,7 +30,7 @@ func ParseClash(body []byte, opts Options) (Result, error) {
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(body))
 	if err := decoder.Decode(&document); err != nil {
-		return Result{}, fmt.Errorf("invalid Clash YAML: %w", err)
+		return Result{}, fmt.Errorf("invalid Clash YAML: %s", safeYAMLError(err))
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
@@ -251,13 +252,13 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		}
 	case "tuic":
 		conn.Protocol = node.ProtocolTUIC
-		conn.Transport.Type = node.TransportQUIC
+		conn.Transport.Type = node.TransportTCP
 		conn.Security.Mode = node.SecurityTLS
 		if err := rejectUnknownKeys(object, append(common,
 			"uuid", "password", "sni", "alpn", "skip-cert-verify", "disable-sni",
 			"reduce-rtt", "request-timeout", "udp-relay-mode", "congestion-controller",
 			"max-udp-relay-packet-size", "fast-open", "max-open-streams", "heartbeat-interval",
-			"disable-mtu-discovery")...); err != nil {
+			"disable-mtu-discovery", "bbr-profile")...); err != nil {
 			return node.Node{}, err
 		}
 		uuid, ok, err := clashString(object, "uuid")
@@ -276,7 +277,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		for _, key := range []string{
 			"disable-sni", "reduce-rtt", "request-timeout", "udp-relay-mode",
 			"congestion-controller", "max-udp-relay-packet-size", "fast-open",
-			"max-open-streams", "heartbeat-interval", "disable-mtu-discovery",
+			"max-open-streams", "heartbeat-interval", "disable-mtu-discovery", "bbr-profile",
 		} {
 			if value, ok, err := clashScalar(object, key); err != nil {
 				return node.Node{}, err
@@ -411,6 +412,22 @@ func applyClashTransport(object map[string]any, conn *node.Connection) error {
 		}
 		if _, exists := object[optionKey]; exists {
 			return fmt.Errorf("%s is not valid for network %q", optionKey, network)
+		}
+	}
+	return validateClashTransportText(conn)
+}
+
+func validateClashTransportText(conn *node.Connection) error {
+	for field, value := range map[string]string{
+		"path":        conn.Transport.Path,
+		"host":        conn.Transport.Host,
+		"serviceName": conn.Transport.ServiceName,
+	} {
+		if containsControl(value) {
+			return fmt.Errorf("%s must not contain control characters", field)
+		}
+		if len(value) > 8192 {
+			return fmt.Errorf("%s is too long", field)
 		}
 	}
 	return nil

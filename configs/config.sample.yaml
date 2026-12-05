@@ -9,6 +9,10 @@ daemon:
 core:
   type: mihomo
   binary: /usr/bin/mihomo
+  # Runtime pool cap advertised by the core. The stored subscription pool may
+  # be larger; the daemon must partition candidates instead of failing the
+  # whole pool when this cap is exceeded.
+  max_nodes: 128
 
 socks5:
   listen: 127.0.0.1

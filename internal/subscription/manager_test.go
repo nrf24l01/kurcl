@@ -244,7 +244,7 @@ func TestRefreshRetainsLastKnownGoodOnEmptyOrInvalidPayload(t *testing.T) {
 	}
 }
 
-func TestRefreshPartialPayloadCommitsValidEntries(t *testing.T) {
+func TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood(t *testing.T) {
 	fetcher := &fakeFetcher{bodies: map[string][]byte{}, errs: map[string]error{}}
 	manager, store, _ := testManager(t, fetcher, Options{})
 	ctx := context.Background()
@@ -252,24 +252,32 @@ func TestRefreshPartialPayloadCommitsValidEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddSubscription() error = %v", err)
 	}
+	fetcher.bodies["https://provider.example/sub"] = readFixture(t, "uri-list.txt")
+	if _, err := manager.Refresh(ctx, view.ID); err != nil {
+		t.Fatalf("Refresh(good) error = %v", err)
+	}
+	before, err := store.Pool(ctx)
+	if err != nil {
+		t.Fatalf("Pool() error = %v", err)
+	}
 	fetcher.bodies["https://provider.example/sub"] = []byte(strings.Join([]string{
 		"vless://11111111-2222-3333-4444-121212121212@198.51.100.60:443?encryption=none&security=tls&type=tcp&sni=example.net#Good",
 		"vless://11111111-2222-3333-4444-131313131313@198.51.100.61:443?encryption=none&security=tls&type=tcp&bogus=1#Bad",
 	}, "\n"))
-
-	result, err := manager.Refresh(ctx, view.ID)
-	if err != nil {
-		t.Fatalf("Refresh() error = %v", err)
+	if _, err := manager.Refresh(ctx, view.ID); err == nil {
+		t.Fatalf("Refresh(partial) error = nil, want fail-closed rejection")
 	}
-	if result.Total != 1 || len(result.Rejected) != 1 {
-		t.Fatalf("result = %+v", result)
-	}
-	pool, err := store.Pool(ctx)
+	after, err := store.Pool(ctx)
 	if err != nil {
 		t.Fatalf("Pool() error = %v", err)
 	}
-	if len(pool) != 1 {
-		t.Fatalf("Pool() = %d", len(pool))
+	if len(after) != len(before) {
+		t.Fatalf("pool changed after partial payload: %d -> %d", len(before), len(after))
+	}
+	for i := range before {
+		if before[i].ID != after[i].ID {
+			t.Fatalf("pool membership changed after partial payload")
+		}
 	}
 }
 
@@ -419,6 +427,59 @@ func TestManagerErrorsAndLogsDoNotLeakSourceURL(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "super-secret") || strings.Contains(logs.String(), rawURL) {
 		t.Fatalf("logs leaked URL:\n%s", logs.String())
+	}
+}
+
+func TestRefreshYAMLErrorDoesNotLeakSecretScalars(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	fetcher := &fakeFetcher{bodies: map[string][]byte{}, errs: map[string]error{}}
+	manager, store, _ := testManager(t, fetcher, Options{Logger: logger})
+	ctx := context.Background()
+	view, err := manager.AddSubscription(ctx, AddRequest{URL: "https://provider.example/sub"})
+	if err != nil {
+		t.Fatalf("AddSubscription() error = %v", err)
+	}
+	secret := "super-secret-token-abc123"
+	fetcher.bodies["https://provider.example/sub"] = []byte("proxies: " + secret + "\n")
+	_, err = manager.Refresh(ctx, view.ID)
+	if err == nil {
+		t.Fatalf("Refresh() error = nil")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatalf("Refresh error leaked secret: %q", err)
+	}
+	raw, err := store.GetSubscription(ctx, view.ID)
+	if err != nil {
+		t.Fatalf("GetSubscription() error = %v", err)
+	}
+	if strings.Contains(raw.LastError, secret) {
+		t.Fatalf("LastError leaked secret: %q", raw.LastError)
+	}
+	if strings.Contains(logs.String(), secret) {
+		t.Fatalf("logs leaked secret:\n%s", logs.String())
+	}
+}
+
+func TestKeyedLockerReleasesEntries(t *testing.T) {
+	var locker keyedLocker
+	unlock := locker.Lock("sub")
+	unlock()
+	if len(locker.locks) != 0 {
+		t.Fatalf("locks retained after unlock: %d", len(locker.locks))
+	}
+	// Concurrent waiters must not race the entry removal.
+	first := locker.Lock("sub")
+	done := make(chan struct{})
+	go func() {
+		second := locker.Lock("sub")
+		second()
+		close(done)
+	}()
+	first()
+	<-done
+	if len(locker.locks) != 0 {
+		t.Fatalf("locks retained after concurrent unlock: %d", len(locker.locks))
 	}
 }
 

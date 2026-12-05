@@ -22,16 +22,31 @@ type HTTPOptions struct {
 	Transport    http.RoundTripper
 }
 
+// errRedirectPolicy marks a redirect rejected by policy. It is never retried.
+var errRedirectPolicy = errors.New("redirect rejected")
+
 // HTTPFetcher is a bounded, context-aware subscription fetcher. It never logs
 // or embeds the raw source URL in errors.
 type HTTPFetcher struct {
-	client *http.Client
-	opts   HTTPOptions
+	client    *http.Client
+	opts      HTTPOptions
+	configErr error
 }
 
 // NewHTTPFetcher constructs a fetcher with safe TLS verification, bounded
-// redirects and optional SOCKS5 proxying.
+// redirects and optional SOCKS5 proxying. An invalid proxy configuration makes
+// every Fetch fail closed; it never falls back to a direct fetch. Callers that
+// can surface configuration errors should use NewHTTPFetcherChecked.
 func NewHTTPFetcher(opts HTTPOptions) *HTTPFetcher {
+	fetcher, err := NewHTTPFetcherChecked(opts)
+	if err != nil {
+		return &HTTPFetcher{opts: opts, configErr: err}
+	}
+	return fetcher
+}
+
+// NewHTTPFetcherChecked is NewHTTPFetcher with an explicit configuration error.
+func NewHTTPFetcherChecked(opts HTTPOptions) (*HTTPFetcher, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 30 * time.Second
 	}
@@ -52,27 +67,62 @@ func NewHTTPFetcher(opts HTTPOptions) *HTTPFetcher {
 		base := http.DefaultTransport.(*http.Transport).Clone()
 		base.Proxy = nil // direct by default; never silently use environment proxies
 		if opts.ProxyURL != "" {
-			if parsed, err := url.Parse(opts.ProxyURL); err == nil {
-				base.Proxy = http.ProxyURL(parsed)
+			parsed, err := validateProxyURL(opts.ProxyURL)
+			if err != nil {
+				return nil, err
 			}
+			base.Proxy = http.ProxyURL(parsed)
 		}
 		transport = base
+	} else if opts.ProxyURL != "" {
+		// A caller-supplied transport still must not carry an invalid proxy
+		// configuration silently. Validate it even though the transport owns it.
+		if _, err := validateProxyURL(opts.ProxyURL); err != nil {
+			return nil, err
+		}
 	}
 	client := &http.Client{
 		Transport: transport,
 		Timeout:   opts.Timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
-				return fmt.Errorf("too many redirects")
+				return fmt.Errorf("%w: too many redirects", errRedirectPolicy)
+			}
+			switch req.URL.Scheme {
+			case "http", "https":
+			default:
+				return fmt.Errorf("%w: unsupported redirect scheme", errRedirectPolicy)
+			}
+			if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+				return fmt.Errorf("%w: refusing HTTPS to HTTP downgrade", errRedirectPolicy)
 			}
 			return nil
 		},
 	}
-	return &HTTPFetcher{client: client, opts: opts}
+	return &HTTPFetcher{client: client, opts: opts}, nil
+}
+
+func validateProxyURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return nil, fmt.Errorf("invalid subscription fetch proxy configuration")
+	}
+	switch parsed.Scheme {
+	case "socks5", "socks5h":
+	default:
+		return nil, fmt.Errorf("invalid subscription fetch proxy configuration: unsupported scheme")
+	}
+	if parsed.Port() == "" {
+		return nil, fmt.Errorf("invalid subscription fetch proxy configuration: missing port")
+	}
+	return parsed, nil
 }
 
 // Fetch retrieves rawURL with bounded retries. Client errors are not retried.
 func (f *HTTPFetcher) Fetch(ctx context.Context, rawURL string, overrides FetchOptions) (FetchResult, error) {
+	if f.configErr != nil {
+		return FetchResult{}, f.configErr
+	}
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return FetchResult{}, fmt.Errorf("invalid subscription URL")
@@ -133,6 +183,9 @@ func (f *HTTPFetcher) attempt(ctx context.Context, rawURL string, maxBytes int) 
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, 0, false, err
+		}
+		if errors.Is(err, errRedirectPolicy) {
+			return nil, 0, false, fmt.Errorf("subscription fetch redirect rejected")
 		}
 		return nil, 0, true, fmt.Errorf("subscription fetch failed")
 	}

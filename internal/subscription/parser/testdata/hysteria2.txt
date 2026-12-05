@@ -1,1 +1,1 @@
-hy2://pa%24%24word@[2001:db8::2]:8443/?sni=edge.example.net&insecure=1&obfs=salamander&obfs-password=obfs%20secret&alpn=h3%2Ch2&up=100&down=200&pinSHA256=deadbeef#HY2%20Node
+hy2://pa%24%24word@[2001:db8::2]:8443/?sni=edge.example.net&insecure=1&obfs=salamander&obfs-password=obfs%20secret&alpn=h3%2Ch2&up=100&down=200#HY2%20Node

@@ -95,11 +95,10 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 	}
 	allowed := []string{
 		"sni", "insecure", "allow_insecure", "obfs", "obfs-password", "alpn",
-		"up", "down", "pinSHA256", "obfs-min-packet-size", "obfs-max-packet-size",
-		"cwnd", "bbr-profile", "udp-mtu", "handshake-timeout",
-		"initial-stream-receive-window", "max-stream-receive-window",
+		"up", "down", "pinSHA256", "bbr-profile", "mport", "ports", "hop-interval", "ech",
+		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu",
+		"handshake-timeout", "initial-stream-receive-window", "max-stream-receive-window",
 		"initial-connection-receive-window", "max-connection-receive-window",
-		"mport", "ports", "hop-interval", "ech",
 	}
 	if err := rejectUnknown(query, allowed...); err != nil {
 		return node.Connection{}, err
@@ -118,12 +117,10 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 	}
 	credential := node.Credential{}
 	username := parsed.User.Username()
-	if password, hasPassword := parsed.User.Password(); hasPassword {
-		credential.Username = username
-		credential.Password = password
-	} else {
-		credential.Password = username
+	if _, hasPassword := parsed.User.Password(); hasPassword {
+		return node.Connection{}, fmt.Errorf("Hysteria2 userinfo must be a single password; user:pass authentication is not representable")
 	}
+	credential.Password = username
 	if credential.Password == "" {
 		return node.Connection{}, fmt.Errorf("password is required")
 	}
@@ -182,8 +179,11 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 		}
 		conn.ProtocolOptions.DownMbps = value
 	}
+	if _, ok := query["pinSHA256"]; ok {
+		return node.Connection{}, fmt.Errorf("pinSHA256 certificate pinning is not supported by the pinned backend; refusing to drop a security pin")
+	}
 	for _, key := range []string{
-		"pinSHA256", "obfs-min-packet-size", "obfs-max-packet-size", "cwnd",
+		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd",
 		"bbr-profile", "udp-mtu", "handshake-timeout", "initial-stream-receive-window",
 		"max-stream-receive-window", "initial-connection-receive-window",
 		"max-connection-receive-window",
@@ -362,7 +362,7 @@ func parseTUIC(parsed *url.URL) (node.Connection, error) {
 		"sni", "alpn", "insecure", "allow_insecure", "congestion_control",
 		"congestion-controller", "udp_relay_mode", "udp-relay-mode", "disable_sni",
 		"reduce_rtt", "request_timeout", "max_udp_relay_packet_size", "fast_open",
-		"max_open_streams", "heartbeat_interval", "disable_mtu_discovery",
+		"max_open_streams", "heartbeat_interval", "disable_mtu_discovery", "bbr-profile",
 	}
 	if err := rejectUnknown(query, allowed...); err != nil {
 		return node.Connection{}, err
@@ -384,7 +384,7 @@ func parseTUIC(parsed *url.URL) (node.Connection, error) {
 		Server:     host,
 		Port:       port,
 		Credential: node.Credential{UUID: uuid, Password: password},
-		Transport:  node.TransportOptions{Type: node.TransportQUIC},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
 		Security:   node.SecurityOptions{Mode: node.SecurityTLS},
 	}
 	if sni := strings.TrimSpace(query["sni"]); sni != "" {
@@ -420,11 +420,17 @@ func parseTUIC(parsed *url.URL) (node.Connection, error) {
 			setExtra(&conn, strings.ReplaceAll(key, "_", "-"), value)
 		}
 	}
+	if value := strings.TrimSpace(query["bbr-profile"]); value != "" {
+		setExtra(&conn, "bbr-profile", value)
+	}
 	return conn, nil
 }
 
 func parseVMess(raw string, _ Options) (node.Node, error) {
-	payload := strings.TrimPrefix(raw, "vmess://")
+	payload := raw
+	if len(raw) >= len("vmess://") && strings.EqualFold(raw[:len("vmess://")], "vmess://") {
+		payload = raw[len("vmess://"):]
+	}
 	if index := strings.IndexByte(payload, '#'); index >= 0 {
 		payload = payload[:index]
 	}
@@ -568,6 +574,13 @@ func parseVMess(raw string, _ Options) (node.Node, error) {
 	return n, nil
 }
 
+// transportOptionKeys are the URI parameters whose applicability depends on the
+// selected transport. They must be rejected, never silently ignored.
+var transportOptionKeys = []string{
+	"path", "host", "serviceName", "mode", "extra", "headerType",
+	"quicSecurity", "key", "seed",
+}
+
 func applyTransport(query map[string]string, conn *node.Connection) error {
 	if host, ok := query["host"]; ok {
 		if err := validateHeaderValue(host); err != nil {
@@ -577,11 +590,15 @@ func applyTransport(query map[string]string, conn *node.Connection) error {
 			return fmt.Errorf("host header must not contain whitespace")
 		}
 	}
-	if path, ok := query["path"]; ok && containsControl(path) {
-		return fmt.Errorf("path must not contain control characters")
+	if path, ok := query["path"]; ok {
+		if err := validateTransportText("path", path); err != nil {
+			return err
+		}
 	}
-	if service, ok := query["serviceName"]; ok && containsControl(service) {
-		return fmt.Errorf("serviceName must not contain control characters")
+	if service, ok := query["serviceName"]; ok {
+		if err := validateTransportText("serviceName", service); err != nil {
+			return err
+		}
 	}
 	rawType, _, err := alias(query, "type", "network")
 	if err != nil {
@@ -591,57 +608,44 @@ func applyTransport(query map[string]string, conn *node.Connection) error {
 	if transport == "" {
 		transport = "tcp"
 	}
+	allowed, ok := transportAllowedOptions[transport]
+	if !ok {
+		return fmt.Errorf("unsupported transport type %q", transport)
+	}
+	for _, key := range transportOptionKeys {
+		if _, present := query[key]; present && !allowed[key] {
+			return fmt.Errorf("%s is not supported for transport %q", key, transport)
+		}
+	}
+	if !allowed["xhttp"] {
+		for _, key := range xhttpDirectKeys {
+			if _, present := query[key]; present {
+				return fmt.Errorf("%s is only supported for xhttp transport", key)
+			}
+		}
+	}
+
 	switch transport {
 	case "tcp":
 		conn.Transport.Type = node.TransportTCP
 		if header := strings.ToLower(strings.TrimSpace(query["headerType"])); header != "" && header != "none" {
 			return fmt.Errorf("unsupported tcp headerType %q", header)
 		}
-		if err := rejectTransportFields(query, "path", "host", "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 	case "ws", "websocket":
 		conn.Transport.Type = node.TransportWebSocket
 		conn.Transport.Path = query["path"]
 		conn.Transport.Host = query["host"]
-		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 	case "grpc":
 		conn.Transport.Type = node.TransportGRPC
 		conn.Transport.ServiceName = query["serviceName"]
-		if err := rejectTransportFields(query, "path", "host", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 	case "http":
 		conn.Transport.Type = node.TransportHTTP
 		conn.Transport.Path = query["path"]
 		conn.Transport.Host = query["host"]
-		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 	case "h2":
 		conn.Transport.Type = node.TransportH2
 		conn.Transport.Path = query["path"]
 		conn.Transport.Host = query["host"]
-		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 	case "xhttp", "splithttp":
 		conn.Transport.Type = node.TransportXHTTP
 		conn.Transport.Path = query["path"]
@@ -655,9 +659,6 @@ func applyTransport(query map[string]string, conn *node.Connection) error {
 			}
 			conn.Transport.Mode = mode
 		}
-		if err := rejectTransportFields(query, "serviceName", "headerType"); err != nil {
-			return err
-		}
 		if rawExtra := strings.TrimSpace(query["extra"]); rawExtra != "" {
 			if err := extraFromJSON(conn, "xhttp.", rawExtra); err != nil {
 				return err
@@ -670,23 +671,11 @@ func applyTransport(query map[string]string, conn *node.Connection) error {
 		}
 	case "quic":
 		conn.Transport.Type = node.TransportQUIC
-		if err := rejectTransportFields(query, "path", "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 		setExtra(conn, "quic.security", query["quicSecurity"])
 		setExtra(conn, "quic.key", query["key"])
 		setExtra(conn, "quic.header", query["headerType"])
 	case "kcp":
 		conn.Transport.Type = node.TransportKCP
-		if err := rejectTransportFields(query, "path", "serviceName", "mode", "extra"); err != nil {
-			return err
-		}
-		if err := rejectXHTTPDirect(query); err != nil {
-			return err
-		}
 		setExtra(conn, "kcp.seed", query["seed"])
 		setExtra(conn, "kcp.header", query["headerType"])
 	default:
@@ -695,20 +684,45 @@ func applyTransport(query map[string]string, conn *node.Connection) error {
 	return nil
 }
 
-func rejectTransportFields(query map[string]string, fields ...string) error {
-	for _, field := range fields {
-		if _, ok := query[field]; ok {
-			return fmt.Errorf("%s is not supported for this transport", field)
-		}
-	}
-	return nil
+var transportAllowedOptions = map[string]map[string]bool{
+	"tcp": {
+		"headerType": true,
+	},
+	"ws": {
+		"path": true, "host": true,
+	},
+	"websocket": {
+		"path": true, "host": true,
+	},
+	"grpc": {
+		"serviceName": true,
+	},
+	"http": {
+		"path": true, "host": true,
+	},
+	"h2": {
+		"path": true, "host": true,
+	},
+	"xhttp": {
+		"path": true, "host": true, "mode": true, "extra": true, "xhttp": true,
+	},
+	"splithttp": {
+		"path": true, "host": true, "mode": true, "extra": true, "xhttp": true,
+	},
+	"quic": {
+		"quicSecurity": true, "key": true, "headerType": true,
+	},
+	"kcp": {
+		"seed": true, "headerType": true,
+	},
 }
 
-func rejectXHTTPDirect(query map[string]string) error {
-	for _, field := range xhttpDirectKeys {
-		if _, ok := query[field]; ok {
-			return fmt.Errorf("%s is only supported for xhttp transport", field)
-		}
+func validateTransportText(field, value string) error {
+	if containsControl(value) {
+		return fmt.Errorf("%s must not contain control characters", field)
+	}
+	if len(value) > 8192 {
+		return fmt.Errorf("%s is too long", field)
 	}
 	return nil
 }

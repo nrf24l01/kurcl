@@ -155,10 +155,13 @@ Updated: 2026-12-06
   updated with `go get` and `go mod verify` passes.
 - Migrations are embedded numbered SQL files under `migrations/`, applied in one
   transaction per file and recorded in `schema_migrations`. Current schema is
-  version 2 (initial state/subscriptions/nodes plus health results).
+  version 3 (state/subscriptions/nodes, completed health results, separate
+  in-progress health markers). `migrations.Latest` is derived from the embedded
+  file set.
 - Database parent directory is enforced `0700`; DB, WAL and SHM files are
-  enforced `0600`. SQLite uses WAL, `foreign_keys=ON`, `busy_timeout`, immediate
-  transactions and `secure_delete`.
+  enforced `0600` before migrations and again afterwards. Paths must be absolute,
+  symlinked DB/config files are rejected, and SQLite uses WAL, `foreign_keys=ON`,
+  `busy_timeout`, immediate transactions and `secure_delete`.
 - Desired connectivity is initialized once from `daemon.auto_connect`; later
   explicit connect/disconnect values always win and survive restarts. Last
   selected node is persisted and cleared when its node leaves the effective pool.
@@ -167,36 +170,48 @@ Updated: 2026-12-06
   at least one enabled subscription references it. Disabling a source or node
   removes it from the effective pool without destroying unrelated membership.
 - Refresh parses and validates the full payload before opening the commit
-  transaction. Empty/invalid/unsupported payloads retain the last known good
-  membership and record a sanitized error while preserving the last successful
-  refresh timestamp. All membership and node changes plus orphan collection and
-  last-selection invalidation commit atomically.
+  transaction. Empty, invalid, unsupported or partially invalid payloads retain
+  the last known good membership and record a sanitized error while preserving
+  the last successful refresh timestamp. All membership and node changes plus
+  orphan collection and last-selection invalidation commit atomically.
 - Parser accepts plain URI lists, base64 (standard/URL-safe, padded/raw) lists
-  and allowlisted Clash/Mihomo `proxies:` YAML. Unknown or security-affecting
-  keys are rejected with sanitized reasons; raw URIs never appear in errors.
+  and allowlisted Clash/Mihomo `proxies:` YAML. Unknown, transport-inapplicable
+  or security-affecting keys are rejected with sanitized reasons; YAML decoder
+  text and raw URIs never appear in errors.
 - VLESS/XHTTP/REALITY and Hysteria2 preserve SNI, ALPN order, fingerprints,
-  REALITY keys/short IDs, XHTTP mode/path/host and allowlisted XHTTP options;
-  Hysteria2 obfs, bandwidth and pinning options are preserved. Advanced options
-  that cannot be represented are rejected rather than dropped.
+  REALITY keys/short IDs/`spx`, XHTTP mode/path/host/extras, Hysteria2 obfs,
+  bandwidth and mapped advanced options. TUIC is represented as TCP and its
+  mapped options are preserved. Hysteria2 `pinSHA256`/`user:pass` and other
+  unrepresentable options are rejected rather than dropped. The exact handoff is
+  `docs/reports/parser-adapter-contract.md`.
 - `internal/config` provides strict YAML parsing, XDG overrides, documented
-  defaults, loopback-only SOCKS validation, duration strings, atomic `0600`
-  writes and a redacted view. `configs/config.sample.yaml` matches the defaults.
+  defaults, loopback-only SOCKS validation with strict bracket handling, duration
+  strings, atomic `0600` writes, enforced private existing files and a redacted
+  view. `core.max_nodes` (default 128) is distinct from
+  `subscriptions.max_nodes` (default 5000); the daemon must partition a larger
+  stored pool instead of failing it. `configs/config.sample.yaml` matches defaults.
 - Subscription fetching is context-aware, bounded by timeout, response size,
-  attempts, node count, line size and bounded concurrency. Errors and logs use
-  subscription IDs and redacted hosts only.
+  attempts, node count, line size and bounded concurrency. HTTPS→HTTP redirects
+  and invalid configured proxies fail closed; errors and logs use subscription IDs
+  and redacted hosts only.
 
 ## Open concerns / limitations (Stage 3)
 
 - No daemon scheduler is implemented here; refresh scheduling belongs to Stage 4.
   `Manager` exposes per-source and refresh-all operations for the daemon/RPC.
-- Shadowsocks plugins, Hysteria2 port hopping/ECH/realm, inline certificates,
-  TUIC beyond the mapped subset and other advanced options are rejected rather
-  than preserved; no runtime interoperability claim is made.
+- Shadowsocks plugins, Hysteria2 port hopping/ECH/realm/`pinSHA256`/`user:pass`,
+  inline certificates, unknown XHTTP keys and other unrepresentable options are
+  rejected rather than preserved; no runtime interoperability claim is made.
 - `RemoveSubscription` always preserves manual nodes (TASK pool rule); the
   `keep_manual_nodes` RPC flag is accepted but does not delete manual nodes.
-- Intentional empty subscriptions are treated as failed refreshes and retain the
-  last known good membership; disable/remove the source instead.
+- Intentional empty subscriptions and partially invalid payloads are treated as
+  failed refreshes and retain the last known good membership; disable/remove the
+  source instead.
 - SQLite migrations currently have no downgrade path; forward-only is intentional.
+- Stage 3 review remediation (P0-1/P0-2/P0-4/P1-1..P1-9 + tractable P2) is in
+  `docs/reports/stage-3.md`. Adapter-side allowlist/render agreement (P0-1/P0-3),
+  `core.max_nodes` factory wiring (P0-5) and `Node.Redacted` path/header retention
+  (P1-10, `internal/node`) remain cross-stage residuals.
 - Full repository `go test ./...` remains dependent on concurrently owned
   Stage 4/5 work; Stage 3 packages were verified explicitly.
 

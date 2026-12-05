@@ -13,7 +13,8 @@ import (
 )
 
 func (db *DB) ListNodes(ctx context.Context, includeDisabled bool) ([]storage.NodeRecord, error) {
-	query := `SELECT n.id, n.name, n.enabled, n.manual, n.imported_from, n.connection_json, n.created_at, n.updated_at
+	query := `SELECT n.id, n.name, n.enabled, n.manual, n.imported_from, n.connection_json, n.created_at, n.updated_at,
+		CASE WHEN ` + effectivePoolPredicate + ` THEN 1 ELSE 0 END
 		FROM nodes n`
 	if !includeDisabled {
 		query += ` WHERE ` + effectivePoolPredicate
@@ -62,7 +63,8 @@ func (db *DB) Pool(ctx context.Context) ([]node.Node, error) {
 }
 
 func (db *DB) GetNode(ctx context.Context, id node.ID) (storage.NodeRecord, error) {
-	row := db.sql.QueryRowContext(ctx, `SELECT n.id, n.name, n.enabled, n.manual, n.imported_from, n.connection_json, n.created_at, n.updated_at
+	row := db.sql.QueryRowContext(ctx, `SELECT n.id, n.name, n.enabled, n.manual, n.imported_from, n.connection_json, n.created_at, n.updated_at,
+		CASE WHEN `+effectivePoolPredicate+` THEN 1 ELSE 0 END
 		FROM nodes n WHERE n.id = ?`, string(id))
 	record, err := scanNode(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -130,10 +132,10 @@ func (db *DB) DeleteNode(ctx context.Context, id node.ID) (bool, error) {
 func scanNode(scanner interface{ Scan(...any) error }) (storage.NodeRecord, error) {
 	var record storage.NodeRecord
 	var id, name, importedFrom string
-	var enabled, manual int
+	var enabled, manual, inPool int
 	var connection []byte
 	var created, updated string
-	if err := scanner.Scan(&id, &name, &enabled, &manual, &importedFrom, &connection, &created, &updated); err != nil {
+	if err := scanner.Scan(&id, &name, &enabled, &manual, &importedFrom, &connection, &created, &updated, &inPool); err != nil {
 		return storage.NodeRecord{}, err
 	}
 	var conn node.Connection
@@ -148,6 +150,7 @@ func scanNode(scanner interface{ Scan(...any) error }) (storage.NodeRecord, erro
 		return storage.NodeRecord{}, fmt.Errorf("%w: stored node id does not match effective settings", storage.ErrInvalid)
 	}
 	record.Manual = manual == 1
+	record.InPool = inPool == 1
 	record.Node = node.Node{
 		ID:         node.ID(id),
 		Name:       name,

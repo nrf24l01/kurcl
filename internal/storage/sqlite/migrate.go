@@ -12,8 +12,10 @@ import (
 	"github.com/Technik12345/kurcl/migrations"
 )
 
-// LatestSchemaVersion is the schema version expected by this binary.
-const LatestSchemaVersion = migrations.Latest
+// LatestSchemaVersion is the schema version expected by this binary. It is a
+// variable because migrations.Latest is derived from the embedded file set at
+// startup so adding a migration cannot be forgotten.
+var LatestSchemaVersion = migrations.Latest
 
 type migrationFile struct {
 	version int

@@ -44,12 +44,11 @@ func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 	}
 
 	if path != ":memory:" {
-		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, fmt.Errorf("sqlite: create database directory: %w", err)
+		if !filepath.IsAbs(path) {
+			return nil, fmt.Errorf("sqlite: database path must be absolute")
 		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return nil, fmt.Errorf("sqlite: enforce private database directory: %w", err)
+		if err := preparePrivateDatabase(path); err != nil {
+			return nil, err
 		}
 	}
 
@@ -66,6 +65,13 @@ func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("sqlite: ping database: %w", err)
 	}
+	// Ping opens the database and may create WAL/SHM. Tighten every file
+	// before migrations so a crash or refused schema cannot leave secrets
+	// readable.
+	if err := store.enforcePrivateFiles(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := store.migrate(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -75,6 +81,63 @@ func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 		return nil, err
 	}
 	return store, nil
+}
+
+func preparePrivateDatabase(path string) error {
+	dir, err := ensurePrivateDir(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(dir, filepath.Base(path))
+	if existing, err := os.Lstat(target); err == nil {
+		if existing.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("sqlite: database path must not be a symlink")
+		}
+		if !existing.Mode().IsRegular() {
+			return fmt.Errorf("sqlite: database path must be a regular file")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("sqlite: inspect database path: %w", err)
+	} else {
+		file, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+		if err != nil {
+			return fmt.Errorf("sqlite: create private database file: %w", err)
+		}
+		if err := file.Close(); err != nil {
+			return fmt.Errorf("sqlite: close private database file: %w", err)
+		}
+	}
+	if err := os.Chmod(target, 0o600); err != nil {
+		return fmt.Errorf("sqlite: enforce private database file: %w", err)
+	}
+	return nil
+}
+
+// ensurePrivateDir creates dir if needed, resolves symlinks explicitly and
+// enforces 0700 on the resolved directory. Requiring an absolute path avoids
+// chmodding the process working directory.
+func ensurePrivateDir(dir string) (string, error) {
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("sqlite: database directory must be absolute")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("sqlite: create database directory: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("sqlite: resolve database directory: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("sqlite: inspect database directory: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("sqlite: database directory is not a directory")
+	}
+	if err := os.Chmod(resolved, 0o700); err != nil {
+		return "", fmt.Errorf("sqlite: enforce private database directory: %w", err)
+	}
+	return resolved, nil
 }
 
 // Close closes the underlying database handle.

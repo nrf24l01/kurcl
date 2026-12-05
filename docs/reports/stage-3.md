@@ -88,10 +88,12 @@ Normalization/preservation:
 - VLESS: UUID, flow, encryption, transport (tcp/ws/grpc/http/h2/xhttp/quic/kcp),
   XHTTP path/host/mode, headers, SNI, ALPN order, fingerprint, `allow_insecure`,
   REALITY public key/short ID/`spx`.
-- Hysteria2: escaped credentials, SNI, ALPN, `insecure`, `salamander`/`gecko`
-  obfuscation with password, up/down Mbps, pinning and mapped receive-window/cwnd
-  options.
-- VMess (base64 JSON), Trojan, Shadowsocks (SIP002 and legacy base64), TUIC.
+- Hysteria2: escaped single-password credentials, SNI, ALPN, `insecure`,
+  `salamander`/`gecko` obfuscation with password, up/down Mbps, and mapped
+  receive-window/cwnd/MTU/handshake/bbr options. `pinSHA256` and `user:pass`
+  authentication are rejected because the pinned backend cannot apply them.
+- VMess (base64 JSON), Trojan, Shadowsocks (SIP002 and legacy base64), TUIC
+  (represented as TCP, matching the adapter).
 - IPv6 brackets, percent-encoded userinfo/path/query, duplicate display names and
   canonical-ID deduplication.
 
@@ -231,7 +233,7 @@ Parser: `TestParseVLESSXHTTPRealityPreservesEffectiveOptions`,
 Subscription: `TestAddListRemoveSubscriptionRedactsURL`,
 `TestRefreshCommitsParsedNodesAndReportsCounts`,
 `TestRefreshRetainsLastKnownGoodOnEmptyOrInvalidPayload`,
-`TestRefreshPartialPayloadCommitsValidEntries`,
+`TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood`,
 `TestRefreshAllUsesBoundedConcurrency`,
 `TestAddManualNodeDeduplicatesAgainstSubscriptionNodes`,
 `TestHTTPFetcherRetriesBounded`,
@@ -267,11 +269,17 @@ Config: `TestDefaultMatchesTaskDefaults`, `TestLoadSampleConfigStrictly`,
 - Base64 detection only accepts decoded content that looks like a URI list or Clash
   document; arbitrary base64 text is rejected as unsupported.
 - Advanced options that the node model cannot represent are rejected explicitly
-  (Shadowsocks plugins, Hysteria2 port hopping/ECH, inline certificates, TUIC
-  options outside the mapped subset). This is intentional: no silent dropping.
+  (Shadowsocks plugins, Hysteria2 port hopping/ECH/`pinSHA256`/`user:pass`,
+  inline certificates, unknown XHTTP keys). This is intentional: no silent
+  dropping. Mapped common options (`udp`, `tfo`, `mptcp`, `ip-version`,
+  `interface-name`, `routing-mark`, `dialer-proxy`), `packetEncoding`, `spx`,
+  Hysteria2 advanced options and TUIC options are preserved and covered by the
+  parser→adapter contract.
 - Intentional empty subscriptions are not supported: an empty or entirely invalid
-  payload is a failed refresh and retains the last known good membership. To remove
-  all nodes from a source, disable or remove the source instead. The low-level
+  payload is a failed refresh and retains the last known good membership. A
+  partially invalid payload is also a failed refresh (fail closed) so a transient
+  malformed line cannot silently shrink a source. To remove all nodes from a
+  source, disable or remove the source instead. The low-level
   `ApplySubscriptionRefresh` can commit an empty membership for tests or explicit
   administrative actions.
 
@@ -281,12 +289,73 @@ Config: `TestDefaultMatchesTaskDefaults`, `TestLoadSampleConfigStrictly`,
 - Remote VLESS XHTTP/Hysteria2 interoperability is unverified. Parser support is not
   proof of working protocol support.
 - VMess/Trojan/Shadowsocks/TUIC mappings are unit-tested but not runtime-tested.
-- Hysteria2 `ports`/hop, ECH, realm and advanced XHTTP fields outside the mapped
-  subset are rejected rather than supported.
+- Hysteria2 `ports`/hop, ECH, realm, `pinSHA256`, `user:pass` and advanced XHTTP
+  fields outside the mapped subset are rejected rather than supported.
 - No database downgrade or schema repair tooling.
 - The `keep_manual_nodes` RPC flag does not delete manual nodes (see decisions).
 - Full repository build/test/vet/race remains blocked by concurrently owned stages
   until they land; Stage 3 packages pass explicitly.
+
+## Review remediation (2026-12-06)
+
+Independent review: `docs/reports/stage-3-review.md` (reviewed `653194e`).
+Fixed in Stage 3-owned packages only; no adapter/app/daemon/TUI edits.
+
+| Review ID | Fix / evidence |
+|---|---|
+| P0-1 | Added `docs/reports/parser-adapter-contract.md` and `internal/subscription/parser/contract_test.go`, which parses every fixture, validates each node, and asserts no `Extra` key is outside the declared parser→adapter contract. Parser now emits only mapped common options (`udp`, `tfo`, `mptcp`, `ip-version`, `interface-name`, `routing-mark`, `dialer-proxy`), `packetEncoding`, `spx`, Hysteria2 advanced options, TUIC options and XHTTP extras. Adapter-side allowlist/render remains Stage 2-owned. |
+| P0-2 | TUIC is represented as `TransportTCP` in both URI and Clash parsers, matching the adapter; `contract_test.go` asserts TUIC/Hysteria2 use TCP. |
+| P0-3 | Stage 3 side: parser no longer emits options the adapter does not accept. `Supports`-implies-render is enforced by the Stage 2 adapter tests (out of Stage 3 scope). |
+| P0-4 | `applyTransport` is now a strict per-transport allowlist (`transportAllowedOptions`). `quicSecurity`, `key`, `seed`, `headerType`, `serviceName`, `mode`, `extra` and XHTTP direct keys are rejected on transports where they do not apply. Tests: `TestApplyTransportRejectsInapplicableParameters`, `TestApplyTransportAcceptsApplicableParameters`. |
+| P0-5 | Added `core.max_nodes` (default 128, validated 1–100000) to config and `configs/config.sample.yaml`; documented that the stored pool may exceed the runtime cap and must be partitioned by the daemon. Adapter wiring via `FactoryConfig`/`Capabilities.MaxNodes` is Stage 2/app-owned. |
+| P1-1 | Hysteria2 `user:pass` userinfo is rejected as not representable; single-password form remains supported. Tests: `TestParseHysteria2RejectsUserPassUserinfo`, `TestParserAdapterContractFixtures`. |
+| P1-2 | YAML decoder errors are converted to a safe category plus optional line number; offending backtick scalars are redacted. Manager errors and logs no longer carry YAML scalars. Tests: `TestParseClashDoesNotEchoSecretScalars`, `TestParseClashYAMLTypeErrorHasSafeCategory`, `TestParseClashDoesNotEchoSecretInSyntaxError`, `TestRefreshYAMLErrorDoesNotLeakSecretScalars`. |
+| P1-3 | `socks5.listen` parsing now requires a bare literal or exactly one matched bracket pair around IPv6; malformed/nested brackets are rejected and `Address` preserves explicit brackets. Tests: `TestSocksListenRejectsMalformedBrackets`, `TestSocksListenAcceptsBracketedIPv6`. |
+| P1-4 | SQLite requires an absolute path, resolves and enforces the parent directory `0700`, creates/chmods the DB file `0600` before opening, and tightens DB/WAL/SHM before and after migrations. Symlinked DB paths are rejected. Tests: `TestOpenRequiresAbsolutePath`, `TestOpenRejectsSymlinkDatabase`, `TestOpenTightensExistingDatabaseBeforeSchemaChecks`, `TestOpenCreatesPrivateWALFiles`. |
+| P1-5 | Redirect policy rejects HTTPS→HTTP downgrade, non-HTTP(S) schemes and >5 hops before the target is contacted. Tests: `TestHTTPFetcherRejectsHTTPSDowngradeRedirect`, `TestHTTPFetcherRejectsUnsupportedRedirectScheme`. |
+| P1-6 | `NewHTTPFetcherChecked` validates a configured SOCKS5 proxy; invalid proxy configuration fails every fetch and never falls back to direct. `NewHTTPFetcher` retains its signature but returns a fail-closed fetcher. Test: `TestHTTPFetcherRejectsInvalidProxyConfiguration`. |
+| P1-7 | `Load` requires an absolute, non-symlink regular file, enforces `0600` on it and `0700` on the resolved parent before reading; oversized files are rejected by stat before reading. `WriteFile` rejects symlinks and relative paths. Tests: `TestLoadEnforcesPrivateExistingConfigAndParent`, `TestLoadRejectsSymlinkConfig`, `TestLoadAndWriteRequireAbsolutePaths`, `TestWriteFileRejectsSymlinkTarget`, `TestLoadRejectsOversizedFileBeforeReading`. |
+| P1-8 | Migration `0003_health_in_progress.sql` adds a separate in-progress table. A completed result never overwrites the in-progress marker; an in-progress record never overwrites the last completed state; a later completed result clears the marker. `ListHealth` returns both with `InProgress` set. Test: `TestHealthInProgressIsIndependentOfLastCompleted`. |
+| P1-9 | Refresh now fails closed when any entry is rejected; the last known good membership is retained. Test: `TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood`. |
+| P1-10 | Out of Stage 3 scope (`internal/node` is Stage 1-owned). Recorded as a cross-stage residual. |
+| P2 | Typed SQLite unique-constraint detection; bounded keyed refresh locks (`TestKeyedLockerReleasesEntries`); `migrations.Latest` derived from embedded files; config stat-before-read; case-insensitive `vmess://`; UTF-8 BOM handling; Clash transport text control-character validation; `NodeRecord.InPool` reports effective-pool eligibility (`TestNodeRecordReportsEffectivePoolMembership`); `SetLastSelectedNode` rejects nodes outside the pool (`TestSetLastSelectedNodeRequiresPoolMember`). |
+
+### Remediation verification (exact output)
+
+```text
+$ go build ./internal/config ./internal/storage/... ./internal/subscription/...
+exit 0
+
+$ go test -count=1 -timeout 90s ./internal/config ./internal/storage/... ./internal/subscription/...
+?   	github.com/Technik12345/kurcl/internal/storage	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/storage/sqlite	0.304s
+ok  	github.com/Technik12345/kurcl/internal/subscription	0.397s
+ok  	github.com/Technik12345/kurcl/internal/subscription/parser	0.036s
+ok  	github.com/Technik12345/kurcl/internal/config	0.028s
+
+$ go vet ./internal/config ./internal/storage/... ./internal/subscription/...
+exit 0 (no output)
+
+$ go test -race -count=1 -timeout 180s ./internal/config ./internal/storage/... ./internal/subscription/...
+ok  	github.com/Technik12345/kurcl/internal/config	1.021s
+?   	github.com/Technik12345/kurcl/internal/storage	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/storage/sqlite	1.860s
+ok  	github.com/Technik12345/kurcl/internal/subscription	1.782s
+ok  	github.com/Technik12345/kurcl/internal/subscription/parser	1.032s
+```
+
+Repository-wide `go build ./...` is still blocked by concurrent WIP
+(`internal/app` undefined `debugDumpGoroutines`), not by Stage 3 packages.
+
+### Residual after remediation
+
+- Adapter-side P0-1/P0-3 (allowlist/render agreement) and P0-5 factory wiring are
+  Stage 2/app-owned; the contract document and parser tests define the required
+  behavior.
+- `Node.Redacted` path/header retention (P1-10) is `internal/node`, Stage 1-owned.
+- `url.ParseQuery` still decodes `+` as space in URI query values; providers must
+  percent-encode `+` in credentials. Documented, not changed, because raw `+` is
+  ambiguous in query syntax.
 
 ## Commit
 

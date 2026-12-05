@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -28,10 +29,13 @@ type DaemonConfig struct {
 }
 
 // CoreConfig selects a backend by ID and gives its executable path. Kurcl never
-// downloads or executes an unverified binary.
+// downloads or executes an unverified binary. MaxNodes is the maximum runtime
+// pool the core accepts; the subscription pool may be larger and must be
+// partitioned by the daemon rather than failing the whole pool.
 type CoreConfig struct {
-	Type   string `yaml:"type"`
-	Binary string `yaml:"binary"`
+	Type     string `yaml:"type"`
+	Binary   string `yaml:"binary"`
+	MaxNodes int    `yaml:"max_nodes"`
 }
 
 // SOCKS5Config is the application listener. Only loopback bindings are allowed
@@ -41,9 +45,21 @@ type SOCKS5Config struct {
 	Port   int    `yaml:"port"`
 }
 
-// Address returns host:port, bracketing IPv6 literals.
+// Address returns host:port, bracketing IPv6 literals. A valid single bracket
+// pair around an IPv6 literal is accepted and normalized; validation rejects
+// malformed brackets before Address is used.
 func (c SOCKS5Config) Address() string {
-	return net.JoinHostPort(c.Listen, fmt.Sprintf("%d", c.Port))
+	host := c.Listen
+	if normalized, err := normalizeListenHost(c.Listen); err == nil {
+		host = normalized
+		// Preserve explicit IPv6 brackets when the caller wrote them, even if
+		// net canonicalizes an IPv4-mapped address to dotted form.
+		trimmed := strings.TrimSpace(c.Listen)
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			host = trimmed[1 : len(trimmed)-1]
+		}
+	}
+	return net.JoinHostPort(host, fmt.Sprintf("%d", c.Port))
 }
 
 // SelectorConfig configures the backend-neutral sticky selector.
@@ -112,8 +128,9 @@ func Default() Config {
 	return Config{
 		Daemon: DaemonConfig{AutoConnect: true},
 		Core: CoreConfig{
-			Type:   "mihomo",
-			Binary: "/usr/bin/mihomo",
+			Type:     "mihomo",
+			Binary:   "/usr/bin/mihomo",
+			MaxNodes: 128,
 		},
 		SOCKS5: SOCKS5Config{Listen: "127.0.0.1", Port: 1080},
 		Selector: SelectorConfig{

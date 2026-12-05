@@ -64,7 +64,18 @@ func TestDefaultMatchesTaskDefaults(t *testing.T) {
 }
 
 func TestLoadSampleConfigStrictly(t *testing.T) {
-	path := filepath.Join("..", "..", "configs", "config.sample.yaml")
+	source, err := filepath.Abs(filepath.Join("..", "..", "configs", "config.sample.yaml"))
+	if err != nil {
+		t.Fatalf("Abs() error = %v", err)
+	}
+	data, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatalf("ReadFile(sample) error = %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load(sample) error = %v", err)

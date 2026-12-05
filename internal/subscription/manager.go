@@ -47,7 +47,7 @@ func New(store storage.Store, fetcher Fetcher, opts Options) (*Manager, error) {
 		fetcher: fetcher,
 		opts:    opts,
 		logger:  logger,
-		locks:   keyedLocker{locks: make(map[string]*sync.Mutex)},
+		locks:   keyedLocker{locks: make(map[string]*keyedLock)},
 	}, nil
 }
 
@@ -312,6 +312,13 @@ func (m *Manager) fetchAndParse(ctx context.Context, sub storage.Subscription) (
 	if len(parsed.Nodes) == 0 {
 		return parser.Result{}, fmt.Errorf("parse failed: no valid nodes")
 	}
+	// Fail closed on any rejected entry. A transiently malformed line must not
+	// silently shrink a source or drop previously good nodes; the last known
+	// good membership is retained until a fully valid payload arrives.
+	if len(parsed.Rejected) > 0 {
+		return parser.Result{}, fmt.Errorf("parse failed: %d rejected entries; first: %s",
+			len(parsed.Rejected), parsed.Rejected[0].Error())
+	}
 	for i := range parsed.Nodes {
 		parsed.Nodes[i].Metadata = nodeMetadata(sub.ID)
 	}
@@ -360,20 +367,35 @@ func randomID() string {
 
 type keyedLocker struct {
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]*keyedLock
+}
+
+type keyedLock struct {
+	mu   sync.Mutex
+	refs int
 }
 
 func (k *keyedLocker) Lock(key string) func() {
 	k.mu.Lock()
 	if k.locks == nil {
-		k.locks = make(map[string]*sync.Mutex)
+		k.locks = make(map[string]*keyedLock)
 	}
 	lock, ok := k.locks[key]
 	if !ok {
-		lock = &sync.Mutex{}
+		lock = &keyedLock{}
 		k.locks[key] = lock
 	}
+	lock.refs++
 	k.mu.Unlock()
-	lock.Lock()
-	return lock.Unlock
+
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		k.mu.Lock()
+		lock.refs--
+		if lock.refs == 0 {
+			delete(k.locks, key)
+		}
+		k.mu.Unlock()
+	}
 }

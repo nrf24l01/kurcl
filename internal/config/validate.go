@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net"
 	"net/url"
 	"strings"
 )
@@ -16,14 +15,13 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Core.Binary) == "" {
 		return fmt.Errorf("core.binary must not be empty")
 	}
-
-	listen := strings.TrimSpace(c.SOCKS5.Listen)
-	if listen == "" {
-		return fmt.Errorf("socks5.listen must not be empty")
+	if c.Core.MaxNodes < 1 || c.Core.MaxNodes > 100000 {
+		return fmt.Errorf("core.max_nodes must be between 1 and 100000")
 	}
-	ip := net.ParseIP(strings.Trim(listen, "[]"))
-	if ip == nil {
-		return fmt.Errorf("socks5.listen must be a literal loopback IP address")
+
+	ip, err := parseListenIP(c.SOCKS5.Listen)
+	if err != nil {
+		return err
 	}
 	if !ip.IsLoopback() {
 		return fmt.Errorf("socks5.listen must be loopback; non-loopback bindings require authentication that is not implemented")

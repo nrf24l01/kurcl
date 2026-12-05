@@ -86,7 +86,14 @@ func (db *DB) SetLastSelectedNode(ctx context.Context, id node.ID) error {
 		}
 		return nil
 	}
-	_, err := db.sql.ExecContext(ctx, `INSERT INTO daemon_state(key, value, updated_at) VALUES(?, ?, ?)
+	inPool, err := nodeInEffectivePool(ctx, db.sql, id)
+	if err != nil {
+		return err
+	}
+	if !inPool {
+		return fmt.Errorf("%w: selected node is not in the effective pool", storage.ErrInvalid)
+	}
+	_, err = db.sql.ExecContext(ctx, `INSERT INTO daemon_state(key, value, updated_at) VALUES(?, ?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
 		keyLastSelectedNode, string(id), formatTime(time.Now()))
 	if err != nil {

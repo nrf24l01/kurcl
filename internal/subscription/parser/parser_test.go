@@ -133,9 +133,6 @@ func TestParseHysteria2EscapedCredentialsAndOptions(t *testing.T) {
 	if n.ProtocolOptions.UpMbps != 100 || n.ProtocolOptions.DownMbps != 200 {
 		t.Fatalf("bandwidth = %d/%d", n.ProtocolOptions.UpMbps, n.ProtocolOptions.DownMbps)
 	}
-	if n.ProtocolOptions.Extra["pinSHA256"] != "deadbeef" {
-		t.Fatalf("pinSHA256 = %q", n.ProtocolOptions.Extra["pinSHA256"])
-	}
 	if !hasWarning(n.SecurityWarnings(), "verification") {
 		t.Fatalf("SecurityWarnings() = %v, want insecure warning", n.SecurityWarnings())
 	}

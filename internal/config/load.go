@@ -15,8 +15,12 @@ import (
 const MaxConfigBytes = 1 << 20
 
 // Load reads and strictly validates a configuration file. Missing files are an
-// error; use LoadOrCreate for first-run behavior.
+// error; use LoadOrCreate for first-run behavior. Existing config and parent
+// permissions are enforced to 0600/0700 before the file is read.
 func Load(path string) (Config, error) {
+	if err := enforcePrivateConfig(path); err != nil {
+		return Config{}, err
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, fmt.Errorf("read config: %w", err)
@@ -109,17 +113,23 @@ func WriteFile(path string, cfg Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("config path must be absolute")
+	}
+	if existing, err := os.Lstat(path); err == nil && existing.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("config path must not be a symlink")
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect config path: %w", err)
+	}
 	data, err := cfg.Marshal()
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
+	dir, err := ensurePrivateDir(filepath.Dir(path))
+	if err != nil {
+		return err
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return fmt.Errorf("enforce private config directory: %w", err)
-	}
+	target := filepath.Join(dir, filepath.Base(path))
 	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temporary config: %w", err)
@@ -145,11 +155,11 @@ func WriteFile(path string, cfg Config) error {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("close temporary config: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := os.Rename(tmpName, target); err != nil {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("replace config: %w", err)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	if err := os.Chmod(target, 0o600); err != nil {
 		return fmt.Errorf("enforce private config permissions: %w", err)
 	}
 	if dirHandle, err := os.Open(dir); err == nil {
@@ -157,4 +167,59 @@ func WriteFile(path string, cfg Config) error {
 		_ = dirHandle.Close()
 	}
 	return nil
+}
+
+func enforcePrivateConfig(path string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("config path must be absolute")
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("config path must not be a symlink")
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("config path must be a regular file")
+	}
+	if info.Size() > MaxConfigBytes {
+		return fmt.Errorf("config exceeds %d bytes", MaxConfigBytes)
+	}
+	if _, err := ensurePrivateDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	if info.Mode().Perm() != 0o600 {
+		if err := os.Chmod(path, 0o600); err != nil {
+			return fmt.Errorf("enforce private config permissions: %w", err)
+		}
+	}
+	return nil
+}
+
+// ensurePrivateDir creates dir if needed, resolves symlinks explicitly and
+// enforces 0700 on the resolved directory. Requiring an absolute path avoids
+// chmodding the process working directory.
+func ensurePrivateDir(dir string) (string, error) {
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("directory must be absolute")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create private directory: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve private directory: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("inspect private directory: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("private path is not a directory")
+	}
+	if err := os.Chmod(resolved, 0o700); err != nil {
+		return "", fmt.Errorf("enforce private directory permissions: %w", err)
+	}
+	return resolved, nil
 }
