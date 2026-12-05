@@ -248,7 +248,13 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		s.dispatch(now)
 
 		s.mu.Lock()
-		wait, _ := s.nextWaitLocked(now)
+		wait, blocked := s.nextWaitLocked(now)
+		if blocked && wait > s.cfg.ActiveInterval {
+			// Capacity-blocked work is normally released by a finish wake; cap
+			// the sleep so a missed wake can never stall the loop for a standby
+			// interval.
+			wait = s.cfg.ActiveInterval
+		}
 		deadline := now.Add(wait)
 		s.expectedWake = deadline
 		s.mu.Unlock()
