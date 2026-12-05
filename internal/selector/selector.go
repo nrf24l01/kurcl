@@ -37,9 +37,16 @@ type rankedCandidate struct {
 // is retained until explicit reconnect/invalidation, failure threshold or
 // removal from the eligible candidate set.
 //
-// Connect and Invalidate are serialized. ObserveConnectivity may run concurrently
-// but uses the active generation and freshness metadata to discard obsolete or
-// in-progress results.
+// Consistency model:
+//   - Connect rounds are single-flight via roundLock.
+//   - Every operation that mutates the production core or publishes/clears the
+//     active node (Connect apply/publish/reject, ObserveConnectivity failover,
+//     Invalidate) holds opsSem. This serializes Select/Selected/Verify/Reject
+//     with publication and fail-closed cleanup.
+//   - ObserveConnectivity calls are additionally serialized by observeMu so
+//     failure counters are not lost to concurrent observers.
+//   - The active generation is re-checked while holding the same state lock that
+//     publishes it (publish), so an invalidated round cannot become active.
 type Selector struct {
 	cfg      Config
 	core     core.Core
@@ -47,9 +54,12 @@ type Selector struct {
 	verifier PathVerifier
 	clock    Clock
 
-	// roundLock is a context-aware single-flight gate for Connect. It is a
-	// buffered channel so waiting callers can honor cancellation.
+	// roundLock is a context-aware single-flight gate for Connect.
 	roundLock chan struct{}
+	// opsSem serializes production-core mutations and publish/clear state.
+	opsSem chan struct{}
+	// observeMu serializes health observations so failure counters are coherent.
+	observeMu sync.Mutex
 
 	mu                  sync.Mutex
 	active              node.ID
@@ -88,6 +98,7 @@ func New(cfg Config, deps Deps) (*Selector, error) {
 		verifier:            deps.Verifier,
 		clock:               clock,
 		roundLock:           make(chan struct{}, 1),
+		opsSem:              make(chan struct{}, 1),
 		consecutiveFailures: make(map[node.ID]int),
 		cooldowns:           make(map[node.ID]cooldownState),
 	}, nil
@@ -120,9 +131,11 @@ func (s *Selector) Cooldown(id node.ID) (time.Time, bool) {
 
 // Invalidate cancels any in-flight selection round, clears confirmation and
 // fails production traffic closed using a bounded detached cleanup context.
+// It serializes with Connect and ObserveConnectivity core mutations.
 func (s *Selector) Invalidate(ctx context.Context) error {
 	s.mu.Lock()
 	s.roundGen++
+	invalidatedGen := s.roundGen
 	cancel := s.roundCancel
 	s.clearActiveLocked()
 	s.mu.Unlock()
@@ -131,25 +144,41 @@ func (s *Selector) Invalidate(ctx context.Context) error {
 		cancel()
 	}
 
-	// Wait briefly for an in-flight Connect to observe cancellation and exit.
-	waitCtx, cancelWait := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.RejectTimeout)
-	defer cancelWait()
-	if err := s.acquireRound(waitCtx); err == nil {
-		defer s.releaseRound()
-		s.mu.Lock()
-		s.roundCancel = nil
-		s.mu.Unlock()
+	cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.RejectTimeout)
+	defer cancelCleanup()
+
+	// Block new Connect rounds and wait for the invalidated round to stop probing.
+	if err := s.acquireRound(cleanupCtx); err != nil {
+		// The old round is invalidated and cannot publish. Best-effort fail-closed
+		// reject, serialized with any core operation still in flight.
+		return s.rejectBounded(ctx)
 	}
-	// Even if the round did not exit in time, Connect re-checks its generation
-	// before publishing and rejects fail-closed on the way out.
-	return s.rejectBounded(ctx)
+	defer s.releaseRound()
+
+	opCtx, cancelOp := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.RejectTimeout)
+	defer cancelOp()
+	if err := s.acquireOps(opCtx); err != nil {
+		return err
+	}
+	defer s.releaseOps()
+
+	s.mu.Lock()
+	if s.roundGen == invalidatedGen {
+		s.roundCancel = nil
+	}
+	s.mu.Unlock()
+	return s.core.Reject(opCtx)
 }
 
 // ObserveConnectivity updates active-node failure accounting. Status is
-// authoritative; stale, in-progress and obsolete-generation results are ignored.
-// Standby results never preempt the active node. Reaching the threshold rejects
-// traffic and clears confirmation; the caller must run a new Connect round.
+// authoritative; missing-timestamp, stale, in-progress and obsolete-generation
+// results are ignored. Standby results never preempt the active node. Reaching
+// the threshold performs failover while holding opsSem, and invalidates any
+// in-flight Connect before rejecting production traffic.
 func (s *Selector) ObserveConnectivity(ctx context.Context, id node.ID, result ConnectivityResult) (FailureDecision, error) {
+	s.observeMu.Lock()
+	defer s.observeMu.Unlock()
+
 	now := s.clock.Now()
 	s.mu.Lock()
 	decision := FailureDecision{NodeID: id}
@@ -159,8 +188,15 @@ func (s *Selector) ObserveConnectivity(ctx context.Context, id node.ID, result C
 		s.mu.Unlock()
 		return decision, nil
 	}
+	genAtCheck := s.activeGen
 	decision.ConsecutiveFailures = s.consecutiveFailures[id]
-	if result.Generation != 0 && result.Generation != s.activeGen {
+	if result.At.IsZero() {
+		decision.Ignored = true
+		decision.IgnoreReason = "missing observation timestamp"
+		s.mu.Unlock()
+		return decision, nil
+	}
+	if result.Generation != 0 && result.Generation != genAtCheck {
 		decision.Ignored = true
 		decision.IgnoreReason = "obsolete selection generation"
 		s.mu.Unlock()
@@ -172,25 +208,23 @@ func (s *Selector) ObserveConnectivity(ctx context.Context, id node.ID, result C
 		s.mu.Unlock()
 		return decision, nil
 	}
-	if !result.At.IsZero() {
-		if result.At.After(now) {
-			decision.Ignored = true
-			decision.IgnoreReason = "future timestamp"
-			s.mu.Unlock()
-			return decision, nil
-		}
-		if result.At.Before(s.activeSince) {
-			decision.Ignored = true
-			decision.IgnoreReason = "result predates active selection"
-			s.mu.Unlock()
-			return decision, nil
-		}
-		if now.Sub(result.At) > s.cfg.MaxResultAge {
-			decision.Ignored = true
-			decision.IgnoreReason = "stale result"
-			s.mu.Unlock()
-			return decision, nil
-		}
+	if result.At.After(now) {
+		decision.Ignored = true
+		decision.IgnoreReason = "future timestamp"
+		s.mu.Unlock()
+		return decision, nil
+	}
+	if result.At.Before(s.activeSince) {
+		decision.Ignored = true
+		decision.IgnoreReason = "result predates active selection"
+		s.mu.Unlock()
+		return decision, nil
+	}
+	if now.Sub(result.At) > s.cfg.MaxResultAge {
+		decision.Ignored = true
+		decision.IgnoreReason = "stale result"
+		s.mu.Unlock()
+		return decision, nil
 	}
 
 	success, ignored := classifyConnectivity(result)
@@ -213,23 +247,52 @@ func (s *Selector) ObserveConnectivity(ctx context.Context, id node.ID, result C
 		s.mu.Unlock()
 		return decision, nil
 	}
+	s.mu.Unlock()
+
+	// The threshold path mutates production routing. Serialize it with Connect
+	// publication and every other core mutation. The wait is bounded so a stuck
+	// core operation cannot block health observation indefinitely.
+	opsCtx, cancelOps := context.WithTimeout(ctx, s.cfg.RejectTimeout)
+	defer cancelOps()
+	if err := s.acquireOps(opsCtx); err != nil {
+		return decision, err
+	}
+	defer s.releaseOps()
+
+	s.mu.Lock()
+	if s.active != id || s.activeGen != genAtCheck {
+		decision.Ignored = true
+		decision.IgnoreReason = "selection changed before failover"
+		decision.ConsecutiveFailures = s.consecutiveFailures[id]
+		if s.active != id {
+			s.consecutiveFailures[id] = 0
+			decision.ConsecutiveFailures = 0
+		}
+		s.mu.Unlock()
+		return decision, nil
+	}
+	s.roundGen++
+	cancel := s.roundCancel
 	s.clearActiveLocked()
 	s.consecutiveFailures[id] = 0
 	s.cooldownLocked(id, now)
 	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 
-	decision.Failover = true
-	if err := s.rejectBounded(ctx); err != nil {
+	if err := s.rejectWhileHeld(ctx); err != nil {
 		return decision, err
 	}
+	decision.Failover = true
 	decision.FailClosed = true
 	return decision, nil
 }
 
-// Connect runs a bounded fresh selection round, confirms the winner through the
-// core and verifies the production path. Production is rejected before probing.
-// Concurrent calls are serialized; a newer Invalidate cancels the round and
-// prevents an obsolete result from being published.
+// Connect runs a selection round bounded end-to-end by Config.SelectionTimeout:
+// probe, select, confirmation, production-path verification and publication.
+// Production is rejected before probing. Concurrent calls are serialized; a
+// newer Invalidate or Observe failover invalidates the round.
 func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome, error) {
 	if err := ctx.Err(); err != nil {
 		return Outcome{FailClosed: false}, contextError("selector.Connect", err)
@@ -239,17 +302,18 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 	}
 	defer s.releaseRound()
 
+	roundCtx, cancelRound := context.WithTimeout(ctx, s.cfg.SelectionTimeout)
+	defer cancelRound()
+
 	s.mu.Lock()
 	s.roundGen++
 	gen := s.roundGen
-	roundCtx, cancelRound := context.WithCancel(ctx)
 	s.roundCancel = cancelRound
 	s.clearActiveLocked()
 	s.mu.Unlock()
 
 	outcome := Outcome{State: OutcomeNoAvailableNodes, FailClosed: true, Generation: gen}
 	defer func() {
-		cancelRound()
 		s.mu.Lock()
 		if s.roundGen == gen {
 			s.roundCancel = nil
@@ -257,9 +321,16 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 		s.mu.Unlock()
 	}()
 
-	if err := s.rejectBounded(ctx); err != nil {
+	if err := s.rejectBounded(roundCtx); err != nil {
 		outcome.FailClosed = false
+		outcome.Incomplete = roundCtx.Err() != nil
+		outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
 		return outcome, err
+	}
+	if err := roundCtx.Err(); err != nil {
+		outcome.Incomplete = true
+		outcome.DeadlineExceeded = errors.Is(err, context.DeadlineExceeded)
+		return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
 	}
 
 	now := s.clock.Now()
@@ -291,145 +362,160 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 
 	probes, incomplete, err := s.probeRound(roundCtx, eligible)
 	outcome.Incomplete = incomplete
-	outcome.DeadlineExceeded = incomplete
 	if err != nil {
 		outcome.Attempts = attempts
-		if ctx.Err() != nil {
-			return outcome, contextError("selector.Connect", ctx.Err())
-		}
 		if !s.roundCurrent(gen) {
+			_ = s.rejectBounded(roundCtx)
 			return outcome, contextError("selector.Connect", context.Canceled)
 		}
-		return outcome, err
-	}
-	if err := ctx.Err(); err != nil {
-		outcome.Attempts = attempts
-		return outcome, contextError("selector.Connect", err)
+		outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+		return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
 	}
 	if !s.roundCurrent(gen) {
 		outcome.Attempts = attempts
+		_ = s.rejectBounded(roundCtx)
 		return outcome, contextError("selector.Connect", context.Canceled)
 	}
 
 	candidatesWithFreshProbes := make([]probeOutcome, 0, len(probes))
-	for _, outcome := range probes {
-		if outcome.incomplete {
+	for _, probe := range probes {
+		if probe.incomplete {
 			reason := "selection round deadline reached before probe completed"
-			if outcome.notStarted {
+			if probe.notStarted {
 				reason = "not probed before selection round deadline"
 			}
 			attempts = append(attempts, Attempt{
-				NodeID: outcome.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
+				NodeID: probe.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
 			})
 			continue
 		}
-		if outcome.err != nil {
-			attempts = append(attempts, Attempt{NodeID: outcome.node.ID, Stage: AttemptProbe, Reason: outcome.err.Error()})
-			s.cooldown(outcome.node.ID)
+		if probe.err != nil {
+			attempts = append(attempts, Attempt{NodeID: probe.node.ID, Stage: AttemptProbe, Reason: probe.err.Error()})
+			s.cooldown(probe.node.ID)
 			continue
 		}
-		switch outcome.probe.Connectivity {
+		switch probe.probe.Connectivity {
 		case HealthHealthy, HealthDegraded:
-			candidatesWithFreshProbes = append(candidatesWithFreshProbes, outcome)
+			candidatesWithFreshProbes = append(candidatesWithFreshProbes, probe)
 		default:
-			reason := outcome.probe.Failure
+			reason := probe.probe.Failure
 			if reason == "" {
 				reason = "probe unhealthy"
 			}
-			attempts = append(attempts, Attempt{NodeID: outcome.node.ID, Stage: AttemptProbe, Reason: reason})
-			s.cooldown(outcome.node.ID)
+			attempts = append(attempts, Attempt{NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason})
+			s.cooldown(probe.node.ID)
 		}
 	}
+	outcome.Attempts = attempts
+
 	if len(candidatesWithFreshProbes) == 0 {
-		outcome.Attempts = attempts
+		if incomplete && errors.Is(roundCtx.Err(), context.DeadlineExceeded) {
+			outcome.DeadlineExceeded = true
+			return outcome, contextError("selector.Connect", context.DeadlineExceeded)
+		}
 		return outcome, nil
+	}
+	if incomplete && roundCtx.Err() != nil {
+		// The overall budget is exhausted; applying/verifying would exceed the
+		// documented round deadline.
+		outcome.Incomplete = true
+		outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+		return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
 	}
 
 	ranked := s.rank(candidatesWithFreshProbes, s.clock.Now())
-	outcome.Attempts = attempts
 	for _, candidate := range ranked {
 		if err := ctx.Err(); err != nil {
 			return outcome, contextError("selector.Connect", err)
 		}
-		if !s.roundCurrent(gen) {
-			_ = s.rejectBounded(ctx)
-			return outcome, contextError("selector.Connect", context.Canceled)
+		if err := s.acquireOps(roundCtx); err != nil {
+			outcome.Incomplete = true
+			outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+			_ = s.rejectBounded(roundCtx)
+			return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
 		}
-		if err := s.core.Select(ctx, candidate.node.ID); err != nil {
-			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptSelect, err.Error()); rejectErr != nil {
-				return outcome, rejectErr
-			}
-			if err := ctx.Err(); err != nil {
-				return outcome, contextError("selector.Connect", err)
-			}
-			continue
-		}
-		if !s.roundCurrent(gen) {
-			_ = s.rejectBounded(ctx)
-			return outcome, contextError("selector.Connect", context.Canceled)
-		}
-		selection, err := s.core.Selected(ctx)
-		if err == nil && selection.NodeID != candidate.node.ID {
-			err = core.NewError(core.ErrorKindUnavailable, "selector.Connect", nil,
-				fmt.Sprintf("confirmation mismatch: selected %q, requested %q", selection.NodeID, candidate.node.ID))
-		}
-		if err != nil {
-			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptConfirm, err.Error()); rejectErr != nil {
-				return outcome, rejectErr
-			}
-			if err := ctx.Err(); err != nil {
-				return outcome, contextError("selector.Connect", err)
-			}
-			continue
-		}
-		if err := s.verifier.Verify(ctx, selection); err != nil {
-			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptVerify, err.Error()); rejectErr != nil {
-				return outcome, rejectErr
-			}
-			if err := ctx.Err(); err != nil {
-				return outcome, contextError("selector.Connect", err)
-			}
-			continue
-		}
-		if !s.roundCurrent(gen) {
-			_ = s.rejectBounded(ctx)
-			return outcome, contextError("selector.Connect", context.Canceled)
+		stale := !s.roundCurrent(gen)
+		if stale || roundCtx.Err() != nil {
+			_ = s.rejectWhileHeld(roundCtx)
+			s.releaseOps()
+			outcome.Incomplete = true
+			outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+			return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
 		}
 
-		s.mu.Lock()
-		s.active = candidate.node.ID
-		s.activeGen = gen
-		s.activeSince = s.clock.Now()
-		s.consecutiveFailures[candidate.node.ID] = 0
-		delete(s.cooldowns, candidate.node.ID)
-		s.mu.Unlock()
-		outcome.State = OutcomeConnected
-		outcome.NodeID = candidate.node.ID
-		outcome.FailClosed = false
-		outcome.Attempts = append(outcome.Attempts, Attempt{
-			NodeID: candidate.node.ID, Stage: AttemptSuccess, FailClosed: false,
-		})
-		return outcome, nil
+		stage := AttemptSelect
+		err := s.core.Select(roundCtx, candidate.node.ID)
+		var selection core.Selection
+		if err == nil {
+			stage = AttemptConfirm
+			selection, err = s.core.Selected(roundCtx)
+			if err == nil && selection.NodeID != candidate.node.ID {
+				err = core.NewError(core.ErrorKindUnavailable, "selector.Connect", nil,
+					fmt.Sprintf("confirmation mismatch: selected %q, requested %q", selection.NodeID, candidate.node.ID))
+			}
+		}
+		if err == nil {
+			stage = AttemptVerify
+			err = s.verifier.Verify(roundCtx, selection)
+		}
+
+		if err == nil {
+			if !s.publish(gen, candidate.node.ID) {
+				_ = s.rejectWhileHeld(roundCtx)
+				s.releaseOps()
+				outcome.Incomplete = true
+				outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+				return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
+			}
+			s.releaseOps()
+			outcome.State = OutcomeConnected
+			outcome.NodeID = candidate.node.ID
+			outcome.FailClosed = false
+			outcome.Incomplete = incomplete
+			outcome.DeadlineExceeded = false
+			outcome.Attempts = append(outcome.Attempts, Attempt{
+				NodeID: candidate.node.ID, Stage: AttemptSuccess, FailClosed: false,
+			})
+			return outcome, nil
+		}
+
+		canceled := roundCtx.Err() != nil || core.IsCanceled(err)
+		rejectErr := s.rejectWhileHeld(roundCtx)
+		s.releaseOps()
+		attempt := Attempt{NodeID: candidate.node.ID, Stage: stage, Reason: err.Error()}
+		if rejectErr != nil {
+			attempt.FailClosed = false
+			outcome.Attempts = append(outcome.Attempts, attempt)
+			outcome.FailClosed = false
+			return outcome, rejectErr
+		}
+		attempt.FailClosed = true
+		outcome.Attempts = append(outcome.Attempts, attempt)
+		outcome.FailClosed = true
+		if canceled {
+			outcome.Incomplete = true
+			outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+			return outcome, s.roundError(ctx, roundCtx, "selector.Connect")
+		}
+		s.cooldown(candidate.node.ID)
 	}
 	return outcome, nil
 }
 
-func (s *Selector) failAttempt(ctx context.Context, outcome *Outcome, id node.ID, stage AttemptStage, reason string) error {
-	attempt := Attempt{NodeID: id, Stage: stage, Reason: reason}
+// publish atomically confirms the round generation and records the active node.
+// It must be called while holding opsSem.
+func (s *Selector) publish(gen uint64, id node.ID) bool {
 	s.mu.Lock()
-	s.clearActiveLocked()
-	s.mu.Unlock()
-	if err := s.rejectBounded(ctx); err != nil {
-		attempt.FailClosed = false
-		outcome.Attempts = append(outcome.Attempts, attempt)
-		outcome.FailClosed = false
-		return err
+	defer s.mu.Unlock()
+	if s.roundGen != gen {
+		return false
 	}
-	attempt.FailClosed = true
-	outcome.Attempts = append(outcome.Attempts, attempt)
-	outcome.FailClosed = true
-	s.cooldown(id)
-	return nil
+	s.active = id
+	s.activeGen = gen
+	s.activeSince = s.clock.Now()
+	s.consecutiveFailures[id] = 0
+	delete(s.cooldowns, id)
+	return true
 }
 
 func (s *Selector) acquireRound(ctx context.Context) error {
@@ -445,6 +531,19 @@ func (s *Selector) releaseRound() {
 	<-s.roundLock
 }
 
+func (s *Selector) acquireOps(ctx context.Context) error {
+	select {
+	case s.opsSem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return contextError("selector.coreOp", ctx.Err())
+	}
+}
+
+func (s *Selector) releaseOps() {
+	<-s.opsSem
+}
+
 func (s *Selector) roundCurrent(gen uint64) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -458,10 +557,30 @@ func (s *Selector) clearActiveLocked() {
 }
 
 func (s *Selector) rejectBounded(ctx context.Context) error {
-	base := context.WithoutCancel(ctx)
-	cleanupCtx, cancel := context.WithTimeout(base, s.cfg.RejectTimeout)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.RejectTimeout)
+	defer cancel()
+	if err := s.acquireOps(cleanupCtx); err != nil {
+		return err
+	}
+	defer s.releaseOps()
+	return s.core.Reject(cleanupCtx)
+}
+
+// rejectWhileHeld is fail-closed cleanup while the caller already holds opsSem.
+func (s *Selector) rejectWhileHeld(ctx context.Context) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.RejectTimeout)
 	defer cancel()
 	return s.core.Reject(cleanupCtx)
+}
+
+func (s *Selector) roundError(callerCtx, roundCtx context.Context, op string) error {
+	if err := callerCtx.Err(); err != nil {
+		return contextError(op, err)
+	}
+	if err := roundCtx.Err(); err != nil {
+		return contextError(op, err)
+	}
+	return contextError(op, context.Canceled)
 }
 
 func (s *Selector) isCoolingDown(id node.ID, now time.Time) bool {
@@ -495,14 +614,11 @@ func (s *Selector) cooldownLocked(id node.ID, now time.Time) {
 	s.cooldowns[id] = state
 }
 
-// probeRound runs a bounded worker pool. Candidates that never start, or whose
-// probe does not finish before the round deadline, are marked incomplete and are
-// never cooled down. A parent cancellation returns an error so the caller can
-// distinguish an aborted round from a real probe failure.
-func (s *Selector) probeRound(ctx context.Context, candidates []node.Node) ([]probeOutcome, bool, error) {
-	roundCtx, cancel := context.WithTimeout(ctx, s.cfg.SelectionTimeout)
-	defer cancel()
-
+// probeRound runs a bounded worker pool under the caller's overall round
+// context. Candidates that never start, or whose probe does not finish before
+// the round deadline, are marked incomplete and are never cooled down. Caller
+// cancellation returns an error; deadline exhaustion returns incomplete=true.
+func (s *Selector) probeRound(roundCtx context.Context, candidates []node.Node) ([]probeOutcome, bool, error) {
 	outcomes := make([]probeOutcome, len(candidates))
 	got := make([]bool, len(candidates))
 	started := make([]atomic.Bool, len(candidates))
@@ -551,7 +667,7 @@ collect:
 		select {
 		case outcome := <-results:
 			if !got[outcome.index] {
-				if outcome.err != nil && roundCtx.Err() != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
+				if outcome.err != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
 					outcome.incomplete = true
 				}
 				got[outcome.index] = true
@@ -583,9 +699,6 @@ collect:
 	}
 
 drained:
-	if ctx.Err() != nil {
-		return nil, incomplete, contextError("selector.probeRound", ctx.Err())
-	}
 	if incomplete {
 		for i := range outcomes {
 			if !got[i] {
@@ -594,6 +707,12 @@ drained:
 				outcomes[i].err = roundCtx.Err()
 			}
 		}
+	}
+	if err := roundCtx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return outcomes, true, nil
+		}
+		return outcomes, true, contextError("selector.probeRound", err)
 	}
 	return outcomes, incomplete, nil
 }

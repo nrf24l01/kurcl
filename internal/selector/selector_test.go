@@ -238,6 +238,9 @@ func TestInitialConnectChoosesLowestLatencyAndStaysSticky(t *testing.T) {
 	if outcome.State != selector.OutcomeConnected || outcome.NodeID != h.nodes["A"].ID {
 		t.Fatalf("Connect() outcome = %+v, want A connected", outcome)
 	}
+	if outcome.Incomplete || outcome.DeadlineExceeded {
+		t.Fatalf("successful round marked incomplete/deadline: %+v", outcome)
+	}
 	assertActive(t, h, "A")
 	if h.core.RejectCount() == 0 {
 		t.Fatalf("Connect() did not fail production closed before selecting")
@@ -250,6 +253,8 @@ func TestInitialConnectChoosesLowestLatencyAndStaysSticky(t *testing.T) {
 	// B becoming faster must not preempt a healthy active node.
 	h.setProbe("B", h.healthy("B", 19*time.Millisecond))
 	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+		Status:    selector.HealthHealthy,
+		At:        h.clock.Now(),
 		PrimaryOK: true, FallbackOK: true,
 	})
 	if err != nil {
@@ -279,6 +284,7 @@ func TestFallbackOnlySuccessKeepsActiveDegraded(t *testing.T) {
 		Status:     selector.HealthDegraded,
 		PrimaryOK:  false,
 		FallbackOK: true,
+		At:         h.clock.Now(),
 	})
 	if err != nil {
 		t.Fatalf("ObserveConnectivity() error = %v", err)
@@ -302,7 +308,9 @@ func TestRepeatedDualFailureFailsOverAndDoesNotFailBack(t *testing.T) {
 	h.setProbe("B", h.healthy("B", 19*time.Millisecond))
 	rejectsBefore := h.core.RejectCount()
 
-	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{})
+	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+		Status: selector.HealthUnhealthy, At: h.clock.Now(),
+	})
 	if err != nil {
 		t.Fatalf("first failure ObserveConnectivity() error = %v", err)
 	}
@@ -311,7 +319,9 @@ func TestRepeatedDualFailureFailsOverAndDoesNotFailBack(t *testing.T) {
 	}
 	assertActive(t, h, "A")
 
-	decision, err = h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{})
+	decision, err = h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+		Status: selector.HealthUnhealthy, At: h.clock.Now(),
+	})
 	if err != nil {
 		t.Fatalf("second failure ObserveConnectivity() error = %v", err)
 	}
@@ -340,6 +350,7 @@ func TestRepeatedDualFailureFailsOverAndDoesNotFailBack(t *testing.T) {
 	// A recovering faster while B is healthy must not switch automatically.
 	h.setProbe("A", h.healthy("A", 18*time.Millisecond))
 	decision, err = h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+		Status: selector.HealthHealthy, At: h.clock.Now(),
 		PrimaryOK: true, FallbackOK: true,
 	})
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/core/fake"
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/selector"
 )
@@ -322,8 +323,8 @@ func TestRoundDeadlineDoesNotCoolDownUnprobedCandidates(t *testing.T) {
 	}
 
 	outcome, err := s.Connect(context.Background(), h.candidates("A", "B"))
-	if err != nil {
-		t.Fatalf("Connect() error = %v", err)
+	if !core.IsTimeout(err) {
+		t.Fatalf("Connect() error = %v, want timeout", err)
 	}
 	if !outcome.Incomplete || !outcome.DeadlineExceeded {
 		t.Fatalf("outcome = %+v, want incomplete/deadline", outcome)
@@ -452,5 +453,299 @@ func TestObserveConnectivityIgnoresResultOlderThanMaxAge(t *testing.T) {
 	}
 	if !decision.Ignored || decision.IgnoreReason != "stale result" {
 		t.Fatalf("decision = %+v, want stale result ignored", decision)
+	}
+}
+
+// gatedRejectCore blocks a specific Reject call so tests can interleave
+// ObserveConnectivity's failover reject with a concurrent Connect.
+type gatedRejectCore struct {
+	*fake.Core
+	gateAt  int32
+	count   int32
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (c *gatedRejectCore) Reject(ctx context.Context) error {
+	n := atomic.AddInt32(&c.count, 1)
+	if n == c.gateAt {
+		c.once.Do(func() { close(c.started) })
+		select {
+		case <-c.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return c.Core.Reject(ctx)
+}
+
+func TestObserveThresholdCannotRaceConnectPublication(t *testing.T) {
+	h := newHarness(t, "A", "B")
+	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
+	h.setProbe("B", h.healthy("B", 5*time.Millisecond))
+	gated := &gatedRejectCore{
+		Core:    h.core,
+		gateAt:  2, // #1 is Connect(A)'s initial reject; #2 is the Observe failover reject.
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	cfg := selector.DefaultConfig()
+	cfg.SelectionTimeout = time.Second
+	cfg.RejectTimeout = 2 * time.Second
+	s, err := selector.New(cfg, selector.Deps{
+		Core: gated, Prober: h.prober, Verifier: newTestVerifier(), Clock: h.clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+	if _, err := s.Connect(context.Background(), h.candidates("A")); err != nil {
+		t.Fatalf("initial Connect() error = %v", err)
+	}
+
+	observeDone := make(chan struct{})
+	go func() {
+		defer close(observeDone)
+		for i := 0; i < 2; i++ {
+			_, _ = s.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+				Status: selector.HealthUnhealthy,
+				At:     h.clock.Now(),
+			})
+		}
+	}()
+	<-gated.started
+
+	connectDone := make(chan struct{})
+	var outcome selector.Outcome
+	var connectErr error
+	go func() {
+		defer close(connectDone)
+		outcome, connectErr = s.Connect(context.Background(), h.candidates("B"))
+	}()
+
+	// Under the old implementation Connect could publish B while the Observe
+	// reject was still parked; releasing it then cleared the core selection.
+	time.Sleep(50 * time.Millisecond)
+	close(gated.release)
+	<-observeDone
+	<-connectDone
+
+	if connectErr != nil {
+		// A serialized implementation may cancel the concurrent round instead of
+		// publishing it; that is acceptable as long as state stays consistent.
+		if !errors.Is(connectErr, context.Canceled) {
+			t.Fatalf("Connect() error = %v", connectErr)
+		}
+	}
+	active, hasActive := s.Active()
+	selection, selErr := h.core.Selected(context.Background())
+	if hasActive {
+		if selErr != nil || selection.NodeID != active {
+			t.Fatalf("inconsistent state: Active=%q Selected=%+v err=%v (outcome=%+v)", active, selection, selErr, outcome)
+		}
+		if outcome.State != selector.OutcomeConnected || outcome.NodeID != active {
+			t.Fatalf("Active=%q but outcome=%+v", active, outcome)
+		}
+		return
+	}
+	if selErr == nil {
+		t.Fatalf("no active node but core selection = %+v", selection)
+	}
+	if outcome.State == selector.OutcomeConnected {
+		t.Fatalf("outcome reports connected without an active node: %+v", outcome)
+	}
+}
+
+func TestInvalidateDuringVerificationPreventsPublish(t *testing.T) {
+	h := newHarness(t, "A")
+	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
+	verifying := make(chan struct{})
+	release := make(chan struct{})
+	verifier := selector.VerifyFunc(func(ctx context.Context, selection core.Selection) error {
+		close(verifying)
+		<-release // deliberately ignores ctx to exercise the publish generation check.
+		return nil
+	})
+	cfg := selector.DefaultConfig()
+	cfg.SelectionTimeout = 2 * time.Second
+	cfg.RejectTimeout = time.Second
+	s, err := selector.New(cfg, selector.Deps{
+		Core: h.core, Prober: h.prober, Verifier: verifier, Clock: h.clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+
+	var outcome selector.Outcome
+	connectDone := make(chan error, 1)
+	go func() {
+		var err error
+		outcome, err = s.Connect(context.Background(), h.candidates("A"))
+		connectDone <- err
+	}()
+	<-verifying
+
+	invalidateDone := make(chan error, 1)
+	go func() { invalidateDone <- s.Invalidate(context.Background()) }()
+	// Invalidate bumps the generation before it waits for the core-operation lock.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	if err := <-connectDone; err == nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Connect() error = %v, want canceled", err)
+	}
+	if err := <-invalidateDone; err != nil {
+		t.Fatalf("Invalidate() error = %v", err)
+	}
+	if outcome.State == selector.OutcomeConnected {
+		t.Fatalf("stale round published after invalidation: %+v", outcome)
+	}
+	if active, ok := s.Active(); ok {
+		t.Fatalf("active node %q after invalidation", active)
+	}
+	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
+		t.Fatalf("core selection after invalidation = %v, want no selection", err)
+	}
+}
+
+func TestCancellationDuringVerifyDoesNotCooldown(t *testing.T) {
+	h := newHarness(t, "A")
+	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
+	verifying := make(chan struct{})
+	verifier := selector.VerifyFunc(func(ctx context.Context, selection core.Selection) error {
+		close(verifying)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	cfg := selector.DefaultConfig()
+	cfg.SelectionTimeout = time.Second
+	cfg.RejectTimeout = time.Second
+	s, err := selector.New(cfg, selector.Deps{
+		Core: h.core, Prober: h.prober, Verifier: verifier, Clock: h.clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Connect(ctx, h.candidates("A"))
+		done <- err
+	}()
+	<-verifying
+	cancel()
+
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Connect() error = %v, want canceled", err)
+	}
+	if _, ok := s.Cooldown(h.nodes["A"].ID); ok {
+		t.Fatalf("cancellation cooled down a healthy candidate")
+	}
+	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
+		t.Fatalf("core selection = %v, want fail-closed", err)
+	}
+}
+
+func TestSelectionTimeoutBoundsApplyAndVerify(t *testing.T) {
+	h := newHarness(t, "A")
+	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
+	verifier := selector.VerifyFunc(func(ctx context.Context, selection core.Selection) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	cfg := selector.DefaultConfig()
+	cfg.SelectionTimeout = 60 * time.Millisecond
+	cfg.RejectTimeout = time.Second
+	s, err := selector.New(cfg, selector.Deps{
+		Core: h.core, Prober: h.prober, Verifier: verifier, Clock: h.clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+
+	started := time.Now()
+	outcome, err := s.Connect(context.Background(), h.candidates("A"))
+	elapsed := time.Since(started)
+	if elapsed > 500*time.Millisecond {
+		t.Fatalf("round took %v; SelectionTimeout did not bound apply/verify", elapsed)
+	}
+	if !core.IsTimeout(err) {
+		t.Fatalf("Connect() error = %v, want timeout", err)
+	}
+	if !outcome.Incomplete || !outcome.DeadlineExceeded {
+		t.Fatalf("outcome = %+v, want incomplete and deadline exceeded", outcome)
+	}
+	if _, ok := s.Cooldown(h.nodes["A"].ID); ok {
+		t.Fatalf("deadline cooled down a healthy candidate")
+	}
+	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
+		t.Fatalf("core selection = %v, want fail-closed", err)
+	}
+}
+
+func TestProbeConsumingSelectionBudgetFailsClosedWithoutCooldown(t *testing.T) {
+	h := newHarness(t, "A", "B")
+	cfg := selector.DefaultConfig()
+	cfg.SelectionTimeout = 60 * time.Millisecond
+	cfg.ProbeConcurrency = 2
+	cfg.RejectTimeout = time.Second
+	prober := selector.ProbeFunc(func(ctx context.Context, n node.Node) (selector.CandidateProbe, error) {
+		if n.ID == h.nodes["A"].ID {
+			<-ctx.Done()
+			return selector.CandidateProbe{}, ctx.Err()
+		}
+		return selector.CandidateProbe{
+			Connectivity: selector.HealthHealthy,
+			Ping: selector.PingSample{
+				Valid: true, Latency: 10 * time.Millisecond,
+				MeasuredAt: h.clock.Now(), Target: cfg.PingTargets[0],
+			},
+		}, nil
+	})
+	s, err := selector.New(cfg, selector.Deps{
+		Core: h.core, Prober: prober, Verifier: newTestVerifier(), Clock: h.clock,
+	})
+	if err != nil {
+		t.Fatalf("selector.New() error = %v", err)
+	}
+
+	outcome, err := s.Connect(context.Background(), h.candidates("A", "B"))
+	if outcome.State == selector.OutcomeConnected {
+		t.Fatalf("connected after the probe phase consumed the whole budget: %+v", outcome)
+	}
+	if !core.IsTimeout(err) {
+		t.Fatalf("Connect() error = %v, want timeout", err)
+	}
+	if !outcome.Incomplete || !outcome.DeadlineExceeded {
+		t.Fatalf("outcome = %+v, want incomplete and deadline exceeded", outcome)
+	}
+	for _, name := range []string{"A", "B"} {
+		if _, ok := s.Cooldown(h.nodes[name].ID); ok {
+			t.Fatalf("%s cooled down by an incomplete round", name)
+		}
+	}
+	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
+		t.Fatalf("core selection = %v, want fail-closed", err)
+	}
+}
+
+func TestObserveConnectivityRejectsMissingTimestamp(t *testing.T) {
+	h := newHarness(t, "A")
+	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
+	if _, err := h.selector.Connect(context.Background(), h.candidates("A")); err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
+	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
+		Status: selector.HealthUnhealthy,
+	})
+	if err != nil {
+		t.Fatalf("ObserveConnectivity() error = %v", err)
+	}
+	if !decision.Ignored || decision.IgnoreReason != "missing observation timestamp" {
+		t.Fatalf("decision = %+v, want missing timestamp ignored", decision)
+	}
+	if decision.ConsecutiveFailures != 0 || decision.Failover {
+		t.Fatalf("timestamp-less result changed failure accounting: %+v", decision)
 	}
 }

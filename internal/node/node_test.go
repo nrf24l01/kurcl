@@ -420,3 +420,34 @@ func TestSecurityWarningsSurfaceInsecureSettings(t *testing.T) {
 		t.Fatalf("SecurityWarnings() = nil, want warning for TLS fields with security=none")
 	}
 }
+
+func TestDedupAcrossSourcesIgnoresNamesAndMetadata(t *testing.T) {
+	connection := baseConnection()
+
+	first := mustNew(t, "Provider A — Tokyo", connection)
+	first.Metadata = SourceMetadata{
+		SubscriptionIDs: []string{"sub-provider-a"},
+		ImportedFrom:    "subscription",
+	}
+	second := mustNew(t, "Provider B — Tokyo", connection)
+	second.Metadata = SourceMetadata{
+		SubscriptionIDs: []string{"sub-provider-b", "sub-extra"},
+		ImportedFrom:    "subscription",
+	}
+
+	if first.Name == second.Name {
+		t.Fatalf("test requires different display names")
+	}
+	if first.ID != second.ID {
+		t.Fatalf("same effective connection deduplicated to different IDs: %q != %q", first.ID, second.ID)
+	}
+	canonical, err := Canonical(connection)
+	if err != nil {
+		t.Fatalf("Canonical() error = %v", err)
+	}
+	for _, forbidden := range []string{"Provider A", "Provider B", "sub-provider", "subscription"} {
+		if strings.Contains(string(canonical), forbidden) {
+			t.Fatalf("canonical identity contains source metadata %q: %s", forbidden, canonical)
+		}
+	}
+}

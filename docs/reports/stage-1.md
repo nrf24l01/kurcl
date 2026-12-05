@@ -5,8 +5,9 @@ Status: **Stage 1 complete** (TASK §17 item 1). The Kurcl MVP is **not** comple
 
 ## Scope delivered
 
-- Go module pinned (`go 1.26.0`, supported minimum required by the pinned Charm v2
-  modules), committed `go.sum`, initialized git repository.
+- Go module pinned (`go 1.26.0`, a supported Go version selected to match the
+  minimum required by the planned Charm v2 pins, which are not yet added in Stage 1),
+  committed `go.sum`, initialized git repository.
 - `internal/node`: backend-neutral node model, canonical effective settings, stable
   SHA-256 node IDs, opaque effective-option preservation, non-identity source
   metadata, credential/security preservation, deep-copy, redaction and security
@@ -92,17 +93,24 @@ Methods: `New`, `Active`, `ActiveGeneration`, `Cooldown`, `Invalidate`,
 
 Behavior:
 - Production is rejected before probing and after every failed candidate.
-- `Connect` and `Invalidate` are internally single-flight serialized. A newer
-  `Invalidate` cancels the round and an obsolete result can never publish an active
-  node or overwrite the core selection.
-- A full bounded round is awaited (or the round deadline expires); first success
-  does not short-circuit the round. Candidates not started or not completed before
-  the deadline are reported as `AttemptSkipped`/`Incomplete` and are never cooled
-  down as node failures.
-- `ObserveConnectivity` treats `Status` as authoritative, ignores in-progress,
-  unknown, stale, future-dated, pre-selection and obsolete-generation results, and
-  applies a bounded detached cleanup context to `Core.Reject` even when the caller
-  context is canceled.
+- `Connect` rounds are single-flight serialized. `Connect`, `Invalidate` and the
+  threshold path of `ObserveConnectivity` serialize all production-core mutations
+  and publish/clear operations through a core-operation lock. A newer
+  `Invalidate`/failover cancels the round, and an obsolete result cannot publish an
+  active node or overwrite the core selection (generation is re-checked under the
+  publish lock).
+- `Config.SelectionTimeout` bounds the whole round: probing, select/confirmation,
+  production-path verification and publication. A full round is awaited (or the
+  deadline expires); first success does not short-circuit it. Candidates not
+  started or not completed before the deadline are reported as
+  `AttemptSkipped`/`Incomplete` and are never cooled down as node failures.
+  `Outcome.DeadlineExceeded` is set only when the overall deadline prevented
+  completion; a successful connection after a partial probe phase is not marked
+  deadline-exceeded.
+- `ObserveConnectivity` treats `Status` as authoritative, rejects missing
+  timestamps, and ignores in-progress, unknown, stale, future-dated, pre-selection
+  and obsolete-generation results. Failover rejection holds the same core-operation
+  lock as publication, and `Core.Reject` uses a bounded detached cleanup context.
 - Ranking uses only valid fresh pings from one comparable target. Valid ping ranks
   before missing/stale/mismatched ping; healthy ranks before degraded; latency then
   node ID break ties. Freshness and positive latency are evaluated at ranking time.
@@ -110,8 +118,9 @@ Behavior:
 - Two consecutive dual-target failures (configurable) reject traffic and clear
   confirmation. Failed candidates enter exponential recovery cooldown (30s→5m).
 - Successful selection requires `Core.Select` + matching `Core.Selected` + injected
-  production-path verification. Any failure rejects, cools down and tries the next
-  candidate.
+  production-path verification. Any failure rejects and tries the next candidate.
+  A real node failure enters cooldown; caller cancellation or the overall round
+  deadline does not cool down a candidate.
 - All-down rounds return `OutcomeNoAvailableNodes` with `FailClosed: true`; cooldown
   expiry permits a later recovery round.
 
@@ -201,13 +210,13 @@ interface file was changed. Stage 2 remains free to build on the existing interf
 
 | ID | Fix |
 |---|---|
-| P2-1 | `Connect`/`Invalidate` are single-flight serialized with a context-aware round lock. Invalidate increments a generation token, cancels the round, waits briefly and rejects; obsolete results cannot publish. Regression: `TestConnectIsSerializedSingleFlight`, `TestInvalidateCancelsInflightRoundAndFailsClosed`. |
-| P2-2 | `ConnectivityResult.Status` is authoritative; `InProgress`, `UNKNOWN`/`INCOMPATIBLE`/`DISABLED`, stale/future/pre-selection timestamps and obsolete generations are ignored. Regression: `TestObserveConnectivityUsesAuthoritativeStatus`, `TestObserveConnectivityIgnoresStaleAndObsoleteResults`, `TestObserveConnectivityIgnoresResultOlderThanMaxAge`. |
-| P2-3 | Bounded worker-pool probes distinguish not-started/incomplete candidates from real probe failures. Incomplete candidates get `AttemptSkipped` and no cooldown; `Outcome.Incomplete`/`DeadlineExceeded` are reported. Regression: `TestRoundDeadlineDoesNotCoolDownUnprobedCandidates`. |
+| P2-1 | `Connect` rounds are single-flight and all production-core mutations/publishes are serialized. Invalidate/failover increments a generation token, cancels the round, and rejects under the core-operation lock; obsolete results cannot publish. Regression: `TestConnectIsSerializedSingleFlight`, `TestInvalidateCancelsInflightRoundAndFailsClosed`, plus R1/R2 tests. |
+| P2-2 | `ConnectivityResult.Status` is authoritative; missing timestamps, `InProgress`, `UNKNOWN`/`INCOMPATIBLE`/`DISABLED`, stale/future/pre-selection timestamps and obsolete generations are ignored. Regression: `TestObserveConnectivityUsesAuthoritativeStatus`, `TestObserveConnectivityIgnoresStaleAndObsoleteResults`, `TestObserveConnectivityIgnoresResultOlderThanMaxAge`, `TestObserveConnectivityRejectsMissingTimestamp`. |
+| P2-3 | Bounded worker-pool probes distinguish not-started/incomplete candidates from real probe failures. Incomplete candidates get `AttemptSkipped` and no cooldown; the overall round deadline bounds apply/verify too, and cancellation does not penalize candidates. Regression: `TestRoundDeadlineDoesNotCoolDownUnprobedCandidates`, R3/R4 tests. |
 | P2-4 | All fail-closed `Reject` calls use a bounded context detached from caller cancellation (`Config.RejectTimeout`, default 3s). Regression: `TestFailClosedRejectSurvivesCanceledSelectionContext`, `TestInvalidateWithCanceledContextStillRejects`. |
-| P2-5 | Fake watch streams are per-subscriber, close on context cancellation and Stop, broadcast without competing, and support restart after Stop. Regression: `TestFakeWatchStreamsArePerSubscriberAndCancelable`, `TestFakeWatchStreamsCloseOnStopAndRestart`. |
-| P2-6 | Import-boundary test now walks all `internal/`, `pkg/` and `cmd/` Go files. Concrete adapters are allowed only in their own package and the composition root (`cmd/kurcld`, `internal/app`); the fake is test-only. Regression: `TestImportBoundaryAcrossRepository`, `TestImportBoundaryCatchesFutureDomainAdapterImport`. |
-| P2-7 | `Extensions` is documented/validated as effective-option-only, bounded to 64 KiB, and excluded from `Node.Metadata`; source metadata is explicitly non-identity-bearing. Regression: `TestSourceMetadataIsNotIdentityBearing`, `TestExtensionsValidation`. |
+| P2-5 | Fake watch streams are per-subscriber, close on context cancellation and Stop (including never-started cores), broadcast without competing, and support restart after Stop. Regression: `TestFakeWatchStreamsArePerSubscriberAndCancelable`, `TestFakeWatchStreamsCloseOnStopAndRestart`, `TestFakeStopClosesWatchersRegisteredBeforeStart`. |
+| P2-6 | Import-boundary test walks all `internal/`, `pkg/` and `cmd/` Go files and treats nested adapter subpackages as adapter-specific. Concrete adapters are allowed only in their own tree and the composition root (`cmd/kurcld`, `internal/app`); the fake is test-only. Regression: `TestImportBoundaryAcrossRepository`, `TestImportBoundaryCatchesFutureDomainAdapterImport`. |
+| P2-7 | `Extensions` is documented/validated as effective-option-only, bounded to 64 KiB; source metadata lives in non-identity `Node.Metadata`. Cross-source dedup is regression-tested. Regression: `TestSourceMetadataIsNotIdentityBearing`, `TestExtensionsValidation`, `TestDedupAcrossSourcesIgnoresNamesAndMetadata`. |
 | P3-1 | `Canonical` carries an explicit "contains secrets, never log" warning; `ComputeID` remains the non-secret digest. |
 | P3-2 | `Redacted` is documented as display-only and no longer implies it can be round-tripped through `Validate`. Regression: `TestRedactedIsDisplayOnly`. |
 | P3-3 | ALPN order is identity-bearing; protocol option keys preserve case; trimmed-key collisions are rejected. Regression: `TestComputeIDPreservesALPNOrder`, `TestComputeIDPreservesProtocolExtraKeyCase`, `TestComputeIDRejectsTrimmedExtraKeyCollision`. |
@@ -216,15 +225,33 @@ interface file was changed. Stage 2 remains free to build on the existing interf
 | P3-7 | Fake probes reject unknown nodes, `Select` consults `Supports`, and default capabilities no longer claim exact HTTP status, latency or UDP support. Regression: `TestFakeProbeRejectsUnknownNode`, `TestFakeSelectRejectsUnsupportedNode`, `TestFakeDefaultCapabilitiesAreTestOnly`. |
 | P3-8 | Stage 1 report wording corrected; `make check` now includes `build`. |
 
+### Re-review fixes (R1–R9)
+
+Independent re-review: `docs/reports/stage-1-rereview.md`.
+
+| ID | Fix |
+|---|---|
+| R1 | `ObserveConnectivity` threshold failover now holds the same core-operation lock as `Connect` publication; it re-checks active id + generation before bumping the round generation, clears state, cancels, and rejects while serialized. Regression: `TestObserveThresholdCannotRaceConnectPublication`. |
+| R2 | Publication is a single `publish(gen,id)` critical section that re-checks `roundGen` under the state lock before assigning active state. Regression: `TestPublishRejectsStaleGenerationUnderLock`, `TestInvalidateDuringVerificationPreventsPublish`. |
+| R3 | Caller cancellation or the overall deadline during Select/Selected/Verify rejects fail-closed but does not cool down the candidate. Regression: `TestCancellationDuringVerifyDoesNotCooldown`. |
+| R4 | `Config.SelectionTimeout` now bounds probe + select/confirm + verify + publish end-to-end; deadline exhaustion returns a timeout and accurate `Incomplete`/`DeadlineExceeded`. Regression: `TestSelectionTimeoutBoundsApplyAndVerify`, `TestProbeConsumingSelectionBudgetFailsClosedWithoutCooldown`. |
+| R5 | Architecture scan treats every import under a concrete adapter root (`internal/core/<adapter>` and nested subpackages) as adapter-specific; only the adapter tree and composition root are exempt. Regression: nested `internal/core/mihomo/config` cases in `TestImportBoundaryCatchesFutureDomainAdapterImport`. |
+| R6 | Added cross-source dedup regression proving different display names and `Node.Metadata` produce the same stable ID and do not appear in canonical identity. Regression: `TestDedupAcrossSourcesIgnoresNamesAndMetadata`. |
+| R7 | External `ObserveConnectivity` observations require a non-zero `At`; zero timestamps are ignored as `missing observation timestamp`. Regression: `TestObserveConnectivityRejectsMissingTimestamp`. |
+| R8 | Fake `Stop` closes watchers even when the core was never started. Regression: `TestFakeStopClosesWatchersRegisteredBeforeStart`. |
+| R9 | Corrected the Charm/Go wording and updated concurrency/deadline claims to match the enforced implementation. |
+
 Deferred pending Stage 2 coordination because they change the shared `internal/core`
 contract: P3-5 (`ProbeRequest` samples/median should be optional for connectivity
 checks) and the `Status.Generation` suggestion. Neither blocks the fixes above.
 
 ### Post-review verification (exact output)
 
-Stage 2 concurrently owns `internal/supervisor`; at review time it contained only a
-test file with no implementation, so the repository-wide `go test ./...`/`make check`
-could not complete. The Stage 1-owned package set was verified explicitly:
+Stage 2 concurrently owns `internal/supervisor` and `internal/core/mihomo`; at
+re-review time the adapter tree was mid-implementation and did not compile, and the
+supervisor previously contained only a test file. Repository-wide `go test ./...`,
+`go build ./...` and `make check` therefore could not complete. The Stage 1-owned
+package set was verified explicitly:
 
 ```text
 $ go test -count=1 ./api/... ./internal/archtest ./internal/core ./internal/core/fake ./internal/node ./internal/selector
@@ -233,38 +260,41 @@ ok  	github.com/Technik12345/kurcl/api	0.004s
 ok  	github.com/Technik12345/kurcl/internal/archtest	0.003s
 ok  	github.com/Technik12345/kurcl/internal/core	0.003s
 ok  	github.com/Technik12345/kurcl/internal/core/fake	0.003s
-ok  	github.com/Technik12345/kurcl/internal/node	0.004s
-ok  	github.com/Technik12345/kurcl/internal/selector	0.075s
+ok  	github.com/Technik12345/kurcl/internal/node	0.003s
+ok  	github.com/Technik12345/kurcl/internal/selector	0.297s
 
 $ go vet ./api/... ./internal/archtest ./internal/core ./internal/core/fake ./internal/node ./internal/selector
 exit 0 (no output)
 
 $ go test -race -count=1 ./api/... ./internal/archtest ./internal/core ./internal/core/fake ./internal/node ./internal/selector
-ok  	github.com/Technik12345/kurcl/api	1.020s
+ok  	github.com/Technik12345/kurcl/api	1.017s
 ?   	github.com/Technik12345/kurcl/api/gen/kurcl/v1	[no test files]
-ok  	github.com/Technik12345/kurcl/internal/archtest	1.015s
-ok  	github.com/Technik12345/kurcl/internal/core	1.015s
-ok  	github.com/Technik12345/kurcl/internal/core/fake	1.023s
+ok  	github.com/Technik12345/kurcl/internal/archtest	1.016s
+ok  	github.com/Technik12345/kurcl/internal/core	1.012s
+ok  	github.com/Technik12345/kurcl/internal/core/fake	1.014s
 ok  	github.com/Technik12345/kurcl/internal/node	1.022s
-ok  	github.com/Technik12345/kurcl/internal/selector	1.093s
+ok  	github.com/Technik12345/kurcl/internal/selector	1.317s
 
-$ go build ./...
+$ go build ./api/... ./internal/core ./internal/core/fake ./internal/node ./internal/selector
 exit 0
 
 $ make generate
 protoc ... exit 0 (committed bindings reproducible; checksums unchanged)
 ```
 
-`TestImportBoundaryAcrossRepository` scans `internal/supervisor` and all other
-current `internal/`, `pkg/` and `cmd/` packages; it passed and did not report any
-adapter-boundary violation.
+`TestImportBoundaryAcrossRepository` scans `internal/supervisor`, the in-progress
+`internal/core/mihomo` tree and all other current `internal/`, `pkg/` and `cmd/`
+packages; it passed and did not report any adapter-boundary violation.
 
 ## Known limitations / concerns
 
 - No Mihomo or other real core exists yet; protocol interoperability is unverified.
 - No subprocess supervision, fail-closed production listener, storage, parsers,
   health scheduler, daemon loop, gRPC transport, CLI or TUI.
-- Selector serializes `Connect`/`Invalidate` and guards stale observations, but the
+- `ObserveConnectivity` requires a non-zero `At` for external observations; Stage 4
+  health scheduling must stamp completion time. Zero timestamps are ignored.
+- Selector serializes `Connect`/`Invalidate` and the failover path of
+  `ObserveConnectivity`, and guards publication with the active generation; the
   Stage 4 daemon still owns the single reconciliation loop and event ordering.
 - P3-5 (`ProbeRequest` optional samples for connectivity checks) and a possible
   `Status.Generation` field are deferred because they change the shared `internal/core`

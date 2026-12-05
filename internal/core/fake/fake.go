@@ -236,6 +236,7 @@ func (c *Core) Stop(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.state == core.StateStopped {
+		c.closeWatchersLocked()
 		return nil
 	}
 	if c.state != core.StateReady && c.state != core.StateDegraded && c.state != core.StateError {

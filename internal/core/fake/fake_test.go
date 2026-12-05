@@ -406,3 +406,29 @@ func TestFakeDefaultCapabilitiesAreTestOnly(t *testing.T) {
 		t.Fatalf("fake advertised unverifiable probe guarantees: %+v", withProbe.Probe)
 	}
 }
+
+func TestFakeStopClosesWatchersRegisteredBeforeStart(t *testing.T) {
+	coreImpl := fake.New(fake.Config{ID: "fake"})
+	ctx := context.Background()
+	logs, err := coreImpl.WatchLogs(ctx)
+	if err != nil {
+		t.Fatalf("WatchLogs() error = %v", err)
+	}
+	if got := coreImpl.WatcherCount(); got != 1 {
+		t.Fatalf("WatcherCount() = %d, want 1", got)
+	}
+	if err := coreImpl.Stop(ctx); err != nil {
+		t.Fatalf("Stop() on never-started core error = %v", err)
+	}
+	select {
+	case _, ok := <-logs:
+		if ok {
+			t.Fatalf("watcher channel still open after Stop on never-started core")
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("watcher channel did not close after Stop on never-started core")
+	}
+	if got := coreImpl.WatcherCount(); got != 0 {
+		t.Fatalf("WatcherCount() after Stop = %d, want 0", got)
+	}
+}
