@@ -19,8 +19,9 @@ type Core struct {
 	cfg Config
 	log *slog.Logger
 
-	opMu sync.Mutex
-	mu   sync.Mutex
+	opMu      sync.Mutex
+	mu        sync.Mutex
+	versionMu sync.Mutex
 
 	started         bool
 	state           core.State

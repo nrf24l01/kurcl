@@ -28,6 +28,8 @@ func normalizeVersion(raw string) (string, bool) {
 // before any supported configuration is rendered or started. Unknown/older
 // versions are rejected because mihomo -t is not a strict schema check.
 func (c *Core) ensureVersion(ctx context.Context) error {
+	c.versionMu.Lock()
+	defer c.versionMu.Unlock()
 	c.mu.Lock()
 	checked := c.versionChecked
 	versionErr := c.versionErr
