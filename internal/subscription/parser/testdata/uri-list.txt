@@ -1,0 +1,2 @@
+vless://11111111-2222-3333-4444-777777777777@198.51.100.10:443?encryption=none&security=tls&type=ws&path=%2Fws&host=example.net&sni=example.net#A
+hy2://password@198.51.100.11:8443/?sni=example.net#B

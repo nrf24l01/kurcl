@@ -1,0 +1,60 @@
+proxies:
+  - name: "VLESS XHTTP Reality"
+    type: vless
+    server: 2001:db8::10
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    network: xhttp
+    tls: true
+    servername: cdn.example.net
+    client-fingerprint: chrome
+    alpn: [h2, http/1.1]
+    reality-opts:
+      public-key: public-key
+      short-id: ab12
+    xhttp-opts:
+      path: /xhttp?ed=2048
+      host: cdn.example.net
+      mode: packet-up
+      x-padding-bytes: 100-1000
+      headers:
+        X-Test: one
+  - name: "HY2 Node"
+    type: hysteria2
+    server: 2001:db8::11
+    port: 8443
+    password: pa$$word
+    sni: edge.example.net
+    skip-cert-verify: true
+    obfs: salamander
+    obfs-password: obfs secret
+    alpn: h3
+    up: 100
+    down: 200
+  - name: "SS Node"
+    type: ss
+    server: 198.51.100.12
+    port: 8388
+    cipher: aes-256-gcm
+    password: ss-password
+  - name: "Trojan Node"
+    type: trojan
+    server: example.net
+    port: 443
+    password: trojan-password
+    sni: example.net
+    network: ws
+    ws-opts:
+      path: /trojan
+      headers:
+        Host: example.net
+  - name: "TUIC Node"
+    type: tuic
+    server: 198.51.100.13
+    port: 443
+    uuid: 11111111-2222-3333-4444-666666666666
+    password: tuic-password
+    sni: example.net
+    alpn: [h3]
+    congestion-controller: bbr
+    udp-relay-mode: native

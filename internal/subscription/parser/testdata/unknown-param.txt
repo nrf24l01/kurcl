@@ -1,0 +1,1 @@
+vless://uuid@198.51.100.10:443?encryption=none&security=tls&type=tcp&magic=1#Bad

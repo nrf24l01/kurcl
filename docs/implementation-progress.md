@@ -6,7 +6,7 @@ Updated: 2026-12-05
 |---|---|---|---|
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
 | 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; scoped build/test/vet/race green; pinned v1.19.34 integration/race green |
-| 3 | Storage, parsers, transactional subscriptions | NOT STARTED | — |
+| 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
 | 4 | Health-check scheduling, daemon reconciliation | NOT STARTED | — |
 | 5 | gRPC server/client, CLI | NOT STARTED | — |
 | 6 | Bubble Tea/Bubbles TUI | NOT STARTED | — |
@@ -121,6 +121,60 @@ Updated: 2026-12-05
   WIP is not part of the Stage 2 commit; rerun the full suite after it lands.
 - `golangci-lint` is unusable in this environment (binary built with Go 1.26
   panics on a file requiring Go 1.27); `go vet` was used.
+
+## Decisions log (Stage 3)
+
+- Storage contract lives in `internal/storage`; SQLite details are isolated in
+  `internal/storage/sqlite`. The driver is pure-Go `modernc.org/sqlite v1.49.1`
+  (pinned; compatible with the repository Go 1.26.0 directive). `go mod tidy`
+  was intentionally not run while Stage 2/4 work was still settling; `go.sum` was
+  updated with `go get` and `go mod verify` passes.
+- Migrations are embedded numbered SQL files under `migrations/`, applied in one
+  transaction per file and recorded in `schema_migrations`. Current schema is
+  version 2 (initial state/subscriptions/nodes plus health results).
+- Database parent directory is enforced `0700`; DB, WAL and SHM files are
+  enforced `0600`. SQLite uses WAL, `foreign_keys=ON`, `busy_timeout`, immediate
+  transactions and `secure_delete`.
+- Desired connectivity is initialized once from `daemon.auto_connect`; later
+  explicit connect/disconnect values always win and survive restarts. Last
+  selected node is persisted and cleared when its node leaves the effective pool.
+- Canonical node IDs remain the deduplication key across all sources. Source
+  associations are many-to-many; a node stays in the pool while it is manual or
+  at least one enabled subscription references it. Disabling a source or node
+  removes it from the effective pool without destroying unrelated membership.
+- Refresh parses and validates the full payload before opening the commit
+  transaction. Empty/invalid/unsupported payloads retain the last known good
+  membership and record a sanitized error while preserving the last successful
+  refresh timestamp. All membership and node changes plus orphan collection and
+  last-selection invalidation commit atomically.
+- Parser accepts plain URI lists, base64 (standard/URL-safe, padded/raw) lists
+  and allowlisted Clash/Mihomo `proxies:` YAML. Unknown or security-affecting
+  keys are rejected with sanitized reasons; raw URIs never appear in errors.
+- VLESS/XHTTP/REALITY and Hysteria2 preserve SNI, ALPN order, fingerprints,
+  REALITY keys/short IDs, XHTTP mode/path/host and allowlisted XHTTP options;
+  Hysteria2 obfs, bandwidth and pinning options are preserved. Advanced options
+  that cannot be represented are rejected rather than dropped.
+- `internal/config` provides strict YAML parsing, XDG overrides, documented
+  defaults, loopback-only SOCKS validation, duration strings, atomic `0600`
+  writes and a redacted view. `configs/config.sample.yaml` matches the defaults.
+- Subscription fetching is context-aware, bounded by timeout, response size,
+  attempts, node count, line size and bounded concurrency. Errors and logs use
+  subscription IDs and redacted hosts only.
+
+## Open concerns / limitations (Stage 3)
+
+- No daemon scheduler is implemented here; refresh scheduling belongs to Stage 4.
+  `Manager` exposes per-source and refresh-all operations for the daemon/RPC.
+- Shadowsocks plugins, Hysteria2 port hopping/ECH/realm, inline certificates,
+  TUIC beyond the mapped subset and other advanced options are rejected rather
+  than preserved; no runtime interoperability claim is made.
+- `RemoveSubscription` always preserves manual nodes (TASK pool rule); the
+  `keep_manual_nodes` RPC flag is accepted but does not delete manual nodes.
+- Intentional empty subscriptions are treated as failed refreshes and retain the
+  last known good membership; disable/remove the source instead.
+- SQLite migrations currently have no downgrade path; forward-only is intentional.
+- Full repository `go test ./...` remains dependent on concurrently owned
+  Stage 4/5 work; Stage 3 packages were verified explicitly.
 
 ### Stage 4 handoff residuals (non-blocking)
 

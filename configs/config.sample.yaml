@@ -1,0 +1,60 @@
+# Kurcl example configuration.
+# Copy to $XDG_CONFIG_HOME/kurcl/config.yaml (default ~/.config/kurcl/config.yaml).
+# Durations are strings with explicit units. SOCKS5 must bind to loopback.
+daemon:
+  # Used only when the database has no persisted desired-connectivity state.
+  # Explicit connect/disconnect commands always win afterwards.
+  auto_connect: true
+
+core:
+  type: mihomo
+  binary: /usr/bin/mihomo
+
+socks5:
+  listen: 127.0.0.1
+  port: 1080
+
+selector:
+  strategy: sticky-lowest-latency
+  failback: false
+  selection_timeout: 60s
+  cooldown:
+    initial: 30s
+    maximum: 5m
+
+subscriptions:
+  refresh_interval: 6h
+  fetch_mode: direct
+  # Optional: fetch through the daemon's working SOCKS5 endpoint.
+  # proxy_url: socks5h://127.0.0.1:1080
+  fetch_timeout: 30s
+  max_concurrent_fetches: 4
+  max_response_bytes: 8388608
+  max_nodes: 5000
+  max_line_bytes: 65536
+  max_attempts: 3
+
+healthcheck:
+  active_interval: 10s
+  standby_interval: 120s
+  concurrency: 8
+  failure_threshold: 2
+  max_result_age: 120s
+  vpn_connect:
+    url: https://www.gstatic.com/generate_204
+    expected_status: 204
+    timeout: 5s
+  fallback_connect:
+    url: https://cp.cloudflare.com/generate_204
+    expected_status: 204
+    timeout: 5s
+  ping:
+    url: https://www.gstatic.com/generate_204
+    expected_status: 204
+    samples: 3
+    timeout: 5s
+    aggregation: median
+
+logging:
+  level: info
+  format: text

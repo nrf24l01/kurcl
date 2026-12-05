@@ -1,0 +1,1 @@
+vless://uuid@198.51.100.10:443?encryption=none&security=reality&type=tcp&pbk=key#NoSNI

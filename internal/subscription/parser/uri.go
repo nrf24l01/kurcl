@@ -1,0 +1,792 @@
+package parser
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Technik12345/kurcl/internal/node"
+)
+
+var xhttpDirectKeys = []string{
+	"x_padding_bytes", "xPaddingBytes", "scMaxEachPostBytes", "scMinPostsIntervalMs",
+	"noGRPCHeader", "downloadSettings", "reuseSettings",
+}
+
+func parseVLESS(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := append([]string{
+		"encryption", "flow", "security", "sni", "serverName", "fp", "alpn",
+		"allowInsecure", "insecure", "pbk", "sid", "spx", "type", "network",
+		"path", "host", "serviceName", "mode", "headerType", "extra", "udp",
+		"packetEncoding", "quicSecurity", "key", "seed",
+	}, xhttpDirectKeys...)
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("uuid is required")
+	}
+	uuid := strings.TrimSpace(parsed.User.Username())
+	if uuid == "" {
+		return node.Connection{}, fmt.Errorf("uuid is required")
+	}
+	if _, hasPassword := parsed.User.Password(); hasPassword {
+		return node.Connection{}, fmt.Errorf("vless URI must not contain a password")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolVLESS,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{UUID: uuid},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityNone},
+		ProtocolOptions: node.ProtocolOptions{
+			Encryption: "none",
+		},
+	}
+	if encryption, ok := query["encryption"]; ok {
+		if encryption != "none" {
+			return node.Connection{}, fmt.Errorf("unsupported VLESS encryption %q", encryption)
+		}
+	}
+	if flow := strings.TrimSpace(query["flow"]); flow != "" {
+		conn.ProtocolOptions.Flow = flow
+	}
+	if err := applyTransport(query, &conn); err != nil {
+		return node.Connection{}, err
+	}
+	if err := applySecurity(query, &conn, "none"); err != nil {
+		return node.Connection{}, err
+	}
+	if udp, ok := query["udp"]; ok {
+		value, err := parseBool("udp", udp)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		setExtra(&conn, "udp", strconv.FormatBool(value))
+	}
+	if packetEncoding := strings.TrimSpace(query["packetEncoding"]); packetEncoding != "" {
+		setExtra(&conn, "packetEncoding", packetEncoding)
+	}
+	for _, key := range xhttpDirectKeys {
+		if value, ok := query[key]; ok {
+			setExtra(&conn, "xhttp."+canonicalXHTTPKey(key), value)
+		}
+	}
+	return conn, nil
+}
+
+func parseHysteria2(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{
+		"sni", "insecure", "allow_insecure", "obfs", "obfs-password", "alpn",
+		"up", "down", "pinSHA256", "obfs-min-packet-size", "obfs-max-packet-size",
+		"cwnd", "bbr-profile", "udp-mtu", "handshake-timeout",
+		"initial-stream-receive-window", "max-stream-receive-window",
+		"initial-connection-receive-window", "max-connection-receive-window",
+		"mport", "ports", "hop-interval", "ech",
+	}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	for _, unsupported := range []string{"mport", "ports", "hop-interval", "ech"} {
+		if _, ok := query[unsupported]; ok {
+			return node.Connection{}, fmt.Errorf("%s is not representable by this node model; port hopping/ECH must not be silently dropped", unsupported)
+		}
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	credential := node.Credential{}
+	username := parsed.User.Username()
+	if password, hasPassword := parsed.User.Password(); hasPassword {
+		credential.Username = username
+		credential.Password = password
+	} else {
+		credential.Password = username
+	}
+	if credential.Password == "" {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	conn := node.Connection{
+		Protocol:        node.ProtocolHysteria2,
+		Server:          host,
+		Port:            port,
+		Credential:      credential,
+		Transport:       node.TransportOptions{Type: node.TransportTCP},
+		Security:        node.SecurityOptions{Mode: node.SecurityTLS},
+		ProtocolOptions: node.ProtocolOptions{},
+	}
+	if sni := strings.TrimSpace(query["sni"]); sni != "" {
+		conn.Security.ServerName = sni
+	}
+	if alpn, ok := query["alpn"]; ok {
+		values, err := splitALPN(alpn)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.Security.ALPN = values
+	}
+	insecure, err := parseOptionalBool(query, "insecure", "allow_insecure")
+	if err != nil {
+		return node.Connection{}, err
+	}
+	conn.Security.AllowInsecure = insecure
+
+	obfs := strings.TrimSpace(query["obfs"])
+	obfsPassword := query["obfs-password"]
+	if obfs != "" {
+		switch strings.ToLower(obfs) {
+		case "salamander", "gecko":
+		default:
+			return node.Connection{}, fmt.Errorf("unsupported Hysteria2 obfuscation %q", obfs)
+		}
+		if obfsPassword == "" {
+			return node.Connection{}, fmt.Errorf("obfs requires obfs-password")
+		}
+		conn.ProtocolOptions.Obfuscation = strings.ToLower(obfs)
+		setExtra(&conn, "obfs-password", obfsPassword)
+	} else if obfsPassword != "" {
+		return node.Connection{}, fmt.Errorf("obfs-password requires obfs")
+	}
+	if up := strings.TrimSpace(query["up"]); up != "" {
+		value, err := parseMbps("up", up)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.ProtocolOptions.UpMbps = value
+	}
+	if down := strings.TrimSpace(query["down"]); down != "" {
+		value, err := parseMbps("down", down)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.ProtocolOptions.DownMbps = value
+	}
+	for _, key := range []string{
+		"pinSHA256", "obfs-min-packet-size", "obfs-max-packet-size", "cwnd",
+		"bbr-profile", "udp-mtu", "handshake-timeout", "initial-stream-receive-window",
+		"max-stream-receive-window", "initial-connection-receive-window",
+		"max-connection-receive-window",
+	} {
+		if value, ok := query[key]; ok {
+			setExtra(&conn, key, value)
+		}
+	}
+	return conn, nil
+}
+
+func parseTrojan(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{
+		"security", "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure",
+		"type", "network", "path", "host", "serviceName", "mode", "headerType",
+		"extra", "udp",
+	}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	password := parsed.User.Username()
+	if password == "" {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	if _, hasPassword := parsed.User.Password(); hasPassword {
+		return node.Connection{}, fmt.Errorf("unexpected password component in userinfo")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolTrojan,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{Password: password},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityTLS},
+	}
+	if err := applyTransport(query, &conn); err != nil {
+		return node.Connection{}, err
+	}
+	if err := applySecurity(query, &conn, "tls"); err != nil {
+		return node.Connection{}, err
+	}
+	if udp, ok := query["udp"]; ok {
+		value, err := parseBool("udp", udp)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		setExtra(&conn, "udp", strconv.FormatBool(value))
+	}
+	return conn, nil
+}
+
+func parseShadowsocks(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if err := rejectUnknown(query, "plugin", "udp", "tfo"); err != nil {
+		return node.Connection{}, err
+	}
+	if plugin := strings.TrimSpace(query["plugin"]); plugin != "" {
+		return node.Connection{}, fmt.Errorf("Shadowsocks plugins are not supported; refusing to drop plugin options")
+	}
+
+	// Legacy SIP002 form: ss://base64(method:password@host:port).
+	if parsed.User == nil && parsed.Host != "" && parsed.Port() == "" {
+		decoded, err := decodeBase64Any(parsed.Host)
+		if err != nil {
+			return node.Connection{}, fmt.Errorf("legacy Shadowsocks URI must contain base64(method:password@host:port)")
+		}
+		text := string(decoded)
+		at := strings.LastIndex(text, "@")
+		if at < 0 {
+			return node.Connection{}, fmt.Errorf("decoded Shadowsocks URI must contain method:password@host:port")
+		}
+		userinfo, server := text[:at], text[at+1:]
+		method, password, ok := strings.Cut(userinfo, ":")
+		if !ok || method == "" || password == "" {
+			return node.Connection{}, fmt.Errorf("decoded Shadowsocks URI must contain method:password")
+		}
+		host, portText, err := net.SplitHostPort(server)
+		if err != nil {
+			return node.Connection{}, fmt.Errorf("decoded Shadowsocks URI has an invalid host:port")
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil || port < 1 || port > 65535 {
+			return node.Connection{}, fmt.Errorf("decoded Shadowsocks URI has an invalid port")
+		}
+		conn := node.Connection{
+			Protocol:   node.ProtocolShadowsocks,
+			Server:     host,
+			Port:       uint16(port),
+			Credential: node.Credential{Method: method, Password: password},
+			Transport:  node.TransportOptions{Type: node.TransportTCP},
+			Security:   node.SecurityOptions{Mode: node.SecurityNone},
+		}
+		if err := applyShadowsocksExtras(query, &conn); err != nil {
+			return node.Connection{}, err
+		}
+		return conn, nil
+	}
+
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("method and password are required")
+	}
+	var method, password string
+	if plainPassword, hasPassword := parsed.User.Password(); hasPassword {
+		method = parsed.User.Username()
+		password = plainPassword
+	} else {
+		decoded, err := decodeBase64Any(parsed.User.Username())
+		if err != nil {
+			return node.Connection{}, fmt.Errorf("userinfo must be method:password or base64(method:password)")
+		}
+		var ok bool
+		method, password, ok = strings.Cut(string(decoded), ":")
+		if !ok {
+			return node.Connection{}, fmt.Errorf("decoded userinfo must contain method:password")
+		}
+	}
+	if method == "" || password == "" {
+		return node.Connection{}, fmt.Errorf("method and password are required")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolShadowsocks,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{Method: method, Password: password},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityNone},
+	}
+	if err := applyShadowsocksExtras(query, &conn); err != nil {
+		return node.Connection{}, err
+	}
+	return conn, nil
+}
+
+func applyShadowsocksExtras(query map[string]string, conn *node.Connection) error {
+	if udp, ok := query["udp"]; ok {
+		value, err := parseBool("udp", udp)
+		if err != nil {
+			return err
+		}
+		setExtra(conn, "udp", strconv.FormatBool(value))
+	}
+	if tfo, ok := query["tfo"]; ok {
+		value, err := parseBool("tfo", tfo)
+		if err != nil {
+			return err
+		}
+		setExtra(conn, "tfo", strconv.FormatBool(value))
+	}
+	return nil
+}
+
+func parseTUIC(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{
+		"sni", "alpn", "insecure", "allow_insecure", "congestion_control",
+		"congestion-controller", "udp_relay_mode", "udp-relay-mode", "disable_sni",
+		"reduce_rtt", "request_timeout", "max_udp_relay_packet_size", "fast_open",
+		"max_open_streams", "heartbeat_interval", "disable_mtu_discovery",
+	}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("uuid and password are required")
+	}
+	uuid := parsed.User.Username()
+	password, hasPassword := parsed.User.Password()
+	if uuid == "" || !hasPassword || password == "" {
+		return node.Connection{}, fmt.Errorf("uuid and password are required")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolTUIC,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{UUID: uuid, Password: password},
+		Transport:  node.TransportOptions{Type: node.TransportQUIC},
+		Security:   node.SecurityOptions{Mode: node.SecurityTLS},
+	}
+	if sni := strings.TrimSpace(query["sni"]); sni != "" {
+		conn.Security.ServerName = sni
+	}
+	if alpn, ok := query["alpn"]; ok {
+		values, err := splitALPN(alpn)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.Security.ALPN = values
+	}
+	insecure, err := parseOptionalBool(query, "insecure", "allow_insecure")
+	if err != nil {
+		return node.Connection{}, err
+	}
+	conn.Security.AllowInsecure = insecure
+	if value, _, err := alias(query, "congestion_control", "congestion-controller"); err != nil {
+		return node.Connection{}, err
+	} else if value != "" {
+		setExtra(&conn, "congestion-controller", value)
+	}
+	if value, _, err := alias(query, "udp_relay_mode", "udp-relay-mode"); err != nil {
+		return node.Connection{}, err
+	} else if value != "" {
+		setExtra(&conn, "udp-relay-mode", value)
+	}
+	for _, key := range []string{
+		"disable_sni", "reduce_rtt", "request_timeout", "max_udp_relay_packet_size",
+		"fast_open", "max_open_streams", "heartbeat_interval", "disable_mtu_discovery",
+	} {
+		if value, ok := query[key]; ok {
+			setExtra(&conn, strings.ReplaceAll(key, "_", "-"), value)
+		}
+	}
+	return conn, nil
+}
+
+func parseVMess(raw string, _ Options) (node.Node, error) {
+	payload := strings.TrimPrefix(raw, "vmess://")
+	if index := strings.IndexByte(payload, '#'); index >= 0 {
+		payload = payload[:index]
+	}
+	decoded, err := decodeBase64Any(payload)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("vmess URI: invalid base64 JSON")
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(decoded)))
+	decoder.UseNumber()
+	var fields map[string]json.RawMessage
+	if err := decoder.Decode(&fields); err != nil {
+		return node.Node{}, fmt.Errorf("vmess URI: invalid JSON")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return node.Node{}, fmt.Errorf("vmess URI: trailing JSON data")
+	}
+	allowed := map[string]bool{
+		"v": true, "ps": true, "add": true, "port": true, "id": true, "aid": true,
+		"scy": true, "net": true, "type": true, "host": true, "path": true,
+		"tls": true, "sni": true, "alpn": true, "fp": true,
+	}
+	for key := range fields {
+		if !allowed[key] {
+			return node.Node{}, fmt.Errorf("vmess URI: unsupported JSON field %q", key)
+		}
+	}
+	get := func(key string) string {
+		rawValue, ok := fields[key]
+		if !ok {
+			return ""
+		}
+		var value any
+		if err := json.Unmarshal(rawValue, &value); err != nil {
+			return ""
+		}
+		switch typed := value.(type) {
+		case string:
+			return typed
+		case json.Number:
+			return typed.String()
+		case float64:
+			return strconv.FormatFloat(typed, 'f', -1, 64)
+		case bool:
+			return strconv.FormatBool(typed)
+		default:
+			return ""
+		}
+	}
+	add := strings.TrimSpace(get("add"))
+	id := strings.TrimSpace(get("id"))
+	portText := strings.TrimSpace(get("port"))
+	if add == "" || id == "" || portText == "" {
+		return node.Node{}, fmt.Errorf("vmess URI: add, port and id are required")
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return node.Node{}, fmt.Errorf("vmess URI: invalid port")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolVMess,
+		Server:     add,
+		Port:       uint16(port),
+		Credential: node.Credential{UUID: id},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityNone},
+	}
+	if scy := strings.TrimSpace(get("scy")); scy != "" && scy != "auto" {
+		conn.ProtocolOptions.Encryption = scy
+	}
+	if aid := strings.TrimSpace(get("aid")); aid != "" && aid != "0" {
+		setExtra(&conn, "alterId", aid)
+	}
+	network := strings.ToLower(strings.TrimSpace(get("net")))
+	host := strings.TrimSpace(get("host"))
+	path := strings.TrimSpace(get("path"))
+	switch network {
+	case "", "tcp":
+		conn.Transport.Type = node.TransportTCP
+		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
+			return node.Node{}, fmt.Errorf("vmess URI: unsupported tcp header type %q", header)
+		}
+	case "ws":
+		conn.Transport.Type = node.TransportWebSocket
+		conn.Transport.Host = host
+		conn.Transport.Path = path
+	case "grpc":
+		conn.Transport.Type = node.TransportGRPC
+		conn.Transport.ServiceName = path
+	case "h2":
+		conn.Transport.Type = node.TransportH2
+		conn.Transport.Host = host
+		conn.Transport.Path = path
+	case "http":
+		conn.Transport.Type = node.TransportHTTP
+		conn.Transport.Host = host
+		conn.Transport.Path = path
+	case "quic":
+		conn.Transport.Type = node.TransportQUIC
+		setExtra(&conn, "quic.security", strings.TrimSpace(get("host")))
+		setExtra(&conn, "quic.key", path)
+		setExtra(&conn, "quic.header", strings.TrimSpace(get("type")))
+	case "kcp":
+		conn.Transport.Type = node.TransportKCP
+		setExtra(&conn, "kcp.seed", path)
+		setExtra(&conn, "kcp.header", strings.TrimSpace(get("type")))
+	default:
+		return node.Node{}, fmt.Errorf("vmess URI: unsupported network %q", network)
+	}
+	switch strings.ToLower(strings.TrimSpace(get("tls"))) {
+	case "", "none":
+		conn.Security.Mode = node.SecurityNone
+	case "tls":
+		conn.Security.Mode = node.SecurityTLS
+	case "reality":
+		return node.Node{}, fmt.Errorf("vmess URI: REALITY is not supported")
+	default:
+		return node.Node{}, fmt.Errorf("vmess URI: unsupported TLS mode")
+	}
+	if conn.Security.Mode == node.SecurityTLS {
+		conn.Security.ServerName = strings.TrimSpace(get("sni"))
+		conn.Security.Fingerprint = strings.TrimSpace(get("fp"))
+		if alpn := strings.TrimSpace(get("alpn")); alpn != "" {
+			values, err := splitALPN(alpn)
+			if err != nil {
+				return node.Node{}, err
+			}
+			conn.Security.ALPN = values
+		}
+	} else if get("sni") != "" || get("alpn") != "" || get("fp") != "" {
+		return node.Node{}, fmt.Errorf("vmess URI: TLS fields require tls")
+	}
+	name := strings.TrimSpace(get("ps"))
+	if name == "" {
+		name = fmt.Sprintf("%s:%d", add, port)
+	}
+	n, err := node.New(name, conn)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("vmess URI: %w", err)
+	}
+	return n, nil
+}
+
+func applyTransport(query map[string]string, conn *node.Connection) error {
+	if host, ok := query["host"]; ok {
+		if err := validateHeaderValue(host); err != nil {
+			return fmt.Errorf("host header: %w", err)
+		}
+		if strings.ContainsAny(host, " \t") {
+			return fmt.Errorf("host header must not contain whitespace")
+		}
+	}
+	if path, ok := query["path"]; ok && containsControl(path) {
+		return fmt.Errorf("path must not contain control characters")
+	}
+	if service, ok := query["serviceName"]; ok && containsControl(service) {
+		return fmt.Errorf("serviceName must not contain control characters")
+	}
+	rawType, _, err := alias(query, "type", "network")
+	if err != nil {
+		return err
+	}
+	transport := strings.ToLower(strings.TrimSpace(rawType))
+	if transport == "" {
+		transport = "tcp"
+	}
+	switch transport {
+	case "tcp":
+		conn.Transport.Type = node.TransportTCP
+		if header := strings.ToLower(strings.TrimSpace(query["headerType"])); header != "" && header != "none" {
+			return fmt.Errorf("unsupported tcp headerType %q", header)
+		}
+		if err := rejectTransportFields(query, "path", "host", "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+	case "ws", "websocket":
+		conn.Transport.Type = node.TransportWebSocket
+		conn.Transport.Path = query["path"]
+		conn.Transport.Host = query["host"]
+		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+	case "grpc":
+		conn.Transport.Type = node.TransportGRPC
+		conn.Transport.ServiceName = query["serviceName"]
+		if err := rejectTransportFields(query, "path", "host", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+	case "http":
+		conn.Transport.Type = node.TransportHTTP
+		conn.Transport.Path = query["path"]
+		conn.Transport.Host = query["host"]
+		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+	case "h2":
+		conn.Transport.Type = node.TransportH2
+		conn.Transport.Path = query["path"]
+		conn.Transport.Host = query["host"]
+		if err := rejectTransportFields(query, "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+	case "xhttp", "splithttp":
+		conn.Transport.Type = node.TransportXHTTP
+		conn.Transport.Path = query["path"]
+		conn.Transport.Host = query["host"]
+		mode := strings.ToLower(strings.TrimSpace(query["mode"]))
+		if mode != "" {
+			switch mode {
+			case "auto", "packet-up", "stream-up", "stream-one":
+			default:
+				return fmt.Errorf("unsupported XHTTP mode %q", mode)
+			}
+			conn.Transport.Mode = mode
+		}
+		if err := rejectTransportFields(query, "serviceName", "headerType"); err != nil {
+			return err
+		}
+		if rawExtra := strings.TrimSpace(query["extra"]); rawExtra != "" {
+			if err := extraFromJSON(conn, "xhttp.", rawExtra); err != nil {
+				return err
+			}
+		}
+		for _, key := range xhttpDirectKeys {
+			if value, ok := query[key]; ok {
+				setExtra(conn, "xhttp."+canonicalXHTTPKey(key), value)
+			}
+		}
+	case "quic":
+		conn.Transport.Type = node.TransportQUIC
+		if err := rejectTransportFields(query, "path", "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+		setExtra(conn, "quic.security", query["quicSecurity"])
+		setExtra(conn, "quic.key", query["key"])
+		setExtra(conn, "quic.header", query["headerType"])
+	case "kcp":
+		conn.Transport.Type = node.TransportKCP
+		if err := rejectTransportFields(query, "path", "serviceName", "mode", "extra"); err != nil {
+			return err
+		}
+		if err := rejectXHTTPDirect(query); err != nil {
+			return err
+		}
+		setExtra(conn, "kcp.seed", query["seed"])
+		setExtra(conn, "kcp.header", query["headerType"])
+	default:
+		return fmt.Errorf("unsupported transport type %q", transport)
+	}
+	return nil
+}
+
+func rejectTransportFields(query map[string]string, fields ...string) error {
+	for _, field := range fields {
+		if _, ok := query[field]; ok {
+			return fmt.Errorf("%s is not supported for this transport", field)
+		}
+	}
+	return nil
+}
+
+func rejectXHTTPDirect(query map[string]string) error {
+	for _, field := range xhttpDirectKeys {
+		if _, ok := query[field]; ok {
+			return fmt.Errorf("%s is only supported for xhttp transport", field)
+		}
+	}
+	return nil
+}
+
+func applySecurity(query map[string]string, conn *node.Connection, defaultMode string) error {
+	modeRaw, found, err := alias(query, "security")
+	if err != nil {
+		return err
+	}
+	if !found {
+		modeRaw = defaultMode
+	}
+	mode := strings.ToLower(strings.TrimSpace(modeRaw))
+	tlsFields := hasAny(query, "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure")
+	realityFields := hasAny(query, "pbk", "sid", "spx")
+	switch mode {
+	case "", "none":
+		if tlsFields || realityFields {
+			return fmt.Errorf("TLS/REALITY parameters require security=tls or security=reality")
+		}
+		conn.Security.Mode = node.SecurityNone
+	case "tls":
+		if realityFields {
+			return fmt.Errorf("REALITY parameters require security=reality")
+		}
+		conn.Security.Mode = node.SecurityTLS
+	case "reality":
+		if !hasAny(query, "pbk") {
+			return fmt.Errorf("REALITY requires a public key (pbk)")
+		}
+		conn.Security.Mode = node.SecurityReality
+	default:
+		return fmt.Errorf("unsupported security mode %q", mode)
+	}
+	if conn.Security.Mode == node.SecurityTLS || conn.Security.Mode == node.SecurityReality {
+		sni, _, err := alias(query, "sni", "serverName")
+		if err != nil {
+			return err
+		}
+		conn.Security.ServerName = strings.TrimSpace(sni)
+		if alpn, ok := query["alpn"]; ok {
+			values, err := splitALPN(alpn)
+			if err != nil {
+				return err
+			}
+			conn.Security.ALPN = values
+		}
+		conn.Security.Fingerprint = strings.TrimSpace(query["fp"])
+		insecure, err := parseOptionalBool(query, "allowInsecure", "insecure")
+		if err != nil {
+			return err
+		}
+		conn.Security.AllowInsecure = insecure
+	}
+	if conn.Security.Mode == node.SecurityReality {
+		publicKey := strings.TrimSpace(query["pbk"])
+		if publicKey == "" {
+			return fmt.Errorf("REALITY requires a public key (pbk)")
+		}
+		if conn.Security.ServerName == "" {
+			return fmt.Errorf("REALITY requires a server name (sni)")
+		}
+		conn.Security.Reality = &node.RealityOptions{
+			PublicKey: publicKey,
+			ShortID:   strings.ToLower(strings.TrimSpace(query["sid"])),
+		}
+		if spx := strings.TrimSpace(query["spx"]); spx != "" {
+			setExtra(conn, "spx", spx)
+		}
+	}
+	return nil
+}
+
+func hasAny(query map[string]string, keys ...string) bool {
+	for _, key := range keys {
+		if _, ok := query[key]; ok {
+			return true
+		}
+	}
+	return false
+}
