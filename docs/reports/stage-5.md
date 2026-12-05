@@ -20,6 +20,10 @@ complete.
     removability tied to the socket the server created.
 - `internal/rpc/rpctest`: a controllable fake backend used by the integration
   tests. It is test infrastructure, not a production daemon.
+- `internal/rpc/contract/contract_test.go`: an implementability template that
+  compiles a neutral daemon against every required method and proves
+  `Dependencies.Validate` rejects a missing surface. This freezes the boundary
+  for the Stage 4 worker.
 - `pkg/client`: shared typed client + `API` interface, Unix-socket defaults from
   `internal/config` (`XDG_RUNTIME_DIR`), bounded dial and call deadlines,
   `ErrDaemonUnavailable`, typed `RPCError` decoding and generic stream wrapper.
@@ -182,12 +186,31 @@ Repository-wide `go test ./...` is currently blocked by concurrently owned WIP
 (`internal/healthcheck` scheduler tests and `internal/tui` fake test compile
 errors) that this stage does not own. Stage 5 packages pass explicitly.
 
+## Integration state observed during Stage 5
+
+The concurrently owned Stage 4 work already imports this contract:
+
+- `internal/app` constructs the server with
+  `rpc.New(rpc.Config{SocketPath: opts.Paths.DaemonSocket, Dependencies: rt.dependencies(), Logger: logger})`.
+- `internal/daemon/types.go` and `internal/events` are consumed indirectly by
+  `internal/app`; Stage 5 did not edit those files.
+- `internal/app` currently declares compile-time assertions
+  `_ contract.Nodes = (*Runtime)(nil)` etc. At the moment of this commit it
+  implements `Daemon`, `Status`/`Snapshot`, `Connect`/`Disconnect`/`Reconnect`
+  and event publication, but the node/subscription/core/config/monitor RPC
+  methods are still being added by that worker; `go build ./internal/app`
+  therefore reports missing methods (`AddNode`, `AddSubscription`,
+  `GetCoreCapabilities`, `GetConfig`, `MonitorCapabilities`, …). This is
+  expected for concurrent WIP and is the exact list the Stage 4 owner must
+  finish; the interface is frozen and documented here.
+
 ## Integration gaps / handoff
 
-1. **Composition root.** No `cmd/kurcld` exists yet. When Stage 4/7 wires the
-   daemon, it must implement `contract.Dependencies` (or an adapter) and call
-   `rpc.New(rpc.Config{SocketPath: paths.DaemonSocket, Dependencies: deps})`.
-   `docs/reports/rpc-contract.md` is the authoritative method list.
+1. **Composition root.** `internal/app` is now the composition root and calls
+   `rpc.New`. Stage 4 must finish the remaining contract methods listed above
+   (or return `contract.ErrUnsupported` where a surface is deliberately absent,
+   which the transport maps to `Unimplemented`). `docs/reports/rpc-contract.md`
+   is the authoritative method list.
 2. **Daemon snapshot revision.** `contract.Snapshot.Cursor` must describe the
    same revision as the returned status/nodes/subscriptions. The server trusts
    the daemon; it cannot reconstruct missed events.
@@ -199,10 +222,13 @@ errors) that this stage does not own. Stage 5 packages pass explicitly.
    `contract.RefreshEvent` with true completed/total counters and a final
    `Done`. Stub-less requirement: if the backend cannot implement a check, it
    must report an error, not a synthetic healthy result.
-5. **TUI.** `internal/tui` (Stage 6 WIP) already compiles against
-   `pkg/client.API`. `cmd/curclctl` wires `tui.Run` through `cli.Options.TUI`.
-   If the TUI API changes, only that one adapter in `cmd/curclctl` needs
-   updating.
+5. **TUI.** `internal/tui` (Stage 6 WIP) declares
+   `var _ Client = (*client.Client)(nil)` against `pkg/client.API`, so the
+   shared client is the integration point. `cmd/curclctl` intentionally does
+   **not** import `internal/tui` yet: the binary must build before Stage 6 is
+   complete. Wiring one line
+   `TUI: func(ctx context.Context, api client.API) error { return tui.Run(ctx, api) }`
+   enables `curclctl tui` once the TUI package builds cleanly.
 6. **Dependency file.** `go get github.com/spf13/cobra@v1.10.2` added Cobra and
    its transitive modules. The concurrent Stage 6 work also added Charm modules
    to `go.mod`; `go mod tidy` was deliberately **not** run to avoid deleting
