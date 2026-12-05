@@ -72,7 +72,8 @@ progress) are indirect entries.
 - Node detail panel uses `viewport` and shows redacted connection metadata,
   warnings (including insecure certificate verification), REALITY identifiers,
   transport details, protocol options and the three check results separately
-  from in-progress state.
+  from in-progress state. Rendered detail text is bounded to 64 KiB with an
+  explicit truncation note.
 
 ### Subscriptions
 - Table shows name, redacted URL, enabled state, node count, last refresh and
@@ -145,7 +146,7 @@ progress) are indirect entries.
 
 ## Testing
 
-New tests in `internal/tui` (57 passing):
+New tests in `internal/tui` (58 passing):
 
 - Snapshot populates dashboard/nodes/subs and starts all supported streams.
 - Unsupported traffic/log streams are not started and are visibly reported.
@@ -173,8 +174,9 @@ New tests in `internal/tui` (57 passing):
   not overwrite completed health; a disconnected status clears active markers.
 - Failed subscription add keeps the entered URL and refocuses the URL field;
   Shift+Tab returns from the name field to the URL field; an unimplemented test
-  stream marks probes unsupported. These were added with observed RED runs
-  before the implementation change (TDD evidence).
+  stream marks probes unsupported; oversized node detail is truncated. These
+  were added with observed RED runs before the implementation change (TDD
+  evidence).
 - Bubbles component type assertions plus real table cursor movement prove the
   components are integrated, not merely imported.
 - Import-boundary test: no TUI production file imports daemon, storage, core,
@@ -195,9 +197,9 @@ go get charm.land/bubbles/v2/progress@v2.2.2 charm.land/bubbles/v2/textinput@v2.
 go mod verify                    # all modules verified
 gofmt -l internal/tui            # no output
 go vet ./internal/tui            # pass
-go test ./internal/tui -count=1  # ok (5.6s, 57 tests)
+go test ./internal/tui -count=1  # ok (58 tests)
 go test -race ./internal/tui -count=1
-                                 # ok (27.5s)
+                                 # ok
 go build ./internal/tui ./pkg/client ./internal/cli
                                  # ok
 go test ./pkg/client ./internal/cli -count=1

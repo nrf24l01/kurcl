@@ -1499,7 +1499,7 @@ func (m *Model) updateCachedDetailCheck(r *kurclv1.HealthCheckResult) {
 	}
 	if m.showDetail && m.detailNodeID == r.GetNodeId() {
 		// Keep the scroll position; only refresh the content.
-		m.detailViewport.SetContent(renderNodeDetail(detail, m.subs))
+		m.detailViewport.SetContent(clipDetail(renderNodeDetail(detail, m.subs)))
 	}
 }
 
@@ -1611,6 +1611,6 @@ func (m *Model) setDetailContent(d *kurclv1.NodeDetail) {
 		m.detailViewport.SetContent("No detail available.")
 		return
 	}
-	m.detailViewport.SetContent(renderNodeDetail(d, m.subs))
+	m.detailViewport.SetContent(clipDetail(renderNodeDetail(d, m.subs)))
 	m.detailViewport.GotoTop()
 }

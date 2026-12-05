@@ -1313,3 +1313,22 @@ func TestUnimplementedTestStreamMarksProbeUnsupported(t *testing.T) {
 		t.Fatalf("error = %q", m.errorMsg)
 	}
 }
+
+func TestNodeDetailContentIsBounded(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	options := make([]*kurclv1.KeyValue, 0, 5000)
+	for i := 0; i < 5000; i++ {
+		options = append(options, &kurclv1.KeyValue{Key: "option", Value: strings.Repeat("x", 40)})
+	}
+	detail := &kurclv1.NodeDetail{
+		Summary:    testSnapshot().GetNodes()[0],
+		Connection: &kurclv1.NodeConnection{ProtocolOptions: options},
+	}
+	m.setDetailContent(detail)
+	if got := len(m.detailViewport.GetContent()); got > maxDetailBytes {
+		t.Fatalf("detail content = %d bytes, want <= %d", got, maxDetailBytes)
+	}
+	if !strings.Contains(m.detailViewport.GetContent(), "truncated") {
+		t.Fatal("truncated detail should say so")
+	}
+}

@@ -421,6 +421,14 @@ func sortStrings(s []string) {
 	sort.Strings(s)
 }
 
+func clipDetail(s string) string {
+	const note = "\n… detail truncated by the TUI to keep memory bounded"
+	if len(s) <= maxDetailBytes {
+		return s
+	}
+	return s[:maxDetailBytes-len(note)] + note
+}
+
 func renderNodeDetail(d *kurclv1.NodeDetail, subs []*kurclv1.Subscription) string {
 	if d == nil {
 		return "No detail available."
