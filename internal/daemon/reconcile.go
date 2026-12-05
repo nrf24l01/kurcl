@@ -1,0 +1,679 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+
+	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/healthcheck"
+	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/Technik12345/kurcl/internal/storage"
+)
+
+// roundResult is produced by the cancellable selection worker and applied by the
+// control loop only when its revision is still current.
+type roundResult struct {
+	revision     uint64
+	canceled     bool
+	connected    bool
+	backendFault bool
+	nodeID       node.ID
+	generation   uint64
+	state        State
+	errMsg       string
+	bumpRetry    bool
+}
+
+// startRound requests a selection round. If a round is already running it is
+// invalidated (revision bump + cancellation) and the newest request becomes
+// pending; the new round starts when the obsolete goroutine exits. This keeps
+// at most one round touching the core while allowing the control loop to stay
+// responsive to newer commands.
+func (s *Service) startRound(preferred node.ID) {
+	s.mu.Lock()
+	if s.closing || s.desired != storage.DesiredConnected {
+		s.mu.Unlock()
+		return
+	}
+	if s.roundActive {
+		s.roundRevision++
+		cancel := s.roundCancel
+		s.pendingRound = true
+		s.pendingPreferred = preferred
+		s.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+		return
+	}
+	s.roundRevision++
+	revision := s.roundRevision
+	ctx, cancel := context.WithCancel(s.runCtx)
+	s.roundActive = true
+	s.roundCancel = cancel
+	s.mu.Unlock()
+	s.roundWG.Add(1)
+	go s.runRound(ctx, revision, preferred)
+}
+
+// cancelRound invalidates and cancels any in-flight or pending round. It does
+// not wait for the worker to exit; stale results are discarded by revision.
+func (s *Service) cancelRound() {
+	s.mu.Lock()
+	s.roundRevision++
+	cancel := s.roundCancel
+	s.pendingRound = false
+	s.pendingPreferred = ""
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// runRound performs all long-running selection I/O off the control loop.
+func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.ID) {
+	defer s.roundWG.Done()
+	res := roundResult{revision: revision}
+	defer func() { s.postRound(res) }()
+
+	pool, err := s.store.Pool(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			res.canceled = true
+			return
+		}
+		res.state = StateCoreError
+		res.errMsg = "could not read node pool"
+		res.bumpRetry = true
+		return
+	}
+	if len(pool) == 0 {
+		res.state = StateNoAvailableNodes
+		res.errMsg = "no enabled nodes"
+		res.bumpRetry = true
+		return
+	}
+
+	eligible, err := s.ensureCore(ctx, pool)
+	if err != nil {
+		if ctx.Err() != nil {
+			res.canceled = true
+			return
+		}
+		res.state = StateCoreError
+		res.errMsg = err.Error()
+		res.bumpRetry = true
+		return
+	}
+	if len(eligible) == 0 {
+		res.state = StateNoAvailableNodes
+		res.errMsg = "no nodes are loadable by the configured core"
+		res.bumpRetry = true
+		return
+	}
+
+	candidates := eligible
+	if preferred != "" {
+		n, ok := findNode(eligible, preferred)
+		if !ok {
+			res.state = StateNoAvailableNodes
+			res.errMsg = "requested node is not loadable by the configured core"
+			res.bumpRetry = true
+			return
+		}
+		candidates = []node.Node{n}
+	}
+
+	outcome, err := s.sel.Connect(ctx, candidates)
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || selector.ClassifyProbeError(err) == selector.ProbeFailureCanceled {
+			res.canceled = true
+			return
+		}
+		if selector.ClassifyProbeError(err) == selector.ProbeFailureBackend {
+			res.state = StateCoreError
+			res.backendFault = true
+			res.errMsg = err.Error()
+			res.bumpRetry = true
+			return
+		}
+		switch {
+		case core.IsKind(err, core.ErrorKindNotReady),
+			core.IsKind(err, core.ErrorKindUnavailable),
+			core.IsKind(err, core.ErrorKindTimeout):
+			res.state = StateCoreError
+		default:
+			res.state = StateFailover
+		}
+		res.errMsg = err.Error()
+		res.bumpRetry = true
+		return
+	}
+
+	switch outcome.State {
+	case selector.OutcomeConnected:
+		res.connected = true
+		res.nodeID = outcome.NodeID
+		res.generation = outcome.Generation
+		res.state = StateConnected
+	case selector.OutcomeBackendFault:
+		// A backend/control-plane fault is never a node failure and never
+		// NO_AVAILABLE_NODES. It is fail-closed and reconciled as CORE_ERROR.
+		res.state = StateCoreError
+		res.backendFault = true
+		res.errMsg = "core backend fault during selection"
+		res.bumpRetry = true
+	case selector.OutcomeNoAvailableNodes:
+		res.state = StateNoAvailableNodes
+		if outcome.DeadlineExceeded {
+			res.errMsg = "selection round deadline exceeded"
+		} else {
+			res.errMsg = "no usable nodes"
+		}
+		res.bumpRetry = true
+	default:
+		res.state = StateNoAvailableNodes
+		res.errMsg = "no usable nodes"
+		res.bumpRetry = true
+	}
+}
+
+func (s *Service) postRound(res roundResult) {
+	select {
+	case s.roundResults <- res:
+	case <-s.runCtx.Done():
+	}
+}
+
+// applyRound applies a worker result if it is still current, then starts any
+// pending round. It runs on the control loop.
+func (s *Service) applyRound(ctx context.Context, res roundResult) {
+	s.mu.Lock()
+	stale := res.revision != s.roundRevision
+	s.roundActive = false
+	s.roundCancel = nil
+	pending := s.pendingRound
+	pendingPreferred := s.pendingPreferred
+	s.pendingRound = false
+	s.pendingPreferred = ""
+	s.mu.Unlock()
+
+	if !stale && !res.canceled {
+		if res.backendFault {
+			// Reconcile a backend fault with a bounded core restart instead of
+			// treating it as all-nodes-down.
+			s.stopCoreQuietly()
+		}
+		if res.connected {
+			s.setSelection(res.nodeID, res.generation)
+			_ = s.store.SetLastSelectedNode(ctx, res.nodeID)
+			s.setState(StateConnected, "")
+			s.resetRetry()
+			s.updateSchedulerActive(res.nodeID)
+		} else {
+			s.clearSelection(ctx)
+			s.updateSchedulerActive("")
+			s.setError(res.state, res.errMsg)
+			if res.bumpRetry {
+				s.bumpRetry()
+			}
+		}
+	}
+
+	if pending && !s.isClosing() {
+		s.startRound(pendingPreferred)
+	}
+}
+
+// ensureCore starts or reloads the core with the eligible node set. Incompatible
+// and over-capacity nodes are excluded with visible reasons; they never fail the
+// whole pool. An absent binary or unreachable network is a core error.
+func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node, error) {
+	eligible, excluded, err := s.filterSupported(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.eligible = cloneNodes(eligible)
+	s.excluded = excluded
+	s.mu.Unlock()
+
+	if len(eligible) == 0 {
+		if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
+			stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+			_ = s.core.Stop(stopCtx)
+			cancel()
+		}
+		s.sched.Update(healthcheck.Update{})
+		return nil, nil
+	}
+
+	cfg := s.nextRuntimeConfig(eligible)
+	status, statusErr := s.core.Status(ctx)
+	if statusErr == nil && status.State.Ready() {
+		if err := s.core.Reload(ctx, cfg); err != nil {
+			return nil, err
+		}
+		s.updateScheduler(eligible)
+		return eligible, nil
+	}
+	if statusErr == nil && status.State != core.StateStopped {
+		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+		_ = s.core.Stop(stopCtx)
+		cancel()
+	}
+	startCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreStartTimeout)
+	err = s.core.Start(startCtx, cfg)
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	s.updateScheduler(eligible)
+	return eligible, nil
+}
+
+// filterSupported returns the nodes the core can load, deterministically limited
+// by its advertised capacity and the configured maximum.
+func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node.Node, map[node.ID]string, error) {
+	capabilities, err := s.core.Capabilities(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	excluded := make(map[node.ID]string)
+	eligible := make([]node.Node, 0, len(pool))
+	for _, n := range pool {
+		result := s.core.Supports(n)
+		if !result.Supported {
+			reason := result.Reason
+			if reason == "" {
+				reason = "incompatible with the configured core"
+			}
+			excluded[n.ID] = reason
+			continue
+		}
+		eligible = append(eligible, n)
+	}
+	sort.Slice(eligible, func(i, j int) bool { return eligible[i].ID < eligible[j].ID })
+
+	limit := capabilities.MaxNodes
+	if s.cfg.MaxNodes > 0 && (limit <= 0 || s.cfg.MaxNodes < limit) {
+		limit = s.cfg.MaxNodes
+	}
+	if limit > 0 && len(eligible) > limit {
+		for _, n := range eligible[limit:] {
+			excluded[n.ID] = fmt.Sprintf("excluded: core node capacity reached (%d nodes)", limit)
+		}
+		eligible = eligible[:limit]
+	}
+	return eligible, excluded, nil
+}
+
+func (s *Service) nextRuntimeConfig(nodes []node.Node) core.RuntimeConfig {
+	s.mu.Lock()
+	s.coreGen++
+	generation := s.coreGen
+	s.mu.Unlock()
+	return core.RuntimeConfig{
+		Generation: generation,
+		Nodes:      cloneNodes(nodes),
+		Listener:   core.ListenerConfig{Socks5Address: s.cfg.SOCKS5Address},
+	}
+}
+
+func (s *Service) updateScheduler(nodes []node.Node) {
+	active, _ := s.sel.Active()
+	s.sched.Update(healthcheck.Update{Nodes: cloneNodes(nodes), Active: active})
+}
+
+func (s *Service) updateSchedulerActive(active node.ID) {
+	s.mu.Lock()
+	eligible := cloneNodes(s.eligible)
+	s.mu.Unlock()
+	s.sched.Update(healthcheck.Update{Nodes: eligible, Active: active})
+}
+
+// handleMembershipChanged reconciles the pool after subscription or node
+// membership changes. The core is reloaded with the new membership, but a
+// healthy active node that is still eligible stays sticky; only an invalidated
+// active node triggers a new selection. This is why adding a subscription never
+// preempts a healthy active node.
+func (s *Service) handleMembershipChanged(ctx context.Context) {
+	s.publishSubscriptionsChanged(nil, true)
+	s.publishNodesChanged(nil, true)
+	if s.isClosing() || !s.desiredConnected() {
+		return
+	}
+	// Stop any in-flight selection before mutating core membership so the
+	// adapter is never reloaded underneath a running round.
+	s.cancelRound()
+
+	pool, err := s.store.Pool(ctx)
+	if err != nil {
+		s.setError(StateCoreError, "could not read node pool")
+		return
+	}
+	if len(pool) == 0 {
+		s.failClosedEmpty(ctx, "no enabled nodes")
+		return
+	}
+	eligible, err := s.ensureCore(ctx, pool)
+	if err != nil {
+		s.setError(StateCoreError, err.Error())
+		s.bumpRetry()
+		return
+	}
+	if len(eligible) == 0 {
+		s.failClosedEmpty(ctx, "no nodes are loadable by the configured core")
+		return
+	}
+
+	active, ok := s.sel.Active()
+	if ok && containsNodeID(eligible, active) {
+		// Sticky: additions and removals elsewhere never preempt a healthy
+		// active node. The core was reloaded with the new membership above.
+		s.updateSchedulerActive(active)
+		if s.currentState() != StateConnected {
+			s.setState(StateConnected, "")
+		}
+		s.resetRetry()
+		return
+	}
+	if ok {
+		// The active node left the pool or became disabled/incompatible.
+		if err := s.sel.Invalidate(ctx); err != nil {
+			s.stopCoreFailClosed(err)
+			return
+		}
+		s.clearSelection(ctx)
+	}
+	s.startRound("")
+}
+
+// handleFault reconciles a local production-path/selection/core fault. A fault is
+// never charged to a healthy remote node: it is fail-closed, and the core or
+// selection is reconciled rather than cooling the node down.
+func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
+	if fault == nil || s.isClosing() {
+		return
+	}
+	s.appendLog(core.LogWarn, "daemon", "local health-check fault", map[string]string{
+		"kind":  string(fault.Kind),
+		"error": fault.Error(),
+	})
+	if !s.desiredConnected() {
+		return
+	}
+
+	s.cancelRound()
+	if err := s.sel.Invalidate(ctx); err != nil {
+		s.stopCoreFailClosed(err)
+		return
+	}
+	s.clearSelection(ctx)
+
+	if fault.Kind == healthcheck.FaultCore {
+		s.stopCoreFailClosed(fault.Err)
+		return
+	}
+	s.setError(StateFailover, "local production path fault; reconnecting")
+	s.bumpRetry()
+	s.startRound("")
+}
+
+// handleHealthObservation feeds a completed active-node cycle to the selector and
+// persists the completed health for every node. Standby results never preempt the
+// active node.
+func (s *Service) handleHealthObservation(ctx context.Context, result healthcheck.CycleResult) {
+	if result.Completed {
+		s.persistHealth(ctx, result)
+	}
+	if s.isClosing() || !s.desiredConnected() {
+		return
+	}
+	active, ok := s.sel.Active()
+	if !ok || result.NodeID != active {
+		return
+	}
+	generation, _ := s.sel.ActiveGeneration()
+	decision, err := s.sel.ObserveConnectivity(ctx, result.NodeID, selector.ConnectivityResult{
+		Status:     result.Status,
+		PrimaryOK:  result.PrimaryOK,
+		FallbackOK: result.FallbackOK,
+		At:         result.At,
+		Generation: generation,
+	})
+	if err != nil {
+		s.handleFault(ctx, healthcheck.NewFault(healthcheck.FaultCore, "daemon.observe", err))
+		return
+	}
+	if decision.Failover {
+		s.cancelRound()
+		s.clearSelection(ctx)
+		s.setState(StateFailover, "active node failed both connectivity targets")
+		s.bumpRetry()
+		s.startRound("")
+	}
+}
+
+// handleCoreLifecycle reacts to supervised core lifecycle transitions. A crash
+// or restart always fails production closed and triggers recovery of desired
+// state.
+func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleEvent) {
+	s.publishCoreLifecycle(event)
+	s.appendLog(core.LogInfo, "core", string(event.Type)+": "+event.Message, map[string]string{
+		"generation": formatUint(event.Generation),
+	})
+	switch event.Type {
+	case core.LifecycleExited:
+		s.cancelRound()
+		s.clearSelection(ctx)
+		s.setError(StateCoreError, "core process exited; awaiting supervised restart")
+		s.bumpRetry()
+	case core.LifecycleDegraded:
+		if event.Message == "core restarted; production fail-closed" || event.Message == "restarting" {
+			s.cancelRound()
+			s.clearSelection(ctx)
+			s.setError(StateFailover, "core restarted; production is fail-closed")
+			s.bumpRetry()
+			s.startRound("")
+		}
+	case core.LifecycleError:
+		s.setError(StateCoreError, event.Message)
+		s.bumpRetry()
+	case core.LifecycleStopped:
+		if !s.isClosing() {
+			s.cancelRound()
+			s.clearSelection(ctx)
+			s.setError(StateCoreError, "core stopped")
+			s.bumpRetry()
+		}
+	}
+}
+
+// handleSubscriptionTick refreshes due enabled sources and reconciles membership.
+// Refresh never triggers latency-only reselection: a healthy active node is
+// preserved unless it left the pool.
+func (s *Service) handleSubscriptionTick(ctx context.Context) {
+	if s.isClosing() || ctx.Err() != nil {
+		return
+	}
+	views, err := s.subs.ListSubscriptions(ctx)
+	if err != nil {
+		s.log.Warn("list subscriptions for scheduled refresh", "error", err)
+		return
+	}
+	now := s.clock.Now()
+	refreshed := false
+	for _, view := range views {
+		if !view.Enabled {
+			continue
+		}
+		interval := view.RefreshInterval
+		if interval <= 0 {
+			interval = s.cfg.SubscriptionRefresh
+		}
+		if !view.LastRefresh.IsZero() && now.Before(view.LastRefresh.Add(interval)) {
+			continue
+		}
+		fetchCtx, cancel := context.WithTimeout(ctx, s.cfg.SubscriptionFetchTimeout*3)
+		_, refreshErr := s.subs.Refresh(fetchCtx, view.ID)
+		cancel()
+		if refreshErr != nil {
+			s.appendLog(core.LogWarn, "subscription", "scheduled refresh failed", map[string]string{
+				"subscription_id": view.ID,
+				"error":           refreshErr.Error(),
+			})
+			continue
+		}
+		refreshed = true
+	}
+	if refreshed && !s.isClosing() {
+		s.handleMembershipChanged(ctx)
+	}
+}
+
+// observeCycle is invoked by the health scheduler on its own goroutines. It must
+// never block or perform I/O on the control loop's behalf: it records last-known
+// health under mu and forwards a signal to the loop.
+func (s *Service) observeCycle(_ context.Context, result healthcheck.CycleResult) {
+	s.mu.Lock()
+	health, ok := s.lastHealth[result.NodeID]
+	if result.Completed && (!ok || result.At.After(health.ConnectivityAt)) {
+		health.NodeID = result.NodeID
+		health.Status = result.Status
+		health.PrimaryOK = result.PrimaryOK
+		health.FallbackOK = result.FallbackOK
+		health.ConnectivityAt = result.At
+		health.ConsecutiveFailures = result.ConsecutiveFailures
+		health.ThresholdReached = result.ThresholdReached
+		health.LastFailure = result.Failure
+		health.Ping = result.Ping
+		health.PingAt = result.Ping.At
+		s.lastHealth[result.NodeID] = health
+	}
+	s.mu.Unlock()
+
+	if result.Fault != nil {
+		s.signal(signal{kind: signalFault, fault: result.Fault})
+		return
+	}
+	if !result.Completed {
+		return
+	}
+	s.signalObservation(result)
+}
+
+// signalObservation forwards a completed cycle to the loop without blocking. If
+// the bounded channel is full the observation is dropped; the scheduler will
+// re-observe the node on its next cycle.
+func (s *Service) signalObservation(result healthcheck.CycleResult) {
+	select {
+	case s.observations <- result:
+	default:
+	}
+}
+
+// failClosedEmpty rejects production traffic and enters NO_AVAILABLE_NODES.
+func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
+	if status, err := s.core.Status(ctx); err == nil && status.State.Ready() {
+		if rejectErr := s.sel.Invalidate(ctx); rejectErr != nil {
+			s.stopCoreFailClosed(rejectErr)
+			return
+		}
+	}
+	s.clearSelection(ctx)
+	s.updateSchedulerActive("")
+	s.setError(StateNoAvailableNodes, reason)
+	s.bumpRetry()
+}
+
+// stopCoreFailClosed stops the core when fail-closed rejection could not be
+// verified. The desired state is unchanged; recovery restarts the core later.
+func (s *Service) stopCoreFailClosed(cause error) {
+	s.cancelRound()
+	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	err := s.core.Stop(stopCtx)
+	cancel()
+	detail := "fail-closed state could not be verified; core stopped"
+	if cause != nil {
+		detail = "fail-closed state could not be verified; core stopped: " + cause.Error()
+	}
+	if err != nil {
+		s.setError(StateCoreError, detail+"; core stop failed: "+err.Error())
+	} else {
+		s.setError(StateCoreError, detail)
+	}
+	s.bumpRetry()
+}
+
+// stopCoreQuietly stops the core so the retry loop can restart it cleanly after
+// a backend fault. It does not change desired connectivity.
+func (s *Service) stopCoreQuietly() {
+	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	_ = s.core.Stop(stopCtx)
+	cancel()
+}
+
+func (s *Service) clearSelection(ctx context.Context) {
+	s.mu.Lock()
+	s.selection = nil
+	s.mu.Unlock()
+	s.publishSelection("", 0)
+	_ = s.store.SetLastSelectedNode(ctx, "")
+}
+
+// setSelection records the confirmed active node and publishes the change.
+func (s *Service) setSelection(id node.ID, generation uint64) {
+	selection := &Selection{NodeID: id, Generation: generation, SelectedAt: s.clock.Now()}
+	s.mu.Lock()
+	s.selection = selection
+	s.mu.Unlock()
+	s.publishSelection(string(id), generation)
+}
+
+func (s *Service) desiredConnected() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.desired == storage.DesiredConnected
+}
+
+func (s *Service) isClosing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closing
+}
+
+func (s *Service) currentState() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state
+}
+
+func findNode(nodes []node.Node, id node.ID) (node.Node, bool) {
+	for _, n := range nodes {
+		if n.ID == id {
+			return n, true
+		}
+	}
+	return node.Node{}, false
+}
+
+func containsNodeID(nodes []node.Node, id node.ID) bool {
+	_, ok := findNode(nodes, id)
+	return ok
+}
+
+func cloneNodes(nodes []node.Node) []node.Node {
+	out := make([]node.Node, len(nodes))
+	for i, n := range nodes {
+		out[i] = n.Clone()
+	}
+	return out
+}
+
+func formatUint(value uint64) string {
+	return fmt.Sprintf("%d", value)
+}

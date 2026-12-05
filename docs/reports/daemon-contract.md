@@ -1,0 +1,171 @@
+# Daemon service contract (Stage 4 → Stage 7 composition)
+
+Status: published for the concurrently owned composition/deploy work.
+Owner: Stage 4 (`internal/daemon`, `internal/events`).
+Consumer: Stage 7 composition root (`internal/app`, `cmd/kurcld`).
+
+`internal/daemon` is the authoritative reconciliation state machine. `internal/app`
+must stop owning domain decisions and instead construct a `daemon.Service`, adapt
+its neutral types to `internal/rpc/contract`, and wire real adapters. The daemon
+never imports `internal/rpc`, `internal/rpc/contract`, SQLite or `internal/core/mihomo`.
+
+## Construction
+
+```go
+import "github.com/Technik12345/kurcl/internal/daemon"
+
+svc, err := daemon.New(daemon.Config{
+    Health:   healthCfg,   // healthcheck.Config (Stage 3/4 config mapping)
+    Selector: selectorCfg, // selector.Config
+    SubscriptionRefresh:      6 * time.Hour,
+    SubscriptionFetchTimeout: 30 * time.Second,
+    SubscriptionTick:         30 * time.Second,
+    SOCKS5Address:            cfg.SOCKS5.Address(),
+    MaxNodes:                 cfg.Core.MaxNodes, // optional
+    RetryInitial:             time.Second,
+    RetryMax:                 30 * time.Second,
+    CoreStartTimeout:         30 * time.Second,
+    CoreStopTimeout:          15 * time.Second,
+    CoreOpTimeout:            5 * time.Second,
+    EventCapacity:            1024,
+    EventQueue:               256,
+    AppVersion:               version,
+    ConfigPath:               paths.ConfigFile,
+}, daemon.Deps{
+    Core:          coreImpl,   // core.Core (real adapter or fake)
+    Store:         store,      // storage.Store
+    Subscriptions: subManager, // *subscription.Manager (see SubscriptionManager)
+    Clock:         daemon.RealClock{}, // optional; fake in tests
+    Logger:        logger,
+    AutoConnect:   cfg.Daemon.AutoConnect,
+})
+```
+
+`daemon.Config` has `DefaultConfig()`; zero fields fall back to TASK defaults.
+`daemon.New` validates the config, builds the neutral `healthcheck.Checker`,
+`selector.Selector` and `healthcheck.Scheduler` internally. The composition root
+must NOT construct those separately.
+
+Lifecycle:
+
+```go
+err := svc.Start(ctx)   // InitDesiredConnectivity once, start loops, auto-connect
+err := svc.Run(ctx)     // Start + block until ctx done + Stop
+err := svc.Stop(ctx)    // idempotent: cancel work, fail closed, stop core
+```
+
+`Stop` waits for background goroutines and terminates the core within bounded
+timeouts. On daemon shutdown the core child is stopped.
+
+## Neutral types
+
+The daemon exposes its own neutral DTOs; the composition root converts them to
+`contract.*` (they are intentionally not identical to keep the daemon neutral):
+
+- `daemon.State` — `STARTING|IDLE|CONNECTING|CONNECTED|FAILOVER|NO_AVAILABLE_NODES|CORE_ERROR|STOPPING`
+- `daemon.Status{State, Desired, Core, Selection, SOCKS5Address, Uptime, EventSequence, AppVersion, ConfigPath, LastError}`
+- `daemon.CoreStatus{ID, Version, State, PID, Listeners, Since, LastError}`
+- `daemon.Selection{NodeID, Generation, SelectedAt}`
+- `daemon.Snapshot{Status, Nodes []NodeView, Subscriptions, CoreCapabilities, Cursor}`
+- `daemon.NodeView{Node, Manual, SourceIDs, Active, Health, Warnings}`
+- `daemon.Health{State, Reason, Latency *time.Duration, LastChecked, Checks []HealthResult}`
+- `daemon.HealthResult{NodeID, Check, State, At, Duration, Latency *time.Duration, StatusCode, ErrorCategory, Target, InProgress, SamplesTotal, SamplesFailed, FailureReason}`
+- `daemon.Event{Sequence, At, SnapshotID, Kind, Status, Selection, NodesChanged, SubscriptionsChanged, CoreLifecycle, Log, Traffic, Resync}`
+- `daemon.LogRecord{At, Level, Source, Message, Fields, Sequence}`
+- `daemon.EventCursor{Sequence, SnapshotID}`
+- `daemon.TestRequest{NodeIDs, All, Checks}`, `daemon.TestEvent{NodeID, Check, Progress, Result, Error, Done}`
+- `daemon.ConfigView`, `daemon.ReloadResult`, `daemon.MonitorCapabilities`
+
+`Status.Core.State` uses `core.State`; `Node.Node` uses `node.Node` (credentials are
+present internally — the RPC layer redacts; the daemon never logs them).
+
+## Operations (map to `contract`)
+
+Daemon:
+
+| contract.Daemon | daemon.Service |
+|---|---|
+| `Status(ctx)` | `Status(ctx) (Status, error)` |
+| `Snapshot(ctx)` | `Snapshot(ctx) (Snapshot, error)` |
+| `Connect(ctx)` | `Connect(ctx) (Status, error)` |
+| `Disconnect(ctx)` | `Disconnect(ctx) (Status, error)` |
+| `Reconnect(ctx, id)` | `Reconnect(ctx, id string) (Status, error)` |
+
+`Connect`/`Reconnect` are asynchronous: they persist desired state, start a
+selection round and return the current status. `CONNECTING`/`FAILOVER`/
+`NO_AVAILABLE_NODES` are valid immediate results; clients observe completion via
+`WatchEvents`/`Status`.
+
+Nodes:
+
+| contract.Nodes | daemon.Service |
+|---|---|
+| `ListNodes(ctx, opts)` | `ListNodes(ctx, ListNodesOptions)` |
+| `GetNode(ctx, id)` | `GetNode(ctx, id)` |
+| `AddNode(ctx, uri)` | `AddNode(ctx, uri) (NodeView, bool, error)` |
+| `SelectNode(ctx, id)` | `SelectNode(ctx, id) (Status, error)` |
+| `EnableNode(ctx, id)` | `EnableNode(ctx, id) (NodeView, error)` |
+| `DisableNode(ctx, id)` | `DisableNode(ctx, id) (NodeView, error)` |
+| `TestNodes(ctx, req, emit)` | `TestNodes(ctx, TestRequest, func(TestEvent) error) error` |
+
+Core:
+
+| contract.Core | daemon.Service |
+|---|---|
+| `GetCoreStatus(ctx)` | `GetCoreStatus(ctx) (core.Status, core.Capabilities, error)` |
+| `GetCoreVersion(ctx)` | `GetCoreVersion(ctx) (string, string, error)` |
+| `GetCoreCapabilities(ctx)` | `GetCoreCapabilities(ctx) (string, string, core.Capabilities, error)` |
+| `RestartCore(ctx, restore)` | `RestartCore(ctx, restore bool) (core.Status, Status, error)` |
+
+Monitor:
+
+| contract.Monitor | daemon.Service |
+|---|---|
+| `MonitorCapabilities(ctx)` | `MonitorCapabilities(ctx) (MonitorCapabilities, error)` |
+| `WatchEvents(ctx, after, maxReplay)` | `WatchEvents(ctx, EventCursor, uint32) (<-chan Event, error)` |
+| `WatchTraffic(ctx, interval)` | `WatchTraffic(ctx, time.Duration) (<-chan core.TrafficSample, error)` |
+| `WatchLogs(ctx, after, min, source, follow, buffer)` | `WatchLogs(ctx, EventCursor, core.LogLevel, string, bool, uint32) (<-chan LogRecord, error)` |
+
+Config (composition supplies a controller because config file I/O and adapter
+reconstruction are composition concerns):
+
+```go
+svc.SetConfigController(controller) // controller implements daemon.ConfigController
+type ConfigController interface {
+    View(ctx context.Context) (daemon.ConfigView, error)
+    Reload(ctx context.Context, yaml string) (daemon.ReloadResult, error)
+}
+svc.GetConfig(ctx)            // (ConfigView, error)
+svc.ReloadConfig(ctx, yaml)   // (ReloadResult, error); successful reload notifies reconciliation
+```
+
+Subscriptions: the daemon does NOT implement `contract.Subscriptions`. The
+composition root keeps `subscription.Manager` and implements those methods,
+calling `svc.NotifyPoolChanged()` after any add/remove/enable/disable/refresh so
+the daemon reconciles membership. `NotifyPoolChanged` never triggers a
+latency-only reselection; a healthy active node stays sticky.
+
+Event replay/resync: `WatchEvents` replays from the cursor. A stale or
+out-of-window cursor returns `events.ErrResyncRequired`; the RPC layer should map
+that to a `ResyncRequired` event and the client calls `Snapshot` again.
+`Status.EventSequence` equals the cursor sequence at snapshot time.
+
+## Threading and guarantees
+
+- One serialized control loop applies all state transitions. Selection rounds run
+  in a cancellable worker; newer commands bump a revision token and cancel the
+  obsolete round, which can never publish a selection.
+- The global state mutex is never held during network, core or storage I/O.
+- `Reject`/`Invalidate` failure always stops the core (fail-closed) and leaves
+  desired connectivity unchanged; the retry loop restarts the core later.
+- Backend/core faults are `CORE_ERROR` + bounded restart, never
+  `NO_AVAILABLE_NODES`, and never cool down a healthy remote node.
+- Periodic subscription refresh (default 6h per source, 30s tick) and health
+  scheduling (active 10s / standby 120s) run on the daemon's injected clock.
+
+## Test helpers (Stage 7 may mirror)
+
+`internal/daemon` tests use a deterministic fake clock, fake store, fake
+subscription manager and the neutral `internal/core/fake` core. Production
+composition must supply the real `storage/sqlite`, `subscription.Manager` and the
+registered `core.Core`.

@@ -1,0 +1,475 @@
+package daemon
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/events"
+	"github.com/Technik12345/kurcl/internal/healthcheck"
+	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/Technik12345/kurcl/internal/storage"
+)
+
+// ErrStopped is returned when an operation is submitted after Stop.
+var ErrStopped = errors.New("daemon: service is stopped")
+
+// ErrNotRunning is returned when Start has not been called.
+var ErrNotRunning = errors.New("daemon: service is not running")
+
+// Deps are the neutral collaborators required by the daemon. Every field is a
+// neutral contract; the composition root supplies concrete adapters.
+type Deps struct {
+	// Core is the single backend-neutral core instance.
+	Core core.Core
+	// Store persists desired connectivity, selection, health and nodes.
+	Store storage.Store
+	// Subscriptions is the neutral subscription manager.
+	Subscriptions SubscriptionManager
+	// Clock drives selection timing, health scheduling and retry backoff.
+	Clock Clock
+	// Logger receives structured daemon logs. Optional.
+	Logger *slog.Logger
+	// AutoConnect initializes desired connectivity on first run only.
+	AutoConnect bool
+}
+
+// Service is the serialized daemon reconciliation service. All core and
+// selector mutations and all subscription I/O happen on a single control-loop
+// goroutine, so reconciliation is strictly ordered. The global state lock (mu)
+// is only ever held for short in-memory reads/writes and never during I/O.
+type Service struct {
+	cfg  Config
+	deps Deps
+	log  *slog.Logger
+
+	core  core.Core
+	store storage.Store
+	subs  SubscriptionManager
+	clock Clock
+
+	checker   *healthcheck.Checker
+	sched     *healthcheck.Scheduler
+	sel       *selector.Selector
+	configCtl ConfigController
+
+	hub      *events.Hub[Event]
+	snapshot string
+
+	// mu guards all fields below. It is never held during I/O.
+	mu           sync.Mutex
+	state        State
+	desired      storage.DesiredConnectivity
+	selection    *Selection
+	lastError    string
+	eligible     []node.Node
+	excluded     map[node.ID]string
+	coreGen      uint64
+	revision     uint64
+	nodeRevision uint64
+	subRevision  uint64
+	startedAt    time.Time
+	lastHealth   map[node.ID]healthcheck.NodeHealth
+	logSeq       uint64
+	closing      bool
+	retryAttempt int
+
+	// roundCancel cancels the currently running selection round. It is set and
+	// cleared by the control loop while mu is held, and invoked from any
+	// goroutine to discard obsolete work.
+	roundCancel      context.CancelFunc
+	roundRevision    uint64
+	roundActive      bool
+	pendingRound     bool
+	pendingPreferred node.ID
+	roundResults     chan roundResult
+
+	// Lifecycle.
+	runCtx       context.Context
+	runCancel    context.CancelFunc
+	commands     chan *request
+	signals      chan signal
+	observations chan healthcheck.CycleResult
+	started      bool
+	stopped      bool
+	wg           sync.WaitGroup
+	roundWG      sync.WaitGroup
+	stopOnce     sync.Once
+}
+
+type signalKind int
+
+const (
+	signalReconnect signalKind = iota
+	signalMembershipChanged
+	signalCoreLifecycle
+	signalFault
+	signalTick
+)
+
+type signal struct {
+	kind  signalKind
+	event core.LifecycleEvent
+	fault *healthcheck.Fault
+}
+
+type request struct {
+	ctx  context.Context
+	run  func(context.Context)
+	done chan struct{}
+}
+
+// New constructs the daemon service. It does not start background work.
+func New(cfg Config, deps Deps) (*Service, error) {
+	cfg = cfg.withDefaults()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if deps.Core == nil {
+		return nil, errors.New("daemon: core is required")
+	}
+	if deps.Store == nil {
+		return nil, errors.New("daemon: store is required")
+	}
+	if deps.Subscriptions == nil {
+		return nil, errors.New("daemon: subscription manager is required")
+	}
+	clock := deps.Clock
+	if clock == nil {
+		clock = RealClock{}
+	}
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+
+	checker, err := healthcheck.NewChecker(deps.Core, cfg.Health, clock)
+	if err != nil {
+		return nil, fmt.Errorf("daemon: configure health checker: %w", err)
+	}
+	sel, err := selector.New(cfg.Selector, selector.Deps{
+		Core:     deps.Core,
+		Prober:   checker,
+		Verifier: checker,
+		Clock:    clock,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("daemon: configure selector: %w", err)
+	}
+
+	s := &Service{
+		cfg:          cfg,
+		deps:         deps,
+		log:          logger,
+		core:         deps.Core,
+		store:        deps.Store,
+		subs:         deps.Subscriptions,
+		clock:        clock,
+		checker:      checker,
+		sel:          sel,
+		hub:          events.NewHubWithQueue[Event](cfg.EventCapacity, cfg.EventQueue),
+		snapshot:     randomSnapshotID(),
+		state:        StateStarting,
+		desired:      storage.DesiredDisconnected,
+		excluded:     make(map[node.ID]string),
+		lastHealth:   make(map[node.ID]healthcheck.NodeHealth),
+		commands:     make(chan *request),
+		signals:      make(chan signal, 16),
+		observations: make(chan healthcheck.CycleResult, 64),
+		roundResults: make(chan roundResult, 4),
+	}
+	s.hub.SetSnapshotID(s.snapshot)
+
+	s.sched, err = healthcheck.NewScheduler(cfg.Health, checker, healthcheck.ObserverFunc(s.observeCycle), clock)
+	if err != nil {
+		return nil, fmt.Errorf("daemon: configure health scheduler: %w", err)
+	}
+	return s, nil
+}
+
+// Start initializes desired connectivity once, starts the control loop, the
+// health scheduler and the periodic subscription ticker, and kicks off automatic
+// connectivity if desired. It returns after background goroutines are running;
+// it does not wait for a core or a selected node.
+func (s *Service) Start(ctx context.Context) error {
+	s.mu.Lock()
+	if s.started {
+		s.mu.Unlock()
+		return errors.New("daemon: service already started")
+	}
+	if s.stopped {
+		s.mu.Unlock()
+		return ErrStopped
+	}
+	s.mu.Unlock()
+
+	desired, _, err := s.store.InitDesiredConnectivity(ctx, s.deps.AutoConnect)
+	if err != nil {
+		return fmt.Errorf("daemon: initialize desired connectivity: %w", err)
+	}
+
+	s.mu.Lock()
+	s.desired = desired
+	s.startedAt = s.clock.Now()
+	s.runCtx, s.runCancel = context.WithCancel(context.Background())
+	s.started = true
+	if desired == storage.DesiredConnected {
+		s.state = StateConnecting
+	} else {
+		s.state = StateIdle
+	}
+	runCtx := s.runCtx
+	s.mu.Unlock()
+
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if err := s.sched.Run(runCtx); err != nil && runCtx.Err() == nil {
+			s.log.Error("health scheduler stopped", "error", err)
+		}
+	}()
+	s.wg.Add(1)
+	go s.loop()
+	s.wg.Add(1)
+	go s.coreLifecycleLoop()
+
+	s.publishStatus()
+	if desired == storage.DesiredConnected {
+		s.signal(signal{kind: signalReconnect})
+	}
+	return nil
+}
+
+// Run starts the service and blocks until ctx is canceled, then shuts down.
+func (s *Service) Run(ctx context.Context) error {
+	if err := s.Start(ctx); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return s.Stop(context.Background())
+}
+
+// Stop performs an orderly shutdown: background work stops, production traffic
+// is rejected and the core child is terminated and reaped. It is idempotent.
+func (s *Service) Stop(ctx context.Context) error {
+	var stopErr error
+	s.stopOnce.Do(func() {
+		stopErr = s.stop(ctx)
+	})
+	return stopErr
+}
+
+func (s *Service) stop(ctx context.Context) error {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return nil
+	}
+	s.stopped = true
+	s.closing = true
+	s.state = StateStopping
+	cancel := s.runCancel
+	s.mu.Unlock()
+
+	s.publishStatus()
+	if cancel != nil {
+		cancel()
+	}
+	s.sched.Stop()
+
+	waitDone := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(waitDone)
+	}()
+	select {
+	case <-waitDone:
+	case <-ctx.Done():
+	}
+	// Rounds derive their context from runCtx, which is already canceled, so
+	// waiting here is prompt and guarantees no round touches the core during
+	// teardown.
+	s.roundWG.Wait()
+
+	// Fail closed and terminate the core with bounded detached contexts.
+	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	_ = s.sel.Invalidate(cleanupCtx)
+	cancelCleanup()
+
+	stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	coreErr := s.core.Stop(stopCtx)
+	cancelStop()
+
+	s.hub.Close()
+	if coreErr != nil {
+		return coreErr
+	}
+	return nil
+}
+
+// loop is the single serialized reconciliation goroutine. It processes user
+// commands and background signals in arrival order. Each handler performs its
+// I/O under a bounded context and never holds mu across I/O.
+func (s *Service) loop() {
+	defer s.wg.Done()
+	runCtx := s.runCtx
+	subTimer := s.clock.NewTimer(s.cfg.SubscriptionTick)
+	defer subTimer.Stop()
+
+	var retryC <-chan time.Time
+	var retryTimer healthcheck.Timer
+
+	for {
+		select {
+		case <-runCtx.Done():
+			return
+		case req := <-s.commands:
+			opCtx, cancel := context.WithCancel(runCtx)
+			stop := context.AfterFunc(req.ctx, cancel)
+			req.run(opCtx)
+			stop()
+			cancel()
+			close(req.done)
+		case sig := <-s.signals:
+			s.handleSignal(runCtx, sig)
+		case result := <-s.observations:
+			s.handleHealthObservation(runCtx, result)
+		case res := <-s.roundResults:
+			s.applyRound(runCtx, res)
+		case <-subTimer.C():
+			subTimer.Stop()
+			s.handleSubscriptionTick(runCtx)
+			subTimer = s.clock.NewTimer(s.cfg.SubscriptionTick)
+		case <-retryC:
+			retryC = nil
+			if s.shouldRetry() {
+				s.startRound("")
+			}
+		}
+		// Arm a retry timer when desired connectivity is enabled but not
+		// connected, and no retry timer is currently armed.
+		if retryC == nil && s.shouldRetry() {
+			if retryTimer != nil {
+				retryTimer.Stop()
+			}
+			retryTimer = s.clock.NewTimer(s.retryDelay())
+			retryC = retryTimer.C()
+		}
+	}
+}
+
+func (s *Service) handleSignal(ctx context.Context, sig signal) {
+	switch sig.kind {
+	case signalReconnect:
+		s.startRound("")
+	case signalMembershipChanged:
+		s.handleMembershipChanged(ctx)
+	case signalCoreLifecycle:
+		s.handleCoreLifecycle(ctx, sig.event)
+	case signalFault:
+		s.handleFault(ctx, sig.fault)
+	case signalTick:
+		s.handleSubscriptionTick(ctx)
+	}
+}
+
+// submit enqueues a command and waits for it to complete or for ctx/stop. The
+// command's closure runs on the loop goroutine and receives a context bounded by
+// the caller's ctx and the service lifetime.
+func (s *Service) submit(ctx context.Context, run func(context.Context)) error {
+	s.mu.Lock()
+	if !s.started {
+		s.mu.Unlock()
+		return ErrNotRunning
+	}
+	if s.stopped {
+		s.mu.Unlock()
+		return ErrStopped
+	}
+	runCtx := s.runCtx
+	s.mu.Unlock()
+
+	req := &request{ctx: ctx, run: run, done: make(chan struct{})}
+	select {
+	case s.commands <- req:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-runCtx.Done():
+		return ErrStopped
+	}
+	select {
+	case <-req.done:
+		return nil
+	case <-runCtx.Done():
+		return ErrStopped
+	}
+}
+
+// signal delivers a coalesced background trigger to the loop. A full buffer
+// drops the signal; the loop will still observe current state on its next pass,
+// and explicit user commands are never dropped.
+func (s *Service) signal(sig signal) {
+	select {
+	case s.signals <- sig:
+	default:
+	}
+}
+
+// cancelRound cancels any in-flight selection round so obsolete work stops
+// promptly. It is safe to call from any goroutine. (Implementation lives in
+// reconcile.go; the control-loop view is the authoritative one.)
+
+func (s *Service) shouldRetry() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing || s.desired != storage.DesiredConnected {
+		return false
+	}
+	switch s.state {
+	case StateNoAvailableNodes, StateCoreError, StateFailover:
+		return true
+	}
+	return false
+}
+
+func (s *Service) retryDelay() time.Duration {
+	s.mu.Lock()
+	attempt := s.retryAttempt
+	s.mu.Unlock()
+	delay := s.cfg.RetryInitial
+	for i := 0; i < attempt && delay < s.cfg.RetryMax; i++ {
+		delay *= 2
+	}
+	if delay > s.cfg.RetryMax {
+		delay = s.cfg.RetryMax
+	}
+	return delay
+}
+
+func (s *Service) bumpRetry() {
+	s.mu.Lock()
+	s.retryAttempt++
+	s.mu.Unlock()
+}
+
+func (s *Service) resetRetry() {
+	s.mu.Lock()
+	s.retryAttempt = 0
+	s.mu.Unlock()
+}
+
+func randomSnapshotID() string {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("snap-%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf)
+}
