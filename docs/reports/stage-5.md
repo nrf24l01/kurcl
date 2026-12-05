@@ -293,3 +293,159 @@ Cobra addition. Stage 4 `internal/daemon`/`internal/events`, Stage 6
 `internal/tui` and Stage 2 adapter changes are not included. The TUI wiring
 commit touches only `cmd/curclctl/` (production callback + tests) and this
 report.
+
+## Independent review remediation (2026-12-06)
+
+Independent review: `docs/reports/stage-5-review.md`. All must-fix (P1) and the
+required P2/P3 items were fixed in Stage 5-owned paths only. `internal/app`,
+`internal/daemon`, `internal/events` and `internal/tui` were not edited; `go.mod`
+was not changed (no `go mod tidy`).
+
+| ID | Finding | Fix | Regression |
+|---|---|---|---|
+| P1-1 | Socket probe/unlink/listen TOCTOU: two daemons could both start (667/2000) | `prepareSocket` acquires an exclusive `flock` on `daemon.sock.lock` (`0600`) held for the whole server lifetime; the lock serializes probe→unlink→listen. Stale unlink re-validates `os.SameFile` immediately before removal. | `TestConcurrentStartsOnlyOneOwnsSocket` (12 concurrent starts, exactly one winner; 50× run stable) |
+| P1-2 | `net.Listen` unlink-on-close deleted a replacement socket, bypassing `os.SameFile` | `SetUnlinkOnClose(false)` is set immediately after listen; `release()` is the only unlinker and removes only under the lock when `os.SameFile` matches the created socket. | `TestStopDoesNotDeleteReplacementSocket` |
+| P1-3 | `sanitizeMessage` leaked `Authorization: Bearer <token>`, `Cookie`, `Proxy-Authorization` (only first token scrubbed) | Dedicated `authHeaderPattern` redacts the whole header value to end-of-line for `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`; `secretPattern` covers `key=value` secrets; `(?m)` keeps it line-bounded. | Table tests `TestSanitizeMessage` (authorization/proxy/cookie/set-cookie/multiline/api_key) + `TestSanitizeMessageKeepsBenignText` |
+| P1-4 | `codes.Unavailable` overloaded: a down core was reported as "daemon unreachable" with a systemctl hint | Client prefers the structured `ErrorDetail` (returns `*RPCError` with `CORE_UNAVAILABLE`); `codes.Unavailable` maps to `ErrDaemonUnavailable` only when no detail is attached (transport). Added `client.IsCoreUnavailable`. CLI prints a core-specific hint (not systemctl) and exits 4. | `TestCoreUnavailableIsNotDaemonUnavailable`, CLI `TestCoreUnavailableShowsCoreHintNotSystemctl` |
+| P2-1 | CLI hard-capped all long operations at 10 minutes, truncating `nodes test --all` | Streaming ops (`nodes test`, `sub refresh`) use `streamingContext` (caller-cancelable, no fixed deadline); unary mutations use `unaryContext` (3 min default, honors a caller deadline). | `TestStreamingContextHasNoArtificialDeadline`, `TestUnaryContextIsBounded`, `TestUnaryContextRespectsCallerDeadline` |
+| P2-2 | Missing positional args exited 1 instead of 2 | `positional(...)` wraps every Cobra `Args` validator; failures become `ExitError{Code:2}`. | `TestMissingPositionalArgumentExitsTwo` (nodes show/select, sub add/remove) |
+| P3-1 | `Stream.Close` was only `CloseSend`, not a cancel | Each streaming client method derives a cancelable child context; `recvStream.Close` cancels it (then `CloseSend`), so the server handler stops even with a live parent context. | `TestStreamCloseCancelsBackend` (backend observes cancel; parent ctx untouched) |
+| P3-3 | WS/XHTTP path not redacted in node detail | `redactTransportPath` replaces token-like paths (`token=`/`key=`/secret markers or a 24+ char opaque segment) with `<redacted-path>` and adds a warning; short paths like `/x` are preserved. | `TestNodeDetailRedactsTransportPath` |
+| P3-4 | `Stop` blocked indefinitely without a caller deadline | `Stop` uses `Config.StopTimeout` (default 5s) when the caller context has no deadline; a stuck stream can never hang shutdown. | `TestStopContextIsBoundedWithoutCallerDeadline`, `TestStopContextRespectsCallerDeadline`, `TestStopBoundedWithOpenStream` |
+| P3-5 | CLI log `key=value` order was nondeterministic | Field keys are sorted before printing. | Covered by existing logs test; deterministic output. |
+
+### Socket ownership semantics (P1-1/P1-2)
+
+- The lock file is `daemon.sock.lock` in the same private `0700` runtime dir,
+  mode `0600`, owned by the current uid. It is **not** unlinked on stop (that
+  would reintroduce an flock/unlink race); it is safely reused.
+- A second daemon fails at `flock(LOCK_EX|LOCK_NB)` with `ErrSocketInUse` before
+  any probe or unlink, so it can never delete the first daemon's live socket.
+- `SetUnlinkOnClose(false)` means closing the listener never touches the path;
+  removal happens only in `socketOwnership.release()` while holding the lock and
+  only when `os.SameFile` confirms identity, so a foreign/replacement socket is
+  preserved.
+
+### Verification (exact, final)
+
+```text
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           0.331s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.006s
+?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
+ok   github.com/Technik12345/kurcl/pkg/client             0.394s
+ok   github.com/Technik12345/kurcl/internal/cli           0.008s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           0.003s
+
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           1.432s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  1.012s
+?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
+ok   github.com/Technik12345/kurcl/pkg/client             1.411s
+ok   github.com/Technik12345/kurcl/internal/cli           1.032s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           1.010s
+
+$ go test -count=50 -run TestConcurrentStartsOnlyOneOwnsSocket ./internal/rpc
+ok   github.com/Technik12345/kurcl/internal/rpc           0.181s
+
+$ go test ./internal/archtest ./internal/boundarytest
+ok   github.com/Technik12345/kurcl/internal/archtest      0.004s
+ok   github.com/Technik12345/kurcl/internal/boundarytest  0.003s
+
+$ go list -deps ./internal/rpc ./internal/cli | grep -E 'core/mihomo|storage/sqlite|internal/app|internal/daemon|internal/supervisor'
+(no matches; boundary intact)
+```
+
+Manual exit-code checks:
+
+```text
+$ curclctl nodes show            -> exit 2 (usage)
+$ curclctl sub add               -> exit 2 (usage)
+$ curclctl status  (no daemon)   -> exit 3 (daemon unavailable + systemctl hint)
+```
+
+### TUI callback (re-verified after fixes)
+
+`curclctl tui` still launches the real Bubble Tea UI through
+`newTUICallback`→`tui.Run` over `pkg/client.API`. Verified under a PTY against a
+live gRPC daemon (which now also creates `daemon.sock.lock`): it rendered
+`RPC CONNECTED`, Dashboard/Nodes/Subscriptions/Logs/Settings, `mihomo v1.19.34`,
+`socks5: 127.0.0.1:1080`, active `Tokyo` node `VLESS/XHTTP` `24 ms`, and exited 0
+on `q`. The old "not available in this build" placeholder is never reached by
+the shipped binary.
+
+### Residual (not Stage 5)
+
+- `codes.Unavailable` from a live daemon that returns no `ErrorDetail` would be
+  treated as daemon-down; all Stage 5 handlers attach a detail, so this only
+  affects a non-conforming daemon.
+- The lock file is a new runtime-directory entry. Stage 7 deployment/tests do
+  not enumerate runtime-dir contents; `RuntimeDirectory=kurcl` cleans it on
+  stop.
+
+## Node redaction centralization (stage-5-rereview)
+
+Scoped re-review: `docs/reports/stage-5-rereview.md`. The default RPC serializer
+had private, divergent redaction copies (`redactTransportPath`, `sensitiveKey`,
+`safeHeaders`, `safeProtocolOptions`) that were weaker than the centralized
+`internal/node` policy (`node.Node.Redacted`, `cf2a19f`). `GetNode` therefore
+returned `/sub?id=…`, `/p/session=…`, `#fragment` paths, custom
+`X-Custom: Bearer …` headers and `session`/`private-key` options verbatim.
+
+Fix (Stage 5-owned `internal/rpc/convert.go`):
+
+- `nodeDetailToProto` now serializes `value.Node.Redacted()`; the RPC layer keeps
+  no redaction policy of its own.
+- Deleted `redactTransportPath`, `tokenLikePathSegment`, `sensitiveKey`,
+  `safeHeaders` and `safeProtocolOptions`. `mapHeaders` / `mapProtocolOptions`
+  are pure DTO copies of the already-redacted node; `boolExtra` reads the
+  already-redacted options.
+- Path redaction is detected by comparing the redacted path to the raw path (to
+  attach the `transport path redacted` warning); the value itself always comes
+  from `Redacted()`.
+- Log-field redaction (`sensitiveLogKey`) remains, but only for free-form daemon
+  log fields; it mirrors the node token list (`session`, `bearer`, `auth`,
+  `privatekey`, …) and is not the node-connection policy.
+- `sanitizeMessage` gained `session` in its key/value pattern as free-form
+  defense-in-depth; it is no longer the primary node policy.
+
+Regression (`internal/rpc/service_test.go`,
+`TestNodeDetailRedactionParityWithNodeRedacted`): seeds query/session/fragment
+paths, `X-Custom: Bearer …`, `Authorization: Bearer …`, `session` and
+`private-key` options plus a UUID/password credential. For each case it asserts
+`protojson.Marshal(GetNode)` contains none of the seeded values and no `Bearer`,
+that the path equals `node.Redacted().Transport.Path` (`<redacted-path>` for
+secret paths, `/api/v1` preserved), and that headers/options equal
+`node.Redacted()` exactly while `X-Trace: keep-this-value`, `udp=true` and
+`xhttp.mode=auto` are preserved. `TestNodeDetailRedactsTransportPath` and
+`TestDaemonNodeSubscriptionCoreConfigHandlers` continue to pass.
+
+### Verification (exact)
+
+```text
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           0.469s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.045s
+?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
+ok   github.com/Technik12345/kurcl/pkg/client             0.441s
+ok   github.com/Technik12345/kurcl/internal/cli           0.093s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           0.047s
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   (all packages, race clean)
+$ go test ./internal/archtest ./internal/boundarytest
+ok   (import boundaries intact)
+```
+
+`grep` confirms no `redactTransportPath`, `tokenLikePathSegment`, `sensitiveKey`,
+`safeHeaders` or `safeProtocolOptions` remain under `internal/rpc`; the only
+`.Redacted()` call on the node-connection path is in `nodeDetailToProto`.

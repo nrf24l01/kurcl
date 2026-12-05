@@ -18,7 +18,7 @@ func newSubscriptionCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sub",
 		Short: "Manage subscription sources",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 	}
 	cmd.AddCommand(
 		newSubListCommand(opts, socketPath),
@@ -35,7 +35,7 @@ func newSubListCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List subscriptions",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				response, err := api.ListSubscriptions(cmd.Context())
@@ -66,7 +66,7 @@ func newSubAddCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <url>",
 		Short: "Add a subscription source",
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "url"); err != nil {
 				return err
@@ -75,7 +75,7 @@ func newSubAddCommand(opts *Options, socketPath *string) *cobra.Command {
 			if refreshInterval > 0 {
 				request.RefreshInterval = durationpb.New(refreshInterval)
 			}
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.AddSubscription(ctx, request)
@@ -105,7 +105,7 @@ func newSubRemoveCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <id>",
 		Short: "Remove a subscription source",
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "subscription id"); err != nil {
 				return err
@@ -140,7 +140,7 @@ func newSubEnableCommand(opts *Options, socketPath *string, enable bool) *cobra.
 	return &cobra.Command{
 		Use:   name + " <id>",
 		Short: short,
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "subscription id"); err != nil {
 				return err
@@ -180,7 +180,7 @@ func newSubRefreshCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "refresh <id> | --all",
 		Short: "Refresh one or all subscription sources",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  positional(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if all && len(args) > 0 {
 				return &ExitError{Code: 2, Err: errors.New("use either <id> or --all, not both")}
@@ -194,7 +194,7 @@ func newSubRefreshCommand(opts *Options, socketPath *string) *cobra.Command {
 			} else {
 				request.Target = &kurclv1.RefreshSubscriptionsRequest_SubscriptionId{SubscriptionId: args[0]}
 			}
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := streamingContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				stream, err := api.RefreshSubscriptions(ctx, request)

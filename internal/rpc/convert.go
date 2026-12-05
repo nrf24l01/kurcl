@@ -331,9 +331,13 @@ func nodeSummaryToProto(value contract.Node) *kurclv1.NodeSummary {
 }
 
 func nodeDetailToProto(value contract.Node) *kurclv1.NodeDetail {
+	// Centralize redaction: the default RPC serializer must not maintain its own
+	// policy. internal/node owns redaction; we serialize its display-only copy and
+	// only detect whether the transport path changed to attach a warning.
+	redacted := value.Node.Redacted()
 	detail := &kurclv1.NodeDetail{
 		Summary:    nodeSummaryToProto(value),
-		Connection: connectionToProto(value.Node),
+		Connection: connectionToProto(redacted, redacted.Transport.Path != value.Node.Transport.Path),
 	}
 	for _, check := range value.Health.Checks {
 		detail.Checks = append(detail.Checks, healthResultToProto(check))
@@ -341,7 +345,15 @@ func nodeDetailToProto(value contract.Node) *kurclv1.NodeDetail {
 	return detail
 }
 
-func connectionToProto(n node.Node) *kurclv1.NodeConnection {
+// connectionToProto maps an already-redacted node (see node.Node.Redacted) into
+// its DTO. It performs no redaction of its own: paths, headers and protocol
+// options are copied verbatim so the RPC view can never be weaker than the
+// centralized node policy.
+func connectionToProto(n node.Node, pathRedacted bool) *kurclv1.NodeConnection {
+	warnings := mergeWarnings(nil, n.SecurityWarnings())
+	if pathRedacted {
+		warnings = mergeWarnings(warnings, []string{"transport path redacted (may contain a credential)"})
+	}
 	connection := &kurclv1.NodeConnection{
 		Protocol:             protocolToProto(n.Protocol),
 		Server:               n.Server,
@@ -357,10 +369,10 @@ func connectionToProto(n node.Node) *kurclv1.NodeConnection {
 		TransportMode:        n.Transport.Mode,
 		Flow:                 n.ProtocolOptions.Flow,
 		Udp:                  boolExtra(n.ProtocolOptions.Extra, "udp"),
-		Warnings:             mergeWarnings(nil, n.SecurityWarnings()),
+		Warnings:             warnings,
 		TransportServiceName: n.Transport.ServiceName,
-		Headers:              safeHeaders(n.Transport.Headers),
-		ProtocolOptions:      safeProtocolOptions(n.ProtocolOptions.Extra),
+		Headers:              mapHeaders(n.Transport.Headers),
+		ProtocolOptions:      mapProtocolOptions(n.ProtocolOptions.Extra),
 	}
 	if n.Security.Reality != nil {
 		connection.RealityPublicKey = n.Security.Reality.PublicKey
@@ -534,7 +546,7 @@ func resyncToProto(resync contract.ResyncRequired) *kurclv1.ResyncRequired {
 func logRecordToProto(record contract.LogRecord) *kurclv1.LogEntry {
 	fields := make(map[string]string, len(record.Fields))
 	for key, value := range record.Fields {
-		if sensitiveKey(key) {
+		if sensitiveLogKey(key) {
 			fields[key] = "<redacted>"
 			continue
 		}
@@ -620,21 +632,18 @@ func boolExtra(extra map[string]string, key string) bool {
 	return err == nil && parsed
 }
 
-func safeHeaders(headers []node.Header) []*kurclv1.Header {
+func mapHeaders(headers []node.Header) []*kurclv1.Header {
+	if len(headers) == 0 {
+		return nil
+	}
 	out := make([]*kurclv1.Header, 0, len(headers))
 	for _, header := range headers {
-		value := header.Value
-		if sensitiveKey(header.Name) {
-			value = "<redacted>"
-		} else {
-			value = sanitizeMessage(value)
-		}
-		out = append(out, &kurclv1.Header{Name: header.Name, Value: value})
+		out = append(out, &kurclv1.Header{Name: header.Name, Value: header.Value})
 	}
 	return out
 }
 
-func safeProtocolOptions(extra map[string]string) []*kurclv1.KeyValue {
+func mapProtocolOptions(extra map[string]string) []*kurclv1.KeyValue {
 	if len(extra) == 0 {
 		return nil
 	}
@@ -645,23 +654,23 @@ func safeProtocolOptions(extra map[string]string) []*kurclv1.KeyValue {
 	sort.Strings(keys)
 	out := make([]*kurclv1.KeyValue, 0, len(keys))
 	for _, key := range keys {
-		value := extra[key]
-		if sensitiveKey(key) {
-			value = "<redacted>"
-		} else {
-			value = sanitizeMessage(value)
-		}
-		out = append(out, &kurclv1.KeyValue{Key: key, Value: value})
+		out = append(out, &kurclv1.KeyValue{Key: key, Value: extra[key]})
 	}
 	return out
 }
 
-func sensitiveKey(key string) bool {
+// sensitiveLogKey reports whether a daemon log field name names a credential.
+// This is only for free-form daemon log fields; node connection metadata is
+// redacted centrally by node.Node.Redacted before it reaches this package. The
+// token list mirrors internal/node so a log field cannot be weaker than the node
+// policy.
+func sensitiveLogKey(key string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(key))
 	for _, token := range []string{
 		"password", "passwd", "passphrase", "secret", "token", "uuid",
 		"authorization", "cookie", "credential", "private-key", "private_key",
-		"api-key", "api_key", "apikey", "obfs-password", "psk", "pre-shared",
+		"privatekey", "api-key", "api_key", "apikey", "obfs-password", "psk",
+		"pre-shared", "session", "bearer", "auth",
 	} {
 		if strings.Contains(normalized, token) {
 			return true

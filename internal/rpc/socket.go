@@ -21,41 +21,142 @@ var (
 	ErrSocketProbeFailed = errors.New("rpc: could not determine daemon socket liveness")
 )
 
-// prepareSocket creates the private runtime directory and returns a listening
-// Unix socket. It never unlinks a live socket, a regular file or a symlink.
-func prepareSocket(path string, probeTimeout time.Duration) (net.Listener, os.FileInfo, error) {
+// socketOwnership is the exclusive, locked ownership of a daemon Unix socket.
+//
+// The sibling lock file is held with an exclusive flock for the whole server
+// lifetime. That serializes the entire probe -> unlink -> listen sequence so
+// two daemons can never both start and one can never delete the other's live
+// socket. The socket is unlinked only by release, only while the lock is held,
+// and only when os.SameFile confirms the path still refers to the socket this
+// ownership created.
+type socketOwnership struct {
+	path     string
+	lock     *os.File
+	listener *net.UnixListener
+	info     os.FileInfo
+}
+
+// prepareSocket creates the private runtime directory, acquires exclusive
+// ownership of the socket lock and returns the listening socket. It never
+// unlinks a live socket, a regular file or a symlink.
+func prepareSocket(path string, probeTimeout time.Duration) (*socketOwnership, error) {
 	if path == "" {
-		return nil, nil, fmt.Errorf("%w: empty socket path", ErrUnsafeSocketPath)
+		return nil, fmt.Errorf("%w: empty socket path", ErrUnsafeSocketPath)
 	}
 	if !filepath.IsAbs(path) {
-		return nil, nil, fmt.Errorf("%w: socket path must be absolute: %s", ErrUnsafeSocketPath, path)
+		return nil, fmt.Errorf("%w: socket path must be absolute: %s", ErrUnsafeSocketPath, path)
 	}
 	if probeTimeout <= 0 {
 		probeTimeout = 300 * time.Millisecond
 	}
 	if err := ensurePrivateDir(filepath.Dir(path)); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
+
+	// Hold the lock across probe/unlink/listen. Any other daemon using this
+	// runtime directory fails here instead of racing on the socket path.
+	lock, err := acquireSocketLock(lockPathFor(path))
+	if err != nil {
+		return nil, err
+	}
+
 	if err := clearStaleSocket(path, probeTimeout); err != nil {
-		return nil, nil, err
+		releaseLock(lock)
+		return nil, err
 	}
 
 	listener, err := net.Listen("unix", path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listen on %s: %w", path, err)
+		releaseLock(lock)
+		return nil, fmt.Errorf("listen on %s: %w", path, err)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	unixListener, ok := listener.(*net.UnixListener)
+	if !ok {
 		_ = listener.Close()
-		_ = os.Remove(path)
-		return nil, nil, fmt.Errorf("set socket permissions: %w", err)
+		releaseLock(lock)
+		return nil, fmt.Errorf("rpc: unexpected listener type %T for %s", listener, path)
+	}
+	// Disable Go's unconditional unlink-on-close immediately. Otherwise closing
+	// the listener deletes whatever is at path, which defeats the SameFile guard
+	// and lets a replacement socket be removed on shutdown.
+	unixListener.SetUnlinkOnClose(false)
+
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = unixListener.Close()
+		removeIfOwned(path)
+		releaseLock(lock)
+		return nil, fmt.Errorf("set socket permissions: %w", err)
 	}
 	info, err := verifySocket(path)
 	if err != nil {
-		_ = listener.Close()
-		_ = os.Remove(path)
-		return nil, nil, err
+		_ = unixListener.Close()
+		removeIfOwned(path)
+		releaseLock(lock)
+		return nil, err
 	}
-	return listener, info, nil
+	return &socketOwnership{path: path, lock: lock, listener: unixListener, info: info}, nil
+}
+
+// release closes the listener, removes the socket only if it is still the one
+// this ownership created, and finally releases the lock. The lock is held
+// through removal so a new daemon cannot bind between unlink and unlock.
+func (o *socketOwnership) release() {
+	if o == nil {
+		return
+	}
+	if o.listener != nil {
+		// Unlink-on-close is disabled, so this does not touch the path.
+		_ = o.listener.Close()
+		o.listener = nil
+	}
+	removeOwnedSocket(o.path, o.info)
+	if o.lock != nil {
+		releaseLock(o.lock)
+		o.lock = nil
+	}
+}
+
+func lockPathFor(socketPath string) string {
+	return socketPath + ".lock"
+}
+
+func acquireSocketLock(lockPath string) (*os.File, error) {
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open socket lock %s: %w", lockPath, err)
+	}
+	if err := requireCurrentOwnerFile(file, lockPath); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("%w: lock held: %s", ErrSocketInUse, lockPath)
+		}
+		return nil, fmt.Errorf("lock socket %s: %w", lockPath, err)
+	}
+	// Best-effort tighten; the lock lives in the private 0700 runtime dir.
+	if info, statErr := file.Stat(); statErr == nil && info.Mode().Perm() != 0o600 {
+		_ = os.Chmod(lockPath, 0o600)
+	}
+	return file, nil
+}
+
+func releaseLock(file *os.File) {
+	if file == nil {
+		return
+	}
+	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	_ = file.Close()
+}
+
+func requireCurrentOwnerFile(file *os.File, path string) error {
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("stat lock %s: %w", path, err)
+	}
+	return requireCurrentOwner(info, path)
 }
 
 func ensurePrivateDir(dir string) error {
@@ -93,6 +194,9 @@ func ensurePrivateDir(dir string) error {
 	return requireCurrentOwner(info, dir)
 }
 
+// clearStaleSocket removes a stale socket. It is only called while holding the
+// ownership lock, so no cooperating daemon can race between the probe and the
+// unlink.
 func clearStaleSocket(path string, probeTimeout time.Duration) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -117,6 +221,18 @@ func clearStaleSocket(path string, probeTimeout time.Duration) error {
 		return fmt.Errorf("%w: %s", ErrSocketInUse, path)
 	}
 	if errors.Is(dialErr, syscall.ECONNREFUSED) || errors.Is(dialErr, syscall.ENOENT) {
+		// Re-validate identity immediately before unlinking so a foreign
+		// replacement is never removed even if it appeared after the probe.
+		current, statErr := os.Lstat(path)
+		if statErr != nil {
+			if errors.Is(statErr, os.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("reinspect socket %s: %w", path, statErr)
+		}
+		if current.Mode()&os.ModeSocket == 0 || !os.SameFile(info, current) {
+			return fmt.Errorf("%w: socket changed during stale probe: %s", ErrUnsafeSocketPath, path)
+		}
 		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			return fmt.Errorf("remove stale socket %s: %w", path, removeErr)
 		}
@@ -157,6 +273,26 @@ func requireCurrentOwner(info os.FileInfo, path string) error {
 	return nil
 }
 
+// removeIfOwned removes a socket the current process just created, after
+// verifying it is still a same-owned Unix socket. Used only on prepare error
+// paths while the ownership lock is held.
+func removeIfOwned(path string) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return
+	}
+	if err := requireCurrentOwner(info, path); err != nil {
+		return
+	}
+	_ = os.Remove(path)
+}
+
+// removeOwnedSocket removes path only when it is still the same socket file as
+// original and remains a same-owned Unix socket. The caller must hold the
+// ownership lock.
 func removeOwnedSocket(path string, original os.FileInfo) {
 	if original == nil {
 		return
@@ -166,6 +302,9 @@ func removeOwnedSocket(path string, original os.FileInfo) {
 		return
 	}
 	if current.Mode()&os.ModeSocket == 0 {
+		return
+	}
+	if err := requireCurrentOwner(current, path); err != nil {
 		return
 	}
 	if !os.SameFile(original, current) {

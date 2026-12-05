@@ -6,10 +6,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
 	"github.com/Technik12345/kurcl/internal/rpc"
+	"github.com/Technik12345/kurcl/internal/rpc/contract"
 	"github.com/Technik12345/kurcl/internal/rpc/rpctest"
 	"github.com/Technik12345/kurcl/pkg/client"
 )
@@ -194,5 +197,177 @@ func TestServerRefusesSymlinkRuntimeDirectory(t *testing.T) {
 	}
 	if err := server.Start(); !errors.Is(err, rpc.ErrUnsafeSocketPath) {
 		t.Fatalf("Start error = %v, want ErrUnsafeSocketPath", err)
+	}
+}
+
+// TestConcurrentStartsOnlyOneOwnsSocket reproduces the TOCTOU that allowed two
+// daemons to start: many servers race to bind the same path and exactly one must
+// win the exclusive socket lock. The winner keeps serving and the losers fail
+// with ErrSocketInUse.
+func TestConcurrentStartsOnlyOneOwnsSocket(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	socketPath := filepath.Join(dir, "daemon.sock")
+
+	const attempts = 12
+	servers := make([]*rpc.Server, attempts)
+	for i := 0; i < attempts; i++ {
+		server, err := rpc.New(rpc.Config{SocketPath: socketPath, Dependencies: rpctest.New().Dependencies()})
+		if err != nil {
+			t.Fatalf("rpc.New[%d]: %v", i, err)
+		}
+		servers[i] = server
+	}
+
+	start := make(chan struct{})
+	errs := make([]error, attempts)
+	var wg sync.WaitGroup
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs[i] = servers[i].Start()
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	successes := 0
+	winner := -1
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			successes++
+			winner = i
+		case errors.Is(err, rpc.ErrSocketInUse):
+			// expected loser
+		default:
+			t.Errorf("Start[%d] error = %v, want nil or ErrSocketInUse", i, err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful starts = %d, want exactly 1", successes)
+	}
+	if winner < 0 {
+		t.Fatal("no winner recorded")
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		for _, server := range servers {
+			_ = server.Stop(ctx)
+		}
+	})
+
+	cl := startClient(t, socketPath)
+	if _, err := cl.Status(context.Background()); err != nil {
+		t.Fatalf("winner not serving after concurrent starts: %v", err)
+	}
+
+	// The winner must release ownership so a later daemon can take over.
+	stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := servers[winner].Stop(stopCtx); err != nil {
+		t.Fatalf("winner Stop: %v", err)
+	}
+	if _, err := os.Lstat(socketPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("socket still present after winner stop: %v", err)
+	}
+	replacement, err := rpc.New(rpc.Config{SocketPath: socketPath, Dependencies: rpctest.New().Dependencies()})
+	if err != nil {
+		t.Fatalf("rpc.New replacement: %v", err)
+	}
+	if err := replacement.Start(); err != nil {
+		t.Fatalf("replacement Start after winner stop: %v", err)
+	}
+	_ = replacement.Stop(stopCtx)
+}
+
+// TestStopDoesNotDeleteReplacementSocket proves that shutting down never removes// a socket that is no longer the one the server created (Go's unlink-on-close is
+// disabled and removal is SameFile-guarded).
+func TestStopDoesNotDeleteReplacementSocket(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	socketPath := filepath.Join(dir, "daemon.sock")
+
+	server := startServer(t, socketPath, rpctest.New())
+
+	// Replace the path with an unrelated socket, as an external actor would.
+	if err := os.Remove(socketPath); err != nil {
+		t.Fatalf("remove original socket: %v", err)
+	}
+	replacement, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatalf("bind replacement: %v", err)
+	}
+	if unixListener, ok := replacement.(*net.UnixListener); ok {
+		unixListener.SetUnlinkOnClose(false)
+	}
+	t.Cleanup(func() {
+		_ = replacement.Close()
+		_ = os.Remove(socketPath)
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := server.Stop(ctx); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	info, err := os.Lstat(socketPath)
+	if err != nil {
+		t.Fatalf("replacement socket was removed by Stop: %v", err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("replacement path is not a socket: %v", info.Mode())
+	}
+}
+
+// TestStopBoundedWithOpenStream proves Stop returns within Config.StopTimeout
+// even when a long-lived WatchEvents stream is still open (P3-4).
+func TestStopBoundedWithOpenStream(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	socketPath := filepath.Join(dir, "daemon.sock")
+	fake := rpctest.New()
+	fake.WatchEventsFunc = func(ctx context.Context, _ contract.EventCursor, _ uint32) (<-chan contract.Event, error) {
+		ch := make(chan contract.Event)
+		go func() {
+			<-ctx.Done()
+			close(ch)
+		}()
+		return ch, nil
+	}
+	server, err := rpc.New(rpc.Config{
+		SocketPath:   socketPath,
+		Dependencies: fake.Dependencies(),
+		StopTimeout:  300 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("rpc.New: %v", err)
+	}
+	if err := server.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	cl := startClient(t, socketPath)
+	stream, err := cl.WatchEvents(context.Background(), &kurclv1.WatchEventsRequest{})
+	if err != nil {
+		t.Fatalf("WatchEvents: %v", err)
+	}
+	defer stream.Close()
+
+	start := time.Now()
+	if err := server.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("Stop not bounded with an open stream: %v", elapsed)
 	}
 }

@@ -10,7 +10,7 @@ func newVersionCommand(opts *Options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Show curclctl version",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info := struct {
 				Version string `json:"version"`

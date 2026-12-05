@@ -12,7 +12,7 @@ func newCoreCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "core",
 		Short: "Inspect and restart the managed core",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 	}
 	cmd.AddCommand(
 		newCoreStatusCommand(opts, socketPath),
@@ -26,7 +26,7 @@ func newCoreStatusCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show core status and capabilities",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				response, err := api.CoreStatus(cmd.Context())
@@ -72,7 +72,7 @@ func newCoreVersionCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Show core backend version",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				response, err := api.CoreVersion(cmd.Context())
@@ -94,9 +94,9 @@ func newCoreRestartCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restart",
 		Short: "Restart the managed core",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.RestartCore(ctx, !noRestore)

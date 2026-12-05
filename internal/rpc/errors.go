@@ -46,19 +46,30 @@ func newTraceID() string {
 }
 
 var (
-	urlPattern    = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)
-	secretPattern = regexp.MustCompile(`(?i)\b(password|passwd|pass|token|secret|uuid|authorization|cookie|api[_-]?key)\b(\s*[=:]\s*)([^\s,;]+)`)
+	urlPattern = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)
+
+	// Header-style credentials: redact the entire header value up to the end of
+	// the line. This covers "Authorization: Bearer <token>", "Proxy-Authorization:
+	// Basic <b64>", "Cookie: a=b; c=d" and "Set-Cookie: ..." where the secret is
+	// not the first whitespace-delimited token. (?m) keeps it line-bounded.
+	authHeaderPattern = regexp.MustCompile(`(?im)\b((?:proxy-)?authorization|set-cookie|cookie)\b\s*[:=]\s*[^\r\n]*`)
+
+	// key=value / key: value secrets. The value stops at whitespace, comma or
+	// semicolon. This covers password=..., token: ..., api_key=..., etc.
+	secretPattern = regexp.MustCompile(`(?i)\b(password|passwd|pass|token|secret|uuid|session|api[_-]?key|access[_-]?key|private[_-]?key|credential)\b(\s*[=:]\s*)([^\s,;]+)`)
 )
 
-// sanitizeMessage removes URLs and common credential assignments from error
-// text before it reaches a client or log. It is deliberately conservative: it
-// may redact more than strictly necessary.
+// sanitizeMessage removes URLs and credential-bearing header/assignment values
+// from error text before it reaches a client or log. It is deliberately
+// conservative: it may redact more than strictly necessary, but never leaves an
+// auth scheme's token (Bearer/Basic) or a multi-part cookie value intact.
 func sanitizeMessage(message string) string {
 	message = strings.TrimSpace(message)
 	if message == "" {
 		return ""
 	}
 	message = urlPattern.ReplaceAllString(message, "<redacted-url>")
+	message = authHeaderPattern.ReplaceAllString(message, "$1: <redacted>")
 	message = secretPattern.ReplaceAllString(message, "$1$2<redacted>")
 	return message
 }

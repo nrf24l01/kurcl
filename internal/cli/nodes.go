@@ -17,7 +17,7 @@ func newNodesCommand(opts *Options, socketPath *string) *cobra.Command {
 		Use:     "nodes",
 		Aliases: []string{"node"},
 		Short:   "Manage proxy nodes",
-		Args:    cobra.NoArgs,
+		Args:    positional(cobra.NoArgs),
 	}
 	cmd.AddCommand(
 		newNodesListCommand(opts, socketPath),
@@ -38,7 +38,7 @@ func newNodesListCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List nodes",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			request := &kurclv1.ListNodesRequest{
 				IncludeDisabled: includeDisabled,
@@ -76,7 +76,7 @@ func newNodesShowCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <id>",
 		Short: "Show node details",
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "node id"); err != nil {
 				return err
@@ -100,7 +100,7 @@ func newNodesAddCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "add <uri>",
 		Short: "Import one node from a proxy URI",
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "uri"); err != nil {
 				return err
@@ -128,7 +128,7 @@ func newNodesTestCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "test <id> | --all",
 		Short: "Test one or all nodes",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  positional(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if all && len(args) > 0 {
 				return &ExitError{Code: 2, Err: errors.New("use either <id> or --all, not both")}
@@ -154,7 +154,7 @@ func newNodesTestCommand(opts *Options, socketPath *string) *cobra.Command {
 					return &ExitError{Code: 2, Err: fmt.Errorf("unknown check %q", check)}
 				}
 			}
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := streamingContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				stream, err := api.TestNodes(ctx, request)
@@ -198,12 +198,12 @@ func newNodesSelectCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "select <id>",
 		Short: "Select and confirm a node as the active route",
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "node id"); err != nil {
 				return err
 			}
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.SelectNode(ctx, args[0])
@@ -230,7 +230,7 @@ func newNodesEnableCommand(opts *Options, socketPath *string, enable bool) *cobr
 	return &cobra.Command{
 		Use:   name + " <id>",
 		Short: short,
-		Args:  cobra.ExactArgs(1),
+		Args:  positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArg(args, "node id"); err != nil {
 				return err

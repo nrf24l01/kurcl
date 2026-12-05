@@ -13,7 +13,7 @@ func newConfigCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Inspect and reload daemon configuration",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 	}
 	cmd.AddCommand(
 		newConfigShowCommand(opts, socketPath),
@@ -26,7 +26,7 @@ func newConfigShowCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show",
 		Short: "Show the redacted effective configuration",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				response, err := api.GetConfig(cmd.Context())
@@ -57,9 +57,9 @@ func newConfigReloadCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "reload",
 		Short: "Safely reload the on-disk configuration",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.ReloadConfig(ctx, "")

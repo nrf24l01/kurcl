@@ -47,6 +47,22 @@ func IsDaemonUnavailable(err error) bool {
 	return errors.Is(err, ErrDaemonUnavailable)
 }
 
+// IsCoreUnavailable reports a typed core-side unavailability returned by a
+// running daemon (the daemon is up but the managed core is not). It lets the
+// CLI give core-specific remediation instead of the daemon-start hint.
+func IsCoreUnavailable(err error) bool {
+	var rpcErr *RPCError
+	if !errors.As(err, &rpcErr) {
+		return false
+	}
+	switch rpcErr.Code {
+	case kurclv1.ErrorCode_ERROR_CODE_CORE_UNAVAILABLE,
+		kurclv1.ErrorCode_ERROR_CODE_CORE_NOT_READY:
+		return true
+	}
+	return false
+}
+
 func wrapError(err error) error {
 	if err == nil {
 		return nil
@@ -81,6 +97,10 @@ func wrapError(err error) error {
 		return context.DeadlineExceeded
 	}
 	if st.Code() == codes.Unavailable {
+		// Reached only when the server attached no structured ErrorDetail, i.e.
+		// a transport-level failure: the daemon socket is unreachable. A typed
+		// application error such as CORE_UNAVAILABLE carries an ErrorDetail and
+		// is returned above as an RPCError, so it is never misreported here.
 		return fmt.Errorf("%w: %s", ErrDaemonUnavailable, st.Message())
 	}
 	return &RPCError{

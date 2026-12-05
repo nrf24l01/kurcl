@@ -251,11 +251,13 @@ func (c *Client) TestNodes(ctx context.Context, req *kurclv1.TestNodesRequest) (
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	stream, err := c.nodes.Test(ctx, req)
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.nodes.Test(streamCtx, req)
 	if err != nil {
+		cancel()
 		return nil, wrapError(err)
 	}
-	return &recvStream[kurclv1.TestEvent]{inner: stream}, nil
+	return &recvStream[kurclv1.TestEvent]{inner: stream, cancel: cancel}, nil
 }
 
 func (c *Client) ListSubscriptions(ctx context.Context) (*kurclv1.ListSubscriptionsResponse, error) {
@@ -312,11 +314,13 @@ func (c *Client) RefreshSubscriptions(ctx context.Context, req *kurclv1.RefreshS
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	stream, err := c.subscriptions.Refresh(ctx, req)
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.subscriptions.Refresh(streamCtx, req)
 	if err != nil {
+		cancel()
 		return nil, wrapError(err)
 	}
-	return &recvStream[kurclv1.RefreshEvent]{inner: stream}, nil
+	return &recvStream[kurclv1.RefreshEvent]{inner: stream, cancel: cancel}, nil
 }
 
 func (c *Client) CoreStatus(ctx context.Context) (*kurclv1.GetCoreStatusResponse, error) {
@@ -383,37 +387,44 @@ func (c *Client) WatchEvents(ctx context.Context, req *kurclv1.WatchEventsReques
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	stream, err := c.monitor.WatchEvents(ctx, req)
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.monitor.WatchEvents(streamCtx, req)
 	if err != nil {
+		cancel()
 		return nil, wrapError(err)
 	}
-	return &recvStream[kurclv1.Event]{inner: stream}, nil
+	return &recvStream[kurclv1.Event]{inner: stream, cancel: cancel}, nil
 }
 
 func (c *Client) WatchTraffic(ctx context.Context, req *kurclv1.WatchTrafficRequest) (Stream[*kurclv1.TrafficSample], error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	stream, err := c.monitor.WatchTraffic(ctx, req)
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.monitor.WatchTraffic(streamCtx, req)
 	if err != nil {
+		cancel()
 		return nil, wrapError(err)
 	}
-	return &recvStream[kurclv1.TrafficSample]{inner: stream}, nil
+	return &recvStream[kurclv1.TrafficSample]{inner: stream, cancel: cancel}, nil
 }
 
 func (c *Client) WatchLogs(ctx context.Context, req *kurclv1.WatchLogsRequest) (Stream[*kurclv1.LogEntry], error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	stream, err := c.monitor.WatchLogs(ctx, req)
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.monitor.WatchLogs(streamCtx, req)
 	if err != nil {
+		cancel()
 		return nil, wrapError(err)
 	}
-	return &recvStream[kurclv1.LogEntry]{inner: stream}, nil
+	return &recvStream[kurclv1.LogEntry]{inner: stream, cancel: cancel}, nil
 }
 
 type recvStream[T any] struct {
-	inner grpc.ServerStreamingClient[T]
+	inner  grpc.ServerStreamingClient[T]
+	cancel context.CancelFunc
 }
 
 func (s *recvStream[T]) Recv() (*T, error) {
@@ -424,6 +435,13 @@ func (s *recvStream[T]) Recv() (*T, error) {
 	return value, nil
 }
 
+// Close cancels this stream's own receive context and then closes the send
+// side. Canceling the derived context propagates to the server handler even
+// when the caller's parent context is still alive, so a stream never lingers
+// after the CLI/TUI is done with it.
 func (s *recvStream[T]) Close() error {
+	if s.cancel != nil {
+		s.cancel()
+	}
 	return s.inner.CloseSend()
 }

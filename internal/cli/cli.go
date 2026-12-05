@@ -95,7 +95,7 @@ func New(opts Options) *cobra.Command {
 		Short:         "Control the Kurcl proxy daemon",
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Args:          cobra.NoArgs,
+		Args:          positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -158,6 +158,17 @@ func Execute(ctx context.Context, root *cobra.Command) int {
 	return 1
 }
 
+// positional wraps a Cobra positional-argument validator so a missing/extra
+// argument maps to a usage exit code (2), not a runtime failure (1).
+func positional(validator cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := validator(cmd, args); err != nil {
+			return &ExitError{Code: 2, Err: err}
+		}
+		return nil
+	}
+}
+
 func (o *Options) api(ctx context.Context, socketPath string) (client.API, func(), error) {
 	if o.Client != nil {
 		return o.Client, func() {}, nil
@@ -200,6 +211,11 @@ func failure(socketPath string, err error) error {
 	}
 	var rpcErr *client.RPCError
 	if errors.As(err, &rpcErr) {
+		if client.IsCoreUnavailable(err) {
+			// The daemon is reachable but the managed core is not. Do not tell
+			// the user to restart the daemon.
+			return &ExitError{Code: 4, Err: err, Hint: coreUnavailableHint()}
+		}
 		hint := ""
 		if len(rpcErr.FieldErrors) > 0 {
 			lines := make([]string, 0, len(rpcErr.FieldErrors))
@@ -221,9 +237,34 @@ Start it with:
 If you use a custom runtime directory, pass --socket with the daemon socket path.`, socketPath)
 }
 
-func longContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, 10*time.Minute)
+func coreUnavailableHint() string {
+	return `The Kurcl daemon is running, but the managed core is not available.
+Check the core with:
+  curclctl core status
+  curclctl core version
+Verify core.binary in the configuration and the core logs, then retry. This is not a daemon connectivity problem.`
 }
+
+// streamingContext derives a cancelable context with no artificial deadline for
+// long-running stream operations (node test, subscription refresh). They report
+// real progress and are bounded only by the caller (e.g. SIGINT), the per-RPC
+// deadline or the server, never by a fixed CLI timeout.
+func streamingContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(ctx)
+}
+
+// unaryContext bounds a single unary mutation that can legitimately take a
+// while (selection, core restart, reload, add-with-refresh). It honors an
+// existing caller deadline and uses a generous default otherwise; it is never
+// applied to streaming operations.
+func unaryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, unaryTimeout)
+}
+
+const unaryTimeout = 3 * time.Minute
 
 func writeJSON(cmd *cobra.Command, message proto.Message) error {
 	data, err := protojson.MarshalOptions{Indent: "  ", EmitUnpopulated: true}.Marshal(message)

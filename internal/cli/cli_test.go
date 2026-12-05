@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
@@ -86,6 +87,42 @@ func TestDaemonUnavailableDiagnostic(t *testing.T) {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("diagnostic missing %q: %s", want, stderr.String())
 		}
+	}
+}
+
+func TestMissingPositionalArgumentExitsTwo(t *testing.T) {
+	for _, args := range [][]string{
+		{"nodes", "show"},
+		{"nodes", "select"},
+		{"sub", "add"},
+		{"sub", "remove"},
+	} {
+		fake := &fakeAPI{}
+		_, _, code := runCommand(t, fake, args...)
+		if code != 2 {
+			t.Errorf("%v exit = %d, want 2 (usage)", args, code)
+		}
+		if len(fake.calls) != 0 {
+			t.Errorf("%v made RPC calls on a usage error: %v", args, fake.calls)
+		}
+	}
+}
+
+func TestCoreUnavailableShowsCoreHintNotSystemctl(t *testing.T) {
+	fake := &fakeAPI{coreErr: &client.RPCError{
+		Code:     kurclv1.ErrorCode_ERROR_CODE_CORE_UNAVAILABLE,
+		GRPCCode: codes.Unavailable,
+		Message:  "core controller socket missing",
+	}}
+	out, errOut, code := runCommand(t, fake, "core", "status")
+	if code != 4 {
+		t.Fatalf("exit = %d, want 4; stdout=%s stderr=%s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "core is not available") {
+		t.Errorf("missing core hint: %s", errOut)
+	}
+	if strings.Contains(errOut, "systemctl") {
+		t.Errorf("core-unavailable must not suggest restarting the daemon: %s", errOut)
 	}
 }
 
@@ -311,6 +348,7 @@ type fakeAPI struct {
 	config     *kurclv1.GetConfigResponse
 	reload     *kurclv1.ReloadConfigResponse
 	logsErr    error
+	coreErr    error
 
 	addSubscriptionRequest *kurclv1.AddSubscriptionRequest
 	addSubscription        *kurclv1.AddSubscriptionResponse
@@ -438,6 +476,9 @@ func (f *fakeAPI) RefreshSubscriptions(context.Context, *kurclv1.RefreshSubscrip
 
 func (f *fakeAPI) CoreStatus(context.Context) (*kurclv1.GetCoreStatusResponse, error) {
 	f.record("CoreStatus")
+	if f.coreErr != nil {
+		return nil, f.coreErr
+	}
 	return &kurclv1.GetCoreStatusResponse{}, nil
 }
 

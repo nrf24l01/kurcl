@@ -12,7 +12,7 @@ func newStatusCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show daemon, core and selection status",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				snapshot, err := api.Snapshot(cmd.Context())
@@ -33,9 +33,9 @@ func newConnectCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "connect",
 		Short: "Enable desired connectivity",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.Connect(ctx)
@@ -56,9 +56,9 @@ func newDisconnectCommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "disconnect",
 		Short: "Disable desired connectivity without stopping the daemon",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.Disconnect(ctx)
@@ -80,9 +80,9 @@ func newReconnectCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reconnect",
 		Short: "Start a fresh selection round",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, cancel := longContext(cmd.Context())
+			ctx, cancel := unaryContext(cmd.Context())
 			defer cancel()
 			return opts.withAPI(ctx, *socketPath, func(api client.API) error {
 				response, err := api.Reconnect(ctx, nodeID)
@@ -105,7 +105,7 @@ func newTUICommand(opts *Options, socketPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Open the terminal user interface",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.TUI == nil {
 				return &ExitError{Code: 1, Err: errors.New("the TUI is not available in this build (embedders must set cli.Options.TUI; curclctl sets it)")}

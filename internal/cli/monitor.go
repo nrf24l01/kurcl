@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ func newLogsCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs",
 		Short: "Show daemon and core logs",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			minLevel, err := parseLogLevel(level)
 			if err != nil {
@@ -57,9 +58,14 @@ func newLogsCommand(opts *Options, socketPath *string) *cobra.Command {
 					line := fmt.Sprintf("%s %-5s %-10s %s",
 						formatTimestamp(entry.GetAt()), logLevelLabel(entry.GetLevel()), entry.GetSource(), entry.GetMessage())
 					if fields := entry.GetFields(); len(fields) > 0 {
-						parts := make([]string, 0, len(fields))
-						for key, value := range fields {
-							parts = append(parts, key+"="+value)
+						keys := make([]string, 0, len(fields))
+						for key := range fields {
+							keys = append(keys, key)
+						}
+						sort.Strings(keys)
+						parts := make([]string, 0, len(keys))
+						for _, key := range keys {
+							parts = append(parts, key+"="+fields[key])
 						}
 						line += " " + strings.Join(parts, " ")
 					}
@@ -80,7 +86,7 @@ func newTrafficCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "traffic",
 		Short: "Stream live traffic samples",
-		Args:  cobra.NoArgs,
+		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if interval <= 0 {
 				interval = time.Second

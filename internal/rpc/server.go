@@ -8,8 +8,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
-	"os"
 	"sync"
 	"time"
 
@@ -19,6 +17,10 @@ import (
 	"github.com/Technik12345/kurcl/internal/rpc/contract"
 )
 
+// defaultStopTimeout bounds Stop when the caller supplies no deadline, so a
+// stuck long-lived stream can never hang shutdown forever.
+const defaultStopTimeout = 5 * time.Second
+
 // Config configures the gRPC server.
 type Config struct {
 	SocketPath     string
@@ -26,6 +28,8 @@ type Config struct {
 	Logger         *slog.Logger
 	MaxRecvMsgSize int
 	ProbeTimeout   time.Duration
+	// StopTimeout bounds Stop when the caller context has no deadline.
+	StopTimeout time.Duration
 }
 
 // Server serves the kurcl.v1 API on a private Unix socket.
@@ -34,13 +38,14 @@ type Server struct {
 	logger *slog.Logger
 	grpc   *grpc.Server
 
-	mu         sync.Mutex
-	listener   net.Listener
-	socketInfo os.FileInfo
-	started    bool
-	stopped    bool
-	serveErr   chan error
-	serveDone  chan struct{}
+	mu        sync.Mutex
+	ownership *socketOwnership
+	started   bool
+	stopped   bool
+	serveErr  chan error
+	serveDone chan struct{}
+
+	releaseOnce sync.Once
 }
 
 // New constructs a server. It does not create the socket until Start/Serve.
@@ -60,6 +65,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.ProbeTimeout <= 0 {
 		cfg.ProbeTimeout = 300 * time.Millisecond
+	}
+	if cfg.StopTimeout <= 0 {
+		cfg.StopTimeout = defaultStopTimeout
 	}
 	server := &Server{
 		cfg:       cfg,
@@ -81,7 +89,8 @@ func New(cfg Config) (*Server, error) {
 	return server, nil
 }
 
-// Start prepares the private socket and begins serving in the background.
+// Start acquires exclusive socket ownership and begins serving in the
+// background. A live daemon holding the same lock yields ErrSocketInUse.
 func (s *Server) Start() error {
 	s.mu.Lock()
 	if s.started {
@@ -94,7 +103,7 @@ func (s *Server) Start() error {
 	}
 	s.mu.Unlock()
 
-	listener, info, err := prepareSocket(s.cfg.SocketPath, s.cfg.ProbeTimeout)
+	ownership, err := prepareSocket(s.cfg.SocketPath, s.cfg.ProbeTimeout)
 	if err != nil {
 		return err
 	}
@@ -102,13 +111,12 @@ func (s *Server) Start() error {
 	s.mu.Lock()
 	if s.started || s.stopped {
 		s.mu.Unlock()
-		_ = listener.Close()
-		removeOwnedSocket(s.cfg.SocketPath, info)
+		ownership.release()
 		return errors.New("rpc: server state changed while starting")
 	}
-	s.listener = listener
-	s.socketInfo = info
+	s.ownership = ownership
 	s.started = true
+	listener := ownership.listener
 	s.mu.Unlock()
 
 	go func() {
@@ -116,7 +124,11 @@ func (s *Server) Start() error {
 		if errors.Is(err, grpc.ErrServerStopped) {
 			err = nil
 		}
-		removeOwnedSocket(s.cfg.SocketPath, info)
+		if err != nil {
+			// Unexpected serve failure: release ownership so a restart can
+			// rebind. Stop also releases; sync.Once dedupes.
+			s.releaseOwnership()
+		}
 		s.serveErr <- err
 		close(s.serveDone)
 	}()
@@ -125,23 +137,22 @@ func (s *Server) Start() error {
 }
 
 // Serve starts the server and blocks until ctx is canceled or serving fails.
-// Cancellation triggers a graceful shutdown and returns nil.
+// Cancellation triggers a bounded graceful shutdown and returns nil.
 func (s *Server) Serve(ctx context.Context) error {
 	if err := s.Start(); err != nil {
 		return err
 	}
 	select {
 	case <-ctx.Done():
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = s.Stop(stopCtx)
+		_ = s.Stop(context.Background())
 		return nil
 	case err := <-s.serveErr:
 		return err
 	}
 }
 
-// Stop gracefully stops the server and removes the socket it created.
+// Stop gracefully stops the server and releases socket ownership. When ctx has
+// no deadline, Config.StopTimeout bounds the wait.
 func (s *Server) Stop(ctx context.Context) error {
 	s.mu.Lock()
 	if !s.started || s.stopped {
@@ -149,8 +160,10 @@ func (s *Server) Stop(ctx context.Context) error {
 		return nil
 	}
 	s.stopped = true
-	info := s.socketInfo
 	s.mu.Unlock()
+
+	stopCtx, cancel := s.stopContext(ctx)
+	defer cancel()
 
 	stopped := make(chan struct{})
 	go func() {
@@ -159,7 +172,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	}()
 	select {
 	case <-stopped:
-	case <-ctx.Done():
+	case <-stopCtx.Done():
 		s.grpc.Stop()
 		<-stopped
 	}
@@ -167,9 +180,33 @@ func (s *Server) Stop(ctx context.Context) error {
 	case <-s.serveDone:
 	case <-time.After(time.Second):
 	}
-	removeOwnedSocket(s.cfg.SocketPath, info)
+	s.releaseOwnership()
 	s.logger.Info("rpc server stopped", "socket", s.cfg.SocketPath)
 	return nil
+}
+
+func (s *Server) stopContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx != nil {
+		if _, ok := ctx.Deadline(); ok {
+			return context.WithCancel(ctx)
+		}
+		return context.WithTimeout(ctx, s.cfg.StopTimeout)
+	}
+	return context.WithTimeout(context.Background(), s.cfg.StopTimeout)
+}
+
+// releaseOwnership releases the socket lock and removes only the socket this
+// server created. It is idempotent.
+func (s *Server) releaseOwnership() {
+	s.releaseOnce.Do(func() {
+		s.mu.Lock()
+		ownership := s.ownership
+		s.ownership = nil
+		s.mu.Unlock()
+		if ownership != nil {
+			ownership.release()
+		}
+	})
 }
 
 // SocketPath returns the configured Unix socket path.

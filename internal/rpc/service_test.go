@@ -342,6 +342,255 @@ func TestNodeTestBackendSeesCancellation(t *testing.T) {
 	}
 }
 
+// TestStreamCloseCancelsBackend proves Stream.Close cancels the server-side
+// handler even when the caller's parent context stays alive (P3-1).
+func TestStreamCloseCancelsBackend(t *testing.T) {
+	fake := rpctest.New()
+	started := make(chan struct{}, 1)
+	canceled := make(chan struct{}, 1)
+	fake.TestFunc = func(ctx context.Context, _ contract.TestRequest, _ func(contract.TestEvent) error) error {
+		started <- struct{}{}
+		select {
+		case <-ctx.Done():
+			canceled <- struct{}{}
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil
+		}
+	}
+	cl, _ := setup(t, fake)
+	// Deliberately keep the parent context alive; only Close must cancel.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := cl.TestNodes(ctx, &kurclv1.TestNodesRequest{Target: &kurclv1.TestNodesRequest_All{All: true}})
+	if err != nil {
+		t.Fatalf("TestNodes: %v", err)
+	}
+	<-started
+	if err := stream.Close(); err != nil {
+		t.Fatalf("stream.Close: %v", err)
+	}
+	select {
+	case <-canceled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("backend did not observe cancellation after stream.Close")
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("parent context was canceled by Close: %v", ctx.Err())
+	}
+}
+
+// TestCoreUnavailableIsNotDaemonUnavailable proves a down core is a typed
+// application error, not a daemon-unreachable transport failure (P1-4).
+func TestCoreUnavailableIsNotDaemonUnavailable(t *testing.T) {
+	fake := rpctest.New()
+	fake.SetError("CoreStatus", core.ErrUnavailable)
+	cl, _ := setup(t, fake)
+
+	_, err := cl.CoreStatus(context.Background())
+	if err == nil {
+		t.Fatal("CoreStatus error = nil, want typed error")
+	}
+	if client.IsDaemonUnavailable(err) {
+		t.Fatalf("core unavailable reported as daemon unavailable: %v", err)
+	}
+	if !client.IsCoreUnavailable(err) {
+		t.Fatalf("IsCoreUnavailable(%v) = false", err)
+	}
+	var rpcErr *client.RPCError
+	if !errors.As(err, &rpcErr) {
+		t.Fatalf("error = %T, want *client.RPCError", err)
+	}
+	if rpcErr.Code != kurclv1.ErrorCode_ERROR_CODE_CORE_UNAVAILABLE {
+		t.Fatalf("error code = %v, want CORE_UNAVAILABLE", rpcErr.Code)
+	}
+}
+
+// TestNodeDetailRedactsTransportPath proves a token-bearing WS/XHTTP path is not
+// echoed in node detail (P3-3).
+func TestNodeDetailRedactsTransportPath(t *testing.T) {
+	fake := rpctest.New()
+	n, err := node.New("Tokened", node.Connection{
+		Protocol:  node.ProtocolVLESS,
+		Server:    "tokened.example.net",
+		Port:      443,
+		Transport: node.TransportOptions{Type: node.TransportWebSocket, Path: "/stream/abcdefghijklmnopqrstuvwxyz123456"},
+		Security:  node.SecurityOptions{Mode: node.SecurityTLS, ServerName: "tokened.example.net"},
+	})
+	if err != nil {
+		t.Fatalf("node.New: %v", err)
+	}
+	fake.NodesValue = []contract.Node{{Node: n}}
+	cl, _ := setup(t, fake)
+	detail, err := cl.GetNode(context.Background(), string(n.ID))
+	if err != nil {
+		t.Fatalf("GetNode: %v", err)
+	}
+	if got := detail.GetNode().GetConnection().GetTransportPath(); got != "<redacted-path>" {
+		t.Fatalf("transport path = %q, want <redacted-path>", got)
+	}
+	found := false
+	for _, warning := range detail.GetNode().GetConnection().GetWarnings() {
+		if strings.Contains(warning, "path redacted") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing path-redaction warning: %v", detail.GetNode().GetConnection().GetWarnings())
+	}
+}
+
+// TestNodeDetailRedactionParityWithNodeRedacted proves the default RPC serializer
+// does not maintain a weaker redaction policy: GetNode must equal
+// node.Node.Redacted() for path, headers and protocol options, and no seeded
+// secret may appear in the serialized response. This is the regression for the
+// scoped re-review (docs/reports/stage-5-rereview.md).
+func TestNodeDetailRedactionParityWithNodeRedacted(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want string // expected redacted path
+	}{
+		{name: "query path", path: "/sub?id=opaque-secret-id", want: "<redacted-path>"},
+		{name: "session path", path: "/p/session=sess-abcdef", want: "<redacted-path>"},
+		{name: "fragment path", path: "/x#fragment-secret", want: "<redacted-path>"},
+		{name: "ordinary short path preserved", path: "/api/v1", want: "/api/v1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n, err := node.New("Seeded", node.Connection{
+				Protocol: node.ProtocolVLESS,
+				Server:   "seeded.example.net",
+				Port:     443,
+				Credential: node.Credential{
+					UUID:     "seed-uuid-value",
+					Password: "seed-password-value",
+				},
+				Transport: node.TransportOptions{
+					Type: node.TransportWebSocket,
+					Path: tc.path,
+					Headers: []node.Header{
+						{Name: "X-Custom", Value: "Bearer custom-token-value"},
+						{Name: "X-Trace", Value: "keep-this-value"},
+						{Name: "Authorization", Value: "Bearer header-secret"},
+					},
+				},
+				Security: node.SecurityOptions{Mode: node.SecurityTLS, ServerName: "seeded.example.net"},
+				ProtocolOptions: node.ProtocolOptions{
+					Extra: map[string]string{
+						"session":     "sess-option-secret",
+						"private-key": "privkey-secret",
+						"udp":         "true",
+						"xhttp.mode":  "auto",
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("node.New: %v", err)
+			}
+
+			redacted := n.Redacted()
+
+			fake := rpctest.New()
+			fake.NodesValue = []contract.Node{{Node: n}}
+			cl, _ := setup(t, fake)
+			detail, err := cl.GetNode(context.Background(), string(n.ID))
+			if err != nil {
+				t.Fatalf("GetNode: %v", err)
+			}
+			connection := detail.GetNode().GetConnection()
+
+			// Parity: the RPC view must equal node.Redacted() exactly.
+			if got := connection.GetTransportPath(); got != redacted.Transport.Path {
+				t.Fatalf("path = %q, want %q (node.Redacted parity)", got, redacted.Transport.Path)
+			}
+			if got := connection.GetTransportPath(); got != tc.want {
+				t.Fatalf("path = %q, want %q", got, tc.want)
+			}
+			assertHeaderParity(t, connection.GetHeaders(), redacted.Transport.Headers)
+			assertOptionParity(t, connection.GetProtocolOptions(), redacted.ProtocolOptions.Extra)
+
+			// No seeded secret may survive anywhere in the response.
+			serialized, err := protojson.Marshal(detail)
+			if err != nil {
+				t.Fatalf("protojson.Marshal: %v", err)
+			}
+			body := string(serialized)
+			for _, secret := range []string{
+				"opaque-secret-id", "sess-abcdef", "fragment-secret",
+				"custom-token-value", "header-secret",
+				"sess-option-secret", "privkey-secret",
+				"seed-uuid-value", "seed-password-value",
+			} {
+				if strings.Contains(body, secret) {
+					t.Fatalf("GetNode response leaked %q: %s", secret, body)
+				}
+			}
+			if strings.Contains(body, "Bearer") {
+				t.Fatalf("GetNode response leaked an auth scheme: %s", body)
+			}
+
+			// Useful non-secret metadata is preserved exactly.
+			if !hasHeader(connection.GetHeaders(), "X-Trace", "keep-this-value") {
+				t.Fatalf("non-secret header X-Trace not preserved: %v", connection.GetHeaders())
+			}
+			if !hasOption(connection.GetProtocolOptions(), "udp", "true") {
+				t.Fatalf("non-secret option udp not preserved: %v", connection.GetProtocolOptions())
+			}
+			if !hasOption(connection.GetProtocolOptions(), "xhttp.mode", "auto") {
+				t.Fatalf("non-secret option xhttp.mode not preserved: %v", connection.GetProtocolOptions())
+			}
+		})
+	}
+}
+
+func assertHeaderParity(t *testing.T, got []*kurclv1.Header, want []node.Header) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("header count = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].GetName() != want[i].Name || got[i].GetValue() != want[i].Value {
+			t.Fatalf("header[%d] = %s:%s, want %s:%s",
+				i, got[i].GetName(), got[i].GetValue(), want[i].Name, want[i].Value)
+		}
+	}
+}
+
+func assertOptionParity(t *testing.T, got []*kurclv1.KeyValue, want map[string]string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("option count = %d, want %d (%v)", len(got), len(want), got)
+	}
+	seen := make(map[string]string, len(got))
+	for _, option := range got {
+		seen[option.GetKey()] = option.GetValue()
+	}
+	for key, value := range want {
+		if seen[key] != value {
+			t.Fatalf("option %q = %q, want %q (node.Redacted parity)", key, seen[key], value)
+		}
+	}
+}
+
+func hasHeader(headers []*kurclv1.Header, name, value string) bool {
+	for _, header := range headers {
+		if header.GetName() == name && header.GetValue() == value {
+			return true
+		}
+	}
+	return false
+}
+
+func hasOption(options []*kurclv1.KeyValue, key, value string) bool {
+	for _, option := range options {
+		if option.GetKey() == key && option.GetValue() == value {
+			return true
+		}
+	}
+	return false
+}
+
 func TestEventReplayMultipleClientsGapAndCancellation(t *testing.T) {
 	fake := rpctest.New()
 	cl, socketPath := setup(t, fake)
