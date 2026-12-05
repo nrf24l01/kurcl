@@ -104,6 +104,9 @@ type Scheduler struct {
 	runningCount int
 	lastTick     time.Time
 	wakeCh       chan struct{}
+	// idle is broadcast whenever a running check finishes so tests can wait for
+	// quiescence without polling or sleeping.
+	idle *sync.Cond
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -140,6 +143,7 @@ func NewScheduler(cfg Config, runner Runner, observer Observer, clock Clock) (*S
 		running:  make(map[node.ID]*runningCheck),
 		wakeCh:   make(chan struct{}, 1),
 	}
+	s.idle = sync.NewCond(&s.mu)
 	if setter, ok := runner.(generationSetter); ok {
 		s.generationAware = setter
 	}
@@ -414,7 +418,18 @@ func (s *Scheduler) finishJob(job schedJob, running *runningCheck) {
 		}
 	}
 	s.wakeLocked()
+	s.idle.Broadcast()
 	s.mu.Unlock()
+}
+
+// waitIdle blocks until no check is running. It lets deterministic tests observe
+// completion without polling or sleeping.
+func (s *Scheduler) waitIdle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for s.runningCount > 0 {
+		s.idle.Wait()
+	}
 }
 
 func (s *Scheduler) detectSuspendLocked(now time.Time) {

@@ -222,15 +222,3 @@ func assertNoSignal[T any](t *testing.T, ch <-chan T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 }
-
-func waitUntil(t *testing.T, condition func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("condition not reached before timeout")
-}

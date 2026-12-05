@@ -142,12 +142,6 @@ func (r *fakeRunner) maxConcurrent() int {
 	return r.maxActive
 }
 
-func (r *fakeRunner) activeCount() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.active
-}
-
 func (r *fakeRunner) startsFor(id node.ID) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -230,6 +224,9 @@ func TestSchedulerPrioritizesActiveNode(t *testing.T) {
 
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
+	// The observer fires before finishJob frees the concurrency slot. Wait for
+	// quiescence deterministically instead of assuming the slot is already free.
+	s.waitIdle()
 	s.dispatch(clock.Now())
 	second := waitFor(t, runner.started)
 	if second.NodeID != b.ID {
@@ -237,6 +234,7 @@ func TestSchedulerPrioritizesActiveNode(t *testing.T) {
 	}
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
+	s.waitIdle()
 }
 
 func TestSchedulerPrioritizesFailoverCandidatesOverStandby(t *testing.T) {
@@ -263,6 +261,7 @@ func TestSchedulerPrioritizesFailoverCandidatesOverStandby(t *testing.T) {
 	}
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
+	s.waitIdle()
 
 	s.dispatch(clock.Now())
 	if second := waitFor(t, runner.started); second.NodeID != b.ID {
@@ -270,6 +269,7 @@ func TestSchedulerPrioritizesFailoverCandidatesOverStandby(t *testing.T) {
 	}
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
+	s.waitIdle()
 
 	s.dispatch(clock.Now())
 	if third := waitFor(t, runner.started); third.NodeID != c.ID {
@@ -277,6 +277,7 @@ func TestSchedulerPrioritizesFailoverCandidatesOverStandby(t *testing.T) {
 	}
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
+	s.waitIdle()
 }
 
 func TestSchedulerVerifiesActiveProductionPathOnly(t *testing.T) {
@@ -308,6 +309,7 @@ func TestSchedulerVerifiesActiveProductionPathOnly(t *testing.T) {
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
 	waitFor(t, observer.ch)
+	s.waitIdle()
 }
 
 func TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap(t *testing.T) {
@@ -351,6 +353,10 @@ func TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap(t *testing.T) {
 	runner.release <- struct{}{}
 	waitFor(t, observer.ch)
 	waitFor(t, observer.ch)
+	// Observer delivery happens before finishJob releases the slot. Without this
+	// deterministic wait the refill dispatch can race a still-running slot and
+	// start nothing, which is the historical flake.
+	s.waitIdle()
 	s.dispatch(clock.Now())
 	waitFor(t, runner.started)
 	waitFor(t, runner.started)
@@ -359,6 +365,7 @@ func TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap(t *testing.T) {
 	}
 	runner.release <- struct{}{}
 	runner.release <- struct{}{}
+	s.waitIdle()
 }
 
 func TestSchedulerCancelsObsoleteGeneration(t *testing.T) {
@@ -383,7 +390,9 @@ func TestSchedulerCancelsObsoleteGeneration(t *testing.T) {
 	if gen2 <= gen1 {
 		t.Fatalf("generation did not advance: %d -> %d", gen1, gen2)
 	}
-	waitUntil(t, func() bool { return runner.activeCount() == 0 })
+	// The canceled worker must reach finishJob (not merely return from the
+	// runner) before a refill can use the concurrency slot.
+	s.waitIdle()
 	if got := runner.currentGeneration(); got != gen2 {
 		t.Fatalf("runner generation = %d, want %d", got, gen2)
 	}
@@ -423,7 +432,7 @@ func TestSchedulerSuspendGapInvalidatesStaleWork(t *testing.T) {
 
 	clock.Advance(cfg.MaxResultAge + time.Second)
 	s.dispatch(clock.Now())
-	waitUntil(t, func() bool { return runner.activeCount() == 0 })
+	s.waitIdle()
 	if got := s.Generation(); got <= gen1 {
 		t.Fatalf("generation after suspend = %d, want > %d", got, gen1)
 	}
@@ -458,11 +467,13 @@ func TestSchedulerDoesNotObserveIncompleteChecks(t *testing.T) {
 	runner.errs[a.ID] = errors.New("core not ready")
 	s.Update(Update{Nodes: []node.Node{a}, Active: a.ID})
 	s.dispatch(clock.Now())
-	waitUntil(t, func() bool {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return len(s.queue) == 0 && s.runningCount == 0
-	})
+	s.waitIdle()
+	s.mu.Lock()
+	queueLen := len(s.queue)
+	s.mu.Unlock()
+	if queueLen != 0 {
+		t.Fatalf("queue length = %d, want 0", queueLen)
+	}
 	assertNoSignal(t, observer.ch)
 }
 
@@ -508,6 +519,9 @@ func TestSchedulerRunUsesInjectedClock(t *testing.T) {
 	if first.NodeID != a.ID {
 		t.Fatalf("first observed node = %q, want %q", first.NodeID, a.ID)
 	}
+	// Ensure the first job's finishJob has set nextDue before advancing the
+	// clock, so the timer computed by Run is based on a settled schedule.
+	s.waitIdle()
 	clock.Advance(cfg.ActiveInterval)
 	second := waitFor(t, observer.ch)
 	if second.NodeID != a.ID {

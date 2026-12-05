@@ -360,3 +360,116 @@ The scoped packages above, including the import-boundary test, passed.
 - The scheduler treats the active node as the production-path target. During a
   transition where `Update.Active` is empty, no production-path check runs; standby
   checks remain node-bound.
+
+## Follow-up: scheduler test flake fix (post Stage 2 `a05c88d`)
+
+Stage 2 reported that repository-wide `go test -race ./...` failed in
+`TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap`. Reproduced locally:
+
+```text
+$ go test -race -count=20 -timeout=120s ./internal/healthcheck
+--- FAIL: TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap (2.02s)
+    scheduler_test.go:356: timed out waiting for value
+--- FAIL: TestSchedulerCancelsObsoleteGeneration (2.00s)
+    scheduler_test.go:396: timed out waiting for value
+--- FAIL: TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap (2.02s)
+    scheduler_test.go:356: timed out waiting for value
+FAIL
+```
+
+### Root cause
+
+This was **not** a data race. It was a test synchronization assumption:
+
+1. `Scheduler.runJob` calls `Observer.ObserveCycle` **before** the deferred
+   `finishJob` releases the scheduler's per-slot `runningCount` and updates
+   `nextDue`.
+2. Several tests waited only for the observer channel, then immediately called
+   `dispatch` again and waited for newly started checks.
+3. If `finishJob` had not yet run, the second `dispatch` saw `runningCount` still
+   at the concurrency limit (or the canceled worker still in `running`), started
+   nothing, and the following `waitFor(started)` timed out. The failure depended
+   on goroutine scheduling, so `-count=1` usually passed while `-count=20`
+   exposed it.
+
+The same assumption affected `TestSchedulerCancelsObsoleteGeneration` and
+`TestSchedulerSuspendGapInvalidatesStaleWork`, which waited on the fake runner's
+active counter instead of scheduler quiescence. A runner call can return before
+its `finishJob` has executed, so those waits had the same gap.
+
+### Fix (healthcheck-owned files only)
+
+- `Scheduler` now owns `idle *sync.Cond` on its existing state mutex.
+  `finishJob` broadcasts after it removes the running entry and updates
+  `nextDue`.
+- Added unexported `Scheduler.waitIdle()`, which blocks until `runningCount == 0`.
+  It is deterministic (condition variable), not a sleep or poll.
+- Tests now call `waitIdle()` after observing completion and before re-dispatching,
+  and after final releases to drain workers. This covers active-node priority,
+  failover-priority, concurrency/queue bounds, generation cancellation,
+  suspend/resume and the injected-clock `Run` test.
+- Removed the old `waitUntil` helper that polled with `time.Sleep`; no test
+  synchronization now depends on sleeping.
+- No production scheduling behavior changed: `dispatch`, intervals, queue bounds,
+  generation guards and observer delivery are untouched.
+
+### Stage 2 adapter compatibility check
+
+Reviewed `internal/core/mihomo` at `a05c88d` (read-only; no edits). Its
+`VerifyProductionPath` semantics match this package's checker:
+
+- production-path probes verify the confirmed production selection and use the
+  production SOCKS endpoint; a REJECT or different-node route yields
+  `ProbeFailureRejected` as target-level data (not a Go error);
+- each sample is a cold SOCKS5 connect + TLS handshake + HTTPS response-header
+  request with exact expected status;
+- ping uses `Samples` cold measurements and returns the median of successes,
+  keeping failures out of the latency value.
+
+`Checker.probeOK`/`pingOK` therefore accept exactly the adapter's success shape and
+treat rejected/failed production paths as unhealthy without importing the adapter.
+
+### Verification evidence
+
+```text
+$ go test -race -count=20 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	2.832s
+
+$ go test -race -count=50 -timeout=180s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	4.289s
+
+$ go test -race -count=10 -cpu=1,4 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	2.318s
+
+$ go test -race -run 'TestSchedulerRunUsesInjectedClock|TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap|TestSchedulerCancelsObsoleteGeneration|TestSchedulerSuspendGapInvalidatesStaleWork|TestSchedulerPrioritizes' -count=100 -timeout=180s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	6.011s
+
+$ go vet ./internal/healthcheck
+exit 0
+
+$ go test -race -count=1 ./...
+ok  	github.com/Technik12345/kurcl/api	1.046s
+?   	github.com/Technik12345/kurcl/api/gen/kurcl/v1	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/archtest	1.034s
+ok  	github.com/Technik12345/kurcl/internal/boundarytest	1.032s
+ok  	github.com/Technik12345/kurcl/internal/config	1.048s
+ok  	github.com/Technik12345/kurcl/internal/core	1.017s
+ok  	github.com/Technik12345/kurcl/internal/core/fake	1.020s
+ok  	github.com/Technik12345/kurcl/internal/core/mihomo	3.316s
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	1.084s
+ok  	github.com/Technik12345/kurcl/internal/node	1.016s
+ok  	github.com/Technik12345/kurcl/internal/selector	1.315s
+?   	github.com/Technik12345/kurcl/internal/storage	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/storage/sqlite	1.566s
+ok  	github.com/Technik12345/kurcl/internal/subscription	1.885s
+ok  	github.com/Technik12345/kurcl/internal/subscription/parser	1.044s
+ok  	github.com/Technik12345/kurcl/internal/supervisor	1.416s
+?   	github.com/Technik12345/kurcl/migrations	[no test files]
+```
+
+### Remaining note
+
+`waitIdle` is unexported and exists for deterministic test synchronization. It does
+not add a production API or change scheduler semantics. Reviewer artifacts under
+`docs/reports/healthcheck-review.md` were not touched (the file did not exist at
+commit time).
