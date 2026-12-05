@@ -16,7 +16,11 @@ import (
 )
 
 const (
-	defaultMaxNodes       = 128
+	defaultMaxNodes = 128
+	// hardMaxNodes bounds the private loopback probe listeners (one port and
+	// several file descriptors per node) so a misconfigured pool cannot exhaust
+	// local resources.
+	hardMaxNodes          = 512
 	defaultStartTimeout   = 30 * time.Second
 	defaultStopTimeout    = 10 * time.Second
 	defaultAPITimeout     = 5 * time.Second
@@ -61,6 +65,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxNodes <= 0 {
 		c.MaxNodes = defaultMaxNodes
+	}
+	if c.MaxNodes > hardMaxNodes {
+		c.MaxNodes = hardMaxNodes
 	}
 	if c.StartTimeout <= 0 {
 		c.StartTimeout = defaultStartTimeout
@@ -135,6 +142,7 @@ func (Factory) New(ctx context.Context, cfg core.FactoryConfig) (core.Core, erro
 		BinaryPath: cfg.BinaryPath,
 		RuntimeDir: DefaultRuntimeDir(),
 		Logger:     cfg.Logger,
+		MaxNodes:   cfg.MaxNodes,
 	})
 }
 

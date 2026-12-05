@@ -113,18 +113,45 @@ ASSOCIATE is **not** advertised; max nodes 128 by default.
 ### Strict option handling
 
 - Supported transports: `tcp`, `ws`, `grpc`, `xhttp` (VLESS/VMess/Trojan as
-  applicable). HTTP/H2/QUIC/KCP and unverified combinations are rejected.
-- Unsupported/unknown `ProtocolOptions.Extra` keys are rejected with the option
-  name and protocol. Advanced XHTTP fields (`download-settings`, padding,
-  reuse/session settings), Hysteria2 `ports`/hop/realm, TUIC options not mapped
-  and unknown security fields are rejected rather than dropped.
+  applicable). HTTP/H2/QUIC/KCP are rejected for VLESS/VMess/Trojan. TUIC is
+  QUIC-based but the pinned Mihomo TUIC proxy has no `network` field, so the
+  adapter accepts the parser's neutral `tcp` (and the legacy `quic` marker) and
+  renders no `network`.
+- `ProtocolOptions.Extra` is mapped strictly per `docs/reports/parser-adapter-contract.md`:
+  common `udp`/`tfo`/`mptcp`/`ip-version`/`interface-name`/`routing-mark`/
+  `dialer-proxy`; VLESS `spx`/`packetEncoding`; VMess `alterId`/`packetEncoding`;
+  Hysteria2 advanced integers and `bbr-profile`; TUIC booleans/integers/enums;
+  XHTTP `xhttp.*` including `reuse-settings`/`download-settings` JSON objects;
+  plus the parser-emitted `ws.max-early-data`, `ws.early-data-header-name` and
+  `name-cert-verify` (the contract document does not yet list the latter three).
+- Values are type-checked (bool/enum/non-negative int/object) and mapped to the
+  exact pinned key. Unknown, inapplicable or malformed options are rejected with
+  the option name and protocol; nothing connectivity- or security-affecting is
+  silently dropped.
+- `Supports`/`Validate` run the same plan and the same renderer as `Start`/
+  `Reload`, so `Supports == true` implies `buildProxy`/`Validate` success.
 - Security constraints are enforced: REALITY only for VLESS with a public key;
   REALITY cannot disable certificate verification; TLS/REALITY settings cannot
   be attached to `security: none`; h3 ALPN only with XHTTP and not with REALITY;
   `skip-cert-verify` is preserved only as an explicit node setting and surfaced
   as a warning.
+- `pinSHA256` is rejected at parse time and flagged by the adapter if it reaches
+  the neutral model; the pinned backend cannot enforce a certificate pin.
 - Transport headers reject control characters, invalid token names, duplicates
   and oversized values. Node display names never appear in rendered YAML.
+
+### Runtime capacity (`core.max_nodes`)
+
+- `Config.MaxNodes` is clamped to a hard cap of 512 (one loopback probe listener
+  and its file descriptors per node) and advertised through
+  `Capabilities.MaxNodes`.
+- `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
+  root can pass `core.max_nodes` into the adapter; `mihomo.Factory.New` forwards
+  it. Zero means the adapter default (128).
+- `Validate` reports the actual pool size, the configured cap and the hard cap
+  with an actionable `core.max_nodes` message instead of a generic node-count
+  error. The daemon partitions a larger stored pool; the adapter never claims
+  more capacity than it advertises.
 
 ### Reload, rollback and verification
 
@@ -228,6 +255,39 @@ Shadowsocks AEAD upstream and controlled HTTPS endpoints. It now verifies a
 direct leak while rejected, a listener-changing reload, and restart after that
 reload on the new listener. Remote XHTTP/Hysteria2 endpoints remain optional and
 unverified without credentials.
+
+## Cross-stage parser → adapter contract (Stage 3 review P0)
+
+`docs/reports/stage-3-review.md` found the parser→adapter handoff broken. The
+adapter side was fixed against the now-authoritative
+`docs/reports/parser-adapter-contract.md`:
+
+| Stage 3 review finding | Adapter fix |
+|---|---|
+| P0-1 common options rejected (`udp`, `tfo`, `mptcp`, `ip-version`, `interface-name`, `routing-mark`, `dialer-proxy`) | Mapped exactly to pinned Mihomo `BasicOption` keys; booleans parsed strictly; enums/int validated. `interface-name`/`routing-mark`/`dialer-proxy` render with privilege/availability warnings. |
+| P0-1 `spx`, `packetEncoding`, `alterId` | `spx` preserved with a warning (pinned backend cannot apply it); `packetEncoding` and `alterId` render exactly. |
+| P0-1 XHTTP extras (`xhttp.*`, reuse/download settings) | `xhttp-opts` is merged from the typed transport fields and validated `xhttp.*` extras, including JSON `reuse-settings`/`download-settings`. |
+| P0-1 Hysteria2 advanced options and `pinSHA256` | Advanced integer options and `bbr-profile` render exactly; `pinSHA256` is rejected by the parser and flagged by the adapter (the pinned backend cannot enforce a pin). |
+| P0-2 TUIC transport | Parser now emits `tcp`; the adapter accepts `tcp` (and the legacy `quic` marker) and renders no `network` for `tuic`, `hysteria2` or `ss`. |
+| P0-3 `Supports` vs render | `Supports`/`Validate` now run the same renderer as `Start`/`Reload`; `Supports == true` implies `buildProxy` success (tested for every fixture node). SS `udp=true` is now genuinely supported and rendered. |
+| P0-5 node limit | `core.FactoryConfig` gained an additive `MaxNodes` field; `mihomo.Factory.New` forwards it; `Capabilities.MaxNodes` reports the clamped value (hard cap 512); `Validate` returns an actionable capacity message. |
+
+New adapter tests import the neutral parser (no cycle) and parse the real TASK
+fixtures (`vless_xhttp_reality.txt`, `hysteria2.txt`, `clash.yaml`,
+`uri-list.txt`, base64 variants), then assert `Supports`→`Validate`→render
+agreement, exact option mapping, TUIC transport, SS `udp`, Hysteria2 advanced
+options, XHTTP reuse/download settings, WS early data and `name-cert-verify`.
+
+`TestPinnedMihomoAcceptsParserFixtureConfig` (opt-in `MIHOMO_BINARY`) renders the
+fixture-derived pool plus TUIC/WS/Hysteria2 advanced nodes and runs the real
+pinned `mihomo -t`, which accepts the exact schema.
+
+Contract-document gap reported to the Stage 3 owner: the parser currently emits
+`ws.max-early-data`, `ws.early-data-header-name` and `name-cert-verify`, which
+the contract document does not list. The adapter maps all three faithfully
+(`ws-opts.max-early-data`, `ws-opts.early-data-header-name`,
+`name-cert-verify`); the document should either list them or the parser should
+reject them.
 
 ## Verification (exact commands/results)
 

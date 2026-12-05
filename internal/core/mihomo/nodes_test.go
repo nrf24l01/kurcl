@@ -371,13 +371,6 @@ func TestStrictApplicabilityAndBounds(t *testing.T) {
 		{"vless method", func(c *node.Connection) { c.Credential.Method = "aes-128-gcm" }, "only uses a UUID"},
 		{"vless username", func(c *node.Connection) { c.Credential.Username = "user" }, "username is not mapped"},
 		{"vless bandwidth", func(c *node.Connection) { c.ProtocolOptions.UpMbps = 10 }, "bandwidth"},
-		{"ss udp true", func(c *node.Connection) {
-			c.Protocol = node.ProtocolShadowsocks
-			c.Credential = node.Credential{Method: "aes-256-gcm", Password: "pw"}
-			c.Transport = node.TransportOptions{Type: node.TransportTCP}
-			c.Security = node.SecurityOptions{Mode: node.SecurityNone}
-			c.ProtocolOptions.Extra = map[string]string{"udp": "TRUE"}
-		}, "UDP ASSOCIATE"},
 		{"ss udp invalid", func(c *node.Connection) {
 			c.Protocol = node.ProtocolShadowsocks
 			c.Credential = node.Credential{Method: "aes-256-gcm", Password: "pw"}
@@ -385,6 +378,33 @@ func TestStrictApplicabilityAndBounds(t *testing.T) {
 			c.Security = node.SecurityOptions{Mode: node.SecurityNone}
 			c.ProtocolOptions.Extra = map[string]string{"udp": "yes"}
 		}, "udp must be exactly"},
+		{"hysteria2 pin", func(c *node.Connection) {
+			c.Protocol = node.ProtocolHysteria2
+			c.Credential = node.Credential{Password: "pw"}
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.Security = node.SecurityOptions{Mode: node.SecurityTLS}
+			c.ProtocolOptions.Extra = map[string]string{"pinSHA256": "deadbeef"}
+		}, "pinSHA256"},
+		{"hysteria2 udp false", func(c *node.Connection) {
+			c.Protocol = node.ProtocolHysteria2
+			c.Credential = node.Credential{Password: "pw"}
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.Security = node.SecurityOptions{Mode: node.SecurityTLS}
+			c.ProtocolOptions.Extra = map[string]string{"udp": "false"}
+		}, "always uses UDP"},
+		{"dialer-proxy empty", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{"dialer-proxy": " "}
+		}, "dialer-proxy must not be empty"},
+		{"interface-name empty", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{"interface-name": " "}
+		}, "interface-name must not be empty"},
+		{"routing-mark invalid", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{"routing-mark": "-1"}
+		}, "routing-mark must be a non-negative integer"},
+		{"xhttp option on tcp", func(c *node.Connection) {
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.ProtocolOptions.Extra = map[string]string{"xhttp.x-padding-bytes": "100"}
+		}, "only applicable to VLESS XHTTP"},
 		{"header other control", func(c *node.Connection) {
 			c.Transport.Headers = []node.Header{{Name: "X-Test", Value: "a\tb"}}
 		}, "control character"},

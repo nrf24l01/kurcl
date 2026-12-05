@@ -1,8 +1,10 @@
 package mihomo
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -55,6 +57,13 @@ func supportNode(n node.Node) core.SupportResult {
 		}
 		return result
 	}
+	if _, err := buildProxyFromPlan(n, plan); err != nil {
+		result := core.SupportResult{Supported: false, Reason: err.Error()}
+		if unsupported, ok := err.(*unsupportedError); ok {
+			result.Missing = append(result.Missing, unsupported.fields...)
+		}
+		return result
+	}
 	return core.SupportResult{Supported: true, Warnings: plan.warnings}
 }
 
@@ -99,6 +108,7 @@ type proxyPlan struct {
 	service     string
 	headers     []node.Header
 	extra       map[string]string
+	extraProxy  map[string]any
 	warnings    []string
 }
 
@@ -148,7 +158,8 @@ func planNode(n node.Node) (proxyPlan, error) {
 	if err := validateTransport(n); err != nil {
 		return proxyPlan{}, err
 	}
-	if err := validateProtocolExtras(n); err != nil {
+	extraProxy, extraWarnings, err := buildExtraProxy(n)
+	if err != nil {
 		return proxyPlan{}, err
 	}
 
@@ -176,7 +187,8 @@ func planNode(n node.Node) (proxyPlan, error) {
 		service:     n.Transport.ServiceName,
 		headers:     append([]node.Header(nil), n.Transport.Headers...),
 		extra:       cloneMap(n.ProtocolOptions.Extra),
-		warnings:    n.SecurityWarnings(),
+		extraProxy:  extraProxy,
+		warnings:    append(n.SecurityWarnings(), extraWarnings...),
 	}
 	plan.tls = n.Security.Mode == node.SecurityTLS || n.Security.Mode == node.SecurityReality
 	return plan, nil
@@ -507,9 +519,16 @@ func validateTransport(n node.Node) error {
 	transport := n.Transport
 	kind := transport.Type
 	if n.Protocol == node.ProtocolShadowsocks || n.Protocol == node.ProtocolHysteria2 || n.Protocol == node.ProtocolTUIC {
-		if kind != node.TransportTCP {
+		// TUIC is QUIC-based and the neutral parser records it as such; the
+		// pinned Mihomo TUIC proxy has no `network` field, so both the neutral
+		// QUIC marker and plain TCP are accepted and rendered without one.
+		allowedTransport := kind == node.TransportTCP
+		if n.Protocol == node.ProtocolTUIC && kind == node.TransportQUIC {
+			allowedTransport = true
+		}
+		if !allowedTransport {
 			return unsupportedFields([]string{"transport.type"},
-				"%s only supports tcp transport, got %q", n.Protocol, kind)
+				"%s does not support transport %q", n.Protocol, kind)
 		}
 		if len(transport.Headers) > 0 || transport.Host != "" || transport.Path != "" || transport.ServiceName != "" || transport.Mode != "" {
 			return unsupportedFields([]string{"transport"},
@@ -634,66 +653,544 @@ func validateHysteria2(n node.Node) error {
 	return nil
 }
 
-func validateProtocolExtras(n node.Node) error {
-	allowed := map[string]bool{}
-	switch n.Protocol {
-	case node.ProtocolHysteria2:
-		allowed["obfs-password"] = true
-	case node.ProtocolShadowsocks:
-		allowed["udp"] = true
-	case node.ProtocolTUIC:
-		allowed["congestion-controller"] = true
-		allowed["udp-relay-mode"] = true
+func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
+	out := make(map[string]any)
+	var warnings []string
+	extra := n.ProtocolOptions.Extra
+	keys := make([]string, 0, len(extra))
+	for key := range extra {
+		keys = append(keys, key)
 	}
-	for key, value := range n.ProtocolOptions.Extra {
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := extra[key]
 		normalized := strings.ToLower(strings.TrimSpace(key))
-		if !allowed[normalized] {
-			return unsupportedFields([]string{"protocol_options.extra." + normalized},
-				"unsupported option %q for %s; refusing to drop it silently", key, n.Protocol)
-		}
 		if hasControl(value) {
-			return unsupportedFields([]string{"protocol_options.extra." + normalized},
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
 				"option %q contains a control character", key)
 		}
-	}
-	if n.Protocol == node.ProtocolShadowsocks {
-		if _, ok := lookupExtra(n.ProtocolOptions.Extra, "udp"); ok {
-			parsed, err := strconv.ParseBool(extraValue(n.ProtocolOptions.Extra, "udp"))
+		switch normalized {
+		case "udp":
+			parsed, err := parseExtraBool(value)
 			if err != nil {
-				return unsupportedFields([]string{"protocol_options.extra.udp"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp"},
 					"udp must be exactly true or false")
 			}
-			if parsed {
-				return unsupportedFields([]string{"protocol_options.extra.udp"},
-					"UDP ASSOCIATE is not verified for this adapter; remove udp=true")
+			switch n.Protocol {
+			case node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan, node.ProtocolShadowsocks:
+				if parsed {
+					out["udp"] = true
+				}
+			case node.ProtocolHysteria2, node.ProtocolTUIC:
+				if !parsed {
+					return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp"},
+						"%s always uses UDP; udp=false cannot be honored by the pinned backend", n.Protocol)
+				}
+			default:
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp"},
+					"udp is not applicable to %s", n.Protocol)
 			}
+		case "tfo":
+			parsed, err := parseExtraBool(value)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.tfo"},
+					"tfo must be a boolean")
+			}
+			if parsed {
+				out["tfo"] = true
+			}
+		case "mptcp":
+			parsed, err := parseExtraBool(value)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.mptcp"},
+					"mptcp must be a boolean")
+			}
+			if parsed {
+				out["mptcp"] = true
+			}
+		case "ip-version":
+			normalizedValue := strings.ToLower(strings.TrimSpace(value))
+			switch normalizedValue {
+			case "dual", "ipv4", "ipv6", "ipv4-prefer", "ipv6-prefer":
+				out["ip-version"] = normalizedValue
+			default:
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ip-version"},
+					"unsupported ip-version %q", value)
+			}
+		case "interface-name":
+			if strings.TrimSpace(value) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.interface-name"},
+					"interface-name must not be empty")
+			}
+			out["interface-name"] = value
+			warnings = append(warnings,
+				"interface-name requires privileged SO_BINDTODEVICE; it is preserved but may fail when Kurcl runs unprivileged")
+		case "routing-mark":
+			number, err := parseExtraInt(value)
+			if err != nil || number < 0 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.routing-mark"},
+					"routing-mark must be a non-negative integer")
+			}
+			out["routing-mark"] = int(number)
+			warnings = append(warnings,
+				"routing-mark requires privileged SO_MARK; it is preserved but may fail when Kurcl runs unprivileged")
+		case "dialer-proxy":
+			if strings.TrimSpace(value) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.dialer-proxy"},
+					"dialer-proxy must not be empty")
+			}
+			out["dialer-proxy"] = value
+			warnings = append(warnings,
+				"dialer-proxy is preserved; it must reference a proxy present in the generated Kurcl config")
+		case "name-cert-verify":
+			switch n.Protocol {
+			case node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan, node.ProtocolHysteria2, node.ProtocolTUIC:
+				if n.Security.Mode != node.SecurityTLS && n.Security.Mode != node.SecurityReality {
+					return nil, nil, unsupportedFields([]string{"protocol_options.extra.name-cert-verify"},
+						"name-cert-verify requires TLS or REALITY")
+				}
+				out["name-cert-verify"] = value
+			default:
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.name-cert-verify"},
+					"name-cert-verify is not applicable to %s", n.Protocol)
+			}
+		case "packetencoding":
+			if n.Protocol != node.ProtocolVLESS && n.Protocol != node.ProtocolVMess {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.packetEncoding"},
+					"packetEncoding is only applicable to VLESS and VMess")
+			}
+			if strings.TrimSpace(value) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.packetEncoding"},
+					"packetEncoding must not be empty")
+			}
+			out["packet-encoding"] = value
+		case "alterid":
+			if n.Protocol != node.ProtocolVMess {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.alterId"},
+					"alterId is only applicable to VMess")
+			}
+			number, err := parseExtraInt(value)
+			if err != nil || number < 0 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.alterId"},
+					"alterId must be a non-negative integer")
+			}
+			out["alterId"] = int(number)
+		case "spx":
+			if n.Protocol != node.ProtocolVLESS || n.Security.Mode != node.SecurityReality {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.spx"},
+					"spx is only applicable to VLESS REALITY")
+			}
+			warnings = append(warnings,
+				"spx (REALITY spider-x) is preserved in the node but is not applied by the pinned Mihomo backend")
+		case "ws.max-early-data":
+			if n.Transport.Type != node.TransportWebSocket {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ws.max-early-data"},
+					"ws.max-early-data is only applicable to websocket transport")
+			}
+			number, err := parseExtraInt(value)
+			if err != nil || number < 0 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ws.max-early-data"},
+					"ws.max-early-data must be a non-negative integer")
+			}
+			merged, ok := out["ws-opts"].(map[string]any)
+			if !ok {
+				merged = make(map[string]any)
+				out["ws-opts"] = merged
+			}
+			merged["max-early-data"] = int(number)
+		case "ws.early-data-header-name":
+			if n.Transport.Type != node.TransportWebSocket {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ws.early-data-header-name"},
+					"ws.early-data-header-name is only applicable to websocket transport")
+			}
+			if strings.TrimSpace(value) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ws.early-data-header-name"},
+					"ws.early-data-header-name must not be empty")
+			}
+			merged, ok := out["ws-opts"].(map[string]any)
+			if !ok {
+				merged = make(map[string]any)
+				out["ws-opts"] = merged
+			}
+			merged["early-data-header-name"] = value
+		case "obfs-password":
+			if n.Protocol != node.ProtocolHysteria2 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.obfs-password"},
+					"obfs-password is only applicable to Hysteria2")
+			}
+			out["obfs-password"] = value
+		case "pinsha256":
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.pinSHA256"},
+				"pinSHA256 certificate pinning is not supported by pinned Mihomo v%s; refusing to drop a security pin",
+				defaultRequiredVersion)
+		case "obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu", "handshake-timeout",
+			"initial-stream-receive-window", "max-stream-receive-window",
+			"initial-connection-receive-window", "max-connection-receive-window":
+			if n.Protocol != node.ProtocolHysteria2 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s is only applicable to Hysteria2", key)
+			}
+			number, err := parseExtraInt(value)
+			if err != nil || number < 0 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s must be a non-negative integer", key)
+			}
+			out[normalized] = int(number)
+		case "bbr-profile":
+			if n.Protocol != node.ProtocolHysteria2 && n.Protocol != node.ProtocolTUIC {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.bbr-profile"},
+					"bbr-profile is only applicable to Hysteria2 and TUIC")
+			}
+			if strings.TrimSpace(value) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.bbr-profile"},
+					"bbr-profile must not be empty")
+			}
+			out["bbr-profile"] = value
+		case "disable-sni", "reduce-rtt", "fast-open", "disable-mtu-discovery":
+			if n.Protocol != node.ProtocolTUIC {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s is only applicable to TUIC", key)
+			}
+			parsed, err := parseExtraBool(value)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s must be a boolean", key)
+			}
+			if parsed {
+				out[normalized] = true
+			}
+		case "request-timeout", "max-udp-relay-packet-size", "max-open-streams", "heartbeat-interval":
+			if n.Protocol != node.ProtocolTUIC {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s is only applicable to TUIC", key)
+			}
+			number, err := parseExtraInt(value)
+			if err != nil || number < 0 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+					"%s must be a non-negative integer", key)
+			}
+			out[normalized] = int(number)
+		case "udp-relay-mode":
+			if n.Protocol != node.ProtocolTUIC {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp-relay-mode"},
+					"udp-relay-mode is only applicable to TUIC")
+			}
+			switch value {
+			case "native", "quic":
+				out["udp-relay-mode"] = value
+			default:
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp-relay-mode"},
+					"unsupported UDP relay mode %q", value)
+			}
+		case "congestion-controller":
+			if n.Protocol != node.ProtocolTUIC {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.congestion-controller"},
+					"congestion-controller is only applicable to TUIC")
+			}
+			switch value {
+			case "bbr", "cubic", "new_reno":
+				out["congestion-controller"] = value
+			default:
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.congestion-controller"},
+					"unsupported congestion controller %q", value)
+			}
+		default:
+			if strings.HasPrefix(normalized, "xhttp.") {
+				if n.Protocol != node.ProtocolVLESS || n.Transport.Type != node.TransportXHTTP {
+					return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+						"%s is only applicable to VLESS XHTTP", key)
+				}
+				options, err := buildXHTTPExtra(normalized[len("xhttp."):], value)
+				if err != nil {
+					return nil, nil, err
+				}
+				merged, ok := out["xhttp-opts"].(map[string]any)
+				if !ok {
+					merged = make(map[string]any)
+					out["xhttp-opts"] = merged
+				}
+				for optionKey, optionValue := range options {
+					merged[optionKey] = optionValue
+				}
+				continue
+			}
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
+				"unsupported option %q for %s; refusing to drop it silently", key, n.Protocol)
 		}
 	}
 	if n.Protocol == node.ProtocolHysteria2 {
 		if n.ProtocolOptions.Obfuscation == "" && extraValue(n.ProtocolOptions.Extra, "obfs-password") != "" {
-			return unsupportedFields([]string{"protocol_options.extra.obfs-password"},
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.obfs-password"},
 				"obfs-password is set without obfuscation")
 		}
 	}
-	if n.Protocol == node.ProtocolTUIC {
-		if value := extraValue(n.ProtocolOptions.Extra, "congestion-controller"); value != "" {
-			switch value {
-			case "bbr", "cubic", "new_reno":
-			default:
-				return unsupportedFields([]string{"protocol_options.extra.congestion-controller"},
-					"unsupported congestion controller %q", value)
-			}
+	return out, warnings, nil
+}
+
+func parseExtraBool(value string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "1":
+		return true, nil
+	case "false", "0":
+		return false, nil
+	default:
+		return false, fmt.Errorf("not a boolean")
+	}
+}
+
+func parseExtraInt(value string) (int64, error) {
+	return strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+}
+
+func buildXHTTPExtra(key, value string) (map[string]any, error) {
+	out := make(map[string]any)
+	switch key {
+	case "no-grpc-header", "x-padding-obfs-mode":
+		parsed, err := parseExtraBool(value)
+		if err != nil {
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
+				"xhttp.%s must be a boolean", key)
 		}
-		if value := extraValue(n.ProtocolOptions.Extra, "udp-relay-mode"); value != "" {
-			switch value {
-			case "native", "quic":
-			default:
-				return unsupportedFields([]string{"protocol_options.extra.udp-relay-mode"},
-					"unsupported UDP relay mode %q", value)
+		out[key] = parsed
+	case "x-padding-bytes", "x-padding-key", "x-padding-header", "x-padding-placement",
+		"x-padding-method", "uplink-http-method", "session-placement", "session-key",
+		"session-table", "session-length", "seq-placement", "seq-key",
+		"uplink-data-placement", "uplink-data-key", "uplink-chunk-size",
+		"sc-max-each-post-bytes", "sc-min-posts-interval-ms":
+		if strings.TrimSpace(value) == "" {
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
+				"xhttp.%s must not be empty", key)
+		}
+		out[key] = value
+	case "reuse-settings":
+		object, err := decodeExtraObject(value)
+		if err != nil {
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings"},
+				"xhttp.reuse-settings must be a JSON object")
+		}
+		reuse, err := buildXHTTPReuseSettings(object)
+		if err != nil {
+			return nil, err
+		}
+		out["reuse-settings"] = reuse
+	case "download-settings":
+		object, err := decodeExtraObject(value)
+		if err != nil {
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings"},
+				"xhttp.download-settings must be a JSON object")
+		}
+		download, err := buildXHTTPDownloadSettings(object)
+		if err != nil {
+			return nil, err
+		}
+		out["download-settings"] = download
+	default:
+		return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
+			"unsupported xhttp option %q; refusing to drop it silently", key)
+	}
+	return out, nil
+}
+
+func decodeExtraObject(value string) (map[string]any, error) {
+	decoder := json.NewDecoder(strings.NewReader(value))
+	decoder.UseNumber()
+	var object map[string]any
+	if err := decoder.Decode(&object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return nil, fmt.Errorf("not an object")
+	}
+	return object, nil
+}
+
+func buildXHTTPReuseSettings(object map[string]any) (map[string]any, error) {
+	out := make(map[string]any)
+	for key, raw := range object {
+		switch key {
+		case "max-concurrency", "max-connections", "c-max-reuse-times",
+			"h-max-request-times", "h-max-reusable-secs":
+			text, err := extraScalarText(raw)
+			if err != nil || strings.TrimSpace(text) == "" {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings." + key},
+					"reuse-settings.%s must be a non-empty scalar", key)
 			}
+			out[key] = text
+		case "h-keep-alive-period":
+			number, err := extraScalarInt(raw)
+			if err != nil || number < 0 {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings." + key},
+					"reuse-settings.h-keep-alive-period must be a non-negative integer")
+			}
+			out[key] = int(number)
+		default:
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings." + key},
+				"unsupported reuse-settings option %q", key)
 		}
 	}
-	return nil
+	return out, nil
+}
+
+func buildXHTTPDownloadSettings(object map[string]any) (map[string]any, error) {
+	out := make(map[string]any)
+	for key, raw := range object {
+		switch key {
+		case "path", "host", "server", "servername", "client-fingerprint", "fingerprint",
+			"name-cert-verify":
+			text, err := extraScalarText(raw)
+			if err != nil || strings.TrimSpace(text) == "" {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+					"download-settings.%s must be a non-empty scalar", key)
+			}
+			out[key] = text
+		case "port":
+			number, err := extraScalarInt(raw)
+			if err != nil || number <= 0 || number > 65535 {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.port"},
+					"download-settings.port must be 1-65535")
+			}
+			out[key] = int(number)
+		case "tls", "skip-cert-verify":
+			parsed, err := extraScalarBool(raw)
+			if err != nil {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+					"download-settings.%s must be a boolean", key)
+			}
+			out[key] = parsed
+		case "alpn":
+			values, err := extraScalarStringList(raw)
+			if err != nil || len(values) == 0 {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
+					"download-settings.alpn must be a non-empty string list")
+			}
+			out[key] = values
+		case "headers":
+			headers, err := extraScalarStringMap(raw)
+			if err != nil {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+					"download-settings.headers must be a string map")
+			}
+			out[key] = headers
+		case "reuse-settings":
+			reuse, ok := raw.(map[string]any)
+			if !ok {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reuse-settings"},
+					"download-settings.reuse-settings must be an object")
+			}
+			built, err := buildXHTTPReuseSettings(reuse)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = built
+		case "reality-opts":
+			reality, ok := raw.(map[string]any)
+			if !ok {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts"},
+					"download-settings.reality-opts must be an object")
+			}
+			built, err := buildDownloadRealityOptions(reality)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = built
+		case "ech-opts", "shadow-tls-opts", "restls-opts", "jls-opts", "certificate", "private-key":
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+				"download-settings.%s is not supported by this adapter", key)
+		default:
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+				"unsupported download-settings option %q", key)
+		}
+	}
+	return out, nil
+}
+
+func buildDownloadRealityOptions(object map[string]any) (map[string]any, error) {
+	out := make(map[string]any)
+	for key, raw := range object {
+		switch key {
+		case "public-key", "short-id":
+			text, err := extraScalarText(raw)
+			if err != nil || strings.TrimSpace(text) == "" {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts." + key},
+					"download-settings.reality-opts.%s must be a non-empty scalar", key)
+			}
+			out[key] = text
+		default:
+			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts." + key},
+				"unsupported download-settings.reality-opts option %q", key)
+		}
+	}
+	return out, nil
+}
+
+func extraScalarText(raw any) (string, error) {
+	switch typed := raw.(type) {
+	case string:
+		return typed, nil
+	case json.Number:
+		return typed.String(), nil
+	case bool:
+		return strconv.FormatBool(typed), nil
+	default:
+		return "", fmt.Errorf("not a scalar")
+	}
+}
+
+func extraScalarInt(raw any) (int64, error) {
+	switch typed := raw.(type) {
+	case json.Number:
+		return typed.Int64()
+	case string:
+		return strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+	default:
+		return 0, fmt.Errorf("not an integer")
+	}
+}
+
+func extraScalarBool(raw any) (bool, error) {
+	switch typed := raw.(type) {
+	case bool:
+		return typed, nil
+	case string:
+		return parseExtraBool(typed)
+	default:
+		return false, fmt.Errorf("not a boolean")
+	}
+}
+
+func extraScalarStringList(raw any) ([]string, error) {
+	switch typed := raw.(type) {
+	case []any:
+		values := make([]string, 0, len(typed))
+		for _, item := range typed {
+			text, err := extraScalarText(item)
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, text)
+		}
+		return values, nil
+	case []string:
+		return append([]string(nil), typed...), nil
+	default:
+		return nil, fmt.Errorf("not a string list")
+	}
+}
+
+func extraScalarStringMap(raw any) (map[string]string, error) {
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("not an object")
+	}
+	out := make(map[string]string, len(object))
+	for key, value := range object {
+		text, err := extraScalarText(value)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = text
+	}
+	return out, nil
 }
 
 func extraValue(extra map[string]string, key string) string {
@@ -725,12 +1222,15 @@ func buildProxy(n node.Node) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return buildProxyFromPlan(n, plan)
+}
+
+func buildProxyFromPlan(n node.Node, plan proxyPlan) (map[string]any, error) {
 	proxy := map[string]any{
 		"name":   plan.name,
 		"type":   plan.kind,
 		"server": plan.server,
 		"port":   int(plan.port),
-		"udp":    false,
 	}
 	switch n.Protocol {
 	case node.ProtocolVLESS:
@@ -763,23 +1263,47 @@ func buildProxy(n node.Node) (map[string]any, error) {
 	case node.ProtocolShadowsocks:
 		proxy["cipher"] = strings.ToLower(plan.method)
 		proxy["password"] = plan.password
-		if extraValue(plan.extra, "udp") == "true" {
-			return nil, unsupportedFields([]string{"protocol_options.extra.udp"},
-				"UDP ASSOCIATE is not verified for this adapter; remove udp=true")
-		}
 	case node.ProtocolTUIC:
 		proxy["uuid"] = plan.uuid
 		proxy["password"] = plan.password
 		applyTLS(proxy, plan, false)
-		if value := extraValue(plan.extra, "congestion-controller"); value != "" {
-			proxy["congestion-controller"] = value
-		}
-		if value := extraValue(plan.extra, "udp-relay-mode"); value != "" {
-			proxy["udp-relay-mode"] = value
-		}
 	}
 	if err := applyTransport(proxy, plan); err != nil {
 		return nil, err
+	}
+	for key, value := range plan.extraProxy {
+		switch key {
+		case "xhttp-opts":
+			extraOptions, ok := value.(map[string]any)
+			if !ok {
+				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp-opts"},
+					"xhttp options must be an object")
+			}
+			existing, _ := proxy["xhttp-opts"].(map[string]any)
+			if existing == nil {
+				existing = make(map[string]any)
+			}
+			for optionKey, optionValue := range extraOptions {
+				existing[optionKey] = optionValue
+			}
+			proxy["xhttp-opts"] = existing
+		case "ws-opts":
+			extraOptions, ok := value.(map[string]any)
+			if !ok {
+				return nil, unsupportedFields([]string{"protocol_options.extra.ws-opts"},
+					"websocket options must be an object")
+			}
+			existing, _ := proxy["ws-opts"].(map[string]any)
+			if existing == nil {
+				existing = make(map[string]any)
+			}
+			for optionKey, optionValue := range extraOptions {
+				existing[optionKey] = optionValue
+			}
+			proxy["ws-opts"] = existing
+		default:
+			proxy[key] = value
+		}
 	}
 	return proxy, nil
 }
@@ -818,6 +1342,11 @@ func applyTLS(proxy map[string]any, plan proxyPlan, explicit bool) {
 }
 
 func applyTransport(proxy map[string]any, plan proxyPlan) error {
+	switch plan.kind {
+	case "ss", "hysteria2", "tuic":
+		// These Mihomo proxy types have no network field.
+		return nil
+	}
 	if plan.network == "" {
 		return nil
 	}

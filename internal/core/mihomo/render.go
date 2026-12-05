@@ -169,7 +169,9 @@ func validateRuntime(cfg core.RuntimeConfig, maxNodes int) error {
 	}
 	if len(cfg.Nodes) > maxNodes {
 		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Validate", nil,
-			fmt.Sprintf("node count %d exceeds adapter limit %d", len(cfg.Nodes), maxNodes))
+			fmt.Sprintf("runtime pool has %d nodes but the mihomo adapter is configured for at most %d "+
+				"(one private loopback probe listener per node); reduce the pool, disable nodes, or raise core.max_nodes "+
+				"up to the hard cap %d", len(cfg.Nodes), maxNodes, hardMaxNodes))
 	}
 	if _, _, err := loopbackAddress(cfg.Listener.Socks5Address); err != nil {
 		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Validate", err, "invalid SOCKS listener")

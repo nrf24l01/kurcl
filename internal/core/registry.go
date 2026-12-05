@@ -10,9 +10,13 @@ import (
 
 // FactoryConfig carries generic construction options. Backend-specific paths
 // are supplied as configuration, not interpreted by higher-level services.
+// MaxNodes is the configured runtime pool cap; adapters that own per-node
+// resources may clamp it and advertise the effective value in
+// Capabilities.MaxNodes. Zero means "use the adapter default".
 type FactoryConfig struct {
 	BinaryPath string
 	Logger     *slog.Logger
+	MaxNodes   int
 }
 
 // Factory creates one core instance. Factories are registered by stable ID at

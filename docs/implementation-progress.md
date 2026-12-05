@@ -5,12 +5,12 @@ Updated: 2026-12-06
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
-| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; review findings fixed; scoped build/test/vet/race green; pinned v1.19.34 VLESS + local Shadowsocks integration/race green |
+| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; review findings fixed; cross-stage parser→adapter contract fixed; scoped build/test/vet/race green; pinned v1.19.34 VLESS + local Shadowsocks + parser-fixture `-t` green |
 | 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
 | 4 | Health-check scheduling, daemon reconciliation | IN PROGRESS (concurrent owner) | `internal/daemon`/`internal/events` WIP; Stage 5 integrates only via `internal/rpc/contract` and `docs/reports/rpc-contract.md` |
 | 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
 | 6 | Bubble Tea/Bubbles TUI | IN PROGRESS (concurrent owner) | `internal/tui` WIP compiles against `pkg/client.API`; `cmd/curclctl` exposes the `TUI` callback |
-| 7 | systemd/install, integration tests, README | NOT STARTED | — |
+| 7 | systemd/install, integration tests, README | IN PROGRESS (composition owner) | `docs/reports/stage-7.md`; composition root `internal/app`, `cmd/kurcld`, user unit, `make install`, README, fake-backend composition integration tests; global gates blocked by concurrent Stage 4/6 WIP |
 
 ## Decisions log (Stage 1)
 
@@ -132,6 +132,18 @@ Updated: 2026-12-06
   were fixed; a real deterministic local Shadowsocks AEAD + controlled HTTPS
   integration now verifies successful production routing, exact status, standby
   isolation, no direct leak, listener-changing reload and restart after reload.
+- Stage 3 review (`docs/reports/stage-3-review.md`) cross-stage P0 handoff fixed
+  against `docs/reports/parser-adapter-contract.md`: common flags, `spx`,
+  `packetEncoding`, `alterId`, Hysteria2 advanced options, TUIC options and
+  XHTTP `reuse/download-settings` map exactly; `pinSHA256` is rejected;
+  TUIC/Hysteria2 accept the parser's `tcp` transport; `Supports`/`Validate` run
+  the same renderer as `Start`; SS `udp=true` renders. Adapter tests import the
+  neutral parser and parse the real fixtures, then assert
+  Supports→Validate→render agreement and run pinned `mihomo -t`.
+- `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
+  root can pass `core.max_nodes`; the adapter clamps to a hard cap (512) and
+  reports the effective value in `Capabilities.MaxNodes`. This is the only
+  neutral-contract change and is required by the authoritative contract doc.
 
 ## Open concerns / limitations (Stage 2)
 
@@ -139,8 +151,12 @@ Updated: 2026-12-06
   credentials); parser support and local integration are not proof of working
   remote protocols.
 - Shadowsocks is runtime-tested locally (`aes-256-gcm` AEAD, real pinned Mihomo).
-  VMess/Trojan/TUIC mappings are not runtime-tested; TUIC support is a basic
-  subset.
+  VMess/Trojan/TUIC mappings are not runtime-tested end-to-end; their rendered
+  schema is validated by the pinned `mihomo -t` parser-fixture test.
+- The contract document does not yet list the parser-emitted
+  `ws.max-early-data`, `ws.early-data-header-name` and `name-cert-verify`; the
+  adapter maps all three. Reported to the Stage 3 owner to either document or
+  reject them.
 - `ProbeFailureRejected` on scheduled production checks is still a normal
   `ProbeResult`; whether scheduled checks should treat that as node-unhealthy or
   a local-path error is a healthcheck-owned decision. Routed to the health agent.
