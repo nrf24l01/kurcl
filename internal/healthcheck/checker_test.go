@@ -366,6 +366,352 @@ func TestCheckerSeparatesInProgressFromLastKnownHealth(t *testing.T) {
 	}
 }
 
+func TestCheckerProductionRejectionIsLocalFaultNotRemoteFailure(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.VerifyProductionPath {
+			return probeFailure(req, core.ProbeFailureRejected)
+		}
+		return probeSuccess(req, 10*time.Millisecond)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	// The node-bound probe is healthy: the remote node itself is fine.
+	healthy, err := checker.CheckConnectivity(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("node-bound CheckConnectivity() error = %v", err)
+	}
+	if healthy.Status != selector.HealthHealthy || healthy.ConsecutiveFailures != 0 {
+		t.Fatalf("node-bound outcome = %+v, want healthy remote node", healthy)
+	}
+
+	for i := 0; i < 2; i++ {
+		outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+		if err != nil {
+			t.Fatalf("production CheckConnectivity() error = %v", err)
+		}
+		if outcome.Completed {
+			t.Fatalf("production rejection marked completed: %+v", outcome)
+		}
+		if outcome.Fault == nil || outcome.Fault.Kind != FaultProductionPath {
+			t.Fatalf("production rejection fault = %+v, want %q", outcome.Fault, FaultProductionPath)
+		}
+		if !errors.Is(outcome.Fault, core.ErrRejected) {
+			t.Fatalf("production fault does not wrap core.ErrRejected: %v", outcome.Fault)
+		}
+		if outcome.ConsecutiveFailures != 0 || outcome.ThresholdReached {
+			t.Fatalf("local fault counted as remote failure: %+v", outcome)
+		}
+		snapshot, _ := checker.Snapshot(n.ID)
+		if snapshot.Status != selector.HealthHealthy || snapshot.ConsecutiveFailures != 0 {
+			t.Fatalf("local fault overwrote remote health: %+v", snapshot)
+		}
+		if snapshot.LastFault == nil || snapshot.LastFault.Kind != FaultProductionPath {
+			t.Fatalf("local fault not recorded for the daemon: %+v", snapshot)
+		}
+		if snapshot.LastFaultAt.IsZero() {
+			t.Fatal("local fault timestamp is zero")
+		}
+	}
+
+	// A genuine dual-target remote failure must still count and become UNHEALTHY.
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		return probeFailure(req, core.ProbeFailureTimeout)
+	})
+	remote, err := checker.CheckConnectivity(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("dual remote CheckConnectivity() error = %v", err)
+	}
+	if !remote.Completed || remote.Status != selector.HealthUnhealthy || remote.Fault != nil {
+		t.Fatalf("dual remote outcome = %+v, want completed UNHEALTHY without fault", remote)
+	}
+	if remote.ConsecutiveFailures != 1 {
+		t.Fatalf("remote failures = %d, want 1", remote.ConsecutiveFailures)
+	}
+}
+
+func TestCheckerBrokenLocalListenerIsLocalFaultNotRemoteFailure(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.VerifyProductionPath {
+			// Production SOCKS listener/path is broken: both targets fail before
+			// any remote reachability can be proven.
+			return probeFailure(req, core.ProbeFailureNetwork)
+		}
+		// The same remote node reached node-bound is healthy.
+		return probeSuccess(req, 9*time.Millisecond)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if outcome.Completed || outcome.Status != selector.HealthUnknown {
+		t.Fatalf("broken listener marked completed node health: %+v", outcome)
+	}
+	if outcome.Fault == nil || outcome.Fault.Kind != FaultProductionPath {
+		t.Fatalf("broken listener fault = %+v, want %q", outcome.Fault, FaultProductionPath)
+	}
+	if outcome.ConsecutiveFailures != 0 {
+		t.Fatalf("broken listener counted as remote failure: %+v", outcome)
+	}
+	snapshot, _ := checker.Snapshot(n.ID)
+	if snapshot.ConsecutiveFailures != 0 {
+		t.Fatalf("snapshot counted local fault as remote failure: %+v", snapshot)
+	}
+}
+
+func TestCheckerActualDualRemoteFailureUnderProductionIsUnhealthy(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		// Both production and node-bound probes fail: the remote node is down.
+		return probeFailure(req, core.ProbeFailureTimeout)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if !outcome.Completed || outcome.Status != selector.HealthUnhealthy || outcome.Fault != nil {
+		t.Fatalf("dual remote failure outcome = %+v, want completed UNHEALTHY", outcome)
+	}
+	if outcome.ConsecutiveFailures != 1 {
+		t.Fatalf("remote failures = %d, want 1", outcome.ConsecutiveFailures)
+	}
+	snapshot, _ := checker.Snapshot(n.ID)
+	if snapshot.Status != selector.HealthUnhealthy || snapshot.ConsecutiveFailures != 1 {
+		t.Fatalf("snapshot after dual remote failure = %+v", snapshot)
+	}
+}
+
+func TestCheckerProductionFallbackRejectionIsLocalFault(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.Kind == core.ProbeVPNConnect {
+			return probeFailure(req, core.ProbeFailureTimeout)
+		}
+		return probeFailure(req, core.ProbeFailureRejected)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if outcome.Completed || outcome.Status == selector.HealthUnhealthy {
+		t.Fatalf("fallback rejection treated as completed node failure: %+v", outcome)
+	}
+	if outcome.Fault == nil || outcome.Fault.Kind != FaultProductionPath {
+		t.Fatalf("fallback rejection fault = %+v, want %q", outcome.Fault, FaultProductionPath)
+	}
+}
+
+func TestCheckerCoreAndSelectionFaultsAreTyped(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	tests := []struct {
+		name     string
+		err      error
+		kind     FaultKind
+		sentinel error
+	}{
+		{"core unavailable", core.NewError(core.ErrorKindUnavailable, "probe", nil, "controller down"), FaultCore, core.ErrUnavailable},
+		{"core timeout", core.NewError(core.ErrorKindTimeout, "probe", nil, "controller timeout"), FaultCore, core.ErrTimeout},
+		{"core unsupported", core.NewError(core.ErrorKindUnsupported, "probe", nil, "no production path support"), FaultCore, core.ErrUnsupported},
+		{"no selection", core.NewError(core.ErrorKindNoSelection, "probe", nil, "production route rejected"), FaultSelection, core.ErrNoSelection},
+		{"node not found", core.NewError(core.ErrorKindNotFound, "probe", nil, "stale node set"), FaultSelection, core.ErrNotFound},
+		{"rejected", core.NewError(core.ErrorKindRejected, "probe", nil, "wrong selection"), FaultProductionPath, core.ErrRejected},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			script := &probeScript{}
+			script.setError(func(core.ProbeRequest) error { return test.err })
+			fakeCore := newFakeCore(t, []node.Node{n}, script)
+			checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+			if err != nil {
+				t.Fatalf("NewChecker() error = %v", err)
+			}
+			outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+			if err != nil {
+				t.Fatalf("CheckConnectivityProduction() error = %v", err)
+			}
+			if outcome.Completed {
+				t.Fatalf("core fault marked completed: %+v", outcome)
+			}
+			if outcome.Fault == nil || outcome.Fault.Kind != test.kind {
+				t.Fatalf("fault = %+v, want kind %q", outcome.Fault, test.kind)
+			}
+			if !errors.Is(outcome.Fault, test.sentinel) {
+				t.Fatalf("fault does not wrap %v: %v", test.sentinel, outcome.Fault)
+			}
+			snapshot, _ := checker.Snapshot(n.ID)
+			if snapshot.ConsecutiveFailures != 0 {
+				t.Fatalf("core fault counted as node failure: %+v", snapshot)
+			}
+		})
+	}
+}
+
+func TestCheckerProductionDiagnosisFallsBackToSecondNodeBoundTarget(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.VerifyProductionPath {
+			return probeFailure(req, core.ProbeFailureNetwork)
+		}
+		// Node-bound primary fails, node-bound fallback succeeds: the local
+		// production path is broken while the node's fallback target is reachable.
+		if req.Kind == core.ProbeVPNConnect {
+			return probeFailure(req, core.ProbeFailureTimeout)
+		}
+		return probeSuccess(req, 8*time.Millisecond)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if outcome.Completed || outcome.Fault == nil || outcome.Fault.Kind != FaultProductionPath {
+		t.Fatalf("outcome = %+v, want production-path fault via node-bound fallback", outcome)
+	}
+}
+
+func TestCheckerObsoleteGenerationDropsFaultWithoutRecording(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.setError(func(core.ProbeRequest) error {
+		return core.NewError(core.ErrorKindUnavailable, "probe", nil, "controller down")
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+	checker.SetGeneration(2)
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 1)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if !outcome.Stale || outcome.Fault != nil {
+		t.Fatalf("obsolete fault = %+v, want stale with no recorded fault", outcome)
+	}
+	snapshot, _ := checker.Snapshot(n.ID)
+	if snapshot.LastFault != nil {
+		t.Fatalf("obsolete fault recorded: %+v", snapshot.LastFault)
+	}
+	if snapshot.InProgress {
+		t.Fatalf("obsolete check left in progress: %+v", snapshot)
+	}
+}
+
+func TestCheckerProductionDiagnosisCoreErrorIsCoreFault(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.VerifyProductionPath {
+			return probeFailure(req, core.ProbeFailureNetwork)
+		}
+		return probeFailure(req, core.ProbeFailureNetwork)
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	// Diagnosis runs after both production targets fail. Make the node-bound
+	// diagnosis probe fail at the control-plane level.
+	script.setError(func(req core.ProbeRequest) error {
+		if req.VerifyProductionPath {
+			return nil
+		}
+		return core.NewError(core.ErrorKindUnavailable, "probe", nil, "controller down")
+	})
+	outcome, err := checker.CheckConnectivityProduction(context.Background(), n, 0)
+	if err != nil {
+		t.Fatalf("CheckConnectivityProduction() error = %v", err)
+	}
+	if outcome.Completed || outcome.Fault == nil || outcome.Fault.Kind != FaultCore {
+		t.Fatalf("outcome = %+v, want core fault from diagnosis", outcome)
+	}
+	if !errors.Is(outcome.Fault, core.ErrUnavailable) {
+		t.Fatalf("fault does not wrap core.ErrUnavailable: %v", outcome.Fault)
+	}
+	snapshot, _ := checker.Snapshot(n.ID)
+	if snapshot.ConsecutiveFailures != 0 {
+		t.Fatalf("diagnosis core fault counted as node failure: %+v", snapshot)
+	}
+}
+
+func TestCheckerAcceptsSuccessfulSampleWhenOverallStatusIsStale(t *testing.T) {
+	cfg := DefaultConfig()
+	n := newTestNode(t, "A")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult {
+		// Models the Stage 2 P1-2 result-shape gap: a successful 204 sample
+		// followed by a failed sample leaves the aggregate StatusCode at 500.
+		return core.ProbeResult{
+			NodeID: req.NodeID, Kind: req.Kind, Target: req.URL,
+			StartedAt: testTime(), FinishedAt: testTime().Add(12 * time.Millisecond),
+			StatusCode: 500, Latency: 12 * time.Millisecond, HasLatency: true,
+			Samples: []core.ProbeSample{
+				{Latency: 12 * time.Millisecond, StatusCode: 204, OK: true},
+				{StatusCode: 500, Failure: core.ProbeFailureHTTPStatus},
+			},
+		}
+	})
+	fakeCore := newFakeCore(t, []node.Node{n}, script)
+	checker, err := NewChecker(fakeCore, cfg, newFakeClock())
+	if err != nil {
+		t.Fatalf("NewChecker() error = %v", err)
+	}
+
+	candidate, err := checker.ProbeCandidate(context.Background(), n)
+	if err != nil {
+		t.Fatalf("ProbeCandidate() error = %v", err)
+	}
+	if candidate.Connectivity != selector.HealthHealthy {
+		t.Fatalf("Connectivity = %q, want HEALTHY from successful sample", candidate.Connectivity)
+	}
+	if !candidate.Ping.Valid || candidate.Ping.Latency != 12*time.Millisecond {
+		t.Fatalf("Ping = %+v, want valid 12ms from successful sample", candidate.Ping)
+	}
+}
+
 func TestCheckerMarkStaleInvalidatesConnectivityAndPingFreshness(t *testing.T) {
 	cfg := DefaultConfig()
 	n := newTestNode(t, "A")

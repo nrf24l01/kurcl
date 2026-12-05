@@ -24,8 +24,10 @@ type ProductionRunner interface {
 	CheckConnectivityProduction(ctx context.Context, n node.Node, generation uint64) (ConnectivityOutcome, error)
 }
 
-// Observer receives completed connectivity cycles. It must not block; slow
-// observers delay scheduler workers but never overlap checks for one node.
+// Observer receives completed connectivity cycles and typed local/core faults.
+// It must not block; slow observers delay scheduler workers but never overlap
+// checks for one node. A fault result has Completed=false and Fault non-nil; the
+// daemon must not feed it to selector.ObserveConnectivity as node health.
 type Observer interface {
 	ObserveCycle(ctx context.Context, result CycleResult)
 }
@@ -36,7 +38,13 @@ type ObserverFunc func(context.Context, CycleResult)
 // ObserveCycle implements Observer.
 func (f ObserverFunc) ObserveCycle(ctx context.Context, result CycleResult) { f(ctx, result) }
 
-// CycleResult is one completed connectivity cycle plus its optional ping.
+// CycleResult is one completed connectivity cycle plus its optional ping, or a
+// typed local/core fault when the cycle could not prove remote health.
+//
+// Observer contract: when Fault is non-nil, Completed is false. Do not call
+// selector.ObserveConnectivity or start node cooldown; fail closed and reconcile
+// the production route/core instead. Faults are still delivered so they are not
+// silently dropped forever.
 type CycleResult struct {
 	NodeID              node.ID
 	Generation          uint64
@@ -44,6 +52,8 @@ type CycleResult struct {
 	PrimaryOK           bool
 	FallbackOK          bool
 	At                  time.Time
+	Completed           bool
+	Fault               *Fault
 	Ping                PingOutcome
 	ConsecutiveFailures int
 	ThresholdReached    bool
@@ -367,7 +377,22 @@ func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCh
 	} else {
 		outcome, err = s.runner.CheckConnectivity(ctx, job.node, job.generation)
 	}
-	if err != nil || !outcome.Completed || outcome.Stale || ctx.Err() != nil {
+	if outcome.Stale || ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		fault := classifyProbeError("healthcheck.scheduler", err)
+		if ctx.Err() != nil {
+			return
+		}
+		s.observeFault(ctx, job, outcome, fault)
+		return
+	}
+	if outcome.Fault != nil {
+		s.observeFault(ctx, job, outcome, outcome.Fault)
+		return
+	}
+	if !outcome.Completed {
 		return
 	}
 	ping := PingOutcome{NodeID: job.id, Generation: job.generation}
@@ -395,6 +420,7 @@ func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCh
 		PrimaryOK:           outcome.PrimaryOK,
 		FallbackOK:          outcome.FallbackOK,
 		At:                  outcome.At,
+		Completed:           true,
 		Ping:                ping,
 		ConsecutiveFailures: outcome.ConsecutiveFailures,
 		ThresholdReached:    outcome.ThresholdReached,
@@ -404,6 +430,33 @@ func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCh
 		result.At = s.clock.Now()
 	}
 	s.observer.ObserveCycle(ctx, result)
+}
+
+// observeFault delivers a local/control-plane fault without recording node
+// health. It re-checks generation so obsolete faults are dropped with the same
+// rules as completed cycles.
+func (s *Scheduler) observeFault(ctx context.Context, job schedJob, outcome ConnectivityOutcome, fault *Fault) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.mu.Lock()
+	current := s.generation == job.generation && s.nodes[job.id] != nil
+	s.mu.Unlock()
+	if !current {
+		return
+	}
+	at := outcome.At
+	if at.IsZero() {
+		at = s.clock.Now()
+	}
+	s.observer.ObserveCycle(ctx, CycleResult{
+		NodeID:     job.id,
+		Generation: job.generation,
+		Status:     selector.HealthUnknown,
+		At:         at,
+		Completed:  false,
+		Fault:      fault,
+	})
 }
 
 func (s *Scheduler) finishJob(job schedJob, running *runningCheck) {

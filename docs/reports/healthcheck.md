@@ -473,3 +473,152 @@ ok  	github.com/Technik12345/kurcl/internal/supervisor	1.416s
 not add a production API or change scheduler semantics. Reviewer artifacts under
 `docs/reports/healthcheck-review.md` were not touched (the file did not exist at
 commit time).
+
+## Follow-up: local production-path faults vs remote failures (Stage 2 review P1-3)
+
+Stage 2 review `docs/reports/stage-2-review.md` P1-3 identified a cross-layer
+semantic bug: an active scheduled production-path check could receive
+`core.ProbeFailureRejected` (or a local network/core error) and the checker would
+record the **remote node** as `UNHEALTHY`, incrementing its consecutive-failure
+count and risking failover/cooldown for a local fault.
+
+This was fixed in `internal/healthcheck` only. No core contract, adapter, selector,
+storage or daemon file was changed.
+
+### Additive outcome API (for the Stage 4 daemon)
+
+```go
+type FaultKind string
+
+const (
+    FaultProductionPath FaultKind = "production_path"
+    FaultSelection      FaultKind = "selection"
+    FaultCore           FaultKind = "core"
+)
+
+type Fault struct {
+    Kind FaultKind
+    Op   string
+    Err  error
+}
+
+func NewFault(kind FaultKind, op string, err error) *Fault
+func (f *Fault) Error() string
+func (f *Fault) Unwrap() error
+func AsFault(err error) (*Fault, bool)
+```
+
+Additive fields (no existing field changed meaning):
+
+```go
+type ConnectivityOutcome struct {
+    // ... existing fields ...
+    Fault *Fault // non-nil => incomplete local/control-plane fault
+}
+
+type CycleResult struct {
+    // ... existing fields ...
+    Completed bool   // true only for a proven remote connectivity cycle
+    Fault     *Fault // non-nil => local/control-plane fault; not node health
+}
+
+type NodeHealth struct {
+    // ... existing fields ...
+    LastFault   *Fault    // most recent local fault, independent of Status
+    LastFaultAt time.Time
+}
+```
+
+Invariant: `Fault != nil` implies `Completed == false`. A fault never increments
+`ConsecutiveFailures`, never sets `ThresholdReached`, never overwrites `Status` or
+`ConnectivityAt`, and never yields a `selector.CandidateProbe` health result.
+
+### Fault classification
+
+| Condition | Fault |
+|---|---|
+| `core.Probe` result `Failure == rejected`, or typed `core.ErrRejected` | `FaultProductionPath` |
+| Typed `core.ErrNoSelection` / `core.ErrNotFound` | `FaultSelection` |
+| `ProbeResult.Failure == core`/`canceled`; typed not-ready/unavailable/timeout/unsupported/internal, or other probe Go errors | `FaultCore` |
+| Target-level timeout/network/DNS/TLS/HTTP-status in both remote targets | no fault; completed `UNHEALTHY` |
+
+### Local vs remote disambiguation
+
+A dead production listener and a real remote outage can both surface as
+target-level `network` failures on the production path. When
+`CheckConnectivityProduction` sees both production targets fail, it runs a
+**diagnosis-only** primary-then-fallback probe through the node-bound path:
+
+- node-bound primary or fallback succeeds ⇒ `FaultProductionPath` (the remote node
+  is reachable; the local production route is broken/rejected);
+- node-bound targets also fail ⇒ completed `UNHEALTHY` (genuine dual remote failure);
+- diagnosis returns a control-plane Go error ⇒ `FaultCore`.
+
+The diagnosis probe is never used for node health or latency and does not run for
+standby checks (`ProbeCandidate`).
+
+### Daemon observer contract
+
+For each `CycleResult` from `Scheduler`:
+
+- `Fault == nil && Completed == true`: feed `Status`, `At`, and optional ping to
+  `selector.ObserveConnectivity` / display as before.
+- `Fault != nil && Completed == false`: **do not** call
+  `selector.ObserveConnectivity`, **do not** start node cooldown, and **do not**
+  persist the node as unhealthy. Instead:
+  - `FaultProductionPath`: fail production closed if not already, then reconcile
+    the core selection/production path (`Core.Selected`/`Core.Select`/`Core.Reject`)
+    and re-run selection as appropriate.
+  - `FaultSelection`: reconcile the selector/core selection generation.
+  - `FaultCore`: fail closed if required and reconcile/restart the core.
+
+Faults are always delivered (not silently dropped) and carry the scheduler
+generation/timestamp so the daemon can discard obsolete ones.
+
+### Stage 2 P1-2 compatibility
+
+`probeOK`/`pingOK` now also accept a successful sample with the expected status when
+`ProbeResult.StatusCode` reflects a later failed sample. `hasExpectedSample` checks
+the per-sample results first and falls back to the aggregate only when no samples
+are present. This keeps the checker correct even if the adapter's aggregate status
+shape has not been fixed yet, without weakening exact-status validation: a sample
+must be `OK` with the configured expected status.
+
+### Tests added (TDD)
+
+- `TestCheckerProductionRejectionIsLocalFaultNotRemoteFailure`: repeated rejection
+  never increments failures, preserves last known `HEALTHY`, records `LastFault`, and
+  a subsequent genuine dual remote failure still becomes `UNHEALTHY`.
+- `TestCheckerBrokenLocalListenerIsLocalFaultNotRemoteFailure`: broken production
+  path with a healthy node-bound probe yields `FaultProductionPath`.
+- `TestCheckerActualDualRemoteFailureUnderProductionIsUnhealthy`: both paths fail ⇒
+  completed `UNHEALTHY` with failure count 1.
+- `TestCheckerProductionFallbackRejectionIsLocalFault`.
+- `TestCheckerCoreAndSelectionFaultsAreTyped`: unavailable/timeout/unsupported,
+  no-selection/not-found, rejected map to the documented kinds and wrap sentinels.
+- `TestCheckerProductionDiagnosisFallsBackToSecondNodeBoundTarget`.
+- `TestCheckerProductionDiagnosisCoreErrorIsCoreFault`.
+- `TestCheckerObsoleteGenerationDropsFaultWithoutRecording`.
+- `TestCheckerAcceptsSuccessfulSampleWhenOverallStatusIsStale` (adapter P1-2 shape).
+- `TestSchedulerObservesProductionPathFaultWithoutNodeFailure` and
+  `TestSchedulerObservesCoreFaultInsteadOfDropping`: the scheduler delivers faults as
+  `Completed=false`, does not ping, and does not drop them.
+
+### Verification
+
+```text
+$ go test -count=1 ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	0.045s
+
+$ go test -race -count=20 -timeout=120s ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	2.020s
+
+$ go vet ./internal/healthcheck
+exit 0
+
+$ go test -cover ./internal/healthcheck
+ok  	github.com/Technik12345/kurcl/internal/healthcheck	0.044s	coverage: 78.1% of statements
+
+$ go test -race -count=1 ./internal/healthcheck ./internal/selector ./internal/core ./internal/core/fake ./internal/core/mihomo ./internal/supervisor ./internal/node ./internal/archtest ./internal/boundarytest
+ok  	... all packages
+```

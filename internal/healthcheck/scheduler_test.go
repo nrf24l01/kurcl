@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/selector"
 )
@@ -97,8 +98,13 @@ func (r *fakeRunner) check(ctx context.Context, n node.Node, generation uint64, 
 	r.mu.Unlock()
 	outcome.NodeID = n.ID
 	outcome.Generation = generation
+	if outcome.At.IsZero() {
+		outcome.At = r.clock.Now()
+	}
+	if outcome.Fault != nil {
+		return outcome, nil
+	}
 	outcome.Completed = true
-	outcome.At = r.clock.Now()
 	if outcome.Status == "" {
 		outcome.Status = selector.HealthHealthy
 	}
@@ -455,7 +461,7 @@ func TestSchedulerSuspendGapInvalidatesStaleWork(t *testing.T) {
 	}
 }
 
-func TestSchedulerDoesNotObserveIncompleteChecks(t *testing.T) {
+func TestSchedulerObservesProductionPathFaultWithoutNodeFailure(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Concurrency = 1
 	clock := newFakeClock()
@@ -464,9 +470,54 @@ func TestSchedulerDoesNotObserveIncompleteChecks(t *testing.T) {
 	s := newTestScheduler(t, cfg, runner, observer, clock)
 
 	a := newTestNode(t, "A")
-	runner.errs[a.ID] = errors.New("core not ready")
+	runner.outcomes[a.ID] = ConnectivityOutcome{
+		Fault: NewFault(FaultProductionPath, "test", core.ErrRejected),
+	}
 	s.Update(Update{Nodes: []node.Node{a}, Active: a.ID})
 	s.dispatch(clock.Now())
+
+	result := waitFor(t, observer.ch)
+	if result.Completed {
+		t.Fatalf("local fault observed as completed node cycle: %+v", result)
+	}
+	if result.Fault == nil || result.Fault.Kind != FaultProductionPath {
+		t.Fatalf("observed fault = %+v, want %q", result.Fault, FaultProductionPath)
+	}
+	if !errors.Is(result.Fault, core.ErrRejected) {
+		t.Fatalf("observed fault does not wrap core.ErrRejected: %v", result.Fault)
+	}
+	if result.Status == selector.HealthUnhealthy {
+		t.Fatalf("local fault blamed remote node: %+v", result)
+	}
+	if got := runner.pingCount(); got != 0 {
+		t.Fatalf("ping calls for local fault = %d, want 0", got)
+	}
+	s.waitIdle()
+}
+
+func TestSchedulerObservesCoreFaultInsteadOfDropping(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Concurrency = 1
+	clock := newFakeClock()
+	runner := newFakeRunner(clock)
+	observer := newFakeObserver()
+	s := newTestScheduler(t, cfg, runner, observer, clock)
+
+	a := newTestNode(t, "A")
+	runner.errs[a.ID] = core.NewError(core.ErrorKindUnavailable, "probe", nil, "controller down")
+	s.Update(Update{Nodes: []node.Node{a}, Active: a.ID})
+	s.dispatch(clock.Now())
+
+	result := waitFor(t, observer.ch)
+	if result.Completed {
+		t.Fatalf("core fault observed as completed cycle: %+v", result)
+	}
+	if result.Fault == nil || result.Fault.Kind != FaultCore {
+		t.Fatalf("observed fault = %+v, want %q", result.Fault, FaultCore)
+	}
+	if !errors.Is(result.Fault, core.ErrUnavailable) {
+		t.Fatalf("observed fault does not wrap core.ErrUnavailable: %v", result.Fault)
+	}
 	s.waitIdle()
 	s.mu.Lock()
 	queueLen := len(s.queue)
@@ -474,7 +525,6 @@ func TestSchedulerDoesNotObserveIncompleteChecks(t *testing.T) {
 	if queueLen != 0 {
 		t.Fatalf("queue length = %d, want 0", queueLen)
 	}
-	assertNoSignal(t, observer.ch)
 }
 
 func TestSchedulerSkipsPingForUnhealthyCycle(t *testing.T) {

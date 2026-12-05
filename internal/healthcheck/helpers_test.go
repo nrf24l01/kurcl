@@ -82,6 +82,7 @@ type probeScript struct {
 	mu      sync.Mutex
 	calls   []core.ProbeRequest
 	fn      func(core.ProbeRequest) core.ProbeResult
+	errFn   func(core.ProbeRequest) error
 	started chan core.ProbeRequest
 	release <-chan struct{}
 }
@@ -90,6 +91,7 @@ func (p *probeScript) Probe(ctx context.Context, req core.ProbeRequest) (core.Pr
 	p.mu.Lock()
 	p.calls = append(p.calls, req)
 	fn := p.fn
+	errFn := p.errFn
 	started := p.started
 	release := p.release
 	p.mu.Unlock()
@@ -108,6 +110,11 @@ func (p *probeScript) Probe(ctx context.Context, req core.ProbeRequest) (core.Pr
 			return core.ProbeResult{}, ctx.Err()
 		}
 	}
+	if errFn != nil {
+		if err := errFn(req); err != nil {
+			return core.ProbeResult{}, err
+		}
+	}
 	if fn == nil {
 		return core.ProbeResult{}, errors.New("probe script not configured")
 	}
@@ -118,6 +125,12 @@ func (p *probeScript) set(fn func(core.ProbeRequest) core.ProbeResult) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.fn = fn
+}
+
+func (p *probeScript) setError(fn func(core.ProbeRequest) error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.errFn = fn
 }
 
 func (p *probeScript) callsCopy() []core.ProbeRequest {

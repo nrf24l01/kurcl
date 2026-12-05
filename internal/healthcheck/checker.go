@@ -12,9 +12,13 @@ import (
 	"github.com/Technik12345/kurcl/internal/selector"
 )
 
-// ConnectivityOutcome is one completed or canceled connectivity cycle. A
-// completed cycle runs vpn_connect and, only if it fails, fallback_connect on
+// ConnectivityOutcome is one completed, canceled or faulted connectivity cycle.
+// A completed cycle runs vpn_connect and, only if it fails, fallback_connect on
 // the same node. Failure is set only for a completed dual-target failure.
+//
+// Fault is additive and non-nil when the cycle could not prove remote health
+// because of a local production-path/selection/core-transport problem. A fault
+// has Completed=false and must not be counted as a remote node failure.
 type ConnectivityOutcome struct {
 	NodeID              node.ID
 	Generation          uint64
@@ -28,6 +32,7 @@ type ConnectivityOutcome struct {
 	At                  time.Time
 	Completed           bool
 	Stale               bool
+	Fault               *Fault
 	ConsecutiveFailures int
 	ThresholdReached    bool
 	Failure             string
@@ -61,10 +66,14 @@ type NodeHealth struct {
 	ThresholdReached    bool
 	InProgress          bool
 	LastFailure         string
-	Ping                PingOutcome
-	PingAt              time.Time
-	Generation          uint64
-	Fresh               bool
+	// LastFault is the most recent local/control-plane fault. It is independent
+	// of Status: a fault never overwrites last known remote health.
+	LastFault   *Fault
+	LastFaultAt time.Time
+	Ping        PingOutcome
+	PingAt      time.Time
+	Generation  uint64
+	Fresh       bool
 }
 
 // Checker performs node-specific checks through core.Core.Probe and implements
@@ -160,8 +169,9 @@ func (c *Checker) CheckConnectivity(ctx context.Context, n node.Node, generation
 
 // CheckConnectivityProduction is the active-node variant: the same two
 // connectivity targets are probed through the confirmed production SOCKS path.
-// It lets a broken local listener or rejected production route surface as an
-// unhealthy active node instead of being masked by a healthy node-bound probe.
+// A rejected production route, stale selection or broken local listener is
+// returned as an incomplete ConnectivityOutcome with Fault set (normally
+// FaultProductionPath); it is never counted as a remote node failure.
 func (c *Checker) CheckConnectivityProduction(ctx context.Context, n node.Node, generation uint64) (ConnectivityOutcome, error) {
 	return c.checkConnectivity(ctx, n, generation, true)
 }
@@ -181,13 +191,30 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 		c.end(n.ID)
 		return outcome, err
 	}
+	failFault := func(fault *Fault) (ConnectivityOutcome, error) {
+		outcome.At = c.clock.Now()
+		outcome.Completed = false
+		outcome.Status = selector.HealthUnknown
+		outcome.Fault = fault
+		if c.endFault(n.ID, generation, fault) {
+			outcome.Stale = true
+			outcome.Fault = nil
+		}
+		return outcome, nil
+	}
 
 	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, c.cfg.VPNConnect.Samples, verifyProduction)
 	primary, err := c.core.Probe(ctx, primaryReq)
 	if err != nil {
-		return fail(err)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fail(ctxErr)
+		}
+		return failFault(classifyProbeError("healthcheck.vpn_connect", err))
 	}
 	outcome.Primary = primary
+	if fault := classifyProbeResult("healthcheck.vpn_connect", primary); fault != nil {
+		return failFault(fault)
+	}
 	outcome.PrimaryOK = probeOK(primary, c.cfg.VPNConnect)
 	if err := ctx.Err(); err != nil {
 		return fail(err)
@@ -203,13 +230,32 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 	fallbackReq := c.request(n.ID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, c.cfg.FallbackConnect.Samples, verifyProduction)
 	fallback, err := c.core.Probe(ctx, fallbackReq)
 	if err != nil {
-		return fail(err)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fail(ctxErr)
+		}
+		return failFault(classifyProbeError("healthcheck.fallback_connect", err))
 	}
 	outcome.Fallback = fallback
 	outcome.FallbackRan = true
+	if fault := classifyProbeResult("healthcheck.fallback_connect", fallback); fault != nil {
+		return failFault(fault)
+	}
 	outcome.FallbackOK = probeOK(fallback, c.cfg.FallbackConnect)
 	if err := ctx.Err(); err != nil {
 		return fail(err)
+	}
+
+	if verifyProduction && !outcome.FallbackOK {
+		// Both production-path targets failed. A dead production listener or
+		// local path failure produces the same network category as a remote
+		// outage, so diagnose with the node-bound probe before blaming the node.
+		fault, err := c.diagnoseProduction(ctx, n)
+		if err != nil {
+			return fail(err)
+		}
+		if fault != nil {
+			return failFault(fault)
+		}
 	}
 
 	outcome.At = c.clock.Now()
@@ -222,6 +268,57 @@ func (c *Checker) checkConnectivity(ctx context.Context, n node.Node, generation
 			failureText(primary), failureText(fallback))
 	}
 	return c.finish(outcome)
+}
+
+// diagnoseProduction distinguishes a local production-path failure from a real
+// remote dual-target failure. It mirrors the primary-then-same-node-fallback
+// policy with node-bound probes. It is diagnosis only: the node-bound probe never
+// supplies node health or latency, and this method is only called for the active
+// production check.
+//
+// If the same node reaches either connectivity target through its isolated
+// node-bound probe, the production path is the fault and FaultProductionPath is
+// returned. If both node-bound targets also fail, the remote node is genuinely
+// unhealthy and nil is returned.
+func (c *Checker) diagnoseProduction(ctx context.Context, n node.Node) (*Fault, error) {
+	primaryReq := c.request(n.ID, core.ProbeVPNConnect, c.cfg.VPNConnect, 1, false)
+	primary, err := c.core.Probe(ctx, primaryReq)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		// A Go error here is a control-plane failure (not a target measurement),
+		// so it must not be blamed on the remote node.
+		return classifyProbeError("healthcheck.production_diagnosis", err), nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if fault := classifyProbeResult("healthcheck.production_diagnosis", primary); fault != nil {
+		return fault, nil
+	}
+	if probeOK(primary, c.cfg.VPNConnect) {
+		return NewFault(FaultProductionPath, "healthcheck.production_diagnosis", core.ErrRejected), nil
+	}
+
+	fallbackReq := c.request(n.ID, core.ProbeFallbackConnect, c.cfg.FallbackConnect, 1, false)
+	fallback, err := c.core.Probe(ctx, fallbackReq)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return classifyProbeError("healthcheck.production_diagnosis", err), nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if fault := classifyProbeResult("healthcheck.production_diagnosis", fallback); fault != nil {
+		return fault, nil
+	}
+	if probeOK(fallback, c.cfg.FallbackConnect) {
+		return NewFault(FaultProductionPath, "healthcheck.production_diagnosis", core.ErrRejected), nil
+	}
+	return nil, nil
 }
 
 // CheckPing measures comparable proxied latency. It uses the configured primary
@@ -291,6 +388,9 @@ func (c *Checker) ProbeCandidate(ctx context.Context, n node.Node) (selector.Can
 	outcome, err := c.CheckConnectivity(ctx, n, 0)
 	if err != nil {
 		return selector.CandidateProbe{}, err
+	}
+	if outcome.Fault != nil {
+		return selector.CandidateProbe{}, outcome.Fault
 	}
 	if !outcome.Completed {
 		return selector.CandidateProbe{}, core.NewError(core.ErrorKindUnavailable,
@@ -404,6 +504,27 @@ func (c *Checker) begin(id node.ID) {
 func (c *Checker) end(id node.ID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.endLocked(id)
+}
+
+// endFault records a local/control-plane fault without touching last known
+// remote health or the consecutive-failure counter. It reports obsolete
+// generations like finish does.
+func (c *Checker) endFault(id node.ID, generation uint64, fault *Fault) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if generation != 0 && c.generation != 0 && generation != c.generation {
+		c.endLocked(id)
+		return true
+	}
+	state := c.stateLocked(id)
+	state.health.LastFault = fault
+	state.health.LastFaultAt = c.clock.Now()
+	c.endLocked(id)
+	return false
+}
+
+func (c *Checker) endLocked(id node.ID) {
 	state := c.stateLocked(id)
 	if state.inProgress > 0 {
 		state.inProgress--
@@ -418,10 +539,7 @@ func (c *Checker) finish(outcome ConnectivityOutcome) (ConnectivityOutcome, erro
 	if outcome.Generation != 0 && c.generation != 0 && outcome.Generation != c.generation {
 		outcome.Completed = false
 		outcome.Stale = true
-		if state.inProgress > 0 {
-			state.inProgress--
-		}
-		state.health.InProgress = state.inProgress > 0
+		c.endLocked(outcome.NodeID)
 		return outcome, nil
 	}
 
@@ -448,10 +566,7 @@ func (c *Checker) finish(outcome ConnectivityOutcome) (ConnectivityOutcome, erro
 		state.health.Generation = c.generation
 	}
 	state.stale = false
-	if state.inProgress > 0 {
-		state.inProgress--
-	}
-	state.health.InProgress = state.inProgress > 0
+	c.endLocked(outcome.NodeID)
 	return outcome, nil
 }
 
@@ -479,15 +594,32 @@ func (c *Checker) stateLocked(id node.ID) *nodeHealthState {
 }
 
 func probeOK(result core.ProbeResult, target TargetConfig) bool {
-	return result.Failure == core.ProbeFailureNone &&
-		result.StatusCode == target.ExpectedStatus &&
-		!result.FinishedAt.IsZero()
+	if result.Failure != core.ProbeFailureNone || result.FinishedAt.IsZero() {
+		return false
+	}
+	return hasExpectedSample(result, target.ExpectedStatus)
 }
 
 func pingOK(result core.ProbeResult, target TargetConfig) bool {
-	return result.Failure == core.ProbeFailureNone &&
-		result.StatusCode == target.ExpectedStatus &&
-		result.HasLatency && result.Latency > 0
+	if result.Failure != core.ProbeFailureNone || !result.HasLatency || result.Latency <= 0 {
+		return false
+	}
+	return hasExpectedSample(result, target.ExpectedStatus)
+}
+
+// hasExpectedSample accepts the adapter's aggregate success shape even when a
+// later failed sample left ProbeResult.StatusCode at a non-expected value. A
+// successful sample proves the exact expected status was observed.
+func hasExpectedSample(result core.ProbeResult, expected int) bool {
+	if len(result.Samples) == 0 {
+		return result.StatusCode == expected
+	}
+	for _, sample := range result.Samples {
+		if sample.OK && sample.StatusCode == expected {
+			return true
+		}
+	}
+	return false
 }
 
 func failedSamples(samples []core.ProbeSample) int {
