@@ -35,7 +35,7 @@ func TestConcreteAdapterImportedOnlyByCompositionRoot(t *testing.T) {
 		}
 		if entry.IsDir() {
 			name := entry.Name()
-			if name == ".git" || name == "vendor" || name == "testdata" {
+			if name == ".git" || name == "vendor" || name == "testdata" || strings.HasPrefix(name, ".") {
 				return filepath.SkipDir
 			}
 			return nil

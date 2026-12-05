@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +44,9 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := ensurePrivateDir(c.cfg.RuntimeDir); err != nil {
 		return c.failStart(nil, nil, core.NewError(core.ErrorKindUnavailable, "mihomo.Start", err, "prepare runtime directory"))
 	}
+	if err := c.ensureVersion(ctx); err != nil {
+		return c.failStart(nil, nil, err)
+	}
 	lockFile, err := acquireLock(c.lockPath())
 	if err != nil {
 		return err
@@ -57,20 +61,15 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 		}
 	}()
 
-	if fileExists(c.socketPath()) {
-		check := newAPIClient(c.socketPath(), c.cfg.ControllerSecret, 2*time.Second)
-		checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		_, checkErr := check.version(checkCtx)
-		cancel()
-		check.closeIdle()
-		if checkErr == nil {
-			return core.NewError(core.ErrorKindUnavailable, "mihomo.Start", nil,
-				"another core instance already owns the controller socket")
-		}
-		_ = removeIfExists(c.socketPath())
+	if err := c.checkStaleControllerSocket(); err != nil {
+		return err
 	}
 
-	listeners, err := c.allocateProbeListeners(cfg.Nodes)
+	_, productionPort, err := loopbackAddress(cfg.Listener.Socks5Address)
+	if err != nil {
+		return c.failStart(nil, nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.Start", err, "invalid SOCKS listener"))
+	}
+	listeners, err := c.allocateProbeListeners(cfg.Nodes, productionPort)
 	if err != nil {
 		return c.failStart(nil, nil, err)
 	}
@@ -81,10 +80,7 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := writePrivateFile(c.nextPath(), data); err != nil {
 		return c.failStart(nil, nil, core.NewError(core.ErrorKindUnavailable, "mihomo.Start", err, "write candidate config"))
 	}
-	redactor := newRedactor(cfg.Nodes, c.cfg.ControllerSecret)
-	c.mu.Lock()
-	c.redactor = redactor
-	c.mu.Unlock()
+	c.setRedactorFor(cfg.Nodes)
 	if err := c.validateBinary(ctx, c.nextPath()); err != nil {
 		return c.failStart(nil, nil, err)
 	}
@@ -96,6 +92,7 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.mu.Lock()
 	c.api = api
 	c.listeners = listeners
+	c.current = cfg.Clone()
 	c.mu.Unlock()
 
 	sup, err := supervisor.New(supervisor.Config{
@@ -110,19 +107,14 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 		StopTimeout:      c.cfg.StopTimeout,
 		ReadinessTimeout: minDuration(c.cfg.StartTimeout, 15*time.Second),
 		Ready: func(readyCtx context.Context, pid int) error {
-			return c.readiness(readyCtx, cfg.Listener.Socks5Address)
+			return c.readiness(readyCtx)
 		},
 		Output: func(line supervisor.OutputLine) {
 			if c.log != nil {
 				c.log.Debug("mihomo output", "stream", string(line.Stream), "line", line.Line)
 			}
 		},
-		Redact: func(line string) string {
-			if redactor == nil {
-				return line
-			}
-			return redactor(line)
-		},
+		Redact: c.redact,
 		Logger: c.log,
 	})
 	if err != nil {
@@ -137,6 +129,9 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 
 	version, err := api.version(startCtx)
 	if err != nil {
+		return c.failStart(sup, api, err)
+	}
+	if err := c.verifyVersion(version); err != nil {
 		return c.failStart(sup, api, err)
 	}
 	if err := verifySOCKSListener(startCtx, cfg.Listener.Socks5Address); err != nil {
@@ -186,12 +181,16 @@ func (c *Core) failStart(sup *supervisor.Supervisor, api *apiClient, err error) 
 	if api != nil {
 		api.closeIdle()
 	}
-	_ = removeIfExists(c.socketPath())
+	if sup != nil || api != nil {
+		_ = removeIfExists(c.socketPath())
+	}
 	c.mu.Lock()
 	c.sup = nil
 	c.api = nil
 	c.lockFile = nil
 	c.listeners = nil
+	c.current = core.RuntimeConfig{}
+	c.version = ""
 	c.started = false
 	c.state = core.StateError
 	c.lastError = c.redactLocked(err.Error())
@@ -228,6 +227,17 @@ func (c *Core) Stop(ctx context.Context) error {
 	if api != nil {
 		api.closeIdle()
 	}
+	if stopErr != nil {
+		c.mu.Lock()
+		c.state = core.StateError
+		c.selected = ""
+		c.lastError = c.redactLocked("stop did not confirm child termination: " + stopErr.Error())
+		generation := c.generation
+		c.mu.Unlock()
+		c.emit(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleError, Generation: generation,
+			Message: "stop failed; runtime lock retained"})
+		return asCoreError("mihomo.Stop", stopErr)
+	}
 	releaseLock(lockFile)
 	_ = removeIfExists(c.socketPath())
 
@@ -249,9 +259,6 @@ func (c *Core) Stop(ctx context.Context) error {
 		close(ch)
 	}
 	c.log.Info("mihomo core stopped")
-	if stopErr != nil && !errors.Is(stopErr, context.Canceled) {
-		return asCoreError("mihomo.Stop", stopErr)
-	}
 	return nil
 }
 
@@ -274,9 +281,22 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	prev := c.current.Clone()
 	prevListeners := cloneListeners(c.listeners)
 	prevSelected := c.selected
+	currentGeneration := c.generation
 	c.mu.Unlock()
 
-	listeners, err := c.allocateProbeListeners(cfg.Nodes)
+	if cfg.Generation < currentGeneration {
+		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", nil,
+			fmt.Sprintf("stale generation %d is older than active generation %d", cfg.Generation, currentGeneration))
+	}
+	// Keep both the active and candidate credentials redacted through
+	// validation, apply and any rollback.
+	c.setRedactorFor(prev.Nodes, cfg.Nodes)
+
+	_, productionPort, err := loopbackAddress(cfg.Listener.Socks5Address)
+	if err != nil {
+		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", err, "invalid SOCKS listener")
+	}
+	listeners, err := c.allocateProbeListeners(cfg.Nodes, productionPort)
 	if err != nil {
 		return err
 	}
@@ -294,7 +314,10 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	selectedValid := prevSelected != "" && containsNode(cfg.Nodes, prevSelected)
 	if !selectedValid {
 		if err := confirmReject(ctx, api); err != nil {
-			return err
+			stopErr := c.failClosedAndStop("reload pre-apply reject failed")
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload",
+				errors.Join(err, stopErr),
+				"reload pre-apply reject failed; core stopped")
 		}
 	}
 	force := cfg.Listener.Socks5Address != prev.Listener.Socks5Address
@@ -305,6 +328,12 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	version, err := api.version(ctx)
 	if err != nil {
 		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+	}
+	if err := c.verifyVersion(version); err != nil {
+		stopErr := c.failClosedAndStop("reload detected an unsupported Mihomo version")
+		return core.NewError(core.ErrorKindUnsupported, "mihomo.Reload",
+			errors.Join(err, stopErr),
+			"reload detected an unsupported Mihomo version; core stopped")
 	}
 	if err := verifySOCKSListenerHandshake(ctx, cfg.Listener.Socks5Address); err != nil {
 		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
@@ -356,6 +385,7 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.lastError = ""
 	c.socksVerifiedAt = now
 	c.mu.Unlock()
+	c.setRedactorFor(cfg.Nodes)
 	c.emit(core.LifecycleEvent{At: now, Type: core.LifecycleReloaded, Generation: cfg.Generation})
 	c.log.Info("mihomo config reloaded", "generation", cfg.Generation)
 	return nil
@@ -368,7 +398,7 @@ func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeCo
 	restored := false
 	if fileExists(c.runtimePath()) {
 		if err := api.reloadConfig(rollbackCtx, c.runtimePath(), true); err == nil {
-			if _, err := api.version(rollbackCtx); err == nil {
+			if version, err := api.version(rollbackCtx); err == nil && c.verifyVersion(version) == nil {
 				if err := verifySOCKSListenerHandshake(rollbackCtx, prev.Listener.Socks5Address); err == nil {
 					restored = true
 				}
@@ -397,11 +427,17 @@ func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeCo
 		c.lastError = c.redactLocked("reload failed and was rolled back: " + cause.Error())
 		c.since = time.Now()
 		c.mu.Unlock()
+		c.setRedactorFor(prev.Nodes)
 		c.emit(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleDegraded, Message: "reload rolled back"})
 		return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload", cause, "reload failed; previous config restored")
 	}
 
-	_ = confirmReject(rollbackCtx, api)
+	if err := confirmReject(rollbackCtx, api); err != nil {
+		stopErr := c.failClosedAndStop("reload rollback final reject failed")
+		return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload",
+			errors.Join(cause, err, stopErr),
+			"reload and rollback failed; final reject failed and the core was stopped")
+	}
 	c.mu.Lock()
 	c.selected = ""
 	c.state = core.StateError
@@ -410,6 +446,77 @@ func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeCo
 	c.mu.Unlock()
 	c.emit(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleError, Message: "reload and rollback failed"})
 	return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload", cause, "reload failed and rollback failed; production rejected")
+}
+
+// failClosedAndStop stops the supervised core and only releases the runtime
+// lock after the child is confirmed stopped. It is called while opMu is held.
+func (c *Core) failClosedAndStop(reason string) error {
+	c.mu.Lock()
+	sup := c.sup
+	api := c.api
+	lockFile := c.lockFile
+	cancel := c.watchCancel
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	var stopErr error
+	if sup != nil {
+		stopCtx, cancelStop := context.WithTimeout(context.Background(), c.cfg.StopTimeout+3*time.Second)
+		stopErr = sup.Stop(stopCtx)
+		cancelStop()
+	}
+	if api != nil {
+		api.closeIdle()
+	}
+	if stopErr == nil {
+		releaseLock(lockFile)
+		_ = removeIfExists(c.socketPath())
+	}
+	c.mu.Lock()
+	c.state = core.StateError
+	c.selected = ""
+	c.lastError = c.redactLocked("fail-closed stop: " + reason)
+	if stopErr == nil {
+		c.started = false
+		c.sup = nil
+		c.api = nil
+		c.lockFile = nil
+		c.version = ""
+		c.current = core.RuntimeConfig{}
+		c.listeners = nil
+	}
+	watchers := c.takeWatchersLocked()
+	c.mu.Unlock()
+	for channel := range watchers {
+		close(channel)
+	}
+	if stopErr != nil {
+		return core.NewError(core.ErrorKindUnavailable, "mihomo.failClosed", stopErr,
+			"core termination was not confirmed; runtime lock retained")
+	}
+	return nil
+}
+
+func (c *Core) checkStaleControllerSocket() error {
+	socket := c.socketPath()
+	if !fileExists(socket) {
+		return nil
+	}
+	conn, err := net.DialTimeout("unix", socket, 500*time.Millisecond)
+	if err == nil {
+		_ = conn.Close()
+		return core.NewError(core.ErrorKindUnavailable, "mihomo.Start", nil,
+			"controller socket is live (possibly another Mihomo); refusing to unlink it")
+	}
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
+		if removeErr := removeIfExists(socket); removeErr != nil {
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Start", removeErr, "remove stale controller socket")
+		}
+		return nil
+	}
+	return core.NewError(core.ErrorKindUnavailable, "mihomo.Start", err,
+		"controller socket state is unknown; refusing to unlink it")
 }
 
 func (c *Core) renderOptions(listeners map[node.ID]probeListener) renderOptions {
@@ -421,13 +528,17 @@ func (c *Core) renderOptions(listeners map[node.ID]probeListener) renderOptions 
 	}
 }
 
-func (c *Core) readiness(ctx context.Context, socksAddress string) error {
+func (c *Core) readiness(ctx context.Context) error {
 	c.mu.Lock()
 	api := c.api
 	listeners := cloneListeners(c.listeners)
+	socksAddress := c.current.Listener.Socks5Address
 	c.mu.Unlock()
 	if api == nil {
 		return errors.New("controller client is not initialized")
+	}
+	if socksAddress == "" {
+		return errors.New("current runtime has no SOCKS listener")
 	}
 	var lastErr error
 	for {
@@ -450,8 +561,17 @@ func (c *Core) readiness(ctx context.Context, socksAddress string) error {
 }
 
 func (c *Core) readinessOnce(ctx context.Context, api *apiClient, socksAddress string, listeners map[node.ID]probeListener) error {
-	if _, err := api.version(ctx); err != nil {
+	version, err := api.version(ctx)
+	if err != nil {
 		return err
+	}
+	if err := c.verifyVersion(version); err != nil {
+		return err
+	}
+	// Mihomo recreates the Unix socket with 0666 on every spawn. Re-tighten it
+	// before any readiness success is reported.
+	if err := secureRuntimeFiles(c.socketPath(), c.cfg.RuntimeDir); err != nil {
+		return core.NewError(core.ErrorKindUnavailable, "mihomo.readiness", err, "secure runtime files")
 	}
 	// A restarted process may restore a cached selection from cache.db. Force
 	// the fail-closed route before probing listeners or reporting readiness.

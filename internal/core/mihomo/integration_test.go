@@ -185,6 +185,11 @@ func TestMihomoIntegrationLifecycle(t *testing.T) {
 	if status, err := coreImpl.Status(ctx); err != nil || !status.State.Ready() {
 		t.Fatalf("core not ready after rejected reload: %+v, %v", status, err)
 	}
+	stale := remove.Clone()
+	stale.Generation = 2
+	if err := coreImpl.Reload(ctx, stale); !errors.Is(err, core.ErrInvalidConfig) {
+		t.Fatalf("Reload(stale generation) error = %v, want ErrInvalidConfig", err)
+	}
 
 	// A reload that applies but breaks the production listener must roll back.
 	if err := coreImpl.Select(ctx, n2.ID); err != nil {

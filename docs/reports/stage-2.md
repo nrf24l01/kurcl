@@ -1,6 +1,6 @@
 # Stage 2 Report — Mihomo adapter and generic supervisor
 
-Date: 2026-12-05
+Date: 2026-12-06 (initial 2026-12-05; review remediation 2026-12-06)
 Status: **Stage 2 complete** (TASK §17 item 2). The Kurcl MVP is **not** complete.
 
 ## Scope delivered
@@ -64,19 +64,24 @@ Constants: `BackendID = "mihomo"`, `SelectGroup = "KURCL"`,
 `RejectProxy = "REJECT"`.
 
 `Config` (binary path, private runtime dir, logger, log level, controller
-secret, max nodes, start/stop/API/probe timeouts, backoff settings, optional
-test-only target root CAs), `New`, `Factory` (implements `core.Factory`),
-`DefaultRuntimeDir`.
+secret, max nodes, required pinned version (`1.19.34` by default), start/stop/
+API/probe timeouts, backoff settings, optional test-only target root CAs), `New`,
+`Factory` (implements `core.Factory`), `DefaultRuntimeDir`.
 
 `Core` implements every `core.Core` method: `ID`, `Version`, `Capabilities`,
 `Supports`, `Validate`, `Start`, `Stop`, `Reload`, `Status`, `Select`, `Selected`,
 `Reject`, `Probe`, `WatchTraffic`, `WatchLogs`, `WatchLifecycle`.
 
-Capability inventory is truthful: VLESS, VMess, Trojan, Hysteria2, Shadowsocks
-and TUIC protocol entries; reload supported but **not atomic** and may disrupt
-sessions; logs/traffic/lifecycle streams supported; exact-status and latency
-probes supported; select/reject supported; UDP ASSOCIATE **not** advertised;
-max nodes 128 by default.
+Capability inventory is truthful and version-gated. The configured binary is
+checked with `mihomo -v` before any runtime config is rendered or started. A
+version other than the pinned/verified `1.19.34` is rejected as unsupported;
+`Capabilities` then reports all protocols/capabilities unsupported with the
+reason, and `Supports` returns false. Before verification `Supports` also
+returns false with an explicit reason. For the pinned version, VLESS, VMess,
+Trojan, Hysteria2, Shadowsocks and TUIC are advertised; reload is supported but
+**not atomic** and may disrupt sessions; logs/traffic/lifecycle streams and
+exact-status/latency probes are supported; select/reject are supported; UDP
+ASSOCIATE is **not** advertised; max nodes 128 by default.
 
 ## Implementation decisions and semantics
 
@@ -186,7 +191,43 @@ Tests were authored before production code:
 - `internal/core/mihomo/api_test.go` uses a local Unix-socket HTTP controller to
   prove version/group/select/reload error mapping and stream-unsupported errors.
 - `internal/core/mihomo/integration_test.go` is opt-in via `MIHOMO_BINARY` and
-  skips explicitly when the pinned binary is absent.
+  skips explicitly when the pinned binary is absent. `integration_ss_test.go`
+  adds a real Shadowsocks end-to-end path against a deterministic local AEAD
+  server. `version_test.go` proves old/unknown binaries are rejected before
+  rendering. `ss_test.go` includes an independent AEAD round-trip test.
+
+## Review remediation (2026-12-06)
+
+`docs/reports/stage-2-review.md` found Stage 2 non-compliant. The owned adapter
+and supervisor findings were fixed:
+
+| Finding | Fix |
+|---|---|
+| P0-1 Shadowsocks type | `backendProxyType` maps `shadowsocks -> ss`; real pinned-binary SS integration added. |
+| P0-2 restart listener | Supervisor readiness resolves `c.current.Listener.Socks5Address` under the core lock, so a listener-changing reload followed by a crash restarts on the new listener. |
+| P0-3 version gate | `mihomo -v` is checked against the pinned `1.19.34` before rendering/start/reload; `Capabilities`/`Supports` are version-gated and fail closed for unknown/old binaries. |
+| P1-1 stale redactor | Redactor is rebuilt for the union of active and candidate nodes before reload validation/apply, kept through rollback, and narrowed on commit; log streams resolve the current redactor per line. |
+| P1-2 probe status | Successful probe results take `StatusCode` from a successful sample, not a later failed sample. |
+| P1-3 healthcheck semantics | Adapter `ProbeFailureRejected` behavior is unchanged; scheduled-check classification belongs to the healthcheck owner and is recorded as a handoff, not modified here. |
+| P1-4 reject failure | Select/Reject/Reload/restart paths stop the core and return a joined typed error when a fail-closed reject cannot be confirmed. |
+| P2-1/P2-2 option drops | Boolean-like SS `udp` is parsed strictly; inapplicable credentials/bandwidth/flow/encryption are rejected instead of ignored. |
+| P2-3 port collision | Probe allocation reserves the production SOCKS port; render also rejects a collision. |
+| P2-4 bounds/control | Headers, path, host/SNI, service name, credentials, extras and ALPN are bounded and control-character checked; header count/total size capped. |
+| P2-5 probe race | Production-path probe serializes check/measure/re-confirm with mutations and re-checks the selection after measurement. |
+| P2-6 stale generation | `Reload` rejects a generation older than the active one. |
+| P3-1 socket mode | Readiness re-applies `0700` dir / `0600` socket and cache modes on every spawn. |
+| P3-2 stale socket | A live/unknown/timeout controller socket is never unlinked; only a refused/dead socket is removed. |
+| P3-3 supervisor wait | Pipe scanners are joined before `cmd.Wait`. |
+| P3-4 resource bounds | Lifecycle watchers, concurrent streams, probe samples and probe response headers are capped. |
+| P3-5 stream body | Non-200 stream responses are drained and closed. |
+| P3-6 stop ownership | `Stop` retains the runtime lock/socket and reports an error unless child termination is confirmed. |
+
+The existing integration test was expanded with a real, deterministic local
+Shadowsocks AEAD upstream and controlled HTTPS endpoints. It now verifies a
+**successful** production SOCKS path with exact status, standby isolation, no
+direct leak while rejected, a listener-changing reload, and restart after that
+reload on the new listener. Remote XHTTP/Hysteria2 endpoints remain optional and
+unverified without credentials.
 
 ## Verification (exact commands/results)
 
@@ -213,12 +254,12 @@ ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.229s
 ok   github.com/Technik12345/kurcl/internal/boundarytest     1.016s
 
 $ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
-    go test -count=1 -run 'TestMihomoIntegration' ./internal/core/mihomo
-ok   github.com/Technik12345/kurcl/internal/core/mihomo      1.714s
+    go test -count=1 -run 'TestMihomoIntegration|TestMihomoShadowsocksEndToEnd' ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.294s
 
 $ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
-    go test -race -count=1 -run 'TestMihomoIntegration' ./internal/core/mihomo
-ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.720s
+    go test -race -count=1 -run 'TestMihomoIntegration|TestMihomoShadowsocksEndToEnd' ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.411s
 
 $ go test -count=1 ./api ./internal/archtest ./internal/core ./internal/core/fake \
     ./internal/node ./internal/selector
@@ -244,6 +285,11 @@ The real-binary integration test verifies:
 - `SIGKILL` of the core restarts under supervision and returns to a ready,
   fail-closed state with no selection.
 - Logs, traffic and lifecycle streams are available.
+- Real Shadowsocks (`type: ss`) outbound through a deterministic local AEAD
+  upstream: successful production SOCKS path with exact 204 status, standby
+  probe isolation, no direct leak while rejected, listener-changing reload and
+  restart after that reload on the new listener, socket mode re-tightened to
+  `0600`, and reloaded credentials redacted.
 
 Repository-wide verification was also run against a clean extraction of the
 Stage 2 commit tree (which includes the concurrently committed Stage 4
@@ -286,9 +332,10 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
 - No real remote VLESS XHTTP or Hysteria2 endpoint was contacted. Adapter
   mapping is based on the pinned v1.19.34 source research; protocol
   interoperability remains unverified until opt-in credentials are available.
-- VMess, Trojan, Shadowsocks and TUIC are mapped but not runtime-tested. TUIC
-  mapping is basic (UUID/password/TLS/ALPN/congestion/UDP relay mode) and
-  unverified.
+- Shadowsocks is runtime-tested locally (`aes-256-gcm` AEAD against the real
+  pinned Mihomo). VMess, Trojan and TUIC are mapped but not runtime-tested.
+  TUIC mapping is basic (UUID/password/TLS/ALPN/congestion/UDP relay mode) and
+  unverified. SS 2022 ciphers and plugins are not tested.
 - Advanced XHTTP (`download-settings`, padding/session/reuse), Hysteria2
   `ports`/hop/realm and other unmodeled options are rejected, not supported.
 - UDP ASSOCIATE is not advertised and `udp: true` is rejected.
@@ -303,11 +350,20 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
   adapter reports `CORE_ERROR` and rejects production.
 - Crash recovery rejects production and leaves reselection to the Stage 4
   daemon/selector; the adapter does not restore a desired node by itself.
-- One probe listener per node caps the default pool at 128 and consumes a
-  loopback port per node. Larger pools need a different probe strategy.
 - The composition root does not exist yet. The boundary test allows only
   `cmd/kurcld`, `internal/app` and `internal/wiring` (plus the adapter and test
   files) to import the concrete adapter.
+- One probe listener per node caps the default pool at 128 and consumes a
+  loopback port per node. Larger pools need a different probe strategy.
+- `ProbeFailureRejected` on scheduled production checks is still a normal
+  `ProbeResult`; whether that should be node-unhealthy or a local-path error is
+  a healthcheck-owned semantic decision. Adapter `Checker.Verify` behavior is
+  unchanged. Routed to the health agent, not modified in Stage 2.
+- Only the pinned `1.19.34` binary is accepted. An operator upgrading Mihomo
+  must update the adapter's required version after re-verification; there is no
+  best-effort range.
+- The local Shadowsocks test covers TCP AEAD only; it does not prove remote
+  provider interoperability or UDP.
 - Full repository verification must be rerun after concurrent Stage 3/4 work
   lands.
 
@@ -315,6 +371,13 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
 
 - `gopkg.in/yaml.v3 v3.0.1` is the YAML encoder; generated YAML is a strict
   typed subset, not a passthrough of provider content.
+- Backend proxy types are mapped explicitly; Shadowsocks renders as `type: ss`.
+- The configured binary must report the pinned `1.19.34`; version is checked
+  before render/start/reload and capabilities are version-gated.
+- Reload installs a redactor for the union of active and candidate credentials
+  before validation, keeps it through rollback, and narrows it on commit.
+- Fail-closed rejection that cannot be confirmed stops the supervised core and
+  returns a typed error rather than assuming production is closed.
 - Probe listeners are pre-provisioned at Start/Reload so standby probes never
   mutate production configuration.
 - The production listener is verified with a full SOCKS5 CONNECT only while

@@ -18,20 +18,22 @@ var urlPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)
 // output before it reaches logs, events or RPC responses.
 func newRedactor(nodes []node.Node, secrets ...string) func(string) string {
 	values := make([]string, 0, len(nodes)*4+len(secrets))
-	for _, n := range nodes {
-		for _, value := range []string{
-			n.Credential.UUID, n.Credential.Username, n.Credential.Password,
-			n.ProtocolOptions.Extra["obfs-password"],
-		} {
-			if len(value) >= 4 {
-				values = append(values, value)
-			}
+	seen := make(map[string]bool)
+	add := func(value string) {
+		if len(value) < 4 || seen[value] {
+			return
 		}
+		seen[value] = true
+		values = append(values, value)
+	}
+	for _, n := range nodes {
+		add(n.Credential.UUID)
+		add(n.Credential.Username)
+		add(n.Credential.Password)
+		add(extraValue(n.ProtocolOptions.Extra, "obfs-password"))
 	}
 	for _, secret := range secrets {
-		if len(secret) >= 4 {
-			values = append(values, secret)
-		}
+		add(secret)
 	}
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
 	pairs := make([]string, 0, len(values)*2)
@@ -46,6 +48,27 @@ func newRedactor(nodes []node.Node, secrets ...string) func(string) string {
 		}
 		return replacer.Replace(line)
 	}
+}
+
+func mergeNodes(sets ...[]node.Node) []node.Node {
+	total := 0
+	for _, set := range sets {
+		total += len(set)
+	}
+	merged := make([]node.Node, 0, total)
+	for _, set := range sets {
+		merged = append(merged, set...)
+	}
+	return merged
+}
+
+// setRedactorFor installs a redactor covering every currently retained runtime
+// config, including rollback candidates during a reload.
+func (c *Core) setRedactorFor(sets ...[]node.Node) {
+	redactor := newRedactor(mergeNodes(sets...), c.cfg.ControllerSecret)
+	c.mu.Lock()
+	c.redactor = redactor
+	c.mu.Unlock()
 }
 
 func (c *Core) emit(event core.LifecycleEvent) {
@@ -76,6 +99,11 @@ func (c *Core) WatchLifecycle(ctx context.Context) (<-chan core.LifecycleEvent, 
 	if !c.started {
 		c.mu.Unlock()
 		return nil, core.NewError(core.ErrorKindNotReady, "mihomo.WatchLifecycle", nil, "core is not running")
+	}
+	if len(c.watchers) >= maxLifecycleWatchers {
+		c.mu.Unlock()
+		return nil, core.NewError(core.ErrorKindUnavailable, "mihomo.WatchLifecycle", nil,
+			"too many lifecycle watchers")
 	}
 	c.watchers[channel] = struct{}{}
 	c.mu.Unlock()
@@ -160,22 +188,19 @@ func (c *Core) handleRestartReady(event supervisor.Event) {
 	rejectCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	err := c.rejectLocked(rejectCtx)
 	cancel()
+	if err != nil {
+		_ = c.failClosedAndStop("core restarted but fail-closed rejection failed")
+		c.emit(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleError,
+			Message: "core restarted but fail-closed rejection failed; core stopped"})
+		return
+	}
 	now := time.Now()
 	c.mu.Lock()
-	if err != nil {
-		c.state = core.StateError
-		c.lastError = c.redactLocked("core restarted but fail-closed rejection failed")
-	} else {
-		c.state = core.StateReady
-		c.selected = ""
-		c.lastError = c.redactLocked("core restarted; production rejected until reselection")
-	}
+	c.state = core.StateReady
+	c.selected = ""
+	c.lastError = c.redactLocked("core restarted; production rejected until reselection")
 	generation := c.generation
 	c.mu.Unlock()
-	kind := core.LifecycleDegraded
-	if err != nil {
-		kind = core.LifecycleError
-	}
-	c.emit(core.LifecycleEvent{At: now, Type: kind, Generation: generation,
+	c.emit(core.LifecycleEvent{At: now, Type: core.LifecycleDegraded, Generation: generation,
 		Message: "core restarted; production fail-closed"})
 }

@@ -49,8 +49,10 @@ func startProcess(cfg Config, emit func(OutputLine)) (*process, error) {
 	go p.scan(stdout, StreamStdout, cfg, emit)
 	go p.scan(stderr, StreamStderr, cfg, emit)
 	go func() {
-		err := cmd.Wait()
+		// StdoutPipe/StderrPipe require all reads to finish before Wait; the
+		// scanners reach EOF when the child exits and closes its descriptors.
 		p.wg.Wait()
+		err := cmd.Wait()
 		info := exitInfo{code: 0}
 		if err != nil {
 			var exitErr *exec.ExitError

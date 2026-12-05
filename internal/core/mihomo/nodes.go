@@ -2,6 +2,8 @@ package mihomo
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 
 	"github.com/Technik12345/kurcl/internal/core"
@@ -12,6 +14,17 @@ import (
 // lowercase hex, so the result is deterministic and free of display names.
 func proxyName(id node.ID) string {
 	return "k_" + string(id)
+}
+
+// backendProxyType maps normalized protocols to the exact Mihomo proxy type.
+// Shadowsocks is the only current protocol whose backend spelling differs.
+func backendProxyType(protocol node.Protocol) string {
+	switch protocol {
+	case node.ProtocolShadowsocks:
+		return "ss"
+	default:
+		return string(protocol)
+	}
 }
 
 func validProxyName(name string) bool {
@@ -120,10 +133,16 @@ func planNode(n node.Node) (proxyPlan, error) {
 	if err := validateHeaders(n.Transport.Headers); err != nil {
 		return proxyPlan{}, err
 	}
+	if err := validateNodeTextFields(n); err != nil {
+		return proxyPlan{}, err
+	}
 	if err := validateSecurityFields(n); err != nil {
 		return proxyPlan{}, err
 	}
 	if err := validateCredentials(n); err != nil {
+		return proxyPlan{}, err
+	}
+	if err := validateCredentialApplicability(n); err != nil {
 		return proxyPlan{}, err
 	}
 	if err := validateTransport(n); err != nil {
@@ -135,7 +154,7 @@ func planNode(n node.Node) (proxyPlan, error) {
 
 	plan := proxyPlan{
 		name:        proxyName(n.ID),
-		kind:        string(n.Protocol),
+		kind:        backendProxyType(n.Protocol),
 		server:      n.Server,
 		port:        n.Port,
 		uuid:        n.Credential.UUID,
@@ -182,27 +201,178 @@ func cloneMap(m map[string]string) map[string]string {
 	return clone
 }
 
+const (
+	maxHeaderCount   = 32
+	maxHeaderName    = 256
+	maxHeaderValue   = 4096
+	maxPathLength    = 4096
+	maxHostLength    = 253
+	maxCredentialLen = 4096
+	maxExtraKey      = 128
+	maxExtraValue    = 4096
+	maxALPNCount     = 8
+	maxALPNLength    = 32
+	maxServiceName   = 256
+)
+
 func validateHeaders(headers []node.Header) error {
+	if len(headers) > maxHeaderCount {
+		return unsupported("too many transport headers (%d, max %d)", len(headers), maxHeaderCount)
+	}
 	seen := make(map[string]bool, len(headers))
+	seenLower := make(map[string]bool, len(headers))
+	totalBytes := 0
 	for i, header := range headers {
 		name := strings.TrimSpace(header.Name)
 		if name == "" {
 			return unsupported("transport header %d has an empty name", i)
 		}
-		if seen[strings.ToLower(name)] {
+		if len(name) > maxHeaderName {
+			return unsupported("transport header %q name is too long", name)
+		}
+		if seen[name] || seenLower[strings.ToLower(name)] {
 			return unsupported("duplicate transport header %q", name)
 		}
-		seen[strings.ToLower(name)] = true
+		seen[name] = true
+		seenLower[strings.ToLower(name)] = true
 		for _, r := range name {
 			if !isHeaderTokenRune(r) {
 				return unsupported("transport header %q contains an invalid character", name)
 			}
 		}
-		if strings.ContainsAny(header.Value, "\r\n\x00") {
+		if hasControl(header.Value) {
 			return unsupported("transport header %q contains a control character", name)
 		}
-		if len(header.Value) > 4096 {
+		if len(header.Value) > maxHeaderValue {
 			return unsupported("transport header %q value is too long", name)
+		}
+		totalBytes += len(name) + len(header.Value)
+	}
+	if totalBytes > 32*1024 {
+		return unsupported("transport headers exceed the total size bound")
+	}
+	return nil
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func validateText(field, value string, max int, allowEmpty bool) error {
+	if value == "" {
+		if allowEmpty {
+			return nil
+		}
+		return unsupportedFields([]string{field}, "%s must not be empty", field)
+	}
+	if len(value) > max {
+		return unsupportedFields([]string{field}, "%s exceeds %d bytes", field, max)
+	}
+	if hasControl(value) {
+		return unsupportedFields([]string{field}, "%s contains a control character", field)
+	}
+	return nil
+}
+
+func validateHostLike(field, value string) error {
+	if value == "" {
+		return nil
+	}
+	if err := validateText(field, value, maxHostLength, true); err != nil {
+		return err
+	}
+	trimmed := strings.Trim(value, "[]")
+	if net.ParseIP(trimmed) != nil {
+		return nil
+	}
+	if strings.ContainsAny(trimmed, " \t/\\:?#@[]") {
+		return unsupportedFields([]string{field}, "%s is not a valid host", field)
+	}
+	trimmed = strings.TrimSuffix(trimmed, ".")
+	if trimmed == "" {
+		return unsupportedFields([]string{field}, "%s is not a valid host", field)
+	}
+	for _, label := range strings.Split(trimmed, ".") {
+		if label == "" || len(label) > 63 {
+			return unsupportedFields([]string{field}, "%s has an invalid label", field)
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return unsupportedFields([]string{field}, "%s has an invalid label", field)
+		}
+		for _, r := range label {
+			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' {
+				continue
+			}
+			return unsupportedFields([]string{field}, "%s has an invalid character", field)
+		}
+	}
+	return nil
+}
+
+func validateNodeTextFields(n node.Node) error {
+	if err := validateHostLike("server", n.Server); err != nil {
+		return err
+	}
+	if err := validateHostLike("transport.host", n.Transport.Host); err != nil {
+		return err
+	}
+	if err := validateHostLike("security.server_name", n.Security.ServerName); err != nil {
+		return err
+	}
+	if err := validateText("transport.path", n.Transport.Path, maxPathLength, true); err != nil {
+		return err
+	}
+	if n.Transport.Path != "" {
+		switch n.Transport.Type {
+		case node.TransportWebSocket, node.TransportXHTTP, node.TransportHTTP, node.TransportH2:
+			if !strings.HasPrefix(n.Transport.Path, "/") {
+				return unsupportedFields([]string{"transport.path"}, "transport path must start with /")
+			}
+		}
+	}
+	if err := validateText("transport.service_name", n.Transport.ServiceName, maxServiceName, true); err != nil {
+		return err
+	}
+	if err := validateText("transport.mode", n.Transport.Mode, 32, true); err != nil {
+		return err
+	}
+	if err := validateText("credential.uuid", n.Credential.UUID, 128, true); err != nil {
+		return err
+	}
+	if err := validateText("credential.password", n.Credential.Password, maxCredentialLen, true); err != nil {
+		return err
+	}
+	if err := validateText("credential.method", n.Credential.Method, 64, true); err != nil {
+		return err
+	}
+	if err := validateText("protocol_options.flow", n.ProtocolOptions.Flow, 64, true); err != nil {
+		return err
+	}
+	if err := validateText("protocol_options.encryption", n.ProtocolOptions.Encryption, 64, true); err != nil {
+		return err
+	}
+	if err := validateText("protocol_options.obfuscation", n.ProtocolOptions.Obfuscation, 64, true); err != nil {
+		return err
+	}
+	if n.Security.Reality != nil {
+		if err := validateText("security.reality.public_key", n.Security.Reality.PublicKey, 256, true); err != nil {
+			return err
+		}
+		if err := validateText("security.reality.short_id", n.Security.Reality.ShortID, 64, true); err != nil {
+			return err
+		}
+	}
+	for key, value := range n.ProtocolOptions.Extra {
+		if err := validateText("protocol_options.extra.key", key, maxExtraKey, false); err != nil {
+			return err
+		}
+		if err := validateText("protocol_options.extra."+key, value, maxExtraValue, true); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -232,8 +402,12 @@ func validateSecurityFields(n node.Node) error {
 		return unsupportedFields([]string{"security.fingerprint"},
 			"unsupported client fingerprint %q", security.Fingerprint)
 	}
+	if len(security.ALPN) > maxALPNCount {
+		return unsupportedFields([]string{"security.alpn"},
+			"too many ALPN values (%d, max %d)", len(security.ALPN), maxALPNCount)
+	}
 	for _, alpn := range security.ALPN {
-		if strings.ContainsAny(alpn, "\r\n\x00") || len(alpn) > 32 {
+		if hasControl(alpn) || len(alpn) > maxALPNLength {
 			return unsupportedFields([]string{"security.alpn"}, "invalid ALPN value")
 		}
 	}
@@ -295,6 +469,36 @@ func validateCredentials(n node.Node) error {
 		}
 	default:
 		return unsupportedFields([]string{"protocol"}, "protocol %q is not supported by the mihomo adapter", n.Protocol)
+	}
+	return nil
+}
+
+func validateCredentialApplicability(n node.Node) error {
+	if n.Credential.Username != "" {
+		return unsupportedFields([]string{"credential.username"},
+			"username is not mapped for %s", n.Protocol)
+	}
+	switch n.Protocol {
+	case node.ProtocolVLESS, node.ProtocolVMess:
+		if n.Credential.Password != "" || n.Credential.Method != "" {
+			return unsupportedFields([]string{"credential"},
+				"%s only uses a UUID credential", n.Protocol)
+		}
+	case node.ProtocolTrojan, node.ProtocolHysteria2:
+		if n.Credential.UUID != "" || n.Credential.Method != "" {
+			return unsupportedFields([]string{"credential"},
+				"%s only uses a password credential", n.Protocol)
+		}
+	case node.ProtocolShadowsocks:
+		if n.Credential.UUID != "" {
+			return unsupportedFields([]string{"credential.uuid"},
+				"shadowsocks does not use a UUID")
+		}
+	case node.ProtocolTUIC:
+		if n.Credential.Method != "" {
+			return unsupportedFields([]string{"credential.method"},
+				"tuic does not use a cipher method")
+		}
 	}
 	return nil
 }
@@ -370,7 +574,7 @@ func validateTransport(n node.Node) error {
 		if hasALPN(n.Security.ALPN, "h3") && n.Security.Mode == node.SecurityReality {
 			return unsupportedFields([]string{"security.alpn"}, "h3 ALPN is incompatible with REALITY")
 		}
-		if transport.Mode == "stream-one" && len(n.Security.ALPN) == 1 && n.Security.ALPN[0] == "h3" {
+		if transport.Mode == "stream-one" && hasALPN(n.Security.ALPN, "h3") {
 			return unsupportedFields([]string{"transport.mode"}, "stream-one is incompatible with h3 ALPN")
 		}
 	default:
@@ -396,6 +600,14 @@ func validateTransport(n node.Node) error {
 	}
 	if n.ProtocolOptions.UpMbps < 0 || n.ProtocolOptions.DownMbps < 0 {
 		return unsupportedFields([]string{"protocol_options"}, "bandwidth values must not be negative")
+	}
+	if n.Protocol != node.ProtocolHysteria2 && (n.ProtocolOptions.UpMbps != 0 || n.ProtocolOptions.DownMbps != 0) {
+		return unsupportedFields([]string{"protocol_options"},
+			"bandwidth values are only mapped for hysteria2")
+	}
+	if n.Protocol != node.ProtocolVMess && n.ProtocolOptions.Encryption != "" && n.ProtocolOptions.Encryption != "none" {
+		return unsupportedFields([]string{"protocol_options.encryption"},
+			"encryption is not mapped for %s", n.Protocol)
 	}
 	return nil
 }
@@ -439,9 +651,22 @@ func validateProtocolExtras(n node.Node) error {
 			return unsupportedFields([]string{"protocol_options.extra." + normalized},
 				"unsupported option %q for %s; refusing to drop it silently", key, n.Protocol)
 		}
-		if strings.ContainsAny(value, "\r\n\x00") {
+		if hasControl(value) {
 			return unsupportedFields([]string{"protocol_options.extra." + normalized},
 				"option %q contains a control character", key)
+		}
+	}
+	if n.Protocol == node.ProtocolShadowsocks {
+		if _, ok := lookupExtra(n.ProtocolOptions.Extra, "udp"); ok {
+			parsed, err := strconv.ParseBool(extraValue(n.ProtocolOptions.Extra, "udp"))
+			if err != nil {
+				return unsupportedFields([]string{"protocol_options.extra.udp"},
+					"udp must be exactly true or false")
+			}
+			if parsed {
+				return unsupportedFields([]string{"protocol_options.extra.udp"},
+					"UDP ASSOCIATE is not verified for this adapter; remove udp=true")
+			}
 		}
 	}
 	if n.Protocol == node.ProtocolHysteria2 {
@@ -472,12 +697,17 @@ func validateProtocolExtras(n node.Node) error {
 }
 
 func extraValue(extra map[string]string, key string) string {
+	value, _ := lookupExtra(extra, key)
+	return value
+}
+
+func lookupExtra(extra map[string]string, key string) (string, bool) {
 	for candidate, value := range extra {
 		if strings.EqualFold(strings.TrimSpace(candidate), key) {
-			return value
+			return value, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func hasALPN(values []string, want string) bool {

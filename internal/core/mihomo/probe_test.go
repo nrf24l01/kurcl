@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -254,6 +255,44 @@ func TestProbeTLSVerificationIsMandatory(t *testing.T) {
 	result := probeNode(context.Background(), req, measureOptions{proxyAddress: proxy.Addr()})
 	if result.Failure != core.ProbeFailureTLS {
 		t.Fatalf("Failure = %q, want tls", result.Failure)
+	}
+}
+
+func TestProbeMixedSamplesStatusReflectsSuccess(t *testing.T) {
+	proxy := startFakeSOCKS(t, nil)
+	var requests atomic.Int64
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	req := core.ProbeRequest{
+		NodeID: "node", Kind: core.ProbePing, URL: server.URL + "/generate_204",
+		ExpectedStatus: 204, Timeout: 5 * time.Second, Samples: 3, Aggregate: core.AggregateMedian,
+	}
+	result := probeNode(context.Background(), req, measureOptions{proxyAddress: proxy.Addr(), rootCAs: roots})
+	if result.Failure != core.ProbeFailureNone || !result.HasLatency {
+		t.Fatalf("mixed-sample result = %+v, want success with latency", result)
+	}
+	if result.StatusCode != 204 {
+		t.Fatalf("StatusCode = %d, want the successful status 204", result.StatusCode)
+	}
+	failures := 0
+	for _, sample := range result.Samples {
+		if !sample.OK {
+			failures++
+			if sample.Failure != core.ProbeFailureHTTPStatus {
+				t.Fatalf("failed sample = %+v", sample)
+			}
+		}
+	}
+	if failures != 1 {
+		t.Fatalf("failures = %d, want 1", failures)
 	}
 }
 

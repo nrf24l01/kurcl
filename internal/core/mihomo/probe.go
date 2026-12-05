@@ -19,6 +19,8 @@ import (
 	"github.com/Technik12345/kurcl/internal/core"
 )
 
+const maxProbeHeaderBytes = 64 * 1024
+
 type measureOptions struct {
 	proxyAddress string
 	auth         *socksAuth
@@ -43,6 +45,7 @@ func probeNode(ctx context.Context, req core.ProbeRequest, opts measureOptions) 
 	}
 	var successes []time.Duration
 	lastStatus := 0
+	successStatus := 0
 	lastFailure := core.ProbeFailureNone
 	for i := 0; i < samples; i++ {
 		if err := ctx.Err(); err != nil {
@@ -58,6 +61,7 @@ func probeNode(ctx context.Context, req core.ProbeRequest, opts measureOptions) 
 		}
 		if sample.OK {
 			successes = append(successes, sample.Latency)
+			successStatus = sample.StatusCode
 			lastFailure = core.ProbeFailureNone
 			continue
 		}
@@ -66,7 +70,11 @@ func probeNode(ctx context.Context, req core.ProbeRequest, opts measureOptions) 
 		}
 	}
 	result.FinishedAt = time.Now()
-	result.StatusCode = lastStatus
+	if successStatus != 0 {
+		result.StatusCode = successStatus
+	} else {
+		result.StatusCode = lastStatus
+	}
 	if len(successes) > 0 {
 		result.Latency = median(successes)
 		result.HasLatency = true
@@ -145,7 +153,7 @@ func measureOnce(ctx context.Context, opts measureOptions, rawURL string, expect
 		sample.Failure = categorizeWithContext(ctx, err)
 		return sample
 	}
-	response, err := http.ReadResponse(bufio.NewReader(stream), &http.Request{Method: http.MethodGet})
+	response, err := http.ReadResponse(bufio.NewReader(io.LimitReader(stream, maxProbeHeaderBytes)), &http.Request{Method: http.MethodGet})
 	if err != nil {
 		sample.Failure = categorizeWithContext(ctx, err)
 		return sample

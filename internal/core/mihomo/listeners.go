@@ -14,13 +14,18 @@ import (
 
 // allocateProbeListeners assigns one private loopback listener per node. Ports
 // and credentials are reused across reloads for nodes that remain present.
-func (c *Core) allocateProbeListeners(nodes []node.Node) (map[node.ID]probeListener, error) {
+func (c *Core) allocateProbeListeners(nodes []node.Node, reservedPorts ...int) (map[node.ID]probeListener, error) {
 	c.mu.Lock()
 	existing := cloneListeners(c.listeners)
 	c.mu.Unlock()
 
 	result := make(map[node.ID]probeListener, len(nodes))
-	usedPorts := make(map[int]bool, len(nodes))
+	usedPorts := make(map[int]bool, len(nodes)+len(reservedPorts))
+	for _, port := range reservedPorts {
+		if port > 0 {
+			usedPorts[port] = true
+		}
+	}
 	sorted := append([]node.Node(nil), nodes...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	for _, n := range sorted {

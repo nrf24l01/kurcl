@@ -5,7 +5,7 @@ Updated: 2026-12-06
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
-| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; scoped build/test/vet/race green; pinned v1.19.34 integration/race green |
+| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; review findings fixed; scoped build/test/vet/race green; pinned v1.19.34 VLESS + local Shadowsocks integration/race green |
 | 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
 | 4 | Health-check scheduling, daemon reconciliation | IN PROGRESS (concurrent owner) | `internal/daemon`/`internal/events` WIP; Stage 5 integrates only via `internal/rpc/contract` and `docs/reports/rpc-contract.md` |
 | 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
@@ -77,9 +77,13 @@ Updated: 2026-12-06
   `default-selected`; rules are exactly `MATCH,KURCL`; `DIRECT` is never a
   member.
 - Stable proxy names are `k_<node-id>`; display names never enter runtime YAML.
-- Unsupported transports, options and security combinations are rejected with
-  actionable reasons. Advanced XHTTP, Hysteria2 ports/hop/realm and TUIC fields
-  outside the mapped subset are rejected rather than dropped.
+  Backend proxy types are mapped explicitly (`shadowsocks -> ss`).
+- The configured Mihomo binary must report the pinned/verified `1.19.34`; the
+  version is checked with `mihomo -v` before render/start/reload and
+  capabilities are version-gated. Old/unknown binaries fail closed.
+- Strict validation rejects inapplicable credentials, bandwidth/flow/encryption,
+  non-boolean `udp`, control characters and oversized header/path/host/extra
+  values rather than dropping them.
 - Reload is serialized and validated with `mihomo -t`; node-only changes use
   `PUT /configs?force=false`, listener changes use `force=true`. After apply,
   version, production/probe listeners and the selected proxy are verified; the
@@ -90,21 +94,36 @@ Updated: 2026-12-06
   request; the Mihomo delay API is not used because v1.19.34 returns HTTP 200 on
   expected-status mismatch. Standby probes never change production selection.
 - Crash recovery restarts under the supervisor and rejects production during
-  readiness, so a cached Mihomo selection cannot silently resume.
+  readiness, so a cached Mihomo selection cannot silently resume. Readiness
+  resolves the current applied listener, re-tightens the `0600` socket and
+  verifies the pinned version on every spawn.
+- Reload rebuilds the redactor for the union of active and candidate credentials
+  before validation/apply, keeps it through rollback and narrows it on commit.
+- A fail-closed rejection that cannot be confirmed stops the core and returns a
+  joined typed error; the runtime lock is retained until child termination is
+  confirmed.
 - Logs/traffic streams are asynchronous and bounded; lifecycle events are
   bounded. Optional streams close visibly on failure; callers resnapshot.
 - Import boundary is enforced by `internal/boundarytest`: only the adapter,
   its tests and the future composition root (`cmd/kurcld`, `internal/app`,
   `internal/wiring`) may import `internal/core/mihomo`.
 - YAML dependency added: `gopkg.in/yaml.v3 v3.0.1`.
+- Independent review (`docs/reports/stage-2-review.md`) P0/P1/P2/P3 owned findings
+  were fixed; a real deterministic local Shadowsocks AEAD + controlled HTTPS
+  integration now verifies successful production routing, exact status, standby
+  isolation, no direct leak, listener-changing reload and restart after reload.
 
 ## Open concerns / limitations (Stage 2)
 
 - Real remote VLESS XHTTP/Hysteria2 interoperability is unverified (no
   credentials); parser support and local integration are not proof of working
   remote protocols.
-- VMess/Trojan/Shadowsocks/TUIC mappings are not runtime-tested. TUIC support
-  is a basic subset.
+- Shadowsocks is runtime-tested locally (`aes-256-gcm` AEAD, real pinned Mihomo).
+  VMess/Trojan/TUIC mappings are not runtime-tested; TUIC support is a basic
+  subset.
+- `ProbeFailureRejected` on scheduled production checks is still a normal
+  `ProbeResult`; whether scheduled checks should treat that as node-unhealthy or
+  a local-path error is a healthcheck-owned decision. Routed to the health agent.
 - Advanced XHTTP options, Hysteria2 `ports`/hop/realm and UDP ASSOCIATE are not
   supported; UDP is not advertised and `udp: true` is rejected.
 - Probe semantics use cold `GET` with exact status, not the delay API's `HEAD`

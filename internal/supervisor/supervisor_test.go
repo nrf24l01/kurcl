@@ -45,6 +45,10 @@ func TestSupervisorHelperProcess(t *testing.T) {
 		for {
 			time.Sleep(time.Hour)
 		}
+	case "output-exit":
+		fmt.Println("first-line")
+		fmt.Println("second-line")
+		os.Exit(0)
 	default:
 		fmt.Fprintln(os.Stderr, "unknown helper mode")
 		os.Exit(2)
@@ -321,6 +325,37 @@ func TestOutputRedactionAndLineBound(t *testing.T) {
 	}
 	if !strings.Contains(joined, "[redacted]") {
 		t.Fatalf("output did not apply redaction: %q", joined)
+	}
+	if err := sup.Stop(ctx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+}
+
+func TestTrailingOutputIsNotLostBeforeWait(t *testing.T) {
+	cfg := helperConfig(t, "output-exit")
+	lines := make(chan supervisor.OutputLine, 8)
+	cfg.Output = func(line supervisor.OutputLine) { lines <- line }
+	sup, err := supervisor.New(cfg)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sup.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	var seen []string
+	deadline := time.After(3 * time.Second)
+	for len(seen) < 2 {
+		select {
+		case line := <-lines:
+			seen = append(seen, line.Line)
+		case <-deadline:
+			t.Fatalf("trailing output = %v", seen)
+		}
+	}
+	if seen[0] != "first-line" || seen[1] != "second-line" {
+		t.Fatalf("trailing output = %v", seen)
 	}
 	if err := sup.Stop(ctx); err != nil {
 		t.Fatalf("Stop() error = %v", err)

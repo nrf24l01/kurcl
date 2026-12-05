@@ -2,6 +2,7 @@ package mihomo
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -308,6 +309,127 @@ func TestRenderRuntimeFailClosedAndStable(t *testing.T) {
 		if len(users) != 1 {
 			t.Fatalf("listener users = %v", users)
 		}
+	}
+}
+
+func TestShadowsocksRendersTypeSS(t *testing.T) {
+	ss := shadowsocksNode(t, "SS", "203.0.113.12")
+	proxy, err := buildProxy(ss)
+	if err != nil {
+		t.Fatalf("buildProxy() error = %v", err)
+	}
+	if proxy["type"] != "ss" {
+		t.Fatalf("proxy type = %v, want ss", proxy["type"])
+	}
+	data, err := renderRuntime(core.RuntimeConfig{
+		Nodes:    []node.Node{ss},
+		Listener: core.ListenerConfig{Socks5Address: "127.0.0.1:1080"},
+	}, renderOptions{
+		ControllerSocket: "/tmp/core.sock",
+		Secret:           "s",
+		ProbeListeners: map[node.ID]probeListener{
+			ss.ID: {Address: "127.0.0.1:39001", Username: "u", Password: "p"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("renderRuntime() error = %v", err)
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("yaml.Unmarshal() error = %v", err)
+	}
+	proxyDoc := doc["proxies"].([]any)[0].(map[string]any)
+	if proxyDoc["type"] != "ss" {
+		t.Fatalf("rendered proxy type = %v, want ss", proxyDoc["type"])
+	}
+}
+
+func TestRenderRejectsProbeProductionPortCollision(t *testing.T) {
+	a := baseVLESS(t, "A", "203.0.113.10", "/a")
+	_, err := renderRuntime(core.RuntimeConfig{
+		Nodes:    []node.Node{a},
+		Listener: core.ListenerConfig{Socks5Address: "127.0.0.1:39001"},
+	}, renderOptions{
+		ControllerSocket: "/tmp/core.sock",
+		Secret:           "s",
+		ProbeListeners: map[node.ID]probeListener{
+			a.ID: {Address: "127.0.0.1:39001", Username: "u", Password: "p"},
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "production SOCKS port") {
+		t.Fatalf("renderRuntime() error = %v, want production port collision", err)
+	}
+}
+
+func TestStrictApplicabilityAndBounds(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*node.Connection)
+		re     string
+	}{
+		{"vless password", func(c *node.Connection) { c.Credential.Password = "unexpected" }, "only uses a UUID"},
+		{"vless method", func(c *node.Connection) { c.Credential.Method = "aes-128-gcm" }, "only uses a UUID"},
+		{"vless username", func(c *node.Connection) { c.Credential.Username = "user" }, "username is not mapped"},
+		{"vless bandwidth", func(c *node.Connection) { c.ProtocolOptions.UpMbps = 10 }, "bandwidth"},
+		{"ss udp true", func(c *node.Connection) {
+			c.Protocol = node.ProtocolShadowsocks
+			c.Credential = node.Credential{Method: "aes-256-gcm", Password: "pw"}
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.Security = node.SecurityOptions{Mode: node.SecurityNone}
+			c.ProtocolOptions.Extra = map[string]string{"udp": "TRUE"}
+		}, "UDP ASSOCIATE"},
+		{"ss udp invalid", func(c *node.Connection) {
+			c.Protocol = node.ProtocolShadowsocks
+			c.Credential = node.Credential{Method: "aes-256-gcm", Password: "pw"}
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.Security = node.SecurityOptions{Mode: node.SecurityNone}
+			c.ProtocolOptions.Extra = map[string]string{"udp": "yes"}
+		}, "udp must be exactly"},
+		{"header other control", func(c *node.Connection) {
+			c.Transport.Headers = []node.Header{{Name: "X-Test", Value: "a\tb"}}
+		}, "control character"},
+		{"path control", func(c *node.Connection) { c.Transport.Path = "/ok\r" }, "control character"},
+		{"path relative", func(c *node.Connection) { c.Transport.Path = "relative" }, "must start with /"},
+		{"host space", func(c *node.Connection) { c.Transport.Host = "bad host" }, "valid host"},
+		{"server control", func(c *node.Connection) { c.Server = "bad\x01host" }, "control character"},
+		{"too many headers", func(c *node.Connection) {
+			headers := make([]node.Header, maxHeaderCount+1)
+			for i := range headers {
+				headers[i] = node.Header{Name: fmt.Sprintf("X-%d", i), Value: "v"}
+			}
+			c.Transport.Headers = headers
+		}, "too many transport headers"},
+		{"path too long", func(c *node.Connection) { c.Transport.Path = "/" + strings.Repeat("x", maxPathLength) }, "exceeds"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conn := baseVLESS(t, "A", "203.0.113.10", "/xhttp").Connection
+			tt.mutate(&conn)
+			n, err := node.New("A", conn)
+			if err != nil {
+				t.Fatalf("node.New() error = %v", err)
+			}
+			result := supportNode(n)
+			if result.Supported {
+				t.Fatalf("supportNode() = supported, want rejection")
+			}
+			if !strings.Contains(strings.ToLower(result.Reason), strings.ToLower(tt.re)) {
+				t.Fatalf("Reason = %q, want substring %q", result.Reason, tt.re)
+			}
+		})
+	}
+}
+
+func TestShadowsocksUDPFalseIsAccepted(t *testing.T) {
+	ss := shadowsocksNode(t, "SS", "203.0.113.12")
+	conn := ss.Connection
+	conn.ProtocolOptions.Extra = map[string]string{"udp": "false"}
+	ss, err := node.New("SS", conn)
+	if err != nil {
+		t.Fatalf("node.New() error = %v", err)
+	}
+	if result := supportNode(ss); !result.Supported {
+		t.Fatalf("supportNode(udp=false) = %+v", result)
 	}
 }
 

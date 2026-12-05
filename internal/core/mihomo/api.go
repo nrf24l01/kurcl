@@ -195,6 +195,7 @@ func (a *apiClient) stream(ctx context.Context, path string, query url.Values) (
 	}
 	if resp.StatusCode != http.StatusOK {
 		err := apiStatusError("stream", resp)
+		drainClose(resp)
 		cancel()
 		return nil, err
 	}

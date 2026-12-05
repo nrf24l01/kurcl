@@ -29,6 +29,9 @@ type Core struct {
 	listeners       map[node.ID]probeListener
 	selected        node.ID
 	version         string
+	binaryVersion   string
+	versionChecked  bool
+	versionErr      string
 	since           time.Time
 	watchFrom       time.Time
 	lastError       string
@@ -41,9 +44,16 @@ type Core struct {
 	watchCtx    context.Context
 	watchCancel context.CancelFunc
 	watchers    map[chan core.LifecycleEvent]struct{}
+	streams     int
 }
 
 var _ core.Core = (*Core)(nil)
+
+const (
+	maxProbeSamples      = 32
+	maxLifecycleWatchers = 32
+	maxStreams           = 32
+)
 
 // ID implements core.Core.
 func (c *Core) ID() string { return BackendID }
@@ -58,50 +68,58 @@ func (c *Core) Version(ctx context.Context) (string, error) {
 	if version != "" {
 		return version, nil
 	}
-	if !started || api == nil {
-		return "", core.NewError(core.ErrorKindNotReady, "mihomo.Version", nil, "core is not running")
+	if started && api != nil {
+		value, err := api.version(ctx)
+		if err != nil {
+			return "", err
+		}
+		if err := c.verifyVersion(value); err != nil {
+			return "", err
+		}
+		c.mu.Lock()
+		c.version = value
+		c.mu.Unlock()
+		return value, nil
 	}
-	value, err := api.version(ctx)
-	if err != nil {
+	if err := c.ensureVersion(ctx); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
-	c.version = value
+	version = c.binaryVersion
 	c.mu.Unlock()
-	return value, nil
+	return "v" + version, nil
 }
 
-// Capabilities implements core.Core with a truthful inventory.
+// Capabilities implements core.Core with a truthful, version-gated inventory.
 func (c *Core) Capabilities(ctx context.Context) (core.Capabilities, error) {
 	if err := ctx.Err(); err != nil {
 		return core.Capabilities{}, core.NewError(core.ErrorKindCanceled, "mihomo.Capabilities", err, "")
 	}
-	protocols := map[node.Protocol]core.ProtocolCapability{}
-	for _, protocol := range []node.Protocol{
-		node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan,
-		node.ProtocolHysteria2, node.ProtocolShadowsocks, node.ProtocolTUIC,
-	} {
-		protocols[protocol] = core.ProtocolCapability{Supported: true}
+	if err := c.ensureVersion(ctx); err != nil {
+		if core.IsKind(err, core.ErrorKindUnsupported) {
+			return unsupportedCapabilities(c.cfg.MaxNodes, err.Error()), nil
+		}
+		return core.Capabilities{}, err
 	}
-	return core.Capabilities{
-		Protocols: protocols,
-		Reload: core.ReloadCapability{
-			Supported:        true,
-			Atomic:           false,
-			DisruptsSessions: true,
-			Reason:           "Mihomo ApplyConfig is not transactional; Kurcl validates, verifies and rolls back best-effort",
-		},
-		Streams:      core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
-		Probe:        core.ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
-		Select:       true,
-		Reject:       core.RejectCapability{Supported: true, StopsListener: false},
-		UDPAssociate: false,
-		MaxNodes:     c.cfg.MaxNodes,
-	}, nil
+	return supportedCapabilities(c.cfg.MaxNodes), nil
 }
 
-// Supports implements core.Core.
-func (c *Core) Supports(n node.Node) core.SupportResult { return supportNode(n) }
+// Supports implements core.Core. Capability claims are version-gated: before
+// the pinned binary version has been verified, the adapter does not claim a
+// node is supported. Callers should Start or query Capabilities first.
+func (c *Core) Supports(n node.Node) core.SupportResult {
+	checked, versionErr := c.versionStatus()
+	if !checked {
+		return core.SupportResult{
+			Supported: false,
+			Reason:    "Mihomo binary version has not been verified; start the core or query capabilities first",
+		}
+	}
+	if versionErr != "" {
+		return core.SupportResult{Supported: false, Reason: versionErr}
+	}
+	return supportNode(n)
+}
 
 // Validate implements core.Core. It is side-effect free.
 func (c *Core) Validate(ctx context.Context, cfg core.RuntimeConfig) error {
@@ -167,12 +185,24 @@ func (c *Core) Select(ctx context.Context, id node.ID) error {
 	}
 	info, err := api.group(ctx, SelectGroup)
 	if err != nil {
+		if rejectErr := confirmReject(ctx, api); rejectErr != nil {
+			stopErr := c.failClosedAndStop("selection confirmation read failed and reject failed")
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Select",
+				errors.Join(err, rejectErr, stopErr),
+				"selection confirmation failed; fail-closed reject failed and the core was stopped")
+		}
 		return err
 	}
 	if info.Now != name {
-		_ = api.selectProxy(ctx, SelectGroup, RejectProxy)
-		return core.NewError(core.ErrorKindUnavailable, "mihomo.Select", nil,
+		mismatch := core.NewError(core.ErrorKindUnavailable, "mihomo.Select", nil,
 			fmt.Sprintf("selection confirmation mismatch: got %q, want %q", info.Now, name))
+		if rejectErr := confirmReject(ctx, api); rejectErr != nil {
+			stopErr := c.failClosedAndStop("selection confirmation mismatch and reject failed")
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Select",
+				errors.Join(mismatch, rejectErr, stopErr),
+				"selection confirmation mismatch; fail-closed reject failed and the core was stopped")
+		}
+		return mismatch
 	}
 	c.mu.Lock()
 	c.selected = id
@@ -220,7 +250,20 @@ func (c *Core) Selected(ctx context.Context) (core.Selection, error) {
 func (c *Core) Reject(ctx context.Context) error {
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
-	return c.rejectLocked(ctx)
+	err := c.rejectLocked(ctx)
+	if err == nil {
+		return nil
+	}
+	c.mu.Lock()
+	api := c.api
+	c.mu.Unlock()
+	if api == nil {
+		return err
+	}
+	stopErr := c.failClosedAndStop("production reject failed")
+	return core.NewError(core.ErrorKindUnavailable, "mihomo.Reject",
+		errors.Join(err, stopErr),
+		"production reject failed; core stopped to guarantee fail-closed behavior")
 }
 
 func (c *Core) rejectLocked(ctx context.Context) error {
@@ -252,6 +295,16 @@ func (c *Core) rejectLocked(ctx context.Context) error {
 func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
 	if err := req.Validate(); err != nil {
 		return core.ProbeResult{}, err
+	}
+	if req.Samples > maxProbeSamples {
+		return core.ProbeResult{}, core.NewError(core.ErrorKindInvalidConfig, "mihomo.Probe", nil,
+			fmt.Sprintf("sample count %d exceeds adapter limit %d", req.Samples, maxProbeSamples))
+	}
+	if req.VerifyProductionPath {
+		// Serialize the selection check, measurement and re-confirmation with
+		// Select/Reload/Reject so the result cannot describe a different node.
+		c.opMu.Lock()
+		defer c.opMu.Unlock()
 	}
 	c.mu.Lock()
 	ready := c.started && c.state.Ready()
@@ -291,7 +344,17 @@ func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResu
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return probeNode(probeCtx, req, opts), nil
+	result := probeNode(probeCtx, req, opts)
+	if req.VerifyProductionPath {
+		after, err := api.group(ctx, SelectGroup)
+		if err != nil {
+			return core.ProbeResult{}, err
+		}
+		if after.Now == "" || after.Now == RejectProxy || after.Now != proxyName(req.NodeID) {
+			return rejectedProbe(req, "production selection changed during probe"), nil
+		}
+	}
+	return result, nil
 }
 
 func rejectedProbe(req core.ProbeRequest, reason string) core.ProbeResult {

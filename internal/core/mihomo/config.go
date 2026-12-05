@@ -36,6 +36,7 @@ type Config struct {
 
 	ControllerSecret string
 	MaxNodes         int
+	RequiredVersion  string
 
 	StartTimeout   time.Duration
 	StopTimeout    time.Duration
@@ -88,6 +89,9 @@ func (c Config) withDefaults() Config {
 	if c.ControllerSecret == "" {
 		c.ControllerSecret = randomSecret()
 	}
+	if c.RequiredVersion == "" {
+		c.RequiredVersion = defaultRequiredVersion
+	}
 	return c
 }
 
@@ -101,6 +105,10 @@ func New(cfg Config) (*Core, error) {
 		return nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.New", nil, "runtime directory must be absolute")
 	}
 	cfg = cfg.withDefaults()
+	if _, ok := normalizeVersion(cfg.RequiredVersion); !ok {
+		return nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.New", nil,
+			"required version must be a semantic version")
+	}
 	return &Core{
 		cfg:      cfg,
 		log:      cfg.Logger,

@@ -54,7 +54,8 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 	members = append(members, RejectProxy)
 	listeners := make([]map[string]any, 0, len(cfg.Nodes))
 	seenIDs := make(map[node.ID]bool, len(cfg.Nodes))
-	seenPorts := make(map[int]bool, len(cfg.Nodes))
+	seenPorts := make(map[int]bool, len(cfg.Nodes)+1)
+	seenPorts[port] = true
 	sorted := append([]node.Node(nil), cfg.Nodes...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	for _, n := range sorted {
@@ -78,6 +79,9 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 			return nil, fmt.Errorf("mihomo: probe listener for %s: %w", n.ID, err)
 		}
 		if seenPorts[listenPort] {
+			if listenPort == port {
+				return nil, fmt.Errorf("mihomo: probe listener for %s collides with the production SOCKS port %d", n.ID, port)
+			}
 			return nil, fmt.Errorf("mihomo: duplicate probe port %d", listenPort)
 		}
 		seenPorts[listenPort] = true
