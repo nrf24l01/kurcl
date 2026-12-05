@@ -1,0 +1,515 @@
+package healthcheck
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/Technik12345/kurcl/internal/selector"
+)
+
+// Runner performs one connectivity cycle and one ping measurement for a node.
+// *Checker implements Runner.
+type Runner interface {
+	CheckConnectivity(ctx context.Context, n node.Node, generation uint64) (ConnectivityOutcome, error)
+	CheckPing(ctx context.Context, n node.Node, generation uint64) (PingOutcome, error)
+}
+
+// ProductionRunner is an optional Runner capability used for the active node.
+// *Checker implements it by probing through the confirmed production path.
+type ProductionRunner interface {
+	CheckConnectivityProduction(ctx context.Context, n node.Node, generation uint64) (ConnectivityOutcome, error)
+}
+
+// Observer receives completed connectivity cycles. It must not block; slow
+// observers delay scheduler workers but never overlap checks for one node.
+type Observer interface {
+	ObserveCycle(ctx context.Context, result CycleResult)
+}
+
+// ObserverFunc adapts a function to Observer.
+type ObserverFunc func(context.Context, CycleResult)
+
+// ObserveCycle implements Observer.
+func (f ObserverFunc) ObserveCycle(ctx context.Context, result CycleResult) { f(ctx, result) }
+
+// CycleResult is one completed connectivity cycle plus its optional ping.
+type CycleResult struct {
+	NodeID              node.ID
+	Generation          uint64
+	Status              selector.HealthStatus
+	PrimaryOK           bool
+	FallbackOK          bool
+	At                  time.Time
+	Ping                PingOutcome
+	ConsecutiveFailures int
+	ThresholdReached    bool
+	Failure             string
+}
+
+// Update replaces the node set and active node. Priority may list failover
+// candidates that must be checked before ordinary standby nodes. Every update
+// advances the scheduler generation and cancels obsolete in-flight work.
+type Update struct {
+	Nodes    []node.Node
+	Active   node.ID
+	Priority []node.ID
+}
+
+type generationSetter interface{ SetGeneration(uint64) }
+type staleMarker interface{ MarkStale() }
+
+type schedNode struct {
+	node    node.Node
+	nextDue time.Time
+	queued  bool
+}
+
+type schedJob struct {
+	id         node.ID
+	node       node.Node
+	generation uint64
+	priority   bool
+	production bool
+}
+
+type runningCheck struct {
+	cancel     context.CancelFunc
+	generation uint64
+}
+
+// Scheduler runs bounded, priority-aware per-node health checks. The active
+// node is checked first; standby nodes are bounded by a small queue and a
+// global concurrency limit. A node never has more than one check in flight.
+type Scheduler struct {
+	cfg      Config
+	runner   Runner
+	observer Observer
+	clock    Clock
+
+	generationAware generationSetter
+	staleAware      staleMarker
+
+	mu           sync.Mutex
+	generation   uint64
+	nodes        map[node.ID]*schedNode
+	active       node.ID
+	priority     map[node.ID]struct{}
+	queue        []schedJob
+	queueCap     int
+	running      map[node.ID]*runningCheck
+	runningCount int
+	lastTick     time.Time
+	wakeCh       chan struct{}
+
+	ctx     context.Context
+	cancel  context.CancelFunc
+	started bool
+}
+
+// NewScheduler constructs a scheduler. A nil observer discards results.
+func NewScheduler(cfg Config, runner Runner, observer Observer, clock Clock) (*Scheduler, error) {
+	if runner == nil {
+		return nil, core.NewError(core.ErrorKindInvalidConfig, "healthcheck.NewScheduler", nil, "runner is required")
+	}
+	cfg = cfg.withDefaults()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if clock == nil {
+		clock = RealClock{}
+	}
+	if observer == nil {
+		observer = ObserverFunc(func(context.Context, CycleResult) {})
+	}
+	queueCap := cfg.Concurrency * 2
+	if queueCap < 1 {
+		queueCap = 1
+	}
+	s := &Scheduler{
+		cfg:      cfg,
+		runner:   runner,
+		observer: observer,
+		clock:    clock,
+		nodes:    make(map[node.ID]*schedNode),
+		priority: make(map[node.ID]struct{}),
+		queueCap: queueCap,
+		running:  make(map[node.ID]*runningCheck),
+		wakeCh:   make(chan struct{}, 1),
+	}
+	if setter, ok := runner.(generationSetter); ok {
+		s.generationAware = setter
+	}
+	if marker, ok := runner.(staleMarker); ok {
+		s.staleAware = marker
+	}
+	return s, nil
+}
+
+// Generation returns the current scheduler revision.
+func (s *Scheduler) Generation() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.generation
+}
+
+// Update replaces the scheduled node set, advances the generation and cancels
+// in-flight work. Active, failover-priority and newly added nodes are scheduled
+// immediately; existing standby nodes keep their next due time. The bounded
+// queue and priority prevent an unbounded probe burst.
+func (s *Scheduler) Update(update Update) uint64 {
+	now := s.clock.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.detectSuspendLocked(now)
+	s.generation++
+	if s.generationAware != nil {
+		s.generationAware.SetGeneration(s.generation)
+	}
+	s.active = update.Active
+	priority := make(map[node.ID]struct{}, len(update.Priority)+1)
+	if update.Active != "" {
+		priority[update.Active] = struct{}{}
+	}
+	for _, id := range update.Priority {
+		priority[id] = struct{}{}
+	}
+	s.priority = priority
+	for _, running := range s.running {
+		running.cancel()
+	}
+	s.queue = nil
+
+	nodes := make(map[node.ID]*schedNode, len(update.Nodes))
+	for _, n := range update.Nodes {
+		nextDue := now
+		if previous, ok := s.nodes[n.ID]; ok {
+			nextDue = previous.nextDue
+			if nextDue.Before(now) {
+				nextDue = now
+			}
+		}
+		if s.priorityLocked(n.ID) {
+			nextDue = now
+		}
+		nodes[n.ID] = &schedNode{node: n, nextDue: nextDue}
+	}
+	s.nodes = nodes
+	s.lastTick = now
+	s.wakeLocked()
+	return s.generation
+}
+
+// Run executes the scheduler until ctx is canceled or Stop is called.
+func (s *Scheduler) Run(ctx context.Context) error {
+	s.mu.Lock()
+	if s.started {
+		s.mu.Unlock()
+		return core.NewError(core.ErrorKindUnavailable, "healthcheck.Scheduler.Run", nil, "scheduler is already running")
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.ctx = runCtx
+	s.cancel = cancel
+	s.started = true
+	s.lastTick = s.clock.Now()
+	s.mu.Unlock()
+
+	defer func() {
+		cancel()
+		s.mu.Lock()
+		s.started = false
+		s.ctx = nil
+		s.cancel = nil
+		s.mu.Unlock()
+	}()
+
+	for {
+		now := s.clock.Now()
+		s.dispatch(now)
+
+		s.mu.Lock()
+		wait := s.nextWaitLocked(now)
+		s.mu.Unlock()
+
+		timer := s.clock.NewTimer(wait)
+		// The clock may have advanced while the timer was being created (fake
+		// clocks jump instantly; real suspend/resume also jumps). Recompute so a
+		// timer based on a stale "now" cannot hide due work.
+		s.mu.Lock()
+		recheck := s.nextWaitLocked(s.clock.Now())
+		s.mu.Unlock()
+		if recheck < wait {
+			timer.Stop()
+			continue
+		}
+		select {
+		case <-runCtx.Done():
+			timer.Stop()
+			return nil
+		case <-s.wakeCh:
+			timer.Stop()
+		case <-timer.C():
+		}
+	}
+}
+
+// Stop cancels a running scheduler. It is safe to call more than once.
+func (s *Scheduler) Stop() {
+	s.mu.Lock()
+	cancel := s.cancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (s *Scheduler) dispatch(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.detectSuspendLocked(now)
+	if len(s.nodes) == 0 {
+		s.lastTick = now
+		return
+	}
+
+	var due []*schedNode
+	for _, state := range s.nodes {
+		if state.queued {
+			continue
+		}
+		if _, running := s.running[state.node.ID]; running {
+			continue
+		}
+		if state.nextDue.After(now) {
+			continue
+		}
+		due = append(due, state)
+	}
+	sort.Slice(due, func(i, j int) bool {
+		leftActive := s.priorityLocked(due[i].node.ID)
+		rightActive := s.priorityLocked(due[j].node.ID)
+		if leftActive != rightActive {
+			return leftActive
+		}
+		if !due[i].nextDue.Equal(due[j].nextDue) {
+			return due[i].nextDue.Before(due[j].nextDue)
+		}
+		return due[i].node.ID < due[j].node.ID
+	})
+
+	for _, state := range due {
+		if len(s.queue) >= s.queueCap {
+			if !s.priorityLocked(state.node.ID) || !s.evictStandbyLocked() {
+				continue
+			}
+		}
+		s.queue = append(s.queue, schedJob{
+			id:         state.node.ID,
+			node:       state.node,
+			generation: s.generation,
+			priority:   s.priorityLocked(state.node.ID),
+			production: state.node.ID == s.active,
+		})
+		state.queued = true
+	}
+
+	for s.runningCount < s.cfg.Concurrency && len(s.queue) > 0 {
+		sort.SliceStable(s.queue, func(i, j int) bool {
+			if s.queue[i].priority != s.queue[j].priority {
+				return s.queue[i].priority
+			}
+			return s.queue[i].id < s.queue[j].id
+		})
+		job := s.queue[0]
+		s.queue = s.queue[1:]
+
+		state, ok := s.nodes[job.id]
+		if !ok {
+			continue
+		}
+		state.queued = false
+		if _, running := s.running[job.id]; running {
+			continue
+		}
+		base := s.ctx
+		if base == nil {
+			base = context.Background()
+		}
+		runCtx, cancel := context.WithCancel(base)
+		running := &runningCheck{cancel: cancel, generation: job.generation}
+		s.running[job.id] = running
+		s.runningCount++
+		go s.runJob(runCtx, job, running)
+	}
+	s.lastTick = now
+}
+
+func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCheck) {
+	defer s.finishJob(job, running)
+
+	var outcome ConnectivityOutcome
+	var err error
+	if job.production {
+		if production, ok := s.runner.(ProductionRunner); ok {
+			outcome, err = production.CheckConnectivityProduction(ctx, job.node, job.generation)
+		} else {
+			outcome, err = s.runner.CheckConnectivity(ctx, job.node, job.generation)
+		}
+	} else {
+		outcome, err = s.runner.CheckConnectivity(ctx, job.node, job.generation)
+	}
+	if err != nil || !outcome.Completed || outcome.Stale || ctx.Err() != nil {
+		return
+	}
+	ping := PingOutcome{NodeID: job.id, Generation: job.generation}
+	// Connectivity failures must reach the observer promptly. Ping is
+	// background/display data and must not delay failover; ProbeCandidate also
+	// skips ping for an unhealthy candidate.
+	if outcome.Status != selector.HealthUnhealthy {
+		ping, _ = s.runner.CheckPing(ctx, job.node, job.generation)
+		if ctx.Err() != nil {
+			return
+		}
+	}
+
+	s.mu.Lock()
+	current := s.generation == job.generation && s.nodes[job.id] != nil
+	s.mu.Unlock()
+	if !current {
+		return
+	}
+
+	result := CycleResult{
+		NodeID:              outcome.NodeID,
+		Generation:          job.generation,
+		Status:              outcome.Status,
+		PrimaryOK:           outcome.PrimaryOK,
+		FallbackOK:          outcome.FallbackOK,
+		At:                  outcome.At,
+		Ping:                ping,
+		ConsecutiveFailures: outcome.ConsecutiveFailures,
+		ThresholdReached:    outcome.ThresholdReached,
+		Failure:             outcome.Failure,
+	}
+	if result.At.IsZero() {
+		result.At = s.clock.Now()
+	}
+	s.observer.ObserveCycle(ctx, result)
+}
+
+func (s *Scheduler) finishJob(job schedJob, running *runningCheck) {
+	s.mu.Lock()
+	if current, ok := s.running[job.id]; ok && current == running {
+		delete(s.running, job.id)
+		s.runningCount--
+	}
+	if s.generation == job.generation {
+		if state, ok := s.nodes[job.id]; ok {
+			state.nextDue = s.clock.Now().Add(s.intervalLocked(job.id))
+		}
+	}
+	s.wakeLocked()
+	s.mu.Unlock()
+}
+
+func (s *Scheduler) detectSuspendLocked(now time.Time) {
+	if s.lastTick.IsZero() {
+		s.lastTick = now
+		return
+	}
+	gap := now.Sub(s.lastTick)
+	if gap < 0 {
+		s.invalidateLocked(now)
+		return
+	}
+	threshold := s.cfg.MaxResultAge
+	if minimum := 3 * s.cfg.ActiveInterval; minimum > threshold {
+		threshold = minimum
+	}
+	if gap > threshold {
+		s.invalidateLocked(now)
+	}
+}
+
+func (s *Scheduler) invalidateLocked(now time.Time) {
+	s.generation++
+	if s.generationAware != nil {
+		s.generationAware.SetGeneration(s.generation)
+	}
+	if s.staleAware != nil {
+		s.staleAware.MarkStale()
+	}
+	for _, running := range s.running {
+		running.cancel()
+	}
+	s.queue = nil
+	for _, state := range s.nodes {
+		state.queued = false
+		state.nextDue = now
+	}
+}
+
+func (s *Scheduler) evictStandbyLocked() bool {
+	for i := len(s.queue) - 1; i >= 0; i-- {
+		if s.queue[i].priority {
+			continue
+		}
+		job := s.queue[i]
+		s.queue = append(s.queue[:i], s.queue[i+1:]...)
+		if state, ok := s.nodes[job.id]; ok {
+			state.queued = false
+		}
+		return true
+	}
+	return false
+}
+
+func (s *Scheduler) intervalLocked(id node.ID) time.Duration {
+	if s.priorityLocked(id) {
+		return s.cfg.ActiveInterval
+	}
+	return s.cfg.StandbyInterval
+}
+
+func (s *Scheduler) priorityLocked(id node.ID) bool {
+	_, ok := s.priority[id]
+	return ok
+}
+
+func (s *Scheduler) nextWaitLocked(now time.Time) time.Duration {
+	if len(s.queue) >= s.queueCap {
+		return s.cfg.ActiveInterval
+	}
+	next := time.Duration(-1)
+	for _, state := range s.nodes {
+		if state.queued {
+			continue
+		}
+		if _, running := s.running[state.node.ID]; running {
+			continue
+		}
+		wait := state.nextDue.Sub(now)
+		if wait < 0 {
+			wait = 0
+		}
+		if next < 0 || wait < next {
+			next = wait
+		}
+	}
+	if next < 0 {
+		return s.cfg.StandbyInterval
+	}
+	return next
+}
+
+func (s *Scheduler) wakeLocked() {
+	select {
+	case s.wakeCh <- struct{}{}:
+	default:
+	}
+}
