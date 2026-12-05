@@ -300,6 +300,47 @@ protoc ... exit 0 (committed bindings reproducible; checksums unchanged)
 `internal/core/mihomo` tree and all other current `internal/`, `pkg/` and `cmd/`
 packages; it passed and did not report any adapter-boundary violation.
 
+## Probe-fault classification (healthcheck-review P1-4, 2026-12-06)
+
+Cross-layer contract: `docs/reports/selector-fault-contract.md`.
+
+- Added `selector.ProbeFailureClass` + exported `ClassifyProbeError`.
+- Added optional `selector.NodeFailureClassifier` (`NodeFailure() bool`) that a
+  `Prober` error may implement. `*healthcheck.Fault` will return `false` (health
+  worker change); true means a real remote node failure and permits cooldown.
+- Neutral typed core errors (`not_ready`, `unavailable`, `unsupported`, `rejected`,
+  `no_selection`, `not_found`, `invalid_config`, `internal`, `timeout`) and
+  cancellation/deadline classify as backend/canceled, never node failure.
+- Probe phase now aborts the whole round on a backend or canceled fault:
+  fail-closed reject, no cooldowns, `Outcome.State == OutcomeBackendFault` (backend)
+  and a typed error chain preserved for the daemon. `OutcomeNoAvailableNodes` is
+  reserved for real node failures.
+- Remote dual failure reported as `CandidateProbe{Connectivity: HealthUnhealthy}`
+  still cools down; a node-failure-marked probe error still cools down.
+- Existing apply/verify error handling is unchanged (verification failure cools
+  down; cancellation/deadline during apply/verify does not).
+- Regression tests: `TestProbeBackendFaultAbortsRoundWithoutCooldown`,
+  `TestProbeBackendFaultDoesNotCooldownAlreadyFailedNode`,
+  `TestProbeNodeFailureErrorCoolsDownAndContinues`,
+  `TestProbeCanceledErrorDoesNotCooldownOrPublish`,
+  `TestRemoteDualFailureStillCoolsDown`, `TestClassifyProbeError`.
+
+Verification (scoped, concurrent healthcheck WIP excluded):
+
+```text
+$ go test -count=1 ./internal/selector
+ok  	github.com/Technik12345/kurcl/internal/selector	0.300s
+
+$ go test -race -count=1 ./internal/selector
+ok  	github.com/Technik12345/kurcl/internal/selector	1.323s
+
+$ go vet ./internal/selector
+exit 0 (no output)
+
+$ go build ./internal/selector
+exit 0
+```
+
 ## Known limitations / concerns
 
 - No Mihomo or other real core exists yet; protocol interoperability is unverified.

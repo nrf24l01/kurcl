@@ -40,6 +40,12 @@ Updated: 2026-12-06
   candidates. `Config.SelectionTimeout` bounds probe + apply + verify end-to-end.
 - Cooldowns: exponential from initial (30s default) to maximum (5m default); successful
   verified selection clears that node's cooldown.
+- Probe-fault classification (`docs/reports/selector-fault-contract.md`): remote node
+  failure is `CandidateProbe` data; Go `Prober` errors are local/control-plane faults
+  unless they implement `NodeFailure() bool == true`. Backend/canceled probe faults
+  abort the round fail-closed without cooldowns (`OutcomeBackendFault`), while remote
+  dual failure and node-marked errors still cool down. `healthcheck.Fault` must return
+  `NodeFailure() == false`; bounded retry stays a daemon responsibility.
 - Proto wire package: `kurcl.v1`; generated bindings committed under `api/gen/kurcl/v1`.
 - Backend research (`docs/reports/backend-research.md`) is preserved. It was read to
   shape future Stage 2 constraints only; Stage 1 added no Mihomo code or adapter

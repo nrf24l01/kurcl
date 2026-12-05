@@ -378,20 +378,36 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 	}
 
 	candidatesWithFreshProbes := make([]probeOutcome, 0, len(probes))
+	skippedReasons := make(map[node.ID]string)
+	faultReasons := make(map[node.ID]string)
+	nodeFailures := make([]node.ID, 0)
+	var backendFault error
+	var canceledFault error
 	for _, probe := range probes {
 		if probe.incomplete {
 			reason := "selection round deadline reached before probe completed"
 			if probe.notStarted {
 				reason = "not probed before selection round deadline"
 			}
-			attempts = append(attempts, Attempt{
-				NodeID: probe.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
-			})
+			skippedReasons[probe.node.ID] = reason
 			continue
 		}
 		if probe.err != nil {
-			attempts = append(attempts, Attempt{NodeID: probe.node.ID, Stage: AttemptProbe, Reason: probe.err.Error()})
-			s.cooldown(probe.node.ID)
+			switch ClassifyProbeError(probe.err) {
+			case ProbeFailureNode:
+				nodeFailures = append(nodeFailures, probe.node.ID)
+				faultReasons[probe.node.ID] = probe.err.Error()
+			case ProbeFailureCanceled:
+				if canceledFault == nil {
+					canceledFault = probe.err
+				}
+				faultReasons[probe.node.ID] = probe.err.Error()
+			default: // ProbeFailureBackend
+				if backendFault == nil {
+					backendFault = probe.err
+				}
+				faultReasons[probe.node.ID] = probe.err.Error()
+			}
 			continue
 		}
 		switch probe.probe.Connectivity {
@@ -402,9 +418,61 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 			if reason == "" {
 				reason = "probe unhealthy"
 			}
-			attempts = append(attempts, Attempt{NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason})
-			s.cooldown(probe.node.ID)
+			nodeFailures = append(nodeFailures, probe.node.ID)
+			faultReasons[probe.node.ID] = reason
 		}
+	}
+
+	// A backend or cancellation fault invalidates the whole round: no candidate
+	// is selected and no candidate is cooled down. This prevents a control-plane
+	// fault from masquerading as ordinary "all nodes down".
+	if backendFault != nil || canceledFault != nil {
+		abortedReason := "selection round aborted by backend fault"
+		if backendFault == nil {
+			abortedReason = "selection round aborted by cancellation"
+		}
+		for _, probe := range probes {
+			if reason, ok := skippedReasons[probe.node.ID]; ok {
+				attempts = append(attempts, Attempt{
+					NodeID: probe.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
+				})
+				continue
+			}
+			if reason, ok := faultReasons[probe.node.ID]; ok {
+				attempts = append(attempts, Attempt{
+					NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason, Incomplete: true,
+				})
+				continue
+			}
+			attempts = append(attempts, Attempt{
+				NodeID: probe.node.ID, Stage: AttemptAborted, Reason: abortedReason,
+			})
+		}
+		outcome.Attempts = attempts
+		outcome.FailClosed = true
+		_ = s.rejectBounded(roundCtx)
+		if backendFault != nil {
+			outcome.State = OutcomeBackendFault
+			return outcome, fmt.Errorf("selector.Connect: probe backend fault: %w", backendFault)
+		}
+		outcome.Incomplete = true
+		outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+		return outcome, contextError("selector.Connect", context.Canceled)
+	}
+
+	for _, probe := range probes {
+		if reason, ok := skippedReasons[probe.node.ID]; ok {
+			attempts = append(attempts, Attempt{
+				NodeID: probe.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
+			})
+			continue
+		}
+		if reason, ok := faultReasons[probe.node.ID]; ok {
+			attempts = append(attempts, Attempt{NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason})
+		}
+	}
+	for _, id := range nodeFailures {
+		s.cooldown(id)
 	}
 	outcome.Attempts = attempts
 
@@ -667,7 +735,7 @@ collect:
 		select {
 		case outcome := <-results:
 			if !got[outcome.index] {
-				if outcome.err != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
+				if outcome.err != nil && roundCtx.Err() != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
 					outcome.incomplete = true
 				}
 				got[outcome.index] = true
@@ -685,7 +753,7 @@ collect:
 			select {
 			case outcome := <-results:
 				if !got[outcome.index] {
-					if outcome.err != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
+					if outcome.err != nil && roundCtx.Err() != nil && errors.Is(outcome.err, context.DeadlineExceeded) {
 						outcome.incomplete = true
 					}
 					got[outcome.index] = true

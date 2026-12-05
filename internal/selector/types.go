@@ -64,6 +64,12 @@ type OutcomeState string
 const (
 	OutcomeConnected        OutcomeState = "connected"
 	OutcomeNoAvailableNodes OutcomeState = "no_available_nodes"
+	// OutcomeBackendFault means probing hit a local/control-plane fault (core
+	// unavailable/not ready/unsupported, production path rejected, cancellation
+	// or deadline). No candidate was selected or cooled down. The returned error
+	// preserves the typed chain so the daemon can handle a core fault explicitly
+	// instead of reporting ordinary NO_AVAILABLE_NODES.
+	OutcomeBackendFault OutcomeState = "backend_fault"
 )
 
 // AttemptStage identifies where a candidate failed or succeeded.
@@ -78,7 +84,36 @@ const (
 	// AttemptSkipped means the candidate was not probed or did not complete
 	// before the selection round deadline. It is not a node failure.
 	AttemptSkipped AttemptStage = "skipped"
+	// AttemptAborted means the round was aborted by a backend/canceled probe
+	// fault before this candidate was applied. It is not a node failure.
+	AttemptAborted AttemptStage = "aborted"
 )
+
+// ProbeFailureClass classifies a Prober error. Remote node health is reported as
+// CandidateProbe data; the Go error is reserved for local/control-plane faults.
+type ProbeFailureClass string
+
+const (
+	// ProbeFailureNone means no error.
+	ProbeFailureNone ProbeFailureClass = ""
+	// ProbeFailureNode means a real remote node failure; the node may be cooled
+	// down and the round may continue with other candidates.
+	ProbeFailureNode ProbeFailureClass = "node"
+	// ProbeFailureBackend means a core/control-plane fault; the round is aborted
+	// and no candidate is cooled down.
+	ProbeFailureBackend ProbeFailureClass = "backend"
+	// ProbeFailureCanceled means cancellation or deadline; the round is aborted
+	// without cooling down a candidate.
+	ProbeFailureCanceled ProbeFailureClass = "canceled"
+)
+
+// NodeFailureClassifier is an optional interface a Prober error may implement to
+// declare whether it is a real remote node failure. It is authoritative when
+// present: true cools down the node; false aborts the round as a backend fault.
+type NodeFailureClassifier interface {
+	error
+	NodeFailure() bool
+}
 
 // Attempt records a candidate's selection-round outcome.
 type Attempt struct {
