@@ -1,0 +1,325 @@
+# Stage 2 Report — Mihomo adapter and generic supervisor
+
+Date: 2026-12-05
+Status: **Stage 2 complete** (TASK §17 item 2). The Kurcl MVP is **not** complete.
+
+## Scope delivered
+
+- `internal/supervisor`: generic, backend-neutral subprocess supervisor.
+  - Start/stop with process-group termination (`SIGTERM`, then `SIGKILL` after a
+    configurable timeout), readiness callback, bounded exponential restart
+    backoff, backoff reset after sustained uptime, bounded/redacted stdout/stderr
+    handling, lifecycle events and non-blocking delivery.
+  - No Mihomo YAML, controller URLs, proxy groups or protocol knowledge.
+- `internal/core/mihomo`: production Mihomo adapter behind `core.Core`.
+  - Strict typed YAML rendering from normalized nodes; no provider rules,
+    scripts, external listeners, proxy providers, includes or controller
+    settings from subscriptions.
+  - Private runtime directory (`0700`), Unix controller socket, public
+    controller/TLS/pipe/UI/DoH listeners disabled, random controller secret,
+    lock-file singleton, stale-socket handling.
+  - Fail-closed production selector: `REJECT` first and `default-selected`,
+    `MATCH,KURCL` only, no `DIRECT`.
+  - Stable internal proxy names (`k_<node-id>`), stable select group `KURCL`.
+  - Strict option allowlist and actionable rejection for unsupported or
+    security-affecting fields; no silent dropping.
+  - Config validation with `mihomo -t`, atomic candidate file replacement,
+    serialized mutations, apply/verify/rollback on reload.
+  - Pre-provisioned node-bound loopback SOCKS listeners with per-node random
+    credentials for exact-status, TLS-verified cold probes; standby probes never
+    change production selection.
+  - Readiness includes controller `/version`, fail-closed rejection, production
+    SOCKS handshake and probe-listener handshakes.
+  - Crash recovery: supervisor restarts; readiness rejects before reporting
+    ready, so a cached selection cannot silently resume.
+  - Optional logs/traffic streams and bounded lifecycle events; unsupported or
+    failed streams close visibly.
+- `internal/boundarytest`: import-boundary scan proving that no non-test package
+  outside the adapter/composition paths imports `internal/core/mihomo`.
+- `go.mod`/`go.sum`: added `gopkg.in/yaml.v3 v3.0.1` as a direct dependency.
+- No neutral `internal/core` contract, selector, fake-core, node or protobuf
+  change was made in Stage 2.
+
+Explicitly **not** implemented in Stage 2: storage, subscription parsers/refresh,
+health-check scheduler, daemon reconciliation, gRPC server/client, CLI, TUI,
+systemd/install assets and the composition root. No MVP claim is made.
+
+## Public APIs
+
+### `internal/supervisor`
+
+`Config` (name, path, args, env, dir, backoff bounds/factor/reset, stop/readiness
+timeouts, `Ready`, `Output`, `Redact`, line/queue bounds, logger), `New`,
+`Supervisor.Start`, `Stop`, `Done`, `Events`, `PID`, `Running`,
+`DroppedOutput`; `Event`/`EventType` (`starting`, `ready`, `exited`,
+`restarting`, `stopped`, `error`), `OutputLine`, `Stream` (`stdout`, `stderr`).
+
+Semantics: events/output are bounded and may drop; consumers resnapshot after
+gaps. `Start` blocks until the first readiness success or context end. `Stop` is
+idempotent and safe after a failed `Start`.
+
+### `internal/core/mihomo`
+
+Constants: `BackendID = "mihomo"`, `SelectGroup = "KURCL"`,
+`RejectProxy = "REJECT"`.
+
+`Config` (binary path, private runtime dir, logger, log level, controller
+secret, max nodes, start/stop/API/probe timeouts, backoff settings, optional
+test-only target root CAs), `New`, `Factory` (implements `core.Factory`),
+`DefaultRuntimeDir`.
+
+`Core` implements every `core.Core` method: `ID`, `Version`, `Capabilities`,
+`Supports`, `Validate`, `Start`, `Stop`, `Reload`, `Status`, `Select`, `Selected`,
+`Reject`, `Probe`, `WatchTraffic`, `WatchLogs`, `WatchLifecycle`.
+
+Capability inventory is truthful: VLESS, VMess, Trojan, Hysteria2, Shadowsocks
+and TUIC protocol entries; reload supported but **not atomic** and may disrupt
+sessions; logs/traffic/lifecycle streams supported; exact-status and latency
+probes supported; select/reject supported; UDP ASSOCIATE **not** advertised;
+max nodes 128 by default.
+
+## Implementation decisions and semantics
+
+### Private runtime and controller
+
+- Runtime directory is created/verified as a real directory with mode `0700`;
+  symlinks are rejected.
+- Mihomo chmods its Unix controller socket to `0666`; Kurcl tightens it to
+  `0600` after readiness and verifies the parent is `0700`. This was verified
+  against the pinned executable.
+- `external-controller`, `external-controller-tls`,
+  `external-controller-pipe`, `external-ui` and `external-doh-server` are
+  explicitly empty. Only `external-controller-unix` is set.
+- A per-user lock file prevents two cores from owning the same runtime
+  directory. An existing live controller socket causes `Start` to fail; a stale
+  socket is removed.
+- `profile.store-selected: true` is used, but every start/restart/reload
+  explicitly rejects or verifies the selection.
+
+### Fail-closed production route
+
+- `proxy-groups` contains exactly one `select` group, `KURCL`.
+- `proxies[0]` and `default-selected` are `REJECT`; `DIRECT` is never a member.
+- `rules` is exactly `MATCH,KURCL`.
+- Startup readiness performs `PUT /proxies/KURCL {"name":"REJECT"}` and confirms
+  `now == REJECT` **before** probing the production listener. After a crash the
+  same readiness path prevents a cached selection from being reported ready.
+
+### Strict option handling
+
+- Supported transports: `tcp`, `ws`, `grpc`, `xhttp` (VLESS/VMess/Trojan as
+  applicable). HTTP/H2/QUIC/KCP and unverified combinations are rejected.
+- Unsupported/unknown `ProtocolOptions.Extra` keys are rejected with the option
+  name and protocol. Advanced XHTTP fields (`download-settings`, padding,
+  reuse/session settings), Hysteria2 `ports`/hop/realm, TUIC options not mapped
+  and unknown security fields are rejected rather than dropped.
+- Security constraints are enforced: REALITY only for VLESS with a public key;
+  REALITY cannot disable certificate verification; TLS/REALITY settings cannot
+  be attached to `security: none`; h3 ALPN only with XHTTP and not with REALITY;
+  `skip-cert-verify` is preserved only as an explicit node setting and surfaced
+  as a warning.
+- Transport headers reject control characters, invalid token names, duplicates
+  and oversized values. Node display names never appear in rendered YAML.
+
+### Reload, rollback and verification
+
+- `Reload` is serialized with `Start`/`Stop`/`Select`/`Reject`.
+- Candidate YAML is written to `runtime.next.yaml` (`0600`) and validated with
+  `mihomo -t -d <dir> -f runtime.next.yaml` before any controller mutation.
+- If the active node is removed/changed, production is rejected before apply.
+- Node-only changes use `PUT /configs?force=false`; a changed SOCKS address uses
+  `force=true` (documented listener gap).
+- After apply, Kurcl verifies `/version`, the production SOCKS handshake, every
+  probe listener handshake and `GET /proxies/KURCL`. It restores the intended
+  selection or rejects an unknown selection.
+- On any post-apply failure, Kurcl reloads the last successful
+  `runtime.yaml` with `force=true`, verifies it, restores the prior selection or
+  rejects, and reports a typed error. Rollback is best-effort because Mihomo's
+  `ApplyConfig` is not transactional; if rollback fails, state becomes
+  `CORE_ERROR` and production is rejected.
+- `runtime.next.yaml` is atomically renamed over `runtime.yaml` only after all
+  verification succeeds.
+
+### Probes
+
+- One private loopback SOCKS listener per node is rendered at Start/Reload with
+  a random per-node username/password and `proxy: <node proxy>`; it bypasses
+  rules and the production selector.
+- `Probe` never changes production selection. Standby probes use the node-bound
+  listener; `VerifyProductionPath` additionally checks that the requested node
+  is the confirmed production selection and uses the production SOCKS endpoint.
+- Each sample is a **cold** SOCKS5 connect + TLS handshake + HTTPS response
+  header request (redirects disabled, system roots, exact expected status). The
+  Mihomo delay API is not used, because v1.19.34 returns HTTP 200 even when the
+  expected status does not match.
+- Ping takes `Samples` cold measurements and returns the median of successful
+  values; failures remain in `ProbeResult.Samples` and are never recorded as
+  zero latency. Connectivity probes use the same measurement and exact-status
+  semantics.
+- Target TLS verification is independent of a node's `skip-cert-verify`.
+
+### Supervisor
+
+- Child processes are started without a shell in their own process group.
+- Stop sends `SIGTERM`, waits `StopTimeout`, then `SIGKILL`; `Stop` waits for
+  process exit. Readiness failures kill that spawn and retry with bounded
+  exponential backoff; sustained uptime resets the backoff.
+- Output lines are length-bounded and redacted before delivery; queues are
+  bounded and never block the child.
+- The supervisor is generic and knows nothing about Mihomo.
+
+## TDD evidence
+
+Tests were authored before production code:
+
+- `internal/supervisor/supervisor_test.go` first failed with
+  `no non-test Go files in .../internal/supervisor` before `supervisor.go`
+  existed. It then failed on missing helper behavior until the supervisor was
+  implemented; the final suite covers start/stop, idempotent stop, unexpected
+  exit/restart, readiness retry/backoff, TERM→KILL escalation, redaction/line
+  bounds, canceled start and invalid config.
+- `internal/core/mihomo/nodes_test.go` and `probe_test.go` were written before
+  the adapter implementation and initially failed to compile on undefined
+  symbols. The probe tests use a deterministic local SOCKS5 server and a local
+  TLS server (`httptest.NewTLSServer`) to prove exact-status, TLS verification,
+  timeout categorization, auth and median behavior without external endpoints.
+- `internal/core/mihomo/api_test.go` uses a local Unix-socket HTTP controller to
+  prove version/group/select/reload error mapping and stream-unsupported errors.
+- `internal/core/mihomo/integration_test.go` is opt-in via `MIHOMO_BINARY` and
+  skips explicitly when the pinned binary is absent.
+
+## Verification (exact commands/results)
+
+Environment: Go `go1.27.4-X:nodwarf5 linux/amd64`; Mihomo
+`Mihomo Meta v1.19.34 linux amd64 with go1.26.11`; release archive SHA-256
+`223fab877e5795ce780ba39902e5f0b1113c1256ae244a7160f1165e017e9ccc`
+(verified before execution; binary kept only under `/tmp/opencode`).
+
+```text
+$ go build ./internal/supervisor ./internal/core/mihomo
+exit 0
+
+$ go test -count=1 ./internal/supervisor ./internal/core/mihomo ./internal/boundarytest
+ok   github.com/Technik12345/kurcl/internal/supervisor       0.340s
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.098s
+ok   github.com/Technik12345/kurcl/internal/boundarytest     0.002s
+
+$ go vet ./internal/supervisor ./internal/core/mihomo ./internal/boundarytest
+exit 0 (no output)
+
+$ go test -race -count=1 ./internal/supervisor ./internal/core/mihomo ./internal/boundarytest
+ok   github.com/Technik12345/kurcl/internal/supervisor       1.369s
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.229s
+ok   github.com/Technik12345/kurcl/internal/boundarytest     1.016s
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -count=1 -run 'TestMihomoIntegration' ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      1.714s
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -race -count=1 -run 'TestMihomoIntegration' ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.720s
+
+$ go test -count=1 ./api ./internal/archtest ./internal/core ./internal/core/fake \
+    ./internal/node ./internal/selector
+ok   github.com/Technik12345/kurcl/api                        0.005s
+ok   github.com/Technik12345/kurcl/internal/archtest          0.004s
+ok   github.com/Technik12345/kurcl/internal/core              0.004s
+ok   github.com/Technik12345/kurcl/internal/core/fake         0.004s
+ok   github.com/Technik12345/kurcl/internal/node              0.005s
+ok   github.com/Technik12345/kurcl/internal/selector          0.298s
+```
+
+The real-binary integration test verifies:
+
+- Start readiness, version, PID and fail-closed initial selection.
+- Runtime directory `0700` and controller socket `0600`.
+- `Selected` returns `ErrNoSelection` before selection and after `Reject`.
+- Production-path probe is `rejected` while fail-closed.
+- `Select` confirms the requested node; standby probes do not change it.
+- Membership reload preserves the active selection; removing it rejects.
+- Invalid candidates fail with `ErrInvalidConfig` without stopping the core.
+- A reload that breaks the production listener rolls back and restores both the
+  listener and the selected node.
+- `SIGKILL` of the core restarts under supervision and returns to a ready,
+  fail-closed state with no selection.
+- Logs, traffic and lifecycle streams are available.
+
+Repository-wide verification was also run against a clean extraction of the
+Stage 2 commit tree (which includes the concurrently committed Stage 4
+healthcheck package but not untracked Stage 3 work-in-progress):
+
+```text
+$ go test -count=1 ./...
+ok   github.com/Technik12345/kurcl/api                        0.005s
+?    github.com/Technik12345/kurcl/api/gen/kurcl/v1            [no test files]
+ok   github.com/Technik12345/kurcl/internal/archtest          0.003s
+ok   github.com/Technik12345/kurcl/internal/boundarytest      0.004s
+ok   github.com/Technik12345/kurcl/internal/core              0.003s
+ok   github.com/Technik12345/kurcl/internal/core/fake         0.003s
+ok   github.com/Technik12345/kurcl/internal/core/mihomo       2.087s
+ok   github.com/Technik12345/kurcl/internal/healthcheck       0.068s
+ok   github.com/Technik12345/kurcl/internal/node              0.006s
+ok   github.com/Technik12345/kurcl/internal/selector          0.297s
+ok   github.com/Technik12345/kurcl/internal/supervisor        0.338s
+
+$ go vet ./...
+exit 0 (no output)
+```
+
+`go test -race -count=1 ./...` on the same clean tree passes every Stage 1 and
+Stage 2 package but fails one concurrently owned Stage 4 test:
+`internal/healthcheck TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap`
+(`scheduler_test.go:356: timed out waiting for value`). That package and test
+are outside Stage 2 ownership; the scoped Stage 2 race command above is green.
+Untracked Stage 3/4 work-in-progress in the live worktree
+(`internal/config`, `internal/storage`, `internal/subscription`, `configs/`,
+`migrations/`) is intentionally not part of the Stage 2 commit and was not
+verified here.
+
+`golangci-lint` could not run: the installed binary was built with Go 1.26 and
+panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
+`go vet` was used instead.
+
+## Limitations / unverified
+
+- No real remote VLESS XHTTP or Hysteria2 endpoint was contacted. Adapter
+  mapping is based on the pinned v1.19.34 source research; protocol
+  interoperability remains unverified until opt-in credentials are available.
+- VMess, Trojan, Shadowsocks and TUIC are mapped but not runtime-tested. TUIC
+  mapping is basic (UUID/password/TLS/ALPN/congestion/UDP relay mode) and
+  unverified.
+- Advanced XHTTP (`download-settings`, padding/session/reuse), Hysteria2
+  `ports`/hop/realm and other unmodeled options are rejected, not supported.
+- UDP ASSOCIATE is not advertised and `udp: true` is rejected.
+- Probe measurement uses cold `GET` requests, not Mihomo's delay API. This
+  avoids the v1.19.34 delay/status-mismatch problem but is not the same as the
+  delay API's `HEAD` measurement; semantics are documented.
+- Logs/traffic streams set up asynchronously. A missing endpoint closes the
+  channel rather than returning a synchronous `ErrUnsupported`; capabilities
+  advertise the streams and the real pinned endpoints were verified.
+- Reload is not atomic. Mihomo `ApplyConfig` can briefly suspend handling and
+  can disrupt sessions; rollback is best-effort and may fail, in which case the
+  adapter reports `CORE_ERROR` and rejects production.
+- Crash recovery rejects production and leaves reselection to the Stage 4
+  daemon/selector; the adapter does not restore a desired node by itself.
+- One probe listener per node caps the default pool at 128 and consumes a
+  loopback port per node. Larger pools need a different probe strategy.
+- The composition root does not exist yet. The boundary test allows only
+  `cmd/kurcld`, `internal/app` and `internal/wiring` (plus the adapter and test
+  files) to import the concrete adapter.
+- Full repository verification must be rerun after concurrent Stage 3/4 work
+  lands.
+
+## Decisions and assumptions
+
+- `gopkg.in/yaml.v3 v3.0.1` is the YAML encoder; generated YAML is a strict
+  typed subset, not a passthrough of provider content.
+- Probe listeners are pre-provisioned at Start/Reload so standby probes never
+  mutate production configuration.
+- The production listener is verified with a full SOCKS5 CONNECT only while
+  fail-closed; post-reload verification uses a handshake to avoid routing a
+  probe through the selected node.
+- `Reject` is Mihomo's built-in `REJECT` proxy; no listener stop is needed.
+- Backoff defaults: 500 ms initial, 30 s maximum, factor 2, reset after 60 s.
+- Runtime defaults: start 30 s, stop 10 s, API 5 s, probe 10 s, max 128 nodes.

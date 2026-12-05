@@ -5,7 +5,7 @@ Updated: 2026-12-05
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
-| 2 | Mihomo adapter, generic supervisor, private endpoints | NOT STARTED | — |
+| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; scoped build/test/vet/race green; pinned v1.19.34 integration/race green |
 | 3 | Storage, parsers, transactional subscriptions | NOT STARTED | — |
 | 4 | Health-check scheduling, daemon reconciliation | NOT STARTED | — |
 | 5 | gRPC server/client, CLI | NOT STARTED | — |
@@ -59,8 +59,68 @@ Updated: 2026-12-05
   Stage 1 spec compliance **PASS**, code quality **PASS with non-blocking residuals**,
   R1–R9 **resolved**, no Stage 2 foundation blocker.
 - No further Stage 1 implementation changes were made after this acceptance.
-- The Stage 1 package set remains the verification scope while Stage 2 WIP
-  (`internal/supervisor`, `internal/core/mihomo`) is concurrently incomplete.
+- The Stage 1 package set remains verified. Stage 2 packages
+  (`internal/supervisor`, `internal/core/mihomo`, `internal/boundarytest`) are
+  now complete and independently verified.
+
+## Decisions log (Stage 2)
+
+- `internal/supervisor` is backend-neutral: no Mihomo YAML, controller or proxy
+  group knowledge. It owns process-group termination, readiness, bounded
+  exponential backoff, bounded/redacted output and lifecycle events.
+- `internal/core/mihomo` renders a strict typed YAML subset. Public controller
+  listeners, TLS controller, pipe, external UI and DoH are disabled; only a
+  private Unix controller is used.
+- Runtime directory is `0700`; Mihomo's `0666` controller socket is tightened to
+  `0600`. A lock file prevents two cores from sharing a runtime directory.
+- Production routing is one `select` group (`KURCL`) with `REJECT` first and as
+  `default-selected`; rules are exactly `MATCH,KURCL`; `DIRECT` is never a
+  member.
+- Stable proxy names are `k_<node-id>`; display names never enter runtime YAML.
+- Unsupported transports, options and security combinations are rejected with
+  actionable reasons. Advanced XHTTP, Hysteria2 ports/hop/realm and TUIC fields
+  outside the mapped subset are rejected rather than dropped.
+- Reload is serialized and validated with `mihomo -t`; node-only changes use
+  `PUT /configs?force=false`, listener changes use `force=true`. After apply,
+  version, production/probe listeners and the selected proxy are verified; the
+  previous `runtime.yaml` is reloaded and the selection restored or rejected on
+  failure. Rollback is best-effort because `ApplyConfig` is not transactional.
+- Probes use pre-provisioned node-bound loopback SOCKS listeners with per-node
+  random credentials. Each sample is a cold SOCKS5 + TLS + exact-status HTTPS
+  request; the Mihomo delay API is not used because v1.19.34 returns HTTP 200 on
+  expected-status mismatch. Standby probes never change production selection.
+- Crash recovery restarts under the supervisor and rejects production during
+  readiness, so a cached Mihomo selection cannot silently resume.
+- Logs/traffic streams are asynchronous and bounded; lifecycle events are
+  bounded. Optional streams close visibly on failure; callers resnapshot.
+- Import boundary is enforced by `internal/boundarytest`: only the adapter,
+  its tests and the future composition root (`cmd/kurcld`, `internal/app`,
+  `internal/wiring`) may import `internal/core/mihomo`.
+- YAML dependency added: `gopkg.in/yaml.v3 v3.0.1`.
+
+## Open concerns / limitations (Stage 2)
+
+- Real remote VLESS XHTTP/Hysteria2 interoperability is unverified (no
+  credentials); parser support and local integration are not proof of working
+  remote protocols.
+- VMess/Trojan/Shadowsocks/TUIC mappings are not runtime-tested. TUIC support
+  is a basic subset.
+- Advanced XHTTP options, Hysteria2 `ports`/hop/realm and UDP ASSOCIATE are not
+  supported; UDP is not advertised and `udp: true` is rejected.
+- Probe semantics use cold `GET` with exact status, not the delay API's `HEAD`
+  measurement.
+- Reload may disrupt sessions and rollback can fail; `CORE_ERROR` plus
+  fail-closed rejection is the fallback.
+- The composition root does not exist yet; the adapter is not wired into a
+  daemon.
+- One probe listener per node limits the default pool to 128.
+- Repository-wide `go test ./...` and `go vet ./...` pass on a clean extraction
+  of the Stage 2 commit. `go test -race ./...` passes all Stage 1/2 packages but
+  fails one concurrently owned Stage 4 healthcheck test
+  (`TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap`). Untracked Stage 3/4
+  WIP is not part of the Stage 2 commit; rerun the full suite after it lands.
+- `golangci-lint` is unusable in this environment (binary built with Go 1.26
+  panics on a file requiring Go 1.27); `go vet` was used.
 
 ### Stage 4 handoff residuals (non-blocking)
 
@@ -101,6 +161,8 @@ These are accepted residuals, not open Stage 1 findings. Stage 4 must handle the
   `Status.Generation` field require coordination on the shared `internal/core` contract.
 - `docs/reports/stage-1-review.md`, `.diff`, `stage-1-rereview.md` and
   `stage-1-final-review.md` are review artifacts, not implementation claims.
-- Repository-wide `go test ./...`/`go build ./...`/`make check` is temporarily blocked by
-  the concurrently owned Stage 2 `internal/supervisor`/`internal/core/mihomo` WIP; Stage 1
-  packages were verified explicitly. Re-run the full suite after Stage 2 lands.
+- Repository-wide `go test ./...`/`go build ./...`/`make check` remains temporarily
+  blocked by concurrently owned Stage 3/4 WIP (`internal/healthcheck`,
+  `internal/subscription/parser`, `internal/storage/sqlite`), not by Stage 1 or
+  Stage 2. Stage 1 and Stage 2 packages were verified explicitly; rerun the full
+  suite after Stage 3/4 land.
