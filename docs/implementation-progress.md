@@ -133,11 +133,10 @@ Updated: 2026-12-06
 - The composition root does not exist yet; the adapter is not wired into a
   daemon.
 - One probe listener per node limits the default pool to 128.
-- Repository-wide `go test ./...` and `go vet ./...` pass on a clean extraction
-  of the Stage 2 commit. `go test -race ./...` passes all Stage 1/2 packages but
-  fails one concurrently owned Stage 4 healthcheck test
-  (`TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap`). Untracked Stage 3/4
-  WIP is not part of the Stage 2 commit; rerun the full suite after it lands.
+- Repository-wide `go test ./...`, `go vet ./...` and `go test -race ./...`
+  pass on a clean extraction of the Stage 2 commit, including concurrently
+  committed Stage 3/4/5 packages. Untracked WIP is not part of the Stage 2
+  commit; rerun the full suite after it lands.
 - `golangci-lint` is unusable in this environment (binary built with Go 1.26
   panics on a file requiring Go 1.27); `go vet` was used.
 

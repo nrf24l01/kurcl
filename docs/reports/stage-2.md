@@ -313,15 +313,37 @@ $ go vet ./...
 exit 0 (no output)
 ```
 
-`go test -race -count=1 ./...` on the same clean tree passes every Stage 1 and
-Stage 2 package but fails one concurrently owned Stage 4 test:
-`internal/healthcheck TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap`
-(`scheduler_test.go:356: timed out waiting for value`). That package and test
-are outside Stage 2 ownership; the scoped Stage 2 race command above is green.
-Untracked Stage 3/4 work-in-progress in the live worktree
-(`internal/config`, `internal/storage`, `internal/subscription`, `configs/`,
-`migrations/`) is intentionally not part of the Stage 2 commit and was not
-verified here.
+`go test -race -count=1 ./...` on the same clean tree now passes every package,
+including the concurrently owned Stage 4 healthcheck package (the earlier
+`TestSchedulerBoundsConcurrencyQueueAndPerNodeOverlap` flake was fixed by its
+owner before this verification):
+
+```text
+$ go test -race -count=1 ./...
+ok   github.com/Technik12345/kurcl/api                        1.017s
+ok   github.com/Technik12345/kurcl/internal/archtest          1.022s
+ok   github.com/Technik12345/kurcl/internal/boundarytest      1.020s
+ok   github.com/Technik12345/kurcl/internal/cli               1.033s
+ok   github.com/Technik12345/kurcl/internal/config            1.020s
+ok   github.com/Technik12345/kurcl/internal/core              1.012s
+ok   github.com/Technik12345/kurcl/internal/core/fake         1.013s
+ok   github.com/Technik12345/kurcl/internal/core/mihomo       3.292s
+ok   github.com/Technik12345/kurcl/internal/healthcheck       1.054s
+ok   github.com/Technik12345/kurcl/internal/node              1.035s
+ok   github.com/Technik12345/kurcl/internal/rpc               1.108s
+ok   github.com/Technik12345/kurcl/internal/selector          1.323s
+ok   github.com/Technik12345/kurcl/internal/storage/sqlite    1.395s
+ok   github.com/Technik12345/kurcl/internal/subscription      1.601s
+ok   github.com/Technik12345/kurcl/internal/subscription/parser 1.025s
+ok   github.com/Technik12345/kurcl/internal/supervisor        1.382s
+ok   github.com/Technik12345/kurcl/pkg/client                 1.407s
+```
+
+Untracked Stage 3/4/5 work-in-progress in the live worktree
+(`internal/app`, `internal/daemon`, `internal/events`, `internal/tui`, review
+artifacts) is intentionally not part of the Stage 2 commit and was not
+verified here. The clean extraction of the Stage 2 commit includes the
+concurrently committed Stage 3/4/5 packages and passes.
 
 `golangci-lint` could not run: the installed binary was built with Go 1.26 and
 panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
