@@ -245,6 +245,20 @@ Deferred pending Stage 2 coordination because they change the shared `internal/c
 contract: P3-5 (`ProbeRequest` samples/median should be optional for connectivity
 checks) and the `Status.Generation` suggestion. Neither blocks the fixes above.
 
+### Final review acceptance
+
+`docs/reports/stage-1-final-review.md` reviewed commit `aea988a`: Stage 1 spec
+compliance **PASS**, code quality **PASS with non-blocking residuals**, R1–R9
+**resolved**, no Stage 2 foundation blocker. No further implementation changes were
+made after acceptance.
+
+Stage 4 handoff residuals are recorded in `docs/implementation-progress.md`:
+treat any Invalidate/fail-closed error as “stop/restart the core” because a
+core-operation lock timeout can leave backend selection active; keep the overall
+round `SelectionTimeout` distinct from the bounded cleanup `RejectTimeout`; and
+require production-path verifiers to honor cancellation/deadline (publication does
+not re-check the round context after a verifier returns success).
+
 ### Post-review verification (exact output)
 
 Stage 2 concurrently owns `internal/supervisor` and `internal/core/mihomo`; at

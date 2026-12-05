@@ -4,7 +4,7 @@ Updated: 2026-12-05
 
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
-| 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; scoped build/test/vet/race green |
+| 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
 | 2 | Mihomo adapter, generic supervisor, private endpoints | NOT STARTED | — |
 | 3 | Storage, parsers, transactional subscriptions | NOT STARTED | — |
 | 4 | Health-check scheduling, daemon reconciliation | NOT STARTED | — |
@@ -53,6 +53,43 @@ Updated: 2026-12-05
   `Status.Generation` field remain deferred because they change the shared
   `internal/core` contract.
 
+## Final review acceptance (Stage 1)
+
+- `docs/reports/stage-1-final-review.md` reviewed commit `aea988a`:
+  Stage 1 spec compliance **PASS**, code quality **PASS with non-blocking residuals**,
+  R1–R9 **resolved**, no Stage 2 foundation blocker.
+- No further Stage 1 implementation changes were made after this acceptance.
+- The Stage 1 package set remains the verification scope while Stage 2 WIP
+  (`internal/supervisor`, `internal/core/mihomo`) is concurrently incomplete.
+
+### Stage 4 handoff residuals (non-blocking)
+
+These are accepted residuals, not open Stage 1 findings. Stage 4 must handle them:
+
+- **Invalidate/fail-closed error means stop the core.** `Invalidate` can return an
+  error if acquiring the core-operation lock or doing the final `Reject` times out.
+  State is already cleared, but the backend selection may still be active until the
+  in-flight core operation finishes. Treat any Invalidate/fail-closed error as
+  “fail-closed unverified” and stop/restart the core; do not report a clean
+  disconnect.
+- **Cleanup timeout is separate from round timeout.** `Config.SelectionTimeout`
+  bounds probe + select/confirm + verify + publish for the overall round.
+  `Config.RejectTimeout` separately bounds detached fail-closed cleanup and core-op
+  lock acquisition. Do not conflate them or let cleanup extend the selection round.
+- **The production-path verifier must obey cancellation/deadline.** Publication does
+  not re-check `roundCtx` after a verifier returns nil. A verifier that ignores its
+  context and returns success after the deadline could publish a late selection.
+  Verifiers used by Stage 4 must return promptly on `ctx.Done()`.
+- **Health observations need a real completion timestamp.** `ObserveConnectivity`
+  rejects zero `At`; Stage 4 must stamp the completed cycle with monotonic-enough
+  time and pass the active generation when available.
+- **Neutral helper layout.** The import scanner treats every first-level
+  `internal/core/<name>` as an adapter. A future neutral helper under `internal/core`
+  must be placed elsewhere or explicitly exempted with review.
+- P3-5 (`ProbeRequest` samples/median optional for connectivity checks) and a
+  possible `Status.Generation` field remain deferred because they change the shared
+  `internal/core` contract.
+
 ## Open concerns / limitations (Stage 1)
 
 - Only the neutral layer and fake core exist; Mihomo, storage, RPC transport server, CLI and TUI
@@ -62,7 +99,8 @@ Updated: 2026-12-05
   Stage 4 daemon still owns the single reconciliation loop and event ordering.
 - P3-5 (`ProbeRequest` samples/median optional for connectivity checks) and a possible
   `Status.Generation` field require coordination on the shared `internal/core` contract.
-- `docs/reports/stage-1-review.md` and `.diff` are review artifacts, not implementation claims.
+- `docs/reports/stage-1-review.md`, `.diff`, `stage-1-rereview.md` and
+  `stage-1-final-review.md` are review artifacts, not implementation claims.
 - Repository-wide `go test ./...`/`go build ./...`/`make check` is temporarily blocked by
   the concurrently owned Stage 2 `internal/supervisor`/`internal/core/mihomo` WIP; Stage 1
   packages were verified explicitly. Re-run the full suite after Stage 2 lands.
