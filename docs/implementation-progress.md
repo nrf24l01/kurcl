@@ -1,15 +1,15 @@
 # Kurcl Implementation Progress
 
-Updated: 2026-12-05
+Updated: 2026-12-06
 
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
 | 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; scoped build/test/vet/race green; pinned v1.19.34 integration/race green |
 | 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
-| 4 | Health-check scheduling, daemon reconciliation | NOT STARTED | — |
-| 5 | gRPC server/client, CLI | NOT STARTED | — |
-| 6 | Bubble Tea/Bubbles TUI | NOT STARTED | — |
+| 4 | Health-check scheduling, daemon reconciliation | IN PROGRESS (concurrent owner) | `internal/daemon`/`internal/events` WIP; Stage 5 integrates only via `internal/rpc/contract` and `docs/reports/rpc-contract.md` |
+| 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
+| 6 | Bubble Tea/Bubbles TUI | IN PROGRESS (concurrent owner) | `internal/tui` WIP compiles against `pkg/client.API`; `cmd/curclctl` exposes the `TUI` callback |
 | 7 | systemd/install, integration tests, README | NOT STARTED | — |
 
 ## Decisions log (Stage 1)
@@ -220,3 +220,56 @@ These are accepted residuals, not open Stage 1 findings. Stage 4 must handle the
   `internal/subscription/parser`, `internal/storage/sqlite`), not by Stage 1 or
   Stage 2. Stage 1 and Stage 2 packages were verified explicitly; rerun the full
   suite after Stage 3/4 land.
+
+## Decisions log (Stage 5)
+
+- The RPC boundary lives in `internal/rpc/contract`. The server imports only
+  neutral `internal/core`, `internal/node`, Stage 3 subscription views and
+  storage error sentinels; it never imports `internal/core/mihomo`, SQLite or
+  the daemon. The exact required daemon methods are published in
+  `docs/reports/rpc-contract.md` for the Stage 4 owner.
+- Real handlers exist for every `kurcl.v1` service. `NodeService.Test` and
+  `SubscriptionService.Refresh` stream backend-emitted real completed/total
+  counters; the server guarantees a final `Done` event and propagates stream
+  cancellation to the backend. No dummy success returns are used.
+- Redaction is enforced in the transport conversion: credentials are omitted,
+  and headers/protocol options whose keys look sensitive become `<redacted>`.
+  Error/log text is scrubbed of URLs and `key=value` secrets; typed
+  `kurcl.v1.ErrorDetail` carries a stable code, operation, trace ID,
+  retryability and trace ID.
+- Socket lifecycle is collision-safe: private `0700` parent (symlinks and
+  foreign ownership rejected), stale-socket-only unlink, live-socket detection
+  (`ErrSocketInUse`), `0600` socket, and shutdown removes only the file the
+  server created (`os.SameFile`).
+- Events use server-side gap detection: forward sequence jumps emit
+  `ResyncRequired` with the current cursor; replay starts after the client
+  cursor; each client has an independent watcher.
+- Traffic/logs are truthful: if `Monitor.Capabilities` reports them unsupported,
+  the watch calls return `codes.Unimplemented` + `ERROR_CODE_UNSUPPORTED`
+  instead of fabricated samples.
+- `pkg/client` resolves the default socket through `internal/config`
+  (`XDG_RUNTIME_DIR`), bounds dial and unary calls, maps missing daemons to
+  `ErrDaemonUnavailable` and decodes typed RPC errors.
+- `internal/cli` is Cobra-only, uses the shared client for every command,
+  supports `--json` on read commands, prints a systemd start hint when the
+  daemon is unavailable, and exposes an optional `TUI` callback so it has no
+  compile-time dependency on Stage 6.
+- Cobra (`github.com/spf13/cobra v1.10.2`) was added with `go get`; `go mod tidy`
+  was deliberately not run so Stage 6 Charm requirements and other concurrent
+  dependency updates are preserved.
+
+## Open concerns / limitations (Stage 5)
+
+- No `cmd/kurcld` composition root exists yet; daemon integration must implement
+  `contract.Dependencies` and call `rpc.New`. Until then the CLI/TUI can only
+  talk to a daemon that provides those interfaces.
+- The RPC server trusts the daemon snapshot cursor and event stream. If the
+  daemon returns a cursor inconsistent with its snapshot, clients may resync
+  unnecessarily; it cannot repair a broken daemon.
+- `keep_manual_nodes` is forwarded but does not delete manual nodes (Stage 3
+  pool semantics).
+- No client-side automatic stream reconnect loop yet; Stage 6 owns TUI
+  reconnection. CLI streams end on server close/cancellation.
+- Repository-wide `go test ./...` remains blocked by concurrently owned Stage 4
+  (`internal/core/mihomo` test WIP) and Stage 6 (`internal/tui` test WIP)
+  changes. Stage 5 packages are verified explicitly in `docs/reports/stage-5.md`.
