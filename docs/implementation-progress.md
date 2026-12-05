@@ -28,6 +28,9 @@ Updated: 2026-12-05
 - Cooldowns: exponential from initial (30s default) to maximum (5m default); successful
   verified selection clears that node's cooldown.
 - Proto wire package: `kurcl.v1`; generated bindings committed under `api/gen/kurcl/v1`.
+- Backend research (`docs/reports/backend-research.md`) is preserved. It was read to
+  shape future Stage 2 constraints only; Stage 1 added no Mihomo code or adapter
+  dependencies and remains core-neutral. Charm v2 pins are deferred to Stage 6.
 
 ## Open concerns / limitations (Stage 1)
 
