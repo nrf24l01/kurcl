@@ -76,6 +76,37 @@ func TestKurclV1ServicesAreComplete(t *testing.T) {
 	}
 }
 
+func TestKurclV1RedactionAndDetailFields(t *testing.T) {
+	fieldError := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("FieldError")
+	if fieldError == nil || fieldError.Fields().ByName("redacted") == nil {
+		t.Fatalf("FieldError.redacted missing")
+	}
+
+	connection := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("NodeConnection")
+	if connection == nil {
+		t.Fatalf("NodeConnection missing")
+	}
+	for _, field := range []string{
+		"reality_public_key", "reality_short_id", "transport_service_name", "headers", "protocol_options",
+	} {
+		if connection.Fields().ByName(protoreflect.Name(field)) == nil {
+			t.Errorf("NodeConnection.%s missing", field)
+		}
+	}
+
+	health := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("HealthCheckResult")
+	for _, field := range []string{"samples_total", "samples_failed", "samples", "failure_reason"} {
+		if health.Fields().ByName(protoreflect.Name(field)) == nil {
+			t.Errorf("HealthCheckResult.%s missing", field)
+		}
+	}
+
+	logEntry := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("LogEntry")
+	if logEntry.Fields().ByName("sequence") == nil {
+		t.Errorf("LogEntry.sequence missing; WatchLogs cursors cannot advance")
+	}
+}
+
 func contains(values []string, want string) bool {
 	for _, value := range values {
 		if value == want {

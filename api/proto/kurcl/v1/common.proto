@@ -115,7 +115,10 @@ enum ErrorCode {
 message FieldError {
   string field = 1;
   string issue = 2;
+  // Never populate with a raw credential, token, subscription URL or URI.
+  // Leave empty when the rejected value is sensitive; set redacted=true.
   string rejected_value = 3;
+  bool redacted = 4;
 }
 
 message ErrorDetail {
@@ -151,6 +154,13 @@ message Selection {
   google.protobuf.Timestamp selected_at = 3;
 }
 
+message ProbeSample {
+  optional double latency_ms = 1;
+  int32 status_code = 2;
+  bool ok = 3;
+  string failure = 4;
+}
+
 message HealthCheckResult {
   string node_id = 1;
   CheckType check = 2;
@@ -162,6 +172,11 @@ message HealthCheckResult {
   string error_category = 8;
   bool in_progress = 9;
   string target = 10;
+  // Failures are recorded separately, never as zero latency.
+  uint32 samples_total = 11;
+  uint32 samples_failed = 12;
+  repeated ProbeSample samples = 13;
+  string failure_reason = 14;
 }
 
 // NodeSummary is safe for default responses and logs: credentials are omitted.
@@ -183,6 +198,18 @@ message NodeSummary {
   repeated string warnings = 15;
 }
 
+// Header and KeyValue are redacted display metadata. Servers must omit or
+// redact values that may carry credentials (for example Authorization).
+message Header {
+  string name = 1;
+  string value = 2;
+}
+
+message KeyValue {
+  string key = 1;
+  string value = 2;
+}
+
 // NodeConnection is redacted, security-preserving connection metadata. It never
 // contains UUIDs, passwords, private keys or raw importer payloads.
 message NodeConnection {
@@ -201,6 +228,11 @@ message NodeConnection {
   string flow = 13;
   bool udp = 14;
   repeated string warnings = 15;
+  string reality_public_key = 16;
+  string reality_short_id = 17;
+  string transport_service_name = 18;
+  repeated Header headers = 19;
+  repeated KeyValue protocol_options = 20;
 }
 
 message NodeDetail {
@@ -255,6 +287,8 @@ message LogEntry {
   string source = 3;
   string message = 4;
   map<string, string> fields = 5;
+  // Monotonic per-daemon log sequence; clients advance WatchLogs cursors with it.
+  uint64 sequence = 6;
 }
 
 message CoreLifecycleEvent {

@@ -15,6 +15,10 @@ import (
 // connection settings. It is safe to use as a core proxy name.
 type ID string
 
+// MaxExtensionBytes bounds an opaque extension payload. Imported content is
+// untrusted; oversized payloads are rejected rather than stored.
+const MaxExtensionBytes = 64 * 1024
+
 // Protocol identifies a normalized proxy protocol.
 type Protocol string
 
@@ -104,12 +108,21 @@ type ProtocolOptions struct {
 	Extra       map[string]string
 }
 
-// Extensions is an explicitly opaque payload for source-specific fields that
-// are not yet mapped. It is preserved byte-for-byte and included in identity
-// because it may carry connectivity-affecting options.
+// Extensions is an explicitly opaque payload for source-specific *connection
+// options* that are not yet mapped to typed fields. It must never contain
+// display names, subscription metadata or other source bookkeeping: put those
+// in Node.Metadata. Extensions are preserved byte-for-byte and included in
+// identity because they may carry connectivity-affecting options.
 type Extensions struct {
 	Format string
 	Data   []byte
+}
+
+// SourceMetadata is non-identity-bearing provenance. It is deliberately kept
+// out of Connection and therefore out of stable node identity.
+type SourceMetadata struct {
+	SubscriptionIDs []string
+	ImportedFrom    string // "subscription", "manual" or empty
 }
 
 // Connection is the effective, core-neutral connection definition. It is the
@@ -127,9 +140,10 @@ type Connection struct {
 
 // Node is a displayable node with a stable identity.
 type Node struct {
-	ID      ID
-	Name    string
-	Enabled bool
+	ID       ID
+	Name     string
+	Enabled  bool
+	Metadata SourceMetadata
 	Connection
 }
 
@@ -178,6 +192,14 @@ func ValidateConnection(c Connection) error {
 	if strings.TrimSpace(string(c.Transport.Type)) == "" {
 		return &ValidationError{Field: "transport.type", Issue: "must not be empty"}
 	}
+	if len(c.Extensions.Data) > 0 {
+		if strings.TrimSpace(c.Extensions.Format) == "" {
+			return &ValidationError{Field: "extensions.format", Issue: "must not be empty when extension data is present"}
+		}
+		if len(c.Extensions.Data) > MaxExtensionBytes {
+			return &ValidationError{Field: "extensions.data", Issue: fmt.Sprintf("must not exceed %d bytes", MaxExtensionBytes)}
+		}
+	}
 	switch c.Security.Mode {
 	case SecurityNone, SecurityTLS, SecurityReality:
 	case "":
@@ -196,6 +218,7 @@ func ValidateConnection(c Connection) error {
 // Clone returns a deep copy safe for mutation by the caller.
 func (n Node) Clone() Node {
 	n.Connection = n.Connection.Clone()
+	n.Metadata.SubscriptionIDs = append([]string(nil), n.Metadata.SubscriptionIDs...)
 	return n
 }
 
@@ -220,6 +243,8 @@ func (c Connection) Clone() Connection {
 
 // Redacted returns a copy safe for logs, CLI output and default RPC responses.
 // Security metadata is retained; credentials and opaque payloads are removed.
+// The result is display-only and intentionally no longer satisfies Validate,
+// because its credentials and extensions no longer reproduce the stable ID.
 func (n Node) Redacted() Node {
 	n = n.Clone()
 	n.Credential = Credential{}

@@ -45,6 +45,26 @@ func TestSelectionRequiresFreshComparablePing(t *testing.T) {
 			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
 		},
 		{
+			name: "future ping timestamp is not valid",
+			setup: func(h *harness) {
+				future := h.healthy("A", time.Millisecond)
+				future.Ping.MeasuredAt = h.clock.Now().Add(time.Minute)
+				h.setProbe("A", future)
+				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
+			},
+			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
+		},
+		{
+			name: "zero latency is not valid",
+			setup: func(h *harness) {
+				zero := h.healthy("A", time.Millisecond)
+				zero.Ping.Latency = 0
+				h.setProbe("A", zero)
+				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
+			},
+			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
+		},
+		{
 			name: "all missing ping uses stable node id tie-break",
 			setup: func(h *harness) {
 				h.setProbe("A", h.missingPing("A"))
@@ -102,6 +122,7 @@ func TestSelectionRequiresFreshComparablePing(t *testing.T) {
 type gatedProber struct {
 	b       node.ID
 	target  string
+	clock   *testClock
 	started chan struct{}
 	release chan struct{}
 	once    sync.Once
@@ -113,7 +134,7 @@ func (p *gatedProber) ProbeCandidate(ctx context.Context, n node.Node) (selector
 			Connectivity: selector.HealthHealthy,
 			Ping: selector.PingSample{
 				Valid: true, Latency: 42 * time.Millisecond,
-				MeasuredAt: time.Now(), Target: p.target,
+				MeasuredAt: p.clock.Now(), Target: p.target,
 			},
 		}, nil
 	}
@@ -124,7 +145,7 @@ func (p *gatedProber) ProbeCandidate(ctx context.Context, n node.Node) (selector
 			Connectivity: selector.HealthHealthy,
 			Ping: selector.PingSample{
 				Valid: true, Latency: 19 * time.Millisecond,
-				MeasuredAt: time.Now(), Target: p.target,
+				MeasuredAt: p.clock.Now(), Target: p.target,
 			},
 		}, nil
 	case <-ctx.Done():
@@ -140,6 +161,7 @@ func TestSelectionRoundWaitsForAllCandidatesNotFirstSuccess(t *testing.T) {
 	prober := &gatedProber{
 		b:       h.nodes["B"].ID,
 		target:  cfg.PingTargets[0],
+		clock:   h.clock,
 		started: make(chan struct{}),
 		release: make(chan struct{}),
 	}

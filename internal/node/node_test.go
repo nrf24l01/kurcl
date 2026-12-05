@@ -100,7 +100,6 @@ func TestComputeIDStableAcrossEquivalentOrdering(t *testing.T) {
 		{Name: "x-other", Value: "two"},
 		{Name: "X-CUSTOM", Value: "one"},
 	}
-	c.Security.ALPN = []string{"http/1.1", "h2"}
 	c.ProtocolOptions.Extra = map[string]string{
 		"spx":             "value",
 		"packet-encoding": "xudp",
@@ -111,6 +110,83 @@ func TestComputeIDStableAcrossEquivalentOrdering(t *testing.T) {
 	}
 	if first != second {
 		t.Fatalf("equivalent ordering changed ID: %q != %q", first, second)
+	}
+}
+
+func TestComputeIDPreservesALPNOrder(t *testing.T) {
+	first, err := ComputeID(baseConnection())
+	if err != nil {
+		t.Fatalf("ComputeID() error = %v", err)
+	}
+	c := baseConnection()
+	c.Security.ALPN = []string{"http/1.1", "h2"}
+	second, err := ComputeID(c)
+	if err != nil {
+		t.Fatalf("ComputeID() error = %v", err)
+	}
+	if first == second {
+		t.Fatalf("ALPN preference order did not change ID")
+	}
+}
+
+func TestComputeIDPreservesProtocolExtraKeyCase(t *testing.T) {
+	first := baseConnection()
+	first.ProtocolOptions.Extra = map[string]string{"Packet-Encoding": "xudp"}
+	second := baseConnection()
+	second.ProtocolOptions.Extra = map[string]string{"packet-encoding": "xudp"}
+
+	firstID, err := ComputeID(first)
+	if err != nil {
+		t.Fatalf("ComputeID(first) error = %v", err)
+	}
+	secondID, err := ComputeID(second)
+	if err != nil {
+		t.Fatalf("ComputeID(second) error = %v", err)
+	}
+	if firstID == secondID {
+		t.Fatalf("case-sensitive option keys were merged into one identity")
+	}
+}
+
+func TestComputeIDRejectsTrimmedExtraKeyCollision(t *testing.T) {
+	c := baseConnection()
+	c.ProtocolOptions.Extra = map[string]string{"spx": "value", " spx ": "value"}
+	if _, err := ComputeID(c); err == nil {
+		t.Fatalf("ComputeID() error = nil, want trimmed-key collision")
+	}
+}
+
+func TestSourceMetadataIsNotIdentityBearing(t *testing.T) {
+	c := baseConnection()
+	a := mustNew(t, "Provider A", c)
+	b := mustNew(t, "Provider B", c)
+	b.Metadata = SourceMetadata{
+		SubscriptionIDs: []string{"sub-1", "sub-2"},
+		ImportedFrom:    "subscription",
+	}
+	if a.ID != b.ID {
+		t.Fatalf("source metadata changed ID: %q != %q", a.ID, b.ID)
+	}
+}
+
+func TestExtensionsValidation(t *testing.T) {
+	c := baseConnection()
+	c.Extensions = Extensions{Data: []byte("x")}
+	if _, err := New("A", c); err == nil {
+		t.Fatalf("New() error = nil, want missing extension format")
+	}
+
+	c = baseConnection()
+	c.Extensions = Extensions{Format: "mihomo-yaml/v1", Data: make([]byte, MaxExtensionBytes+1)}
+	if _, err := New("A", c); err == nil {
+		t.Fatalf("New() error = nil, want oversized extension rejection")
+	}
+}
+
+func TestRedactedIsDisplayOnly(t *testing.T) {
+	n := mustNew(t, "Tokyo", baseConnection())
+	if err := n.Redacted().Validate(); err == nil {
+		t.Fatalf("Redacted().Validate() error = nil; redacted nodes must not be round-tripped as effective settings")
 	}
 }
 
@@ -225,6 +301,7 @@ func TestNewPreservesSecurityAndCredentials(t *testing.T) {
 
 func TestCloneIsDeepCopy(t *testing.T) {
 	n := mustNew(t, "Tokyo", baseConnection())
+	n.Metadata = SourceMetadata{SubscriptionIDs: []string{"sub-1"}, ImportedFrom: "subscription"}
 	clone := n.Clone()
 
 	clone.Name = "mutated"
@@ -234,6 +311,7 @@ func TestCloneIsDeepCopy(t *testing.T) {
 	clone.Security.Reality.PublicKey = "changed"
 	clone.ProtocolOptions.Extra["spx"] = "changed"
 	clone.Extensions.Data[0] = 'X'
+	clone.Metadata.SubscriptionIDs[0] = "changed"
 
 	if n.Name != "Tokyo" {
 		t.Fatalf("clone mutation changed original name")
@@ -255,6 +333,9 @@ func TestCloneIsDeepCopy(t *testing.T) {
 	}
 	if n.Extensions.Data[0] != '{' {
 		t.Fatalf("clone mutation changed original extension payload")
+	}
+	if n.Metadata.SubscriptionIDs[0] != "sub-1" {
+		t.Fatalf("clone mutation changed original source metadata")
 	}
 }
 

@@ -36,4 +36,4 @@ vet:
 race:
 	$(GO) test -race ./...
 
-check: test vet race
+check: build test vet race

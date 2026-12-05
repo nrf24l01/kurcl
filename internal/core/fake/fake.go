@@ -1,5 +1,6 @@
 // Package fake provides a controllable implementation of core.Core for tests.
-// It is not a production proxy backend and never advertises Mihomo support.
+// It is not a production proxy backend, never advertises Mihomo support, and
+// its default capabilities are deliberately test-only claims.
 package fake
 
 import (
@@ -24,9 +25,41 @@ type Config struct {
 	Supports     map[node.ID]core.SupportResult
 }
 
+type watcher struct {
+	traffic   chan core.TrafficSample
+	logs      chan core.LogEntry
+	lifecycle chan core.LifecycleEvent
+	done      chan struct{}
+	once      sync.Once
+}
+
+func newWatcher() *watcher {
+	return &watcher{
+		traffic:   make(chan core.TrafficSample, 32),
+		logs:      make(chan core.LogEntry, 64),
+		lifecycle: make(chan core.LifecycleEvent, 64),
+		done:      make(chan struct{}),
+	}
+}
+
+func newClosedWatcher() *watcher {
+	w := newWatcher()
+	w.close()
+	return w
+}
+
+func (w *watcher) close() {
+	w.once.Do(func() {
+		close(w.done)
+		close(w.traffic)
+		close(w.logs)
+		close(w.lifecycle)
+	})
+}
+
 // Core is a deterministic in-memory core.Core implementation.
 type Core struct {
-	mu        sync.RWMutex
+	mu        sync.Mutex
 	id        string
 	version   string
 	caps      core.Capabilities
@@ -48,16 +81,16 @@ type Core struct {
 	selectErr        map[node.ID]error
 	selectedOverride node.ID
 
-	traffic   chan core.TrafficSample
-	logs      chan core.LogEntry
-	lifecycle chan core.LifecycleEvent
-	closed    bool
+	watchers    map[uint64]*watcher
+	nextWatcher uint64
+	closed      bool
 }
 
 var _ core.Core = (*Core)(nil)
 
 // New constructs a fake core. Zero Capabilities are replaced with a truthful
-// default inventory for the fake.
+// test-only default inventory. Probe capabilities are reported only when a probe
+// callback is configured, and never claim exact-HTTP-status guarantees.
 func New(cfg Config) *Core {
 	id := cfg.ID
 	if id == "" {
@@ -69,7 +102,7 @@ func New(cfg Config) *Core {
 	}
 	caps := cfg.Capabilities
 	if caps.Protocols == nil {
-		caps = defaultCapabilities()
+		caps = defaultCapabilities(cfg.Probe != nil)
 	}
 	supports := make(map[node.ID]core.SupportResult, len(cfg.Supports))
 	for id, result := range cfg.Supports {
@@ -83,13 +116,22 @@ func New(cfg Config) *Core {
 		supports:  supports,
 		state:     core.StateStopped,
 		selectErr: make(map[node.ID]error),
-		traffic:   make(chan core.TrafficSample, 32),
-		logs:      make(chan core.LogEntry, 64),
-		lifecycle: make(chan core.LifecycleEvent, 64),
+		watchers:  make(map[uint64]*watcher),
 	}
 }
 
-func defaultCapabilities() core.Capabilities {
+// defaultCapabilities is test-only. It does not assert exact HTTP status,
+// latency measurement or UDP ASSOCIATE support.
+func defaultCapabilities(probeConfigured bool) core.Capabilities {
+	probe := core.ProbeCapabilities{
+		Supported:       probeConfigured,
+		ExactHTTPStatus: false,
+		Latency:         false,
+		Reason:          "fake probe callback; no exact-status or latency guarantee",
+	}
+	if probeConfigured {
+		probe.Reason = ""
+	}
 	return core.Capabilities{
 		Protocols: map[node.Protocol]core.ProtocolCapability{
 			node.ProtocolVLESS:       {Supported: true},
@@ -101,10 +143,10 @@ func defaultCapabilities() core.Capabilities {
 		},
 		Reload:       core.ReloadCapability{Supported: true, Atomic: true},
 		Streams:      core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
-		Probe:        core.ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
+		Probe:        probe,
 		Select:       true,
 		Reject:       core.RejectCapability{Supported: true},
-		UDPAssociate: true,
+		UDPAssociate: false,
 		MaxNodes:     1000,
 	}
 }
@@ -130,8 +172,12 @@ func (c *Core) Capabilities(ctx context.Context) (core.Capabilities, error) {
 
 // Supports implements core.Core.
 func (c *Core) Supports(n node.Node) core.SupportResult {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.supportsLocked(n)
+}
+
+func (c *Core) supportsLocked(n node.Node) core.SupportResult {
 	if result, ok := c.supports[n.ID]; ok {
 		return result
 	}
@@ -150,13 +196,13 @@ func (c *Core) Validate(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := ctx.Err(); err != nil {
 		return core.NewError(core.ErrorKindCanceled, "Validate", err, "")
 	}
-	c.mu.RLock()
+	c.mu.Lock()
 	err := c.validateErr
-	c.mu.RUnlock()
+	c.mu.Unlock()
 	return err
 }
 
-// Start implements core.Core.
+// Start implements core.Core. Starting after Stop recreates watch capability.
 func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := ctx.Err(); err != nil {
 		return core.NewError(core.ErrorKindCanceled, "Start", err, "")
@@ -172,6 +218,7 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.runtime = cfg.Clone()
 	c.state = core.StateStarting
 	c.selected = ""
+	c.closed = false
 	c.since = time.Now()
 	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleStarting, Generation: cfg.Generation})
 	c.state = core.StateReady
@@ -181,7 +228,7 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	return nil
 }
 
-// Stop implements core.Core. It is idempotent.
+// Stop implements core.Core. It is idempotent and closes all watch streams.
 func (c *Core) Stop(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return core.NewError(core.ErrorKindCanceled, "Stop", err, "")
@@ -198,7 +245,7 @@ func (c *Core) Stop(ctx context.Context) error {
 	c.selected = ""
 	c.state = core.StateStopped
 	c.emitLocked(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleStopped, Generation: c.runtime.Generation})
-	c.closeChannelsLocked()
+	c.closeWatchersLocked()
 	return nil
 }
 
@@ -226,8 +273,8 @@ func (c *Core) Status(ctx context.Context) (core.Status, error) {
 	if err := ctx.Err(); err != nil {
 		return core.Status{}, core.NewError(core.ErrorKindCanceled, "Status", err, "")
 	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	status := core.Status{
 		CoreID:    c.id,
 		State:     c.state,
@@ -258,8 +305,16 @@ func (c *Core) Select(ctx context.Context, nodeID node.ID) error {
 	if c.state != core.StateReady && c.state != core.StateDegraded {
 		return core.NewError(core.ErrorKindNotReady, "Select", nil, "core is not ready")
 	}
-	if !containsNode(c.runtime.Nodes, nodeID) {
+	n, ok := findNode(c.runtime.Nodes, nodeID)
+	if !ok {
 		return core.NewError(core.ErrorKindNotFound, "Select", nil, "node is not loaded")
+	}
+	if support := c.supportsLocked(n); !support.Supported {
+		reason := support.Reason
+		if reason == "" {
+			reason = "node is incompatible with fake core"
+		}
+		return core.NewError(core.ErrorKindUnsupported, "Select", nil, reason)
 	}
 	if err := c.selectErr[nodeID]; err != nil {
 		return err
@@ -274,8 +329,8 @@ func (c *Core) Selected(ctx context.Context) (core.Selection, error) {
 	if err := ctx.Err(); err != nil {
 		return core.Selection{}, core.NewError(core.ErrorKindCanceled, "Selected", err, "")
 	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.selected == "" {
 		return core.Selection{}, core.NewError(core.ErrorKindNoSelection, "Selected", nil, "no production node is selected")
 	}
@@ -311,6 +366,10 @@ func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResu
 		c.mu.Unlock()
 		return core.ProbeResult{}, core.NewError(core.ErrorKindNotReady, "Probe", nil, "core is not ready")
 	}
+	if !containsNode(c.runtime.Nodes, req.NodeID) {
+		c.mu.Unlock()
+		return core.ProbeResult{}, core.NewError(core.ErrorKindNotFound, "Probe", nil, "node is not loaded")
+	}
 	probeFunc := c.probeFunc
 	c.probeCalls = append(c.probeCalls, req)
 	c.mu.Unlock()
@@ -333,47 +392,86 @@ func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResu
 	return result, nil
 }
 
-// WatchTraffic implements core.Core.
+// WatchTraffic implements core.Core. Each call creates an independent bounded
+// stream that closes when ctx ends, the core stops, or CloseChannels is called.
 func (c *Core) WatchTraffic(ctx context.Context) (<-chan core.TrafficSample, error) {
-	return c.traffic, nil
+	return c.newWatcher(ctx).traffic, nil
 }
 
 // WatchLogs implements core.Core.
 func (c *Core) WatchLogs(ctx context.Context) (<-chan core.LogEntry, error) {
-	return c.logs, nil
+	return c.newWatcher(ctx).logs, nil
 }
 
 // WatchLifecycle implements core.Core.
 func (c *Core) WatchLifecycle(ctx context.Context) (<-chan core.LifecycleEvent, error) {
-	return c.lifecycle, nil
+	return c.newWatcher(ctx).lifecycle, nil
+}
+
+func (c *Core) newWatcher(ctx context.Context) *watcher {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return newClosedWatcher()
+	}
+	id := c.nextWatcher
+	c.nextWatcher++
+	w := newWatcher()
+	c.watchers[id] = w
+	c.mu.Unlock()
+
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-w.done:
+		}
+		c.removeWatcher(id, w)
+	}()
+	return w
+}
+
+func (c *Core) removeWatcher(id uint64, w *watcher) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if current, ok := c.watchers[id]; ok && current == w {
+		delete(c.watchers, id)
+		w.close()
+	}
 }
 
 // LastConfig returns a deep copy of the active config.
 func (c *Core) LastConfig() core.RuntimeConfig {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.runtime.Clone()
 }
 
 // SelectCalls returns recorded Select calls.
 func (c *Core) SelectCalls() []node.ID {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return append([]node.ID(nil), c.selectCalls...)
 }
 
 // ProbeCalls returns recorded Probe requests.
 func (c *Core) ProbeCalls() []core.ProbeRequest {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return append([]core.ProbeRequest(nil), c.probeCalls...)
 }
 
 // RejectCount returns the number of Reject calls.
 func (c *Core) RejectCount() int {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.rejectCount
+}
+
+// WatcherCount returns the number of live watch subscriptions.
+func (c *Core) WatcherCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.watchers)
 }
 
 // SetReloadError makes the next and subsequent reloads fail.
@@ -412,33 +510,37 @@ func (c *Core) SetSelectedOverride(id node.ID) {
 	c.selectedOverride = id
 }
 
-// EmitTraffic delivers a traffic sample without blocking.
+// EmitTraffic delivers a traffic sample to every watcher without blocking.
 func (c *Core) EmitTraffic(sample core.TrafficSample) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return
 	}
-	select {
-	case c.traffic <- sample:
-	default:
+	for _, w := range c.watchers {
+		select {
+		case w.traffic <- sample:
+		default:
+		}
 	}
 }
 
-// EmitLog delivers a log entry without blocking.
+// EmitLog delivers a log entry to every watcher without blocking.
 func (c *Core) EmitLog(entry core.LogEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return
 	}
-	select {
-	case c.logs <- entry:
-	default:
+	for _, w := range c.watchers {
+		select {
+		case w.logs <- entry:
+		default:
+		}
 	}
 }
 
-// EmitLifecycle delivers a lifecycle event without blocking.
+// EmitLifecycle delivers a lifecycle event to every watcher without blocking.
 func (c *Core) EmitLifecycle(event core.LifecycleEvent) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -449,45 +551,50 @@ func (c *Core) emitLocked(event core.LifecycleEvent) {
 	if c.closed {
 		return
 	}
-	select {
-	case c.lifecycle <- event:
-	default:
+	for _, w := range c.watchers {
+		select {
+		case w.lifecycle <- event:
+		default:
+		}
 	}
 }
 
-// CloseChannels closes observable channels. Tests and shutdown use this; it is
-// not part of core.Core.
+// CloseChannels closes all watch streams and suppresses further emissions until
+// Start is called again. Tests and shutdown use this; it is not part of core.Core.
 func (c *Core) CloseChannels() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.closeChannelsLocked()
+	c.closeWatchersLocked()
 }
 
-func (c *Core) closeChannelsLocked() {
-	if c.closed {
-		return
-	}
+func (c *Core) closeWatchersLocked() {
 	c.closed = true
-	close(c.traffic)
-	close(c.logs)
-	close(c.lifecycle)
+	for id, w := range c.watchers {
+		delete(c.watchers, id)
+		w.close()
+	}
 }
 
-// ErrIfClosed exposes whether channels are closed for tests.
+// ErrIfClosed exposes whether watch streams are closed for tests.
 func (c *Core) ErrIfClosed() error {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.closed {
-		return errors.New("fake core channels closed")
+		return errors.New("fake core watch streams closed")
 	}
 	return nil
 }
 
 func containsNode(nodes []node.Node, id node.ID) bool {
+	_, ok := findNode(nodes, id)
+	return ok
+}
+
+func findNode(nodes []node.Node, id node.ID) (node.Node, bool) {
 	for _, n := range nodes {
 		if n.ID == id {
-			return true
+			return n, true
 		}
 	}
-	return false
+	return node.Node{}, false
 }

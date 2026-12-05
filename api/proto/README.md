@@ -23,6 +23,11 @@ Methods return standard gRPC status codes. An `ErrorDetail` (with stable
 `ErrorCode`, operation, retryability and optional field errors) may be attached
 as a status detail. Clients must switch on code, never parse message text.
 
+`FieldError.rejected_value` must never contain raw credentials, tokens,
+subscription URLs or URIs. Omit it and set `redacted = true` when the rejected
+value is sensitive. `NodeConnection.headers` and `protocol_options` are display
+metadata; servers must redact sensitive values before populating them.
+
 ## Streams and resync
 
 `MonitorService` streams start from `EventCursor`. If replay is unavailable or a

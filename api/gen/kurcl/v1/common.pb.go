@@ -639,10 +639,13 @@ func (ErrorCode) EnumDescriptor() ([]byte, []int) {
 }
 
 type FieldError struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	Issue         string                 `protobuf:"bytes,2,opt,name=issue,proto3" json:"issue,omitempty"`
-	RejectedValue string                 `protobuf:"bytes,3,opt,name=rejected_value,json=rejectedValue,proto3" json:"rejected_value,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Field string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	Issue string                 `protobuf:"bytes,2,opt,name=issue,proto3" json:"issue,omitempty"`
+	// Never populate with a raw credential, token, subscription URL or URI.
+	// Leave empty when the rejected value is sensitive; set redacted=true.
+	RejectedValue string `protobuf:"bytes,3,opt,name=rejected_value,json=rejectedValue,proto3" json:"rejected_value,omitempty"`
+	Redacted      bool   `protobuf:"varint,4,opt,name=redacted,proto3" json:"redacted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -696,6 +699,13 @@ func (x *FieldError) GetRejectedValue() string {
 		return x.RejectedValue
 	}
 	return ""
+}
+
+func (x *FieldError) GetRedacted() bool {
+	if x != nil {
+		return x.Redacted
+	}
+	return false
 }
 
 type ErrorDetail struct {
@@ -1022,6 +1032,74 @@ func (x *Selection) GetSelectedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type ProbeSample struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LatencyMs     *float64               `protobuf:"fixed64,1,opt,name=latency_ms,json=latencyMs,proto3,oneof" json:"latency_ms,omitempty"`
+	StatusCode    int32                  `protobuf:"varint,2,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	Ok            bool                   `protobuf:"varint,3,opt,name=ok,proto3" json:"ok,omitempty"`
+	Failure       string                 `protobuf:"bytes,4,opt,name=failure,proto3" json:"failure,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeSample) Reset() {
+	*x = ProbeSample{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeSample) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeSample) ProtoMessage() {}
+
+func (x *ProbeSample) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeSample.ProtoReflect.Descriptor instead.
+func (*ProbeSample) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ProbeSample) GetLatencyMs() float64 {
+	if x != nil && x.LatencyMs != nil {
+		return *x.LatencyMs
+	}
+	return 0
+}
+
+func (x *ProbeSample) GetStatusCode() int32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+func (x *ProbeSample) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ProbeSample) GetFailure() string {
+	if x != nil {
+		return x.Failure
+	}
+	return ""
+}
+
 type HealthCheckResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1034,13 +1112,18 @@ type HealthCheckResult struct {
 	ErrorCategory string                 `protobuf:"bytes,8,opt,name=error_category,json=errorCategory,proto3" json:"error_category,omitempty"`
 	InProgress    bool                   `protobuf:"varint,9,opt,name=in_progress,json=inProgress,proto3" json:"in_progress,omitempty"`
 	Target        string                 `protobuf:"bytes,10,opt,name=target,proto3" json:"target,omitempty"`
+	// Failures are recorded separately, never as zero latency.
+	SamplesTotal  uint32         `protobuf:"varint,11,opt,name=samples_total,json=samplesTotal,proto3" json:"samples_total,omitempty"`
+	SamplesFailed uint32         `protobuf:"varint,12,opt,name=samples_failed,json=samplesFailed,proto3" json:"samples_failed,omitempty"`
+	Samples       []*ProbeSample `protobuf:"bytes,13,rep,name=samples,proto3" json:"samples,omitempty"`
+	FailureReason string         `protobuf:"bytes,14,opt,name=failure_reason,json=failureReason,proto3" json:"failure_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *HealthCheckResult) Reset() {
 	*x = HealthCheckResult{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	mi := &file_kurcl_v1_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1135,7 @@ func (x *HealthCheckResult) String() string {
 func (*HealthCheckResult) ProtoMessage() {}
 
 func (x *HealthCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	mi := &file_kurcl_v1_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1148,7 @@ func (x *HealthCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthCheckResult.ProtoReflect.Descriptor instead.
 func (*HealthCheckResult) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *HealthCheckResult) GetNodeId() string {
@@ -1138,6 +1221,34 @@ func (x *HealthCheckResult) GetTarget() string {
 	return ""
 }
 
+func (x *HealthCheckResult) GetSamplesTotal() uint32 {
+	if x != nil {
+		return x.SamplesTotal
+	}
+	return 0
+}
+
+func (x *HealthCheckResult) GetSamplesFailed() uint32 {
+	if x != nil {
+		return x.SamplesFailed
+	}
+	return 0
+}
+
+func (x *HealthCheckResult) GetSamples() []*ProbeSample {
+	if x != nil {
+		return x.Samples
+	}
+	return nil
+}
+
+func (x *HealthCheckResult) GetFailureReason() string {
+	if x != nil {
+		return x.FailureReason
+	}
+	return ""
+}
+
 // NodeSummary is safe for default responses and logs: credentials are omitted.
 type NodeSummary struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1162,7 +1273,7 @@ type NodeSummary struct {
 
 func (x *NodeSummary) Reset() {
 	*x = NodeSummary{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	mi := &file_kurcl_v1_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1174,7 +1285,7 @@ func (x *NodeSummary) String() string {
 func (*NodeSummary) ProtoMessage() {}
 
 func (x *NodeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	mi := &file_kurcl_v1_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1187,7 +1298,7 @@ func (x *NodeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeSummary.ProtoReflect.Descriptor instead.
 func (*NodeSummary) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NodeSummary) GetId() string {
@@ -1295,32 +1406,143 @@ func (x *NodeSummary) GetWarnings() []string {
 	return nil
 }
 
-// NodeConnection is redacted, security-preserving connection metadata. It never
-// contains UUIDs, passwords, private keys or raw importer payloads.
-type NodeConnection struct {
+// Header and KeyValue are redacted display metadata. Servers must omit or
+// redact values that may carry credentials (for example Authorization).
+type Header struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Protocol      Protocol               `protobuf:"varint,1,opt,name=protocol,proto3,enum=kurcl.v1.Protocol" json:"protocol,omitempty"`
-	Server        string                 `protobuf:"bytes,2,opt,name=server,proto3" json:"server,omitempty"`
-	Port          uint32                 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
-	Transport     Transport              `protobuf:"varint,4,opt,name=transport,proto3,enum=kurcl.v1.Transport" json:"transport,omitempty"`
-	Security      SecurityMode           `protobuf:"varint,5,opt,name=security,proto3,enum=kurcl.v1.SecurityMode" json:"security,omitempty"`
-	ServerName    string                 `protobuf:"bytes,6,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
-	Alpn          []string               `protobuf:"bytes,7,rep,name=alpn,proto3" json:"alpn,omitempty"`
-	Fingerprint   string                 `protobuf:"bytes,8,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
-	AllowInsecure bool                   `protobuf:"varint,9,opt,name=allow_insecure,json=allowInsecure,proto3" json:"allow_insecure,omitempty"`
-	TransportHost string                 `protobuf:"bytes,10,opt,name=transport_host,json=transportHost,proto3" json:"transport_host,omitempty"`
-	TransportPath string                 `protobuf:"bytes,11,opt,name=transport_path,json=transportPath,proto3" json:"transport_path,omitempty"`
-	TransportMode string                 `protobuf:"bytes,12,opt,name=transport_mode,json=transportMode,proto3" json:"transport_mode,omitempty"`
-	Flow          string                 `protobuf:"bytes,13,opt,name=flow,proto3" json:"flow,omitempty"`
-	Udp           bool                   `protobuf:"varint,14,opt,name=udp,proto3" json:"udp,omitempty"`
-	Warnings      []string               `protobuf:"bytes,15,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *Header) Reset() {
+	*x = Header{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Header) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Header) ProtoMessage() {}
+
+func (x *Header) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Header.ProtoReflect.Descriptor instead.
+func (*Header) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Header) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Header) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type KeyValue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeyValue) Reset() {
+	*x = KeyValue{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeyValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeyValue) ProtoMessage() {}
+
+func (x *KeyValue) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeyValue.ProtoReflect.Descriptor instead.
+func (*KeyValue) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *KeyValue) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *KeyValue) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+// NodeConnection is redacted, security-preserving connection metadata. It never
+// contains UUIDs, passwords, private keys or raw importer payloads.
+type NodeConnection struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Protocol             Protocol               `protobuf:"varint,1,opt,name=protocol,proto3,enum=kurcl.v1.Protocol" json:"protocol,omitempty"`
+	Server               string                 `protobuf:"bytes,2,opt,name=server,proto3" json:"server,omitempty"`
+	Port                 uint32                 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
+	Transport            Transport              `protobuf:"varint,4,opt,name=transport,proto3,enum=kurcl.v1.Transport" json:"transport,omitempty"`
+	Security             SecurityMode           `protobuf:"varint,5,opt,name=security,proto3,enum=kurcl.v1.SecurityMode" json:"security,omitempty"`
+	ServerName           string                 `protobuf:"bytes,6,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
+	Alpn                 []string               `protobuf:"bytes,7,rep,name=alpn,proto3" json:"alpn,omitempty"`
+	Fingerprint          string                 `protobuf:"bytes,8,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	AllowInsecure        bool                   `protobuf:"varint,9,opt,name=allow_insecure,json=allowInsecure,proto3" json:"allow_insecure,omitempty"`
+	TransportHost        string                 `protobuf:"bytes,10,opt,name=transport_host,json=transportHost,proto3" json:"transport_host,omitempty"`
+	TransportPath        string                 `protobuf:"bytes,11,opt,name=transport_path,json=transportPath,proto3" json:"transport_path,omitempty"`
+	TransportMode        string                 `protobuf:"bytes,12,opt,name=transport_mode,json=transportMode,proto3" json:"transport_mode,omitempty"`
+	Flow                 string                 `protobuf:"bytes,13,opt,name=flow,proto3" json:"flow,omitempty"`
+	Udp                  bool                   `protobuf:"varint,14,opt,name=udp,proto3" json:"udp,omitempty"`
+	Warnings             []string               `protobuf:"bytes,15,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	RealityPublicKey     string                 `protobuf:"bytes,16,opt,name=reality_public_key,json=realityPublicKey,proto3" json:"reality_public_key,omitempty"`
+	RealityShortId       string                 `protobuf:"bytes,17,opt,name=reality_short_id,json=realityShortId,proto3" json:"reality_short_id,omitempty"`
+	TransportServiceName string                 `protobuf:"bytes,18,opt,name=transport_service_name,json=transportServiceName,proto3" json:"transport_service_name,omitempty"`
+	Headers              []*Header              `protobuf:"bytes,19,rep,name=headers,proto3" json:"headers,omitempty"`
+	ProtocolOptions      []*KeyValue            `protobuf:"bytes,20,rep,name=protocol_options,json=protocolOptions,proto3" json:"protocol_options,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
 func (x *NodeConnection) Reset() {
 	*x = NodeConnection{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	mi := &file_kurcl_v1_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1332,7 +1554,7 @@ func (x *NodeConnection) String() string {
 func (*NodeConnection) ProtoMessage() {}
 
 func (x *NodeConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	mi := &file_kurcl_v1_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1345,7 +1567,7 @@ func (x *NodeConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeConnection.ProtoReflect.Descriptor instead.
 func (*NodeConnection) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *NodeConnection) GetProtocol() Protocol {
@@ -1453,6 +1675,41 @@ func (x *NodeConnection) GetWarnings() []string {
 	return nil
 }
 
+func (x *NodeConnection) GetRealityPublicKey() string {
+	if x != nil {
+		return x.RealityPublicKey
+	}
+	return ""
+}
+
+func (x *NodeConnection) GetRealityShortId() string {
+	if x != nil {
+		return x.RealityShortId
+	}
+	return ""
+}
+
+func (x *NodeConnection) GetTransportServiceName() string {
+	if x != nil {
+		return x.TransportServiceName
+	}
+	return ""
+}
+
+func (x *NodeConnection) GetHeaders() []*Header {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *NodeConnection) GetProtocolOptions() []*KeyValue {
+	if x != nil {
+		return x.ProtocolOptions
+	}
+	return nil
+}
+
 type NodeDetail struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Summary       *NodeSummary           `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
@@ -1464,7 +1721,7 @@ type NodeDetail struct {
 
 func (x *NodeDetail) Reset() {
 	*x = NodeDetail{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	mi := &file_kurcl_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1733,7 @@ func (x *NodeDetail) String() string {
 func (*NodeDetail) ProtoMessage() {}
 
 func (x *NodeDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	mi := &file_kurcl_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1746,7 @@ func (x *NodeDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeDetail.ProtoReflect.Descriptor instead.
 func (*NodeDetail) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *NodeDetail) GetSummary() *NodeSummary {
@@ -1529,7 +1786,7 @@ type Subscription struct {
 
 func (x *Subscription) Reset() {
 	*x = Subscription{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	mi := &file_kurcl_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1541,7 +1798,7 @@ func (x *Subscription) String() string {
 func (*Subscription) ProtoMessage() {}
 
 func (x *Subscription) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	mi := &file_kurcl_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1554,7 +1811,7 @@ func (x *Subscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Subscription.ProtoReflect.Descriptor instead.
 func (*Subscription) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Subscription) GetId() string {
@@ -1627,7 +1884,7 @@ type CoreStatus struct {
 
 func (x *CoreStatus) Reset() {
 	*x = CoreStatus{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	mi := &file_kurcl_v1_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1639,7 +1896,7 @@ func (x *CoreStatus) String() string {
 func (*CoreStatus) ProtoMessage() {}
 
 func (x *CoreStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	mi := &file_kurcl_v1_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1652,7 +1909,7 @@ func (x *CoreStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreStatus.ProtoReflect.Descriptor instead.
 func (*CoreStatus) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CoreStatus) GetId() string {
@@ -1715,7 +1972,7 @@ type DaemonStatus struct {
 
 func (x *DaemonStatus) Reset() {
 	*x = DaemonStatus{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	mi := &file_kurcl_v1_common_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1727,7 +1984,7 @@ func (x *DaemonStatus) String() string {
 func (*DaemonStatus) ProtoMessage() {}
 
 func (x *DaemonStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	mi := &file_kurcl_v1_common_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1740,7 +1997,7 @@ func (x *DaemonStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonStatus.ProtoReflect.Descriptor instead.
 func (*DaemonStatus) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DaemonStatus) GetState() DaemonState {
@@ -1825,7 +2082,7 @@ type TrafficSample struct {
 
 func (x *TrafficSample) Reset() {
 	*x = TrafficSample{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[13]
+	mi := &file_kurcl_v1_common_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1837,7 +2094,7 @@ func (x *TrafficSample) String() string {
 func (*TrafficSample) ProtoMessage() {}
 
 func (x *TrafficSample) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[13]
+	mi := &file_kurcl_v1_common_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1850,7 +2107,7 @@ func (x *TrafficSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficSample.ProtoReflect.Descriptor instead.
 func (*TrafficSample) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{13}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TrafficSample) GetAt() *timestamppb.Timestamp {
@@ -1882,19 +2139,21 @@ func (x *TrafficSample) GetActiveConnections() uint32 {
 }
 
 type LogEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
-	Level         LogLevel               `protobuf:"varint,2,opt,name=level,proto3,enum=kurcl.v1.LogLevel" json:"level,omitempty"`
-	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
-	Message       string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	Fields        map[string]string      `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	At      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	Level   LogLevel               `protobuf:"varint,2,opt,name=level,proto3,enum=kurcl.v1.LogLevel" json:"level,omitempty"`
+	Source  string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Message string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	Fields  map[string]string      `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Monotonic per-daemon log sequence; clients advance WatchLogs cursors with it.
+	Sequence      uint64 `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[14]
+	mi := &file_kurcl_v1_common_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1906,7 +2165,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[14]
+	mi := &file_kurcl_v1_common_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1919,7 +2178,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{14}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LogEntry) GetAt() *timestamppb.Timestamp {
@@ -1957,6 +2216,13 @@ func (x *LogEntry) GetFields() map[string]string {
 	return nil
 }
 
+func (x *LogEntry) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
 type CoreLifecycleEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
@@ -1970,7 +2236,7 @@ type CoreLifecycleEvent struct {
 
 func (x *CoreLifecycleEvent) Reset() {
 	*x = CoreLifecycleEvent{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[15]
+	mi := &file_kurcl_v1_common_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1982,7 +2248,7 @@ func (x *CoreLifecycleEvent) String() string {
 func (*CoreLifecycleEvent) ProtoMessage() {}
 
 func (x *CoreLifecycleEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[15]
+	mi := &file_kurcl_v1_common_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1995,7 +2261,7 @@ func (x *CoreLifecycleEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreLifecycleEvent.ProtoReflect.Descriptor instead.
 func (*CoreLifecycleEvent) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{15}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CoreLifecycleEvent) GetAt() *timestamppb.Timestamp {
@@ -2044,7 +2310,7 @@ type NodesChanged struct {
 
 func (x *NodesChanged) Reset() {
 	*x = NodesChanged{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[16]
+	mi := &file_kurcl_v1_common_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2056,7 +2322,7 @@ func (x *NodesChanged) String() string {
 func (*NodesChanged) ProtoMessage() {}
 
 func (x *NodesChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[16]
+	mi := &file_kurcl_v1_common_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2069,7 +2335,7 @@ func (x *NodesChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodesChanged.ProtoReflect.Descriptor instead.
 func (*NodesChanged) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{16}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *NodesChanged) GetRevision() uint64 {
@@ -2104,7 +2370,7 @@ type SubscriptionsChanged struct {
 
 func (x *SubscriptionsChanged) Reset() {
 	*x = SubscriptionsChanged{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[17]
+	mi := &file_kurcl_v1_common_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2116,7 +2382,7 @@ func (x *SubscriptionsChanged) String() string {
 func (*SubscriptionsChanged) ProtoMessage() {}
 
 func (x *SubscriptionsChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[17]
+	mi := &file_kurcl_v1_common_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2129,7 +2395,7 @@ func (x *SubscriptionsChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscriptionsChanged.ProtoReflect.Descriptor instead.
 func (*SubscriptionsChanged) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{17}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SubscriptionsChanged) GetRevision() uint64 {
@@ -2163,7 +2429,7 @@ type ResyncRequired struct {
 
 func (x *ResyncRequired) Reset() {
 	*x = ResyncRequired{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[18]
+	mi := &file_kurcl_v1_common_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2175,7 +2441,7 @@ func (x *ResyncRequired) String() string {
 func (*ResyncRequired) ProtoMessage() {}
 
 func (x *ResyncRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[18]
+	mi := &file_kurcl_v1_common_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2188,7 +2454,7 @@ func (x *ResyncRequired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResyncRequired.ProtoReflect.Descriptor instead.
 func (*ResyncRequired) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{18}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ResyncRequired) GetReason() string {
@@ -2229,7 +2495,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[19]
+	mi := &file_kurcl_v1_common_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2241,7 +2507,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[19]
+	mi := &file_kurcl_v1_common_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2254,7 +2520,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{19}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Event) GetSequence() uint64 {
@@ -2413,12 +2679,13 @@ var File_kurcl_v1_common_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\n" +
-	"\x15kurcl/v1/common.proto\x12\bkurcl.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"_\n" +
+	"\x15kurcl/v1/common.proto\x12\bkurcl.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"{\n" +
 	"\n" +
 	"FieldError\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05issue\x18\x02 \x01(\tR\x05issue\x12%\n" +
-	"\x0erejected_value\x18\x03 \x01(\tR\rrejectedValue\"\xe0\x01\n" +
+	"\x0erejected_value\x18\x03 \x01(\tR\rrejectedValue\x12\x1a\n" +
+	"\bredacted\x18\x04 \x01(\bR\bredacted\"\xe0\x01\n" +
 	"\vErrorDetail\x12'\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x13.kurcl.v1.ErrorCodeR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x19\n" +
@@ -2446,7 +2713,15 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x12;\n" +
 	"\vselected_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"selectedAt\"\x9b\x03\n" +
+	"selectedAt\"\x8b\x01\n" +
+	"\vProbeSample\x12\"\n" +
+	"\n" +
+	"latency_ms\x18\x01 \x01(\x01H\x00R\tlatencyMs\x88\x01\x01\x12\x1f\n" +
+	"\vstatus_code\x18\x02 \x01(\x05R\n" +
+	"statusCode\x12\x0e\n" +
+	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x18\n" +
+	"\afailure\x18\x04 \x01(\tR\afailureB\r\n" +
+	"\v_latency_ms\"\xbf\x04\n" +
 	"\x11HealthCheckResult\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12)\n" +
 	"\x05check\x18\x02 \x01(\x0e2\x13.kurcl.v1.CheckTypeR\x05check\x12+\n" +
@@ -2461,7 +2736,11 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\vin_progress\x18\t \x01(\bR\n" +
 	"inProgress\x12\x16\n" +
 	"\x06target\x18\n" +
-	" \x01(\tR\x06targetB\r\n" +
+	" \x01(\tR\x06target\x12#\n" +
+	"\rsamples_total\x18\v \x01(\rR\fsamplesTotal\x12%\n" +
+	"\x0esamples_failed\x18\f \x01(\rR\rsamplesFailed\x12/\n" +
+	"\asamples\x18\r \x03(\v2\x15.kurcl.v1.ProbeSampleR\asamples\x12%\n" +
+	"\x0efailure_reason\x18\x0e \x01(\tR\rfailureReasonB\r\n" +
 	"\v_latency_ms\"\xa7\x04\n" +
 	"\vNodeSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2482,7 +2761,13 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x06active\x18\r \x01(\bR\x06active\x12#\n" +
 	"\rhealth_reason\x18\x0e \x01(\tR\fhealthReason\x12\x1a\n" +
 	"\bwarnings\x18\x0f \x03(\tR\bwarningsB\r\n" +
-	"\v_latency_ms\"\x88\x04\n" +
+	"\v_latency_ms\"2\n" +
+	"\x06Header\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"2\n" +
+	"\bKeyValue\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x81\x06\n" +
 	"\x0eNodeConnection\x12.\n" +
 	"\bprotocol\x18\x01 \x01(\x0e2\x12.kurcl.v1.ProtocolR\bprotocol\x12\x16\n" +
 	"\x06server\x18\x02 \x01(\tR\x06server\x12\x12\n" +
@@ -2500,7 +2785,12 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x0etransport_mode\x18\f \x01(\tR\rtransportMode\x12\x12\n" +
 	"\x04flow\x18\r \x01(\tR\x04flow\x12\x10\n" +
 	"\x03udp\x18\x0e \x01(\bR\x03udp\x12\x1a\n" +
-	"\bwarnings\x18\x0f \x03(\tR\bwarnings\"\xac\x01\n" +
+	"\bwarnings\x18\x0f \x03(\tR\bwarnings\x12,\n" +
+	"\x12reality_public_key\x18\x10 \x01(\tR\x10realityPublicKey\x12(\n" +
+	"\x10reality_short_id\x18\x11 \x01(\tR\x0erealityShortId\x124\n" +
+	"\x16transport_service_name\x18\x12 \x01(\tR\x14transportServiceName\x12*\n" +
+	"\aheaders\x18\x13 \x03(\v2\x10.kurcl.v1.HeaderR\aheaders\x12=\n" +
+	"\x10protocol_options\x18\x14 \x03(\v2\x12.kurcl.v1.KeyValueR\x0fprotocolOptions\"\xac\x01\n" +
 	"\n" +
 	"NodeDetail\x12/\n" +
 	"\asummary\x18\x01 \x01(\v2\x15.kurcl.v1.NodeSummaryR\asummary\x128\n" +
@@ -2548,13 +2838,14 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\bup_bytes\x18\x02 \x01(\x04R\aupBytes\x12\x1d\n" +
 	"\n" +
 	"down_bytes\x18\x03 \x01(\x04R\tdownBytes\x12-\n" +
-	"\x12active_connections\x18\x04 \x01(\rR\x11activeConnections\"\x85\x02\n" +
+	"\x12active_connections\x18\x04 \x01(\rR\x11activeConnections\"\xa1\x02\n" +
 	"\bLogEntry\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12(\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x12.kurcl.v1.LogLevelR\x05level\x12\x16\n" +
 	"\x06source\x18\x03 \x01(\tR\x06source\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x126\n" +
-	"\x06fields\x18\x05 \x03(\v2\x1e.kurcl.v1.LogEntry.FieldsEntryR\x06fields\x1a9\n" +
+	"\x06fields\x18\x05 \x03(\v2\x1e.kurcl.v1.LogEntry.FieldsEntryR\x06fields\x12\x1a\n" +
+	"\bsequence\x18\x06 \x01(\x04R\bsequence\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa9\x01\n" +
@@ -2689,7 +2980,7 @@ func file_kurcl_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_kurcl_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_kurcl_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_kurcl_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_kurcl_v1_common_proto_goTypes = []any{
 	(DaemonState)(0),              // 0: kurcl.v1.DaemonState
 	(DesiredConnectivity)(0),      // 1: kurcl.v1.DesiredConnectivity
@@ -2707,73 +2998,79 @@ var file_kurcl_v1_common_proto_goTypes = []any{
 	(*EventCursor)(nil),           // 13: kurcl.v1.EventCursor
 	(*ListenerStatus)(nil),        // 14: kurcl.v1.ListenerStatus
 	(*Selection)(nil),             // 15: kurcl.v1.Selection
-	(*HealthCheckResult)(nil),     // 16: kurcl.v1.HealthCheckResult
-	(*NodeSummary)(nil),           // 17: kurcl.v1.NodeSummary
-	(*NodeConnection)(nil),        // 18: kurcl.v1.NodeConnection
-	(*NodeDetail)(nil),            // 19: kurcl.v1.NodeDetail
-	(*Subscription)(nil),          // 20: kurcl.v1.Subscription
-	(*CoreStatus)(nil),            // 21: kurcl.v1.CoreStatus
-	(*DaemonStatus)(nil),          // 22: kurcl.v1.DaemonStatus
-	(*TrafficSample)(nil),         // 23: kurcl.v1.TrafficSample
-	(*LogEntry)(nil),              // 24: kurcl.v1.LogEntry
-	(*CoreLifecycleEvent)(nil),    // 25: kurcl.v1.CoreLifecycleEvent
-	(*NodesChanged)(nil),          // 26: kurcl.v1.NodesChanged
-	(*SubscriptionsChanged)(nil),  // 27: kurcl.v1.SubscriptionsChanged
-	(*ResyncRequired)(nil),        // 28: kurcl.v1.ResyncRequired
-	(*Event)(nil),                 // 29: kurcl.v1.Event
-	nil,                           // 30: kurcl.v1.LogEntry.FieldsEntry
-	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 32: google.protobuf.Duration
+	(*ProbeSample)(nil),           // 16: kurcl.v1.ProbeSample
+	(*HealthCheckResult)(nil),     // 17: kurcl.v1.HealthCheckResult
+	(*NodeSummary)(nil),           // 18: kurcl.v1.NodeSummary
+	(*Header)(nil),                // 19: kurcl.v1.Header
+	(*KeyValue)(nil),              // 20: kurcl.v1.KeyValue
+	(*NodeConnection)(nil),        // 21: kurcl.v1.NodeConnection
+	(*NodeDetail)(nil),            // 22: kurcl.v1.NodeDetail
+	(*Subscription)(nil),          // 23: kurcl.v1.Subscription
+	(*CoreStatus)(nil),            // 24: kurcl.v1.CoreStatus
+	(*DaemonStatus)(nil),          // 25: kurcl.v1.DaemonStatus
+	(*TrafficSample)(nil),         // 26: kurcl.v1.TrafficSample
+	(*LogEntry)(nil),              // 27: kurcl.v1.LogEntry
+	(*CoreLifecycleEvent)(nil),    // 28: kurcl.v1.CoreLifecycleEvent
+	(*NodesChanged)(nil),          // 29: kurcl.v1.NodesChanged
+	(*SubscriptionsChanged)(nil),  // 30: kurcl.v1.SubscriptionsChanged
+	(*ResyncRequired)(nil),        // 31: kurcl.v1.ResyncRequired
+	(*Event)(nil),                 // 32: kurcl.v1.Event
+	nil,                           // 33: kurcl.v1.LogEntry.FieldsEntry
+	(*timestamppb.Timestamp)(nil), // 34: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 35: google.protobuf.Duration
 }
 var file_kurcl_v1_common_proto_depIdxs = []int32{
 	9,  // 0: kurcl.v1.ErrorDetail.code:type_name -> kurcl.v1.ErrorCode
 	10, // 1: kurcl.v1.ErrorDetail.field_errors:type_name -> kurcl.v1.FieldError
-	31, // 2: kurcl.v1.ListenerStatus.verified_at:type_name -> google.protobuf.Timestamp
-	31, // 3: kurcl.v1.Selection.selected_at:type_name -> google.protobuf.Timestamp
+	34, // 2: kurcl.v1.ListenerStatus.verified_at:type_name -> google.protobuf.Timestamp
+	34, // 3: kurcl.v1.Selection.selected_at:type_name -> google.protobuf.Timestamp
 	4,  // 4: kurcl.v1.HealthCheckResult.check:type_name -> kurcl.v1.CheckType
 	3,  // 5: kurcl.v1.HealthCheckResult.state:type_name -> kurcl.v1.HealthState
-	31, // 6: kurcl.v1.HealthCheckResult.at:type_name -> google.protobuf.Timestamp
-	32, // 7: kurcl.v1.HealthCheckResult.duration:type_name -> google.protobuf.Duration
-	5,  // 8: kurcl.v1.NodeSummary.protocol:type_name -> kurcl.v1.Protocol
-	6,  // 9: kurcl.v1.NodeSummary.transport:type_name -> kurcl.v1.Transport
-	7,  // 10: kurcl.v1.NodeSummary.security:type_name -> kurcl.v1.SecurityMode
-	3,  // 11: kurcl.v1.NodeSummary.health:type_name -> kurcl.v1.HealthState
-	31, // 12: kurcl.v1.NodeSummary.last_checked:type_name -> google.protobuf.Timestamp
-	5,  // 13: kurcl.v1.NodeConnection.protocol:type_name -> kurcl.v1.Protocol
-	6,  // 14: kurcl.v1.NodeConnection.transport:type_name -> kurcl.v1.Transport
-	7,  // 15: kurcl.v1.NodeConnection.security:type_name -> kurcl.v1.SecurityMode
-	17, // 16: kurcl.v1.NodeDetail.summary:type_name -> kurcl.v1.NodeSummary
-	18, // 17: kurcl.v1.NodeDetail.connection:type_name -> kurcl.v1.NodeConnection
-	16, // 18: kurcl.v1.NodeDetail.checks:type_name -> kurcl.v1.HealthCheckResult
-	31, // 19: kurcl.v1.Subscription.last_refresh:type_name -> google.protobuf.Timestamp
-	32, // 20: kurcl.v1.Subscription.refresh_interval:type_name -> google.protobuf.Duration
-	2,  // 21: kurcl.v1.CoreStatus.state:type_name -> kurcl.v1.CoreLifecycleState
-	14, // 22: kurcl.v1.CoreStatus.listeners:type_name -> kurcl.v1.ListenerStatus
-	31, // 23: kurcl.v1.CoreStatus.since:type_name -> google.protobuf.Timestamp
-	0,  // 24: kurcl.v1.DaemonStatus.state:type_name -> kurcl.v1.DaemonState
-	1,  // 25: kurcl.v1.DaemonStatus.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	21, // 26: kurcl.v1.DaemonStatus.core:type_name -> kurcl.v1.CoreStatus
-	15, // 27: kurcl.v1.DaemonStatus.selection:type_name -> kurcl.v1.Selection
-	31, // 28: kurcl.v1.TrafficSample.at:type_name -> google.protobuf.Timestamp
-	31, // 29: kurcl.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
-	8,  // 30: kurcl.v1.LogEntry.level:type_name -> kurcl.v1.LogLevel
-	30, // 31: kurcl.v1.LogEntry.fields:type_name -> kurcl.v1.LogEntry.FieldsEntry
-	31, // 32: kurcl.v1.CoreLifecycleEvent.at:type_name -> google.protobuf.Timestamp
-	13, // 33: kurcl.v1.ResyncRequired.latest:type_name -> kurcl.v1.EventCursor
-	31, // 34: kurcl.v1.Event.at:type_name -> google.protobuf.Timestamp
-	22, // 35: kurcl.v1.Event.status_changed:type_name -> kurcl.v1.DaemonStatus
-	15, // 36: kurcl.v1.Event.selection_changed:type_name -> kurcl.v1.Selection
-	26, // 37: kurcl.v1.Event.nodes_changed:type_name -> kurcl.v1.NodesChanged
-	27, // 38: kurcl.v1.Event.subscriptions_changed:type_name -> kurcl.v1.SubscriptionsChanged
-	25, // 39: kurcl.v1.Event.core_lifecycle:type_name -> kurcl.v1.CoreLifecycleEvent
-	24, // 40: kurcl.v1.Event.log:type_name -> kurcl.v1.LogEntry
-	23, // 41: kurcl.v1.Event.traffic:type_name -> kurcl.v1.TrafficSample
-	28, // 42: kurcl.v1.Event.resync_required:type_name -> kurcl.v1.ResyncRequired
-	43, // [43:43] is the sub-list for method output_type
-	43, // [43:43] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	34, // 6: kurcl.v1.HealthCheckResult.at:type_name -> google.protobuf.Timestamp
+	35, // 7: kurcl.v1.HealthCheckResult.duration:type_name -> google.protobuf.Duration
+	16, // 8: kurcl.v1.HealthCheckResult.samples:type_name -> kurcl.v1.ProbeSample
+	5,  // 9: kurcl.v1.NodeSummary.protocol:type_name -> kurcl.v1.Protocol
+	6,  // 10: kurcl.v1.NodeSummary.transport:type_name -> kurcl.v1.Transport
+	7,  // 11: kurcl.v1.NodeSummary.security:type_name -> kurcl.v1.SecurityMode
+	3,  // 12: kurcl.v1.NodeSummary.health:type_name -> kurcl.v1.HealthState
+	34, // 13: kurcl.v1.NodeSummary.last_checked:type_name -> google.protobuf.Timestamp
+	5,  // 14: kurcl.v1.NodeConnection.protocol:type_name -> kurcl.v1.Protocol
+	6,  // 15: kurcl.v1.NodeConnection.transport:type_name -> kurcl.v1.Transport
+	7,  // 16: kurcl.v1.NodeConnection.security:type_name -> kurcl.v1.SecurityMode
+	19, // 17: kurcl.v1.NodeConnection.headers:type_name -> kurcl.v1.Header
+	20, // 18: kurcl.v1.NodeConnection.protocol_options:type_name -> kurcl.v1.KeyValue
+	18, // 19: kurcl.v1.NodeDetail.summary:type_name -> kurcl.v1.NodeSummary
+	21, // 20: kurcl.v1.NodeDetail.connection:type_name -> kurcl.v1.NodeConnection
+	17, // 21: kurcl.v1.NodeDetail.checks:type_name -> kurcl.v1.HealthCheckResult
+	34, // 22: kurcl.v1.Subscription.last_refresh:type_name -> google.protobuf.Timestamp
+	35, // 23: kurcl.v1.Subscription.refresh_interval:type_name -> google.protobuf.Duration
+	2,  // 24: kurcl.v1.CoreStatus.state:type_name -> kurcl.v1.CoreLifecycleState
+	14, // 25: kurcl.v1.CoreStatus.listeners:type_name -> kurcl.v1.ListenerStatus
+	34, // 26: kurcl.v1.CoreStatus.since:type_name -> google.protobuf.Timestamp
+	0,  // 27: kurcl.v1.DaemonStatus.state:type_name -> kurcl.v1.DaemonState
+	1,  // 28: kurcl.v1.DaemonStatus.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	24, // 29: kurcl.v1.DaemonStatus.core:type_name -> kurcl.v1.CoreStatus
+	15, // 30: kurcl.v1.DaemonStatus.selection:type_name -> kurcl.v1.Selection
+	34, // 31: kurcl.v1.TrafficSample.at:type_name -> google.protobuf.Timestamp
+	34, // 32: kurcl.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
+	8,  // 33: kurcl.v1.LogEntry.level:type_name -> kurcl.v1.LogLevel
+	33, // 34: kurcl.v1.LogEntry.fields:type_name -> kurcl.v1.LogEntry.FieldsEntry
+	34, // 35: kurcl.v1.CoreLifecycleEvent.at:type_name -> google.protobuf.Timestamp
+	13, // 36: kurcl.v1.ResyncRequired.latest:type_name -> kurcl.v1.EventCursor
+	34, // 37: kurcl.v1.Event.at:type_name -> google.protobuf.Timestamp
+	25, // 38: kurcl.v1.Event.status_changed:type_name -> kurcl.v1.DaemonStatus
+	15, // 39: kurcl.v1.Event.selection_changed:type_name -> kurcl.v1.Selection
+	29, // 40: kurcl.v1.Event.nodes_changed:type_name -> kurcl.v1.NodesChanged
+	30, // 41: kurcl.v1.Event.subscriptions_changed:type_name -> kurcl.v1.SubscriptionsChanged
+	28, // 42: kurcl.v1.Event.core_lifecycle:type_name -> kurcl.v1.CoreLifecycleEvent
+	27, // 43: kurcl.v1.Event.log:type_name -> kurcl.v1.LogEntry
+	26, // 44: kurcl.v1.Event.traffic:type_name -> kurcl.v1.TrafficSample
+	31, // 45: kurcl.v1.Event.resync_required:type_name -> kurcl.v1.ResyncRequired
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_common_proto_init() }
@@ -2783,7 +3080,8 @@ func file_kurcl_v1_common_proto_init() {
 	}
 	file_kurcl_v1_common_proto_msgTypes[6].OneofWrappers = []any{}
 	file_kurcl_v1_common_proto_msgTypes[7].OneofWrappers = []any{}
-	file_kurcl_v1_common_proto_msgTypes[19].OneofWrappers = []any{
+	file_kurcl_v1_common_proto_msgTypes[8].OneofWrappers = []any{}
+	file_kurcl_v1_common_proto_msgTypes[22].OneofWrappers = []any{
 		(*Event_StatusChanged)(nil),
 		(*Event_SelectionChanged)(nil),
 		(*Event_NodesChanged)(nil),
@@ -2799,7 +3097,7 @@ func file_kurcl_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_common_proto_rawDesc), len(file_kurcl_v1_common_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

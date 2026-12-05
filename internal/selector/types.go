@@ -36,11 +36,16 @@ type CandidateProbe struct {
 }
 
 // ConnectivityResult is a completed health-check cycle for the active node.
+// Status is authoritative. At and Generation let the selector discard stale or
+// obsolete observations. InProgress results are ignored and must never overwrite
+// the last completed health state.
 type ConnectivityResult struct {
 	Status     HealthStatus
 	PrimaryOK  bool
 	FallbackOK bool
 	At         time.Time
+	Generation uint64
+	InProgress bool
 }
 
 // FailureDecision reports the result of observing the active node.
@@ -49,6 +54,8 @@ type FailureDecision struct {
 	ConsecutiveFailures int
 	Failover            bool
 	FailClosed          bool
+	Ignored             bool
+	IgnoreReason        string
 }
 
 // OutcomeState is the result of a selection round.
@@ -68,6 +75,9 @@ const (
 	AttemptConfirm AttemptStage = "confirm"
 	AttemptVerify  AttemptStage = "verify"
 	AttemptSuccess AttemptStage = "success"
+	// AttemptSkipped means the candidate was not probed or did not complete
+	// before the selection round deadline. It is not a node failure.
+	AttemptSkipped AttemptStage = "skipped"
 )
 
 // Attempt records a candidate's selection-round outcome.
@@ -76,14 +86,20 @@ type Attempt struct {
 	Stage      AttemptStage
 	Reason     string
 	FailClosed bool
+	Incomplete bool
 }
 
 // Outcome is a completed sticky selection round.
 type Outcome struct {
-	State      OutcomeState
-	NodeID     node.ID
-	Attempts   []Attempt
-	FailClosed bool
+	State            OutcomeState
+	NodeID           node.ID
+	Attempts         []Attempt
+	FailClosed       bool
+	Incomplete       bool
+	DeadlineExceeded bool
+	// Generation identifies this selection round. Health observations may carry
+	// it to prove they belong to the active selection.
+	Generation uint64
 }
 
 // Clock supplies monotonic-enough wall time for deterministic tests.

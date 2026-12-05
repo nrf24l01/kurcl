@@ -21,7 +21,11 @@ func (e *ValidationError) Error() string {
 }
 
 // Canonical renders the effective connection settings as deterministic JSON.
-// Display name and subscription metadata are not part of Connection.
+// Display name, source metadata and subscription provenance are not part of
+// Connection and therefore never appear here.
+//
+// SECURITY: the returned bytes contain credentials and opaque extension payloads.
+// Never log, persist or expose them. Use ComputeID for a non-secret digest.
 func Canonical(c Connection) ([]byte, error) {
 	if err := ValidateConnection(c); err != nil {
 		return nil, err
@@ -127,7 +131,7 @@ func newCanonicalConnection(c Connection) (canonicalConnection, error) {
 	for i, v := range c.Security.ALPN {
 		alpn[i] = strings.TrimSpace(v)
 	}
-	sort.Strings(alpn)
+	// ALPN order expresses TLS negotiation preference and is identity-bearing.
 
 	extra, err := canonicalExtra(c.ProtocolOptions.Extra)
 	if err != nil {
@@ -223,14 +227,17 @@ func canonicalExtra(extra map[string]string) (map[string]string, error) {
 	}
 	canonical := make(map[string]string, len(extra))
 	for key, value := range extra {
-		normalized := strings.ToLower(strings.TrimSpace(key))
+		// Backend option keys may be case-sensitive. Preserve case; trim only
+		// surrounding whitespace. Reject keys that collide after trimming rather
+		// than silently collapsing distinct options.
+		normalized := strings.TrimSpace(key)
 		if normalized == "" {
 			return nil, &ValidationError{Field: "protocol_options.extra", Issue: "key must not be empty"}
 		}
-		if existing, ok := canonical[normalized]; ok && existing != value {
+		if _, ok := canonical[normalized]; ok {
 			return nil, &ValidationError{
 				Field: "protocol_options.extra",
-				Issue: fmt.Sprintf("keys collide after normalization: %q", normalized),
+				Issue: fmt.Sprintf("keys collide after trimming: %q", normalized),
 			}
 		}
 		canonical[normalized] = value

@@ -3,69 +3,150 @@ package archtest
 import (
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const modulePath = "github.com/Technik12345/kurcl"
 
-// TestDomainPackagesDoNotImportConcreteAdapters enforces the TASK §4.1 import
-// boundary. Domain and policy packages may depend on core contracts, never on
-// concrete adapters or the test fake.
-func TestDomainPackagesDoNotImportConcreteAdapters(t *testing.T) {
-	directories := []string{
-		"../node",
-		"../core",
-		"../selector",
-	}
+type violation struct {
+	file     string
+	pkg      string
+	imported string
+}
 
-	for _, directory := range directories {
-		files, err := parser.ParseDir(token.NewFileSet(), directory, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatalf("ParseDir(%s) error = %v", directory, err)
-		}
-		for packageName, pkg := range files {
-			if strings.HasSuffix(packageName, "_test") {
-				continue
-			}
-			for fileName, file := range pkg.Files {
-				if strings.HasSuffix(fileName, "_test.go") {
-					continue
-				}
-				for _, spec := range file.Imports {
-					imported := strings.Trim(spec.Path.Value, `"`)
-					if isConcreteAdapterImport(imported) {
-						t.Errorf("%s imports concrete adapter or test fake %q", fileName, imported)
-					}
-				}
-			}
-		}
+// TestImportBoundaryAcrossRepository enforces TASK §4.1 for every current and
+// future package under internal/, pkg/ and cmd/. Concrete adapters and the test
+// fake are only allowed where explicitly listed below.
+func TestImportBoundaryAcrossRepository(t *testing.T) {
+	root := repositoryRoot(t)
+	violations, err := scanImports(root)
+	if err != nil {
+		t.Fatalf("scanImports() error = %v", err)
+	}
+	for _, v := range violations {
+		t.Errorf("%s (package %s) imports forbidden %q", v.file, v.pkg, v.imported)
 	}
 }
 
-func TestCompositionBoundaryAllowsAdapterImports(t *testing.T) {
-	// The repository has no concrete adapter yet. This guard documents the only
-	// allowed location: the composition root and the adapter package itself.
-	allowed := []string{
-		modulePath + "/cmd/kurcld",
-		modulePath + "/internal/core/mihomo",
-		modulePath + "/internal/app",
+func TestImportBoundaryCatchesFutureDomainAdapterImport(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "internal/core/mihomo/mihomo.go", "package mihomo\n")
+	writeFile(t, root, "internal/daemon/bad.go", "package daemon\n\nimport _ \""+modulePath+"/internal/core/mihomo\"\n")
+	writeFile(t, root, "internal/selector/bad_test.go", "package selector_test\n\nimport _ \""+modulePath+"/internal/core/fake\"\n")
+	writeFile(t, root, "cmd/kurcld/main.go", "package main\n\nimport _ \""+modulePath+"/internal/core/mihomo\"\n")
+
+	violations, err := scanImports(root)
+	if err != nil {
+		t.Fatalf("scanImports() error = %v", err)
 	}
-	for _, path := range allowed {
-		if !strings.HasPrefix(path, modulePath) {
-			t.Fatalf("invalid allowed path %q", path)
+	if len(violations) != 1 {
+		t.Fatalf("violations = %+v, want exactly the internal/daemon import", violations)
+	}
+	if !strings.Contains(violations[0].file, filepath.Join("internal", "daemon", "bad.go")) {
+		t.Fatalf("unexpected violation file %q", violations[0].file)
+	}
+}
+
+func repositoryRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("Abs() error = %v", err)
+	}
+	return root
+}
+
+func scanImports(root string) ([]violation, error) {
+	var violations []violation
+	for _, top := range []string{"internal", "pkg", "cmd"} {
+		base := filepath.Join(root, top)
+		if _, err := os.Stat(base); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		err := filepath.WalkDir(base, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				switch entry.Name() {
+				case "testdata", "vendor":
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(entry.Name(), ".go") {
+				return nil
+			}
+			relDir, err := filepath.Rel(root, filepath.Dir(path))
+			if err != nil {
+				return err
+			}
+			pkg := modulePath + "/" + filepath.ToSlash(relDir)
+			if relDir == "." {
+				pkg = modulePath
+			}
+			isTest := strings.HasSuffix(entry.Name(), "_test.go")
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, spec := range file.Imports {
+				imported := strings.Trim(spec.Path.Value, `"`)
+				if forbiddenImport(pkg, imported, isTest) {
+					violations = append(violations, violation{file: path, pkg: pkg, imported: imported})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
+	return violations, nil
+}
+
+func forbiddenImport(pkg, imported string, isTest bool) bool {
+	if imported == modulePath+"/internal/core/fake" {
+		// The fake is test-only. Production code must never import it.
+		return !isTest
+	}
+	if !isConcreteAdapterImport(imported) {
+		return false
+	}
+	if pkg == imported || strings.HasPrefix(pkg, imported+"/") {
+		// The adapter may import its own subpackages.
+		return false
+	}
+	if pkg == modulePath+"/cmd/kurcld" || strings.HasPrefix(pkg, modulePath+"/cmd/kurcld/") ||
+		pkg == modulePath+"/internal/app" || strings.HasPrefix(pkg, modulePath+"/internal/app/") {
+		return false
+	}
+	return true
 }
 
 func isConcreteAdapterImport(imported string) bool {
-	if imported == modulePath+"/internal/core/fake" {
-		return true
-	}
 	prefix := modulePath + "/internal/core/"
 	if !strings.HasPrefix(imported, prefix) {
 		return false
 	}
 	subpackage := strings.TrimPrefix(imported, prefix)
-	return subpackage != "" && !strings.Contains(subpackage, "/")
+	return subpackage != "" && !strings.Contains(subpackage, "/") && subpackage != "fake"
+}
+
+func writeFile(t *testing.T, root, relative, content string) {
+	t.Helper()
+	path := filepath.Join(root, relative)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("MkdirAll(%s) error = %v", path, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile(%s) error = %v", path, err)
+	}
 }

@@ -29,7 +29,10 @@ type Config struct {
 	CooldownMaximum  time.Duration
 	FailureThreshold int
 	ProbeConcurrency int
-	PingTargets      []string
+	// RejectTimeout bounds the detached cleanup context used to fail production
+	// traffic closed even when the selection context was canceled.
+	RejectTimeout time.Duration
+	PingTargets   []string
 }
 
 // DefaultConfig returns TASK §7 defaults.
@@ -42,6 +45,7 @@ func DefaultConfig() Config {
 		CooldownMaximum:  5 * time.Minute,
 		FailureThreshold: 2,
 		ProbeConcurrency: 8,
+		RejectTimeout:    3 * time.Second,
 		PingTargets:      []string{DefaultPingTarget, DefaultFallbackPingTarget},
 	}
 }
@@ -69,6 +73,9 @@ func (c Config) withDefaults() Config {
 	if c.ProbeConcurrency <= 0 {
 		c.ProbeConcurrency = defaults.ProbeConcurrency
 	}
+	if c.RejectTimeout <= 0 {
+		c.RejectTimeout = defaults.RejectTimeout
+	}
 	if len(c.PingTargets) == 0 {
 		c.PingTargets = append([]string(nil), defaults.PingTargets...)
 	}
@@ -88,6 +95,9 @@ func (c Config) Validate() error {
 	}
 	if c.FailureThreshold <= 0 || c.ProbeConcurrency <= 0 {
 		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "threshold and concurrency must be positive")
+	}
+	if c.RejectTimeout <= 0 {
+		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "reject timeout must be positive")
 	}
 	if len(c.PingTargets) == 0 {
 		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "at least one ping target is required")

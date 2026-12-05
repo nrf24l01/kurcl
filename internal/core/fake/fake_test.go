@@ -241,3 +241,168 @@ func TestFakeCoreLifecycleStreams(t *testing.T) {
 		}
 	}
 }
+
+func TestFakeWatchStreamsArePerSubscriberAndCancelable(t *testing.T) {
+	coreImpl := fake.New(fake.Config{ID: "fake"})
+	ctx := context.Background()
+	n := testNode(t, "A", "a.example")
+	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+
+	firstCtx, cancelFirst := context.WithCancel(ctx)
+	first, err := coreImpl.WatchLogs(firstCtx)
+	if err != nil {
+		t.Fatalf("WatchLogs(first) error = %v", err)
+	}
+	second, err := coreImpl.WatchLogs(ctx)
+	if err != nil {
+		t.Fatalf("WatchLogs(second) error = %v", err)
+	}
+	if got := coreImpl.WatcherCount(); got != 2 {
+		t.Fatalf("WatcherCount() = %d, want 2", got)
+	}
+
+	coreImpl.EmitLog(core.LogEntry{Message: "broadcast"})
+	for i, stream := range []<-chan core.LogEntry{first, second} {
+		select {
+		case entry := <-stream:
+			if entry.Message != "broadcast" {
+				t.Fatalf("watcher %d got %+v", i, entry)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("watcher %d did not receive broadcast", i)
+		}
+	}
+
+	cancelFirst()
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case _, ok := <-first:
+			if !ok {
+				goto canceled
+			}
+		case <-deadline:
+			t.Fatalf("first watcher channel was not closed after cancellation")
+		}
+	}
+canceled:
+	if got := coreImpl.WatcherCount(); got != 1 {
+		t.Fatalf("WatcherCount() after cancel = %d, want 1", got)
+	}
+}
+
+func TestFakeWatchStreamsCloseOnStopAndRestart(t *testing.T) {
+	coreImpl := fake.New(fake.Config{ID: "fake"})
+	ctx := context.Background()
+	n := testNode(t, "A", "a.example")
+	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	logs, err := coreImpl.WatchLogs(ctx)
+	if err != nil {
+		t.Fatalf("WatchLogs() error = %v", err)
+	}
+	if err := coreImpl.Stop(ctx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	select {
+	case _, ok := <-logs:
+		if ok {
+			t.Fatalf("log stream still open after Stop")
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("log stream did not close after Stop")
+	}
+	if got := coreImpl.WatcherCount(); got != 0 {
+		t.Fatalf("WatcherCount() after Stop = %d", got)
+	}
+
+	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 2, Nodes: []node.Node{n}}); err != nil {
+		t.Fatalf("restart Start() error = %v", err)
+	}
+	restarted, err := coreImpl.WatchLogs(ctx)
+	if err != nil {
+		t.Fatalf("WatchLogs() after restart error = %v", err)
+	}
+	coreImpl.EmitLog(core.LogEntry{Message: "after restart"})
+	select {
+	case entry, ok := <-restarted:
+		if !ok || entry.Message != "after restart" {
+			t.Fatalf("restarted watcher got %+v, ok=%v", entry, ok)
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("restarted watcher did not receive event")
+	}
+}
+
+func TestFakeProbeRejectsUnknownNode(t *testing.T) {
+	coreImpl := fake.New(fake.Config{
+		ID: "fake",
+		Probe: func(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
+			return core.ProbeResult{StatusCode: 204}, nil
+		},
+	})
+	ctx := context.Background()
+	n := testNode(t, "A", "a.example")
+	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	_, err := coreImpl.Probe(ctx, core.ProbeRequest{
+		NodeID: "missing", Kind: core.ProbePing, URL: "https://example.com",
+		ExpectedStatus: 204, Timeout: time.Second, Samples: 1, Aggregate: core.AggregateMedian,
+	})
+	if !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("Probe(unknown) error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestFakeSelectRejectsUnsupportedNode(t *testing.T) {
+	n := testNode(t, "A", "a.example")
+	coreImpl := fake.New(fake.Config{
+		ID: "fake",
+		Supports: map[node.ID]core.SupportResult{
+			n.ID: {Supported: false, Reason: "unsupported transport"},
+		},
+	})
+	ctx := context.Background()
+	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if err := coreImpl.Select(ctx, n.ID); !errors.Is(err, core.ErrUnsupported) {
+		t.Fatalf("Select(unsupported) error = %v, want ErrUnsupported", err)
+	}
+}
+
+func TestFakeDefaultCapabilitiesAreTestOnly(t *testing.T) {
+	withoutProbe, err := fake.New(fake.Config{ID: "fake"}).Capabilities(context.Background())
+	if err != nil {
+		t.Fatalf("Capabilities() error = %v", err)
+	}
+	if withoutProbe.Probe.Supported {
+		t.Fatalf("fake without probe callback advertised probe support")
+	}
+	if withoutProbe.Probe.ExactHTTPStatus || withoutProbe.Probe.Latency {
+		t.Fatalf("fake advertised unverifiable probe guarantees: %+v", withoutProbe.Probe)
+	}
+	if withoutProbe.UDPAssociate {
+		t.Fatalf("fake advertised UDP ASSOCIATE")
+	}
+
+	withProbe, err := fake.New(fake.Config{
+		ID: "fake",
+		Probe: func(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
+			return core.ProbeResult{}, nil
+		},
+	}).Capabilities(context.Background())
+	if err != nil {
+		t.Fatalf("Capabilities() error = %v", err)
+	}
+	if !withProbe.Probe.Supported {
+		t.Fatalf("fake with probe callback did not advertise probe support")
+	}
+	if withProbe.Probe.ExactHTTPStatus || withProbe.Probe.Latency {
+		t.Fatalf("fake advertised unverifiable probe guarantees: %+v", withProbe.Probe)
+	}
+}
