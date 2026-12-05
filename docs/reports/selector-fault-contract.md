@@ -83,13 +83,18 @@ Probe phase, per candidate:
 |---|---|---|
 | `node` | yes (exponential recovery cooldown) | continue with other candidates |
 | `backend` | no | abort the whole round, fail closed, return `OutcomeBackendFault` + typed error |
-| `canceled` | no | abort, fail closed, return canceled/timeout error |
+| `canceled` | no | abort, fail closed, keep `OutcomeNoAvailableNodes`, return canceled/timeout error |
 
 Backend fault abort semantics:
 
 - No candidate is selected and no candidate is cooled down.
 - Production is rejected on a bounded detached cleanup context (`RejectTimeout`).
 - `Outcome.State == selector.OutcomeBackendFault`.
+- `Outcome.Incomplete` and `Outcome.DeadlineExceeded` are false: a backend abort is
+  a control-plane fault, not a deadline. Completed probe results in the same round
+  (including a remote `HealthUnhealthy` node) are recorded as `AttemptProbe` without
+  `Incomplete`; `AttemptSkipped`/`Incomplete` remain reserved for deadline-skipped
+  candidates.
 - The returned error preserves the original typed chain (`errors.Is(err,
   core.ErrNotReady)` etc.) so the daemon can distinguish a core fault from
   “all nodes are down”.
@@ -97,6 +102,16 @@ Backend fault abort semantics:
   cooling-down candidates and empty eligible sets — not for backend faults.
 - Bounded retry/backoff after `NO_AVAILABLE_NODES` remains the daemon’s
   responsibility; the selector does not retry internally.
+
+Canceled/deadline probe fault semantics (different from `OutcomeBackendFault`):
+
+- The round aborts and fails closed with no cooldowns.
+- `Outcome.State` stays `OutcomeNoAvailableNodes`, `Outcome.Incomplete` is true.
+- `Outcome.DeadlineExceeded` is true when the probe error (or the round context)
+  wraps `context.DeadlineExceeded`; otherwise it is false.
+- The returned error wraps the actual cause, so `errors.Is(err,
+  context.DeadlineExceeded)` or `errors.Is(err, context.Canceled)` distinguishes a
+  per-probe deadline from explicit cancellation.
 
 Verification/selection stages are unchanged: a verification failure still rejects
 and cools down the candidate; cancellation/deadline during apply/verify still

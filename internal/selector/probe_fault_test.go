@@ -255,3 +255,101 @@ func assertAttemptStage(t *testing.T, outcome selector.Outcome, id node.ID, stag
 	}
 	t.Fatalf("no attempt for %q in %+v", id, outcome.Attempts)
 }
+
+func TestProbeDeadlineFaultPreservesTimeoutCause(t *testing.T) {
+	h, prober, s := newFaultHarness(t, "A", "B")
+	prober.errs[h.nodes["A"].ID] = fmt.Errorf("probe deadline: %w", context.DeadlineExceeded)
+
+	outcome, err := s.Connect(context.Background(), h.candidates("A", "B"))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Connect() error = %v, want wrapped context.DeadlineExceeded", err)
+	}
+	if !core.IsTimeout(err) {
+		t.Fatalf("Connect() error = %v, want typed timeout", err)
+	}
+	if errors.Is(err, context.Canceled) {
+		t.Fatalf("deadline error also matched context.Canceled: %v", err)
+	}
+	if outcome.State == selector.OutcomeConnected {
+		t.Fatalf("deadline round published: %+v", outcome)
+	}
+	if !outcome.Incomplete || !outcome.DeadlineExceeded {
+		t.Fatalf("outcome = %+v, want incomplete and deadline exceeded", outcome)
+	}
+	if !outcome.FailClosed {
+		t.Fatalf("outcome not fail-closed: %+v", outcome)
+	}
+	for _, name := range []string{"A", "B"} {
+		if _, ok := s.Cooldown(h.nodes[name].ID); ok {
+			t.Fatalf("%s cooled down by a probe deadline", name)
+		}
+	}
+	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
+		t.Fatalf("core selection = %v, want fail-closed", err)
+	}
+}
+
+func TestProbeCanceledFaultKeepsCanceledCause(t *testing.T) {
+	h, prober, s := newFaultHarness(t, "A", "B")
+	prober.errs[h.nodes["A"].ID] = fmt.Errorf("probe aborted: %w", context.Canceled)
+
+	outcome, err := s.Connect(context.Background(), h.candidates("A", "B"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Connect() error = %v, want wrapped context.Canceled", err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) || core.IsTimeout(err) {
+		t.Fatalf("canceled error reported as timeout: %v", err)
+	}
+	if outcome.DeadlineExceeded {
+		t.Fatalf("outcome marked deadline-exceeded for plain cancellation: %+v", outcome)
+	}
+	if !outcome.Incomplete || !outcome.FailClosed {
+		t.Fatalf("outcome = %+v, want incomplete fail-closed", outcome)
+	}
+	for _, name := range []string{"A", "B"} {
+		if _, ok := s.Cooldown(h.nodes[name].ID); ok {
+			t.Fatalf("%s cooled down by cancellation", name)
+		}
+	}
+}
+
+func TestBackendAbortDoesNotMarkCompletedAttemptsIncomplete(t *testing.T) {
+	h, prober, s := newFaultHarness(t, "A", "B", "C")
+	prober.healthy[h.nodes["A"].ID] = selector.CandidateProbe{
+		Connectivity: selector.HealthUnhealthy,
+		Failure:      "vpn_connect and fallback_connect failed through the node",
+	}
+	prober.errs[h.nodes["B"].ID] = core.NewError(core.ErrorKindNotReady, "Probe", nil, "core starting")
+	// C is healthy and simply never applied because the round aborted.
+
+	outcome, err := s.Connect(context.Background(), h.candidates("A", "B", "C"))
+	if err == nil || !errors.Is(err, core.ErrNotReady) {
+		t.Fatalf("Connect() error = %v, want ErrNotReady", err)
+	}
+	if outcome.State != selector.OutcomeBackendFault {
+		t.Fatalf("outcome = %+v, want backend fault", outcome)
+	}
+	if outcome.Incomplete {
+		t.Fatalf("backend abort marked the round Incomplete (deadline semantics): %+v", outcome)
+	}
+	if outcome.DeadlineExceeded {
+		t.Fatalf("backend abort marked DeadlineExceeded: %+v", outcome)
+	}
+
+	stages := make(map[node.ID]selector.Attempt)
+	for _, attempt := range outcome.Attempts {
+		if attempt.Incomplete {
+			t.Fatalf("attempt %+v marked Incomplete on backend abort", attempt)
+		}
+		stages[attempt.NodeID] = attempt
+	}
+	if got := stages[h.nodes["A"].ID].Stage; got != selector.AttemptProbe {
+		t.Fatalf("completed remote-unhealthy attempt stage = %q, want probe", got)
+	}
+	if got := stages[h.nodes["B"].ID].Stage; got != selector.AttemptProbe {
+		t.Fatalf("backend-faulted attempt stage = %q, want probe", got)
+	}
+	if got := stages[h.nodes["C"].ID].Stage; got != selector.AttemptAborted {
+		t.Fatalf("unprobed healthy attempt stage = %q, want aborted", got)
+	}
+}

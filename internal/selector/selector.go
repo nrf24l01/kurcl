@@ -429,18 +429,21 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 	if backendFault != nil || canceledFault != nil {
 		abortedReason := "selection round aborted by backend fault"
 		if backendFault == nil {
-			abortedReason = "selection round aborted by cancellation"
+			abortedReason = "selection round aborted by cancellation or deadline"
 		}
 		for _, probe := range probes {
 			if reason, ok := skippedReasons[probe.node.ID]; ok {
+				// Incomplete is reserved for skipped/deadline entries.
 				attempts = append(attempts, Attempt{
 					NodeID: probe.node.ID, Stage: AttemptSkipped, Reason: reason, Incomplete: true,
 				})
 				continue
 			}
 			if reason, ok := faultReasons[probe.node.ID]; ok {
+				// A completed probe result (for example a remote unhealthy node)
+				// is not itself incomplete just because another candidate faulted.
 				attempts = append(attempts, Attempt{
-					NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason, Incomplete: true,
+					NodeID: probe.node.ID, Stage: AttemptProbe, Reason: reason,
 				})
 				continue
 			}
@@ -455,9 +458,16 @@ func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome
 			outcome.State = OutcomeBackendFault
 			return outcome, fmt.Errorf("selector.Connect: probe backend fault: %w", backendFault)
 		}
+		// Preserve the actual canceled/deadline cause so callers can distinguish
+		// a per-probe deadline from explicit cancellation.
+		cause := canceledFault
+		if cause == nil {
+			cause = roundCtx.Err()
+		}
 		outcome.Incomplete = true
-		outcome.DeadlineExceeded = errors.Is(roundCtx.Err(), context.DeadlineExceeded)
-		return outcome, contextError("selector.Connect", context.Canceled)
+		outcome.DeadlineExceeded = errors.Is(cause, context.DeadlineExceeded) ||
+			errors.Is(roundCtx.Err(), context.DeadlineExceeded)
+		return outcome, contextError("selector.Connect", cause)
 	}
 
 	for _, probe := range probes {

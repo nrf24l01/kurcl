@@ -53,6 +53,10 @@ Updated: 2026-12-06
   abort the round fail-closed without cooldowns (`OutcomeBackendFault`), while remote
   dual failure and node-marked errors still cool down. `healthcheck.Fault` must return
   `NodeFailure() == false`; bounded retry stays a daemon responsibility.
+  Canceled/deadline probe faults keep `OutcomeNoAvailableNodes`, set
+  `Incomplete`, preserve the actual cause (a probe deadline sets
+  `DeadlineExceeded`), and never mark a completed remote-unhealthy attempt
+  `Incomplete` merely because another candidate's backend fault aborted the round.
 - Proto wire package: `kurcl.v1`; generated bindings committed under `api/gen/kurcl/v1`.
 - Backend research (`docs/reports/backend-research.md`) is preserved. It was read to
   shape future Stage 2 constraints only; Stage 1 added no Mihomo code or adapter

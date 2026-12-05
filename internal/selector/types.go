@@ -65,10 +65,15 @@ const (
 	OutcomeConnected        OutcomeState = "connected"
 	OutcomeNoAvailableNodes OutcomeState = "no_available_nodes"
 	// OutcomeBackendFault means probing hit a local/control-plane fault (core
-	// unavailable/not ready/unsupported, production path rejected, cancellation
-	// or deadline). No candidate was selected or cooled down. The returned error
-	// preserves the typed chain so the daemon can handle a core fault explicitly
-	// instead of reporting ordinary NO_AVAILABLE_NODES.
+	// not ready/unavailable/unsupported, production path rejected, internal or
+	// typed timeout). No candidate was selected or cooled down. The returned
+	// error preserves the typed chain so the daemon can handle a core fault
+	// explicitly instead of reporting ordinary NO_AVAILABLE_NODES.
+	//
+	// Canceled/deadline probe faults are reported differently: the state stays
+	// OutcomeNoAvailableNodes, Outcome.Incomplete is true, DeadlineExceeded is
+	// set when the cause is a deadline, and the returned error is canceled or
+	// timeout with the original cause wrapped.
 	OutcomeBackendFault OutcomeState = "backend_fault"
 )
 
