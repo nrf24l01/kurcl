@@ -1332,3 +1332,60 @@ func TestNodeDetailContentIsBounded(t *testing.T) {
 		t.Fatal("truncated detail should say so")
 	}
 }
+
+func TestNewSnapshotIDResetsEventCursorForDaemonRestart(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	if m.lastEventSeq != 10 || m.snapshotID != "snap-1" {
+		t.Fatalf("initial cursor = %d/%q", m.lastEventSeq, m.snapshotID)
+	}
+	restarted := proto.Clone(testSnapshot()).(*kurclv1.GetSnapshotResponse)
+	restarted.Cursor = &kurclv1.EventCursor{Sequence: 2, SnapshotId: "snap-2"}
+	next, _ := m.Update(snapshotMsg{resp: restarted})
+	m = next.(Model)
+	if m.snapshotID != "snap-2" || m.lastEventSeq != 2 {
+		t.Fatalf("restarted cursor = %d/%q, want 2/snap-2", m.lastEventSeq, m.snapshotID)
+	}
+	// The next event from the restarted daemon must be accepted, not treated as
+	// an old sequence.
+	status := proto.Clone(testSnapshot().GetStatus()).(*kurclv1.DaemonStatus)
+	status.State = kurclv1.DaemonState_DAEMON_STATE_IDLE
+	next, _ = m.Update(eventMsg{gen: m.eventGen, stream: m.eventStream, event: &kurclv1.Event{
+		Sequence: 3, SnapshotId: "snap-2", Payload: &kurclv1.Event_StatusChanged{StatusChanged: status},
+	}})
+	m = next.(Model)
+	if m.status.GetState() != kurclv1.DaemonState_DAEMON_STATE_IDLE {
+		t.Fatalf("post-restart event was ignored: state = %v, seq = %d", m.status.GetState(), m.lastEventSeq)
+	}
+}
+
+func TestDaemonRestartRestartsLogAndTrafficStreams(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	oldLog := m.logStream
+	oldTraffic := m.trafficStream
+	m.appendLog(&kurclv1.LogEntry{Sequence: 100, Message: "old daemon"})
+	if m.lastLogSeq != 100 {
+		t.Fatalf("last log seq = %d", m.lastLogSeq)
+	}
+	restarted := proto.Clone(testSnapshot()).(*kurclv1.GetSnapshotResponse)
+	restarted.Cursor = &kurclv1.EventCursor{Sequence: 1, SnapshotId: "snap-2"}
+	next, cmd := m.Update(snapshotMsg{resp: restarted})
+	m = next.(Model)
+	for _, msg := range execCmd(cmd) {
+		switch msg.(type) {
+		case eventStreamReadyMsg, logStreamReadyMsg, trafficStreamReadyMsg, nodeDetailMsg:
+			next, _ := m.Update(msg)
+			m = next.(Model)
+		}
+	}
+	if m.lastLogSeq != 0 {
+		t.Fatalf("last log seq = %d after restart, want 0", m.lastLogSeq)
+	}
+	if m.logStream == oldLog || m.logStream == nil {
+		t.Fatal("log stream should be recreated after daemon restart")
+	}
+	if m.trafficStream == oldTraffic || m.trafficStream == nil {
+		t.Fatal("traffic stream should be recreated after daemon restart")
+	}
+}

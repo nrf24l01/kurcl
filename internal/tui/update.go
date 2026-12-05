@@ -705,13 +705,23 @@ func (m Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 	m.pruneNodeDetails()
 	m.reconcileStreamCapabilities()
 	if cursor := resp.GetCursor(); cursor != nil {
-		m.snapshotID = cursor.GetSnapshotId()
-		// Keep the cursor monotonic. Events may arrive while the snapshot call
-		// is in flight; moving the cursor backwards would make the next live
-		// event look like a gap and loop through resyncs.
-		if cursor.GetSequence() > m.lastEventSeq {
+		id := cursor.GetSnapshotId()
+		restarted := id != "" && m.snapshotID != "" && id != m.snapshotID
+		switch {
+		case restarted:
+			// A different snapshot generation means the daemon restarted or
+			// rewound its sequence. Trust the new cursor even when lower.
+			m.lastEventSeq = cursor.GetSequence()
+		case cursor.GetSequence() > m.lastEventSeq:
+			// Keep the cursor monotonic. Events may arrive while the snapshot
+			// call is in flight; moving the cursor backwards would make the
+			// next live event look like a gap and loop through resyncs.
 			m.lastEventSeq = cursor.GetSequence()
 		}
+		if restarted {
+			m.resetStreamCursors()
+		}
+		m.snapshotID = id
 	}
 	m.syncActiveFlags()
 	m.rebuildNodeRows()
@@ -742,6 +752,41 @@ func (m Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 	}
 	m.layoutComponents()
 	return m, tea.Batch(cmds...)
+}
+
+// resetStreamCursors discards stream cursors and connections that belong to a
+// previous daemon snapshot generation. The snapshot start logic then opens new
+// streams from the new cursor.
+func (m *Model) resetStreamCursors() {
+	if m.eventStream != nil {
+		_ = m.eventStream.Close()
+		m.eventStream = nil
+	}
+	m.eventConnecting = false
+	m.eventGen++
+	m.reconnectScheduled = false
+
+	if m.logStream != nil {
+		_ = m.logStream.Close()
+		m.logStream = nil
+	}
+	m.logConnecting = false
+	m.logReconnectScheduled = false
+	m.logReconnectAttempt = 0
+	m.lastLogSeq = 0
+
+	if m.trafficStream != nil {
+		_ = m.trafficStream.Close()
+		m.trafficStream = nil
+	}
+	m.trafficConnecting = false
+	m.trafficReconnectScheduled = false
+	m.trafficReconnectAttempt = 0
+	m.prevTraffic = nil
+	m.traffic = nil
+	m.trafficValid = false
+	m.upRate = 0
+	m.downRate = 0
 }
 
 func (m Model) handleConnectResult(msg connectResultMsg) (tea.Model, tea.Cmd) {

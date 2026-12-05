@@ -117,8 +117,11 @@ progress) are indirect entries.
 - Only one snapshot request is in flight; event-driven refreshes coalesce and
   run once after the current response. Snapshot requests carry a generation, so
   a response superseded by a resync is ignored instead of overwriting newer
-  state. Snapshot cursor updates are monotonic, so live events received during a
-  snapshot request do not create a false gap loop.
+  state. Snapshot cursor updates are monotonic within one snapshot generation,
+  so live events received during a snapshot request do not create a false gap
+  loop. When the daemon restarts and `snapshot_id` changes, the event cursor is
+  trusted even when lower, log/traffic streams are recreated from fresh
+  cursors, and stale traffic samples/rates are dropped.
 - A failed manual snapshot while the event stream is still live shows the error
   but keeps the UI `CONNECTED`; it does not schedule a reconnect loop that would
   be suppressed by the live stream.
@@ -146,7 +149,7 @@ progress) are indirect entries.
 
 ## Testing
 
-New tests in `internal/tui` (58 passing):
+New tests in `internal/tui` (60 passing):
 
 - Snapshot populates dashboard/nodes/subs and starts all supported streams.
 - Unsupported traffic/log streams are not started and are visibly reported.
@@ -172,11 +175,13 @@ New tests in `internal/tui` (58 passing):
   and reset behavior; config load/reload confirmation and failure warnings.
 - Completed health results update cached detail checks; in-progress results do
   not overwrite completed health; a disconnected status clears active markers.
+- A new snapshot generation resets the event cursor and recreates log/traffic
+  streams after a daemon restart.
 - Failed subscription add keeps the entered URL and refocuses the URL field;
   Shift+Tab returns from the name field to the URL field; an unimplemented test
-  stream marks probes unsupported; oversized node detail is truncated. These
-  were added with observed RED runs before the implementation change (TDD
-  evidence).
+  stream marks probes unsupported; oversized node detail is truncated; a new
+  snapshot generation resets stream cursors. These were added with observed RED
+  runs before the implementation change (TDD evidence).
 - Bubbles component type assertions plus real table cursor movement prove the
   components are integrated, not merely imported.
 - Import-boundary test: no TUI production file imports daemon, storage, core,
@@ -197,7 +202,7 @@ go get charm.land/bubbles/v2/progress@v2.2.2 charm.land/bubbles/v2/textinput@v2.
 go mod verify                    # all modules verified
 gofmt -l internal/tui            # no output
 go vet ./internal/tui            # pass
-go test ./internal/tui -count=1  # ok (58 tests)
+go test ./internal/tui -count=1  # ok (60 tests)
 go test -race ./internal/tui -count=1
                                  # ok
 go build ./internal/tui ./pkg/client ./internal/cli
