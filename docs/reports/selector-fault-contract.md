@@ -52,7 +52,8 @@ type NodeFailureClassifier interface {
 3. Error implements `NodeFailureClassifier` → its `NodeFailure()` result.
 4. Typed neutral core error of kind `not_ready`, `unavailable`, `unsupported`,
    `rejected`, `no_selection`, `not_found`, `invalid_config`, `internal` or
-   `timeout` → `ProbeFailureBackend`.
+   `timeout` → `ProbeFailureBackend`. A raw `context.DeadlineExceeded` that is not
+   wrapped in a typed core timeout → `ProbeFailureCanceled`.
 5. Any other error → `ProbeFailureBackend`.
 
 Rule 5 is deliberate: the `Prober` contract reserves Go errors for infrastructure
@@ -63,7 +64,7 @@ need error-based node failures opt in with `NodeFailure() bool == true`.
 
 ## Health-check integration
 
-`*healthcheck.Fault` represents local/control-plane faults and must implement:
+`*healthcheck.Fault` represents local/control-plane faults and implements:
 
 ```go
 // NodeFailure reports that this error is not a remote node failure.
@@ -92,8 +93,8 @@ Backend fault abort semantics:
 - The returned error preserves the original typed chain (`errors.Is(err,
   core.ErrNotReady)` etc.) so the daemon can distinguish a core fault from
   “all nodes are down”.
-- `OutcomeNoAvailableNodes` remains reserved for real node failures (including
-  remote dual-target failure reported as data).
+- `OutcomeNoAvailableNodes` remains the ordinary result for real node failures,
+  cooling-down candidates and empty eligible sets — not for backend faults.
 - Bounded retry/backoff after `NO_AVAILABLE_NODES` remains the daemon’s
   responsibility; the selector does not retry internally.
 
