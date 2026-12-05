@@ -7,10 +7,10 @@ Updated: 2026-12-06
 | 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
 | 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; review findings fixed; cross-stage parser→adapter contract fixed; scoped build/test/vet/race green; pinned v1.19.34 VLESS + local Shadowsocks + parser-fixture `-t` green |
 | 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
-| 4 | Health-check scheduling, daemon reconciliation | IN PROGRESS (concurrent owner) | `internal/daemon`/`internal/events` WIP; Stage 5 integrates only via `internal/rpc/contract` and `docs/reports/rpc-contract.md` |
+| 4 | Health-check scheduling, daemon reconciliation | COMPLETE (Stage 4 only) | `internal/daemon`/`internal/events` committed at `42c68da`; neutral service API in `docs/reports/daemon-contract.md`; app delegates to it |
 | 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
 | 6 | Bubble Tea/Bubbles TUI | IN PROGRESS (concurrent owner) | `internal/tui` WIP compiles against `pkg/client.API`; `cmd/curclctl` exposes the `TUI` callback |
-| 7 | systemd/install, integration tests, README | IN PROGRESS (composition owner) | `docs/reports/stage-7.md`; composition root `internal/app`, `cmd/kurcld`, user unit, `make install`, README, fake-backend composition integration tests; global gates blocked by concurrent Stage 4/6 WIP |
+| 7 | systemd/install, integration tests, README | COMPLETE (Stage 7 only) | `docs/reports/stage-7.md`; composition adapters over `internal/daemon`; user unit; `make install`; README; fake-backend end-to-end tests; scoped build/test/vet/race green |
 
 ## Decisions log (Stage 1)
 

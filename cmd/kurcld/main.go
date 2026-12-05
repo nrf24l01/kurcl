@@ -1,0 +1,164 @@
+// Command kurcld is the Kurcl daemon. It is the composition root: it loads the
+// XDG configuration, opens private storage, registers the configured core
+// adapter in a generic registry, constructs the neutral services and serves the
+// gRPC API on a private Unix socket.
+//
+// The daemon is a control plane. It never forwards application traffic itself;
+// the managed core owns the SOCKS5 listener. It stays available when the core
+// binary is missing, the network is down or no nodes are usable.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Technik12345/kurcl/internal/app"
+	"github.com/Technik12345/kurcl/internal/config"
+	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/core/mihomo"
+)
+
+var (
+	version = "dev"
+	commit  = ""
+	date    = ""
+)
+
+func main() {
+	os.Exit(run(os.Args[1:]))
+}
+
+func run(args []string) int {
+	root := newRootCommand()
+	root.SetArgs(args)
+	if err := root.Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	return 0
+}
+
+type options struct {
+	configPath string
+	socketPath string
+	logLevel   string
+	logFormat  string
+}
+
+func newRootCommand() *cobra.Command {
+	opts := &options{}
+	cmd := &cobra.Command{
+		Use:           "kurcld",
+		Short:         "Kurcl proxy daemon (control plane)",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runDaemon(cmd.Context(), opts)
+		},
+	}
+	cmd.Flags().StringVar(&opts.configPath, "config", "", "configuration file (default $XDG_CONFIG_HOME/kurcl/config.yaml)")
+	cmd.Flags().StringVar(&opts.socketPath, "socket", "", "daemon Unix socket (default $XDG_RUNTIME_DIR/kurcl/daemon.sock)")
+	cmd.Flags().StringVar(&opts.logLevel, "log-level", "", "override logging.level: debug, info, warn, error")
+	cmd.Flags().StringVar(&opts.logFormat, "log-format", "", "override logging.format: text or json")
+	cmd.AddCommand(newVersionCommand())
+	return cmd
+}
+
+func newVersionCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the daemon version",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			fmt.Fprintf(cmd.OutOrStdout(), "kurcld %s commit=%s date=%s\n", version, commit, date)
+			return nil
+		},
+	}
+}
+
+func runDaemon(parent context.Context, opts *options) error {
+	if parent == nil {
+		parent = context.Background()
+	}
+	paths, err := config.DefaultPaths()
+	if err != nil {
+		return err
+	}
+	if opts.configPath != "" {
+		absolute, absErr := filepath.Abs(opts.configPath)
+		if absErr != nil {
+			return absErr
+		}
+		paths.ConfigFile = absolute
+	}
+	if err := os.MkdirAll(filepath.Dir(paths.ConfigFile), 0o700); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
+	}
+	cfg, err := config.LoadOrCreate(paths.ConfigFile)
+	if err != nil {
+		return fmt.Errorf("load configuration: %w", err)
+	}
+	if opts.logLevel != "" {
+		cfg.Logging.Level = opts.logLevel
+	}
+	if opts.logFormat != "" {
+		cfg.Logging.Format = opts.logFormat
+	}
+
+	logger := newLogger(cfg.Logging, os.Stderr)
+	slog.SetDefault(logger)
+
+	registry := core.NewRegistry()
+	if err := registry.Register(mihomo.Factory{}); err != nil {
+		return fmt.Errorf("register mihomo backend: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	runtime, err := app.New(ctx, app.Options{
+		Config:     cfg,
+		Paths:      paths,
+		Version:    version,
+		Logger:     logger,
+		Registry:   registry,
+		SocketPath: opts.socketPath,
+	})
+	if err != nil {
+		return err
+	}
+	logger.Info("kurcl daemon starting",
+		"version", version, "commit", commit, "config", paths.ConfigFile,
+		"socket", runtime.SocketPath(), "core", cfg.Core.Type)
+	if err := runtime.Run(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
+func newLogger(cfg config.LoggingConfig, out io.Writer) *slog.Logger {
+	level := slog.LevelInfo
+	switch strings.ToLower(cfg.Level) {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	}
+	handlerOptions := &slog.HandlerOptions{Level: level}
+	if strings.EqualFold(cfg.Format, "json") {
+		return slog.New(slog.NewJSONHandler(out, handlerOptions))
+	}
+	return slog.New(slog.NewTextHandler(out, handlerOptions))
+}

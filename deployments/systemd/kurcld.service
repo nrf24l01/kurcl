@@ -1,0 +1,31 @@
+[Unit]
+Description=Kurcl proxy daemon (control plane)
+Documentation=https://github.com/Technik12345/kurcl
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Rootless user unit. The default install target places kurcld here; if you
+# installed with a different PREFIX, run `make install PREFIX=...` so the
+# generated unit uses the matching absolute path.
+ExecStart=%h/.local/bin/kurcld
+Restart=on-failure
+RestartSec=3s
+# systemd creates $XDG_RUNTIME_DIR/kurcl with this mode. The daemon also
+# enforces the mode itself and creates the daemon socket 0600.
+RuntimeDirectory=kurcl
+RuntimeDirectoryMode=0700
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=15s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# The daemon writes only under the user's XDG dirs and the runtime dir.
+ReadWritePaths=-%h/.config/kurcl -%h/.local/share/kurcl -%h/.local/state/kurcl %t/kurcl
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=default.target
