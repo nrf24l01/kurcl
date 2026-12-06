@@ -100,7 +100,7 @@ docs/reports/logs-settings-report.md
 ```text
 $ go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1 -v
 logs:      29 tests PASS
-settings: 30 tests PASS
+settings: 34 tests PASS
 
 $ go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
 ok  .../internal/tui/pages/logs      3.755s
@@ -185,11 +185,11 @@ integration items I1/I2 remain root-owned and are specified in
 ```text
 go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
 ok  logs      29 tests PASS
-ok  settings  30 tests PASS
+ok  settings  34 tests PASS
 
 go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
-ok  logs      6.319s
-ok  settings 18.756s
+ok  logs      6.469s
+ok  settings 17.943s
 
 go vet ./internal/tui/pages/logs ./internal/tui/pages/settings
 exit 0
@@ -235,4 +235,26 @@ the two docs. No backend, fixture, node or root changes.
   (`visible-abc`). Freeform tests cover case variants, quoted JSON and
   multi-value lines.
 
-Counts after this refinement: logs 29 tests, settings 30 tests (race+vet clean).
+Counts after this refinement: logs 29 tests, settings 34 tests (race+vet clean).
+
+## Diagnostics PNG refinement (preview-v2 F07 120x40)
+
+Small own-settings visual fix; no backend/proto/data changes.
+
+- **Gate reason once:** the version gate is rendered exactly once in Runtime as
+  `Gate reason`, styled by typed severity (`BINARY_NOT_FOUND`,
+  `BINARY_NOT_EXECUTABLE`, `VERSION_DETECTION_FAILED`, `VERSION_MISMATCH`,
+  validation/start failures → danger; `VERSION_UNVERIFIED`/unknown/diagnostics
+  unavailable → warning; supported+ready+none → success). It is no longer
+  duplicated as a capability row. `Installed version` shows `Unknown` when
+  detection failed; the detection message itself prints once. When the gate
+  reason and detection error differ, both print once each (no information loss).
+- **No clipped labels:** `Healthy / degraded / failed` became the complete
+  compact `Health counts` with value labels (`healthy 7 · degraded 2 ·
+  failed 1`); `Rejected / incompatible` remains complete. `detailBuilder.field`
+  now stacks any label longer than its column above the value instead of
+  truncating the label only.
+- Tests: exact occurrence count of the reason code and detection message in
+  Runtime/whole report (== 1), severity style assertions, distinct-message
+  retention, and complete-label assertions at 120×40, 100×30 and 60×18. The
+  full report on Enter and the typed source reason remain unchanged.

@@ -929,3 +929,172 @@ func TestReportModalAtCompactSizes(t *testing.T) {
 		}
 	}
 }
+
+// TestGateReasonAppearsOnceInRuntime covers the PNG defect where the same
+// BINARY_NOT_FOUND reason printed twice in the Runtime block. The version gate
+// is rendered once as "Gate reason" with semantic severity; it is not repeated
+// as a capability row.
+func TestGateReasonAppearsOnceInRuntime(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.VersionCheck = viewmodel.CapabilityStatusView{
+		Name:         "Version check",
+		Support:      viewmodel.SupportUnknown,
+		Availability: viewmodel.AvailabilityBlocked,
+		Reason:       viewmodel.Reason{Code: viewmodel.ReasonBinaryNotFound, Message: "exec: \"mihomo\": executable file not found in $PATH"},
+	}
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryDiagnostics)
+	_ = m.View(rect)
+
+	content := m.detailContent
+	if got := strings.Count(content, "BINARY_NOT_FOUND"); got != 1 {
+		t.Fatalf("gate reason appears %d times, want exactly 1:\n%s", got, content)
+	}
+	// The underlying detection message must also appear once, not in both
+	// "Installed version" and "Gate reason". Count on the de-wrapped text
+	// because a wrapped value spans display lines.
+	msg := "exec: \"mihomo\": executable file not found in $PATH"
+	flatMsg := strings.ReplaceAll(msg, " ", "")
+	flat := stripWrap(content)
+	if got := strings.Count(flat, flatMsg); got != 1 {
+		t.Fatalf("detection message appears %d times, want exactly 1:\n%s", got, content)
+	}
+	// It must be inside Runtime (before the Pool section).
+	poolAt := strings.Index(content, "Pool")
+	reasonAt := strings.Index(content, "BINARY_NOT_FOUND")
+	if poolAt < 0 || reasonAt < 0 || reasonAt > poolAt {
+		t.Fatalf("gate reason not in Runtime block (pool=%d reason=%d)", poolAt, reasonAt)
+	}
+	flatPool := strings.Index(flat, "Pool")
+	if flatPool < 0 {
+		flatPool = len(flat)
+	}
+	runtime := flat[:flatPool]
+	if got := strings.Count(runtime, flatMsg); got != 1 {
+		t.Fatalf("detection message appears %d times in Runtime, want 1:\n%s", got, runtime)
+	}
+	// Semantic severity: danger for BINARY_NOT_FOUND, not flat gray.
+	gateLine := ""
+	for _, line := range strings.Split(content, "\n") {
+		if strings.Contains(line, "Gate reason") {
+			gateLine = line
+			break
+		}
+	}
+	if gateLine == "" {
+		t.Fatalf("Gate reason line missing:\n%s", content)
+	}
+	dangerPrefix := strings.SplitN(theme.DarkTheme().Styles.Danger.Render("X"), "X", 2)[0]
+	mutedPrefix := strings.SplitN(theme.DarkTheme().Styles.Muted.Render("X"), "X", 2)[0]
+	dangerAt := strings.Index(gateLine, dangerPrefix)
+	if dangerAt < 0 {
+		t.Fatalf("gate reason not danger-styled: %q", gateLine)
+	}
+	// The label itself is muted; only the value must avoid the muted style.
+	if valuePart := gateLine[dangerAt:]; strings.Contains(valuePart, mutedPrefix) {
+		t.Fatalf("gate reason value muted: %q", gateLine)
+	}
+}
+
+func TestGateReasonSeverityVariesByCode(t *testing.T) {
+	cases := []struct {
+		code viewmodel.ReasonCode
+		want theme.Status
+	}{
+		{viewmodel.ReasonVersionUnverified, theme.StatusWarning},
+		{viewmodel.ReasonBinaryNotExecutable, theme.StatusDanger},
+		{viewmodel.ReasonVersionDetectionFailed, theme.StatusDanger},
+	}
+	for _, c := range cases {
+		got := gateReasonStatus(viewmodel.CapabilityStatusView{
+			Support:      viewmodel.SupportUnknown,
+			Availability: viewmodel.AvailabilityBlocked,
+			Reason:       viewmodel.Reason{Code: c.code},
+		})
+		if got != c.want {
+			t.Fatalf("gateReasonStatus(%s) = %v, want %v", c.code, got, c.want)
+		}
+	}
+	if got := gateReasonStatus(viewmodel.CapabilityStatusView{
+		Support: viewmodel.SupportSupported, Availability: viewmodel.AvailabilityReady,
+		Reason: viewmodel.Reason{Code: viewmodel.ReasonNone},
+	}); got != theme.StatusSuccess {
+		t.Fatalf("healthy gate status = %v, want success", got)
+	}
+}
+
+// TestDiagnosticsLabelsUnclippedAndCounts proves compact complete labels at
+// 120x40, 100x30 and 60x18: no "Healthy / degraded / faile" clipping, health
+// counts carry their value labels, and every diagnostics label is complete.
+func TestDiagnosticsLabelsUnclippedAndCounts(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Pool.Healthy = 7
+	snap.Pool.Degraded = 2
+	snap.Pool.Failed = 1
+	snap.Pool.Incompatible = 4
+	m := newSettings(t, snap)
+	labels := []string{
+		"Adapter", "Executable", "Installed version", "Required version",
+		"Process", "Version check", "Gate reason", "Last validation",
+		"Last start error", "Imported", "Eligible", "Loaded", "Tested",
+		"Health counts", "Rejected / incompatible",
+	}
+	for _, size := range [][2]int{{120, 40}, {100, 30}, {60, 18}} {
+		rect := resizeSettings(m, size[0], size[1])
+		m.OpenCategory(CategoryDiagnostics)
+		m.SetFocus(keymap.FocusDetail)
+		_ = m.View(rect)
+		content := m.detailContent
+		for _, label := range labels {
+			if !strings.Contains(content, label) {
+				t.Fatalf("%dx%d missing complete label %q:\n%s", size[0], size[1], label, content)
+			}
+		}
+		// A clipped label would show its prefix without the complete label.
+		for _, label := range labels {
+			if len(label) <= 3 {
+				continue
+			}
+			prefix := label[:len(label)-3]
+			if strings.Count(content, prefix) != strings.Count(content, label) {
+				t.Fatalf("%dx%d label %q appears clipped:\n%s", size[0], size[1], label, content)
+			}
+		}
+		for _, token := range []string{"healthy 7", "degraded 2", "failed 1"} {
+			if !strings.Contains(stripWrap(content), strings.ReplaceAll(token, " ", "")) &&
+				!strings.Contains(content, token) {
+				t.Fatalf("%dx%d health counts missing %q:\n%s", size[0], size[1], token, content)
+			}
+		}
+		if !strings.Contains(content, "4") {
+			t.Fatalf("%dx%d rejected count missing", size[0], size[1])
+		}
+	}
+}
+
+// TestDistinctDetectionErrorNotLost proves the de-duplication is by text, not
+// by dropping information: when the gate reason and the detection error differ,
+// both are shown once each.
+func TestDistinctDetectionErrorNotLost(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.InstalledVersion = ""
+	snap.Diagnostics.VersionDetectionError = "exec: \"mihomo\": file not found"
+	snap.Diagnostics.VersionCheck = viewmodel.CapabilityStatusView{
+		Name: "Version check", Support: viewmodel.SupportUnknown, Availability: viewmodel.AvailabilityBlocked,
+		Reason: viewmodel.Reason{Code: viewmodel.ReasonVersionDetectionFailed, Message: "cannot determine installed version"},
+	}
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryDiagnostics)
+	_ = m.View(rect)
+	flat := stripWrap(m.detailContent)
+	for _, want := range []string{
+		strings.ReplaceAll("VERSION_DETECTION_FAILED: cannot determine installed version", " ", ""),
+		strings.ReplaceAll("exec: \"mihomo\": file not found", " ", ""),
+	} {
+		if strings.Count(flat, want) != 1 {
+			t.Fatalf("expected %q once:\n%s", want, m.detailContent)
+		}
+	}
+}

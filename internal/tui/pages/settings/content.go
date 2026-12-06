@@ -59,6 +59,16 @@ func (b *detailBuilder) field(label, value string, status theme.Status) {
 		return
 	}
 	labelW := min(26, max(15, b.width/3))
+	if components.CellWidth(label) > labelW {
+		// The label is longer than the column: stack it above the value so
+		// the full meaning is never truncated.
+		b.lines = append(b.lines, components.Pad(b.m.theme.Styles.Label.Render(label), b.width))
+		wrapped := components.Wrap(components.SanitizeMultiline(value), max(1, b.width))
+		for _, line := range strings.Split(wrapped, "\n") {
+			b.lines = append(b.lines, components.Pad(b.m.theme.StatusStyle(status).Render(line), b.width))
+		}
+		return
+	}
 	block := components.DetailField(b.m.theme, components.DetailFieldSpec{
 		Label:      label,
 		Value:      value,
@@ -381,14 +391,17 @@ func (m *Model) buildCore(b *detailBuilder) {
 	switch {
 	case installed != "":
 	case d.VersionDetectionError != "":
-		installed = "Unknown — detection failed"
+		installed = "Unknown"
 		installedStatus = theme.StatusDanger
 	default:
 		installed = "Unknown (not reported)"
 		installedStatus = theme.StatusMuted
 	}
 	b.field("Installed version", installed, installedStatus)
-	if d.VersionDetectionError != "" {
+	// The detection error is shown once: as Gate reason when the version check
+	// already carries the same text, otherwise as a distinct field.
+	gateText := reasonText(d.VersionCheck.Reason)
+	if d.VersionDetectionError != "" && !strings.Contains(gateText, strings.TrimSpace(d.VersionDetectionError)) {
 		b.field("Detection error", d.VersionDetectionError, theme.StatusDanger)
 	}
 	b.field("Required version", valueOr(d.RequiredVersion, "Not reported by adapter"), theme.StatusNeutral)
@@ -400,7 +413,7 @@ func (m *Model) buildCore(b *detailBuilder) {
 	if hasCapability(d.VersionCheck) {
 		b.field("Version check", capabilityAxis(d.VersionCheck), availabilityStatus(d.VersionCheck.Availability))
 		if r := reasonText(d.VersionCheck.Reason); r != "" {
-			b.field("Gate reason", r, theme.StatusWarning)
+			b.field("Gate reason", r, gateReasonStatus(d.VersionCheck))
 		}
 	} else {
 		b.field("Version check", "Not reported by adapter", theme.StatusMuted)
@@ -573,7 +586,7 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	status := theme.StatusNeutral
 	if installed == "" {
 		if d.VersionDetectionError != "" {
-			installed = "Unknown — " + d.VersionDetectionError
+			installed = "Unknown"
 			status = theme.StatusDanger
 		} else {
 			installed = "Unknown (not reported)"
@@ -589,9 +602,18 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	b.field("Process", coreStateLabel(proc), stateForCore(proc))
 	if hasCapability(d.VersionCheck) {
 		b.field("Version check", capabilityAxis(d.VersionCheck), availabilityStatus(d.VersionCheck.Availability))
-		b.field("Gate reason", valueOr(reasonText(d.VersionCheck.Reason), "—"), theme.StatusMuted)
+		gateText := reasonText(d.VersionCheck.Reason)
+		b.field("Gate reason", valueOr(gateText, "—"), gateReasonStatus(d.VersionCheck))
+		// Show the detection error only when the gate reason does not already
+		// carry the same text, so one message never prints twice.
+		if d.VersionDetectionError != "" && !strings.Contains(gateText, strings.TrimSpace(d.VersionDetectionError)) {
+			b.field("Detection error", d.VersionDetectionError, theme.StatusDanger)
+		}
 	} else {
 		b.field("Version check", "Not reported by adapter", theme.StatusMuted)
+		if d.VersionDetectionError != "" {
+			b.field("Detection error", d.VersionDetectionError, theme.StatusDanger)
+		}
 	}
 	b.field("Last validation", valueOr(d.LastValidationError, "None reported"), statusForError(d.LastValidationError))
 	b.field("Last start error", valueOr(d.LastStartError, "None reported"), statusForError(d.LastStartError))
@@ -601,8 +623,9 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	b.field("Eligible", fmt.Sprintf("%d", m.snap.pool.Eligible), theme.StatusNeutral)
 	b.field("Loaded", fmt.Sprintf("%d", m.snap.pool.Loaded), theme.StatusNeutral)
 	b.field("Tested", fmt.Sprintf("%d", m.snap.pool.Tested), theme.StatusNeutral)
-	b.field("Healthy / degraded / failed",
-		fmt.Sprintf("%d / %d / %d", m.snap.pool.Healthy, m.snap.pool.Degraded, m.snap.pool.Failed), theme.StatusNeutral)
+	b.field("Health counts",
+		fmt.Sprintf("healthy %d · degraded %d · failed %d", m.snap.pool.Healthy, m.snap.pool.Degraded, m.snap.pool.Failed),
+		healthCountsStatus(m.snap.pool))
 	b.field("Rejected / incompatible", fmt.Sprintf("%d", m.snap.pool.Incompatible), rejectedStatus(m.snap.pool.Incompatible))
 
 	caps := m.capabilityRows()
@@ -705,11 +728,8 @@ func (m *Model) capabilityRows() []viewmodel.CapabilityStatusView {
 		c.Name = name
 		out = append(out, c)
 	}
-	if hasCapability(m.snap.diagnostics.VersionCheck) {
-		vc := m.snap.diagnostics.VersionCheck
-		vc.Name = "Version check"
-		add(vc, "Version check")
-	}
+	// The version check is rendered once in Runtime as "Gate reason"; it is
+	// deliberately not repeated as a capability row/reason here.
 	for _, c := range m.snap.diagnostics.Capabilities {
 		add(c, "")
 	}
@@ -905,6 +925,38 @@ func loopbackAddress(addr string) bool {
 		return ip.IsLoopback()
 	}
 	return false
+}
+
+// gateReasonStatus gives the version gate a semantic severity instead of one
+// flat gray line, keyed off the typed reason code (never display text).
+func gateReasonStatus(c viewmodel.CapabilityStatusView) theme.Status {
+	switch c.Reason.Code {
+	case viewmodel.ReasonBinaryNotFound, viewmodel.ReasonBinaryNotExecutable,
+		viewmodel.ReasonVersionDetectionFailed, viewmodel.ReasonVersionMismatch,
+		viewmodel.ReasonStartFailed, viewmodel.ReasonValidationFailed:
+		return theme.StatusDanger
+	case viewmodel.ReasonVersionUnverified, viewmodel.ReasonCapabilityUnknown,
+		viewmodel.ReasonDiagnosticsUnavailable:
+		return theme.StatusWarning
+	case viewmodel.ReasonNone:
+		if c.Support == viewmodel.SupportSupported && c.Availability == viewmodel.AvailabilityReady {
+			return theme.StatusSuccess
+		}
+		return availabilityStatus(c.Availability)
+	default:
+		return availabilityStatus(c.Availability)
+	}
+}
+
+func healthCountsStatus(p viewmodel.PoolView) theme.Status {
+	switch {
+	case p.Failed > 0:
+		return theme.StatusWarning
+	case p.Healthy > 0:
+		return theme.StatusSuccess
+	default:
+		return theme.StatusMuted
+	}
 }
 
 func rejectedStatus(n uint32) theme.Status {
