@@ -323,12 +323,34 @@ reported one new P1 blocker plus residuals. Fixed on the adapter/supervisor side
 | N4 VMess cipher | `ProtocolOptions.Encryption` maps to `cipher` (`none`, `zero`, `aes-128-cfb`, `aes-128-gcm`, `chacha20-poly1305`), absent → `auto`; unknown ciphers rejected. The allowlist mirrors pinned sing-vmess. |
 | N5 VLESS `spx` | Rejected with an actionable reason instead of warning-only support; the `vless_xhttp_reality` fixture is truthfully unsupported while the remaining fields map when `spx` is absent. |
 | N6 fingerprint key | Verified against pinned source: Trojan/TUIC/Hysteria2 use `fingerprint`; VLESS/VMess use `client-fingerprint`. Tests cover all five. `mihomo -t` ignores unknown keys, so runtime application is documented as unverified (source-verified only). |
-| N7 capacity | Values above the hard cap 512 are rejected explicitly by `New`/`Factory.New` rather than silently clamped; `Capabilities.MaxNodes` reports the effective value. Config-range coordination is a Stage 3/config-owner handoff. |
+| N7 capacity | Values above the hard cap 512 are rejected explicitly by `New`/`Factory.New` rather than silently clamped; `Capabilities.MaxNodes` reports the effective value. Config validation now enforces 1..512 (`internal/config/validate.go`), so configured and effective values agree. |
 | N8 docs | This report and the ledger updated (advanced XHTTP and `udp:true` acceptance, version post-apply reload check, new tests). |
 | N9 production probe lock | `Probe` caps the caller timeout at the adapter `ProbeTimeout`, bounding how long `opMu` can be held; `boundedProbeTimeout` is unit-tested. The serialization itself is intentional (atomic check/measure/re-confirm). |
 | N10 `failStart` lock | `finishFailedStart` keeps the runtime lock and controller socket when `sup.Stop` does not confirm child exit, returning a joined typed error; `Stop`/`failClosedAndStop` already did this. Unit-tested. |
 | N11 strictness | Trailing JSON rejected; C1 controls and Unicode separators rejected; `packetEncoding` and `bbr-profile` enum-validated. |
 | P3-4 bounds | Supervisor output-queue drop and line bounds are now exercised by tests, in addition to the adapter watcher/stream/sample/header caps. |
+
+### Final-review remediation (F1, M1–M7)
+
+`docs/reports/stage-2-final-review.md` confirmed the original review and N1–N11
+as resolved except the F1 cross-field blocker. Fixed:
+
+| ID | Fix |
+|---|---|
+| F1 XHTTP cross-field | `planNode` now calls `validateXHTTPCrossFields` before `Supports` can be true. It rejects `mode: stream-one` with `download-settings`, a REALITY security mode (explicit download `reality-opts` or inherited node REALITY) with effective download TLS false, and HTTP/3 (`alpn: ["h3"]`) with TLS false or REALITY. Effective TLS/ALPN/security inherit from the node exactly as the pinned `xhttp` transport does. A rejected node is excluded per-node and never rendered. |
+| M1 explicit VMess `auto` | Added to the cipher allowlist; explicit `auto` renders `auto`. |
+| M2 h3 + `tls:false` | Covered by F1 even though pinned `-t` accepts it; the regression test documents that `-t` gap. |
+| M3 retained-lock recovery | `Stop` now attempts supervisor termination and releases the retained lock/socket once child exit is confirmed, instead of returning early when `started == false`. Ownership is only released on confirmed exit. |
+| M4 stale capacity doc | Updated: config validation enforces `core.max_nodes` 1..512, so configured and effective values agree. |
+| M5 `name-cert-verify` | Pinned source passes this value as the x509 `DNSName` to `NewNameCertVerifier`; it is a concrete verification name, not a wildcard pattern. Rejecting wildcards/underscores is intentional and security-conservative (a wildcard cert is verified by passing the concrete host). |
+| M6 spx/dialer-proxy | Deliberate per-node incompatibility trade-off, documented; the rest of the pool remains usable. |
+| M7 resource caps | Added deterministic tests for `maxProbeSamples`, `maxStreams` and `maxLifecycleWatchers`. |
+
+Cross-field source derivation (pinned v1.19.34): `adapter/outbound/vless.go`
+rejects `stream-one` with download-settings and a download security mode with
+TLS disabled; `transport/xhttp/client.go` selects HTTP/3 only for exactly
+`alpn == ["h3"]`, and the QUIC dialer rejects TLS-disabled and REALITY HTTP/3 at
+runtime (which `mihomo -t` does not catch).
 
 ## Verification (exact commands/results)
 
@@ -411,6 +433,37 @@ $ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
     ./internal/core/mihomo
 ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.387s
 ```
+
+Final-review (F1) verification at the remediation commit:
+
+```text
+$ go test -count=1 -timeout 120s ./internal/core/mihomo ./internal/supervisor \
+    ./internal/boundarytest ./internal/core ./internal/archtest ./internal/subscription/parser
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.1s
+ok   github.com/Technik12345/kurcl/internal/supervisor       ...
+ok   github.com/Technik12345/kurcl/internal/boundarytest     ...
+ok   github.com/Technik12345/kurcl/internal/core             ...
+ok   github.com/Technik12345/kurcl/internal/archtest         ...
+ok   github.com/Technik12345/kurcl/internal/subscription/parser ...
+
+$ go vet (same set)   exit 0
+$ go test -race -count=1 -timeout 180s (same set)   PASS
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -count=1 -timeout 120s \
+    -run 'TestPinnedMihomo|TestMihomoShadowsocksEndToEnd|TestMihomoIntegration' \
+    ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      ...
+```
+
+`TestXHTTPCrossFieldSupportsAgreement` covers the full matrix of
+`auto`/`packet-up`/`stream-up`/`stream-one` × download present/absent ×
+download TLS true/false/inherit × TLS/REALITY/no-TLS × h3/h2 ALPN, asserting
+`Supports == true` implies render/Validate success and every rejected node never
+produces a runtime config. `TestPinnedMihomoXHTTPCrossFieldRegressions` proves the
+pinned `-t` rejection for `stream-one`+download and REALITY+TLS-off, documents
+that h3+TLS-off passes `-t` yet is runtime-invalid, and asserts every
+adapter-supported combination renders and passes the pinned `-t`.
 
 The real-binary integration test verifies:
 
@@ -507,6 +560,12 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
   the Kurcl production listener still does not expose UDP ASSOCIATE.
 - `dialer-proxy` and `spx` are rejected (see re-review N1/N5); a provider that
   requires them will mark those nodes incompatible rather than break the pool.
+- XHTTP `download-settings` cross-field combinations that the pinned backend
+  rejects at runtime are rejected per node (see final-review F1).
+- `download-settings.name-cert-verify` is validated as a concrete x509
+  verification name; wildcard patterns and underscores are rejected. The pinned
+  backend passes the value as `VerifyOptions.DNSName`, so a wildcard certificate
+  must be verified by naming the concrete host, not the wildcard pattern.
 - Trojan/TUIC fingerprint keys are source-verified (`fingerprint`), but
   `mihomo -t` does not prove runtime application; treat runtime fingerprinting as
   unverified without a live endpoint.
@@ -547,6 +606,10 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
 - The configured binary must report the pinned `1.19.34`; version is checked
   before `Start` render and re-checked against the running controller after
   `Reload` apply; capabilities are version-gated.
+- XHTTP `download-settings` cross-field constraints are enforced before
+  `Supports` is true: `stream-one` + download, REALITY with effective TLS false,
+  and HTTP/3 with TLS false or REALITY are rejected per node. These mirror the
+  pinned transport-construction checks that `mihomo -t` does not catch.
 - Reload installs a redactor for the union of active and candidate credentials
   before validation, keeps it through rollback, and narrows it on commit.
 - Fail-closed rejection that cannot be confirmed stops the supervised core and

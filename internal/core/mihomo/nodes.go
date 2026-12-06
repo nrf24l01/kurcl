@@ -132,7 +132,7 @@ var allowedXHTTPModes = map[string]bool{
 
 // allowedVMessCiphers mirrors the pinned sing-vmess security-type set.
 var allowedVMessCiphers = map[string]bool{
-	"none": true, "zero": true, "aes-128-cfb": true,
+	"auto": true, "none": true, "zero": true, "aes-128-cfb": true,
 	"aes-128-gcm": true, "chacha20-poly1305": true,
 }
 
@@ -169,6 +169,12 @@ func planNode(n node.Node) (proxyPlan, error) {
 	if err != nil {
 		return proxyPlan{}, err
 	}
+	// Cross-field XHTTP constraints that the pinned backend enforces at config
+	// construction (not at `-t`), so a violation would otherwise be reported
+	// supported and then invalidate the entire runtime config at Start/Reload.
+	if err := validateXHTTPCrossFields(n, extraProxy); err != nil {
+		return proxyPlan{}, err
+	}
 
 	plan := proxyPlan{
 		name:        proxyName(n.ID),
@@ -199,6 +205,81 @@ func planNode(n node.Node) (proxyPlan, error) {
 	}
 	plan.tls = n.Security.Mode == node.SecurityTLS || n.Security.Mode == node.SecurityReality
 	return plan, nil
+}
+
+// validateXHTTPCrossFields mirrors the pinned Mihomo v1.19.34 xhttp config
+// construction checks that `mihomo -t` does NOT catch:
+//   - `mode: stream-one` is rejected when download-settings is present
+//     (`xhttp mode "stream-one" cannot be used with download-settings`).
+//   - The download transport inherits the node TLS/REALITY settings unless
+//     download-settings overrides them; a REALITY security mode with TLS
+//     disabled is rejected (`xhttp download-settings: REALITY requires TLS`).
+//   - The download transport uses HTTP/3 when its effective ALPN is exactly
+//     `["h3"]`; that requires TLS and is incompatible with REALITY
+//     (`xhttp HTTP/3 requires TLS` / `does not support REALITY`).
+//
+// Without these checks a single such node would make the whole rendered runtime
+// config fail at Start/Reload after Supports reported it usable.
+func validateXHTTPCrossFields(n node.Node, extraProxy map[string]any) error {
+	options, ok := extraProxy["xhttp-opts"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	rawDownload, ok := options["download-settings"]
+	if !ok {
+		return nil
+	}
+	download, ok := rawDownload.(map[string]any)
+	if !ok {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings"},
+			"download-settings must be an object")
+	}
+
+	if n.Transport.Mode == "stream-one" {
+		return unsupportedFields([]string{"transport.mode"},
+			"xhttp mode \"stream-one\" cannot be used with download-settings; use auto, packet-up or stream-up")
+	}
+
+	nodeTLS := n.Security.Mode == node.SecurityTLS || n.Security.Mode == node.SecurityReality
+	downloadTLS := nodeTLS
+	if value, ok := download["tls"].(bool); ok {
+		downloadTLS = value
+	}
+
+	securityMode := ""
+	if n.Security.Mode == node.SecurityReality {
+		securityMode = "REALITY"
+	}
+	if _, ok := download["reality-opts"]; ok {
+		securityMode = "REALITY"
+	}
+	if securityMode != "" && !downloadTLS {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.tls"},
+			"xhttp download-settings: %s requires TLS; set download-settings.tls: true or remove the REALITY options",
+			securityMode)
+	}
+
+	alpn := n.Security.ALPN
+	if values, ok := download["alpn"].([]string); ok {
+		alpn = values
+	}
+	if isHTTP3ALPN(alpn) {
+		if !downloadTLS {
+			return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
+				"xhttp download-settings ALPN [\"h3\"] selects HTTP/3, which requires TLS")
+		}
+		if securityMode != "" {
+			return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
+				"xhttp download-settings ALPN [\"h3\"] selects HTTP/3, which does not support %s", securityMode)
+		}
+	}
+	return nil
+}
+
+// isHTTP3ALPN matches the pinned backend's exact HTTP/3 selector: one ALPN
+// value equal to "h3" (case-sensitive).
+func isHTTP3ALPN(alpn []string) bool {
+	return len(alpn) == 1 && alpn[0] == "h3"
 }
 
 func cloneReality(r *node.RealityOptions) *node.RealityOptions {

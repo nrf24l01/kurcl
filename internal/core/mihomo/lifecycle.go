@@ -236,7 +236,54 @@ func (c *Core) Stop(ctx context.Context) error {
 
 	c.mu.Lock()
 	if !c.started {
+		sup := c.sup
+		api := c.api
+		lockFile := c.lockFile
+		retained := c.lockRetained
 		c.mu.Unlock()
+		if sup == nil && api == nil && lockFile == nil && !retained {
+			return nil
+		}
+		// A failed Start may have retained the runtime lock/socket because the
+		// child was not confirmed dead. Stop must still attempt to confirm
+		// termination and only release ownership once it is proven, rather than
+		// leaving the lock permanently held for the process lifetime.
+		var stopErr error
+		if sup != nil {
+			stopCtx, cancelStop := context.WithTimeout(context.Background(), c.cfg.StopTimeout+3*time.Second)
+			stopErr = sup.Stop(stopCtx)
+			cancelStop()
+		}
+		if api != nil {
+			api.closeIdle()
+		}
+		if stopErr != nil {
+			c.mu.Lock()
+			c.state = core.StateError
+			c.lastError = c.redactLocked("retained start failure: child termination still unconfirmed: " + stopErr.Error())
+			c.mu.Unlock()
+			return asCoreError("mihomo.Stop", stopErr)
+		}
+		releaseLock(lockFile)
+		_ = removeIfExists(c.socketPath())
+		c.mu.Lock()
+		c.sup = nil
+		c.api = nil
+		c.lockFile = nil
+		c.lockRetained = false
+		c.state = core.StateStopped
+		c.selected = ""
+		c.lastError = ""
+		c.current = core.RuntimeConfig{}
+		c.listeners = nil
+		c.version = ""
+		c.since = time.Now()
+		watchers := c.takeWatchersLocked()
+		c.mu.Unlock()
+		for channel := range watchers {
+			close(channel)
+		}
+		c.log.Info("mihomo retained runtime released after confirmed child exit")
 		return nil
 	}
 	c.state = core.StateStopping

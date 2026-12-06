@@ -149,6 +149,17 @@ Updated: 2026-12-06
   enum-validated; fingerprint keys are source-verified per protocol; production
   probe timeout is capped; `failStart` retains the lock/socket when child exit is
   unconfirmed.
+- Stage 2 final review (`docs/reports/stage-2-final-review.md`) F1 fixed:
+  `planNode` rejects XHTTP `download-settings` cross-field combinations before
+  `Supports` is true — `stream-one` + download, REALITY with effective download
+  TLS false, and HTTP/3 (`alpn: ["h3"]`) with TLS false or REALITY. Effective
+  TLS/ALPN/security inherit from the node exactly as the pinned transport does.
+  A rejected node is excluded per-node and never rendered; the table test covers
+  mode × download × TLS/REALITY × h3/h2 and the pinned regression proves the
+  rejected combos never reach a runtime config. `Stop` now releases a retained
+  failed-start lock once child exit is confirmed; explicit VMess `auto` is
+  accepted; `maxProbeSamples`/`maxStreams`/`maxLifecycleWatchers` have
+  deterministic tests.
 - `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
   root can pass `core.max_nodes`; the adapter rejects values above the hard cap
   (512) explicitly and reports the effective value in `Capabilities.MaxNodes`.
@@ -179,8 +190,11 @@ Updated: 2026-12-06
   nodes incompatible without breaking the pool.
 - Trojan/TUIC fingerprint keys are source-verified (`fingerprint`) but not
   runtime-verified; `mihomo -t` does not prove runtime application.
-- `core.max_nodes` config validation range coordination (reject >512 in config)
-  belongs to the Stage 3/config owner; the adapter now rejects >512 explicitly.
+- `core.max_nodes` is validated 1..512 by config and rejected explicitly above
+  512 by the adapter; configured and effective values agree.
+- XHTTP `download-settings` cross-field limits mirror the pinned transport:
+  HTTP/3 is selected only for exactly `alpn: ["h3"]`, which `mihomo -t` does not
+  validate against TLS/REALITY.
 - Probe semantics use cold `GET` with exact status, not the delay API's `HEAD`
   measurement.
 - Reload may disrupt sessions and rollback can fail; `CORE_ERROR` plus
