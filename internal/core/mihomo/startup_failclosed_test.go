@@ -1,6 +1,7 @@
 package mihomo
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -126,42 +127,157 @@ rules:
 	socket := filepath.Join(dir, "core.sock")
 	api := newAPIClient(socket, "", 2*time.Second)
 	defer api.closeIdle()
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_, err := api.version(ctx)
-		cancel()
-		if err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("legacy mihomo controller did not become ready: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+
+	// Wait for the actual KURCL selector to be registered with the expected
+	// members. `/version` answering does not guarantee the proxy groups are
+	// queryable yet; selecting before then returns 404 Resource not found.
+	waitForSelectorGroup(t, api, proxyName(n.ID))
 
 	selectCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	if err := api.selectProxy(selectCtx, SelectGroup, proxyName(n.ID)); err != nil {
 		cancel()
 		t.Fatalf("legacy selectProxy() error = %v", err)
 	}
-	info, err := api.group(selectCtx, SelectGroup)
 	cancel()
-	if err != nil || info.Now != proxyName(n.ID) {
-		t.Fatalf("legacy group() = %+v, %v", info, err)
-	}
+	waitForGroupSelection(t, api, proxyName(n.ID))
+
+	// Confirm the selection is persisted to cache.db before stopping, so the
+	// legacy cache is guaranteed to carry the selected node.
+	cachePath := filepath.Join(dir, "cache.db")
+	waitForCacheSelection(t, cachePath, proxyName(n.ID))
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatalf("legacy SIGTERM error = %v", err)
 	}
-	_, _ = cmd.Process.Wait()
+	waitDone := make(chan struct{})
+	go func() {
+		_, _ = cmd.Process.Wait()
+		close(waitDone)
+	}()
+	select {
+	case <-waitDone:
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Signal(syscall.SIGKILL)
+		<-waitDone
+	}
 	stopped = true
 
-	cachePath := filepath.Join(dir, "cache.db")
-	if _, err := os.Stat(cachePath); err != nil {
+	if info, err := os.Stat(cachePath); err != nil || info.Size() == 0 {
 		t.Fatalf("legacy cache.db was not written: %v", err)
 	}
 	return dir, cachePath
+}
+
+// waitForSelectorGroup polls the controller until the KURCL selector exists and
+// lists both REJECT and the expected node proxy. It is bounded and backs off; it
+// does not assume a fixed readiness delay.
+func waitForSelectorGroup(t *testing.T, api *apiClient, wantNode string) groupInfo {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	backoff := 5 * time.Millisecond
+	var lastErr error
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		info, err := api.group(ctx, SelectGroup)
+		cancel()
+		if err == nil && info.Name == SelectGroup &&
+			containsString(info.All, RejectProxy) && containsString(info.All, wantNode) {
+			return info
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			t.Fatalf("selector group %q with members [%s %s] did not become ready: %v",
+				SelectGroup, RejectProxy, wantNode, lastErr)
+		}
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff *= 2
+		}
+	}
+}
+
+// waitForGroupSelection polls until the group reports the expected selection.
+func waitForGroupSelection(t *testing.T, api *apiClient, wantNode string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	backoff := 5 * time.Millisecond
+	var last groupInfo
+	var lastErr error
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		info, err := api.group(ctx, SelectGroup)
+		cancel()
+		if err == nil && info.Now == wantNode {
+			return
+		}
+		last, lastErr = info, err
+		if time.Now().After(deadline) {
+			t.Fatalf("selector group did not report selection %q: now=%q err=%v", wantNode, last.Now, lastErr)
+		}
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff *= 2
+		}
+	}
+}
+
+// waitForCacheSelection polls the bbolt cache file until it contains both the
+// group and selected proxy name. bbolt stores small keys/values inline, so the
+// raw bytes are a reliable persistence check without adding a driver dependency.
+func waitForCacheSelection(t *testing.T, path, wantNode string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	backoff := 5 * time.Millisecond
+	var lastSize int64
+	for {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			lastSize = int64(len(data))
+			if bytes.Contains(data, []byte(SelectGroup)) && bytes.Contains(data, []byte(wantNode)) {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("cache %s did not persist selection %q (size=%d): %v", path, wantNode, lastSize, err)
+		}
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff *= 2
+		}
+	}
+}
+
+// waitForSOCKSListener polls the production listener with a SOCKS greeting
+// handshake (no CONNECT, so it cannot route traffic) until it accepts.
+func waitForSOCKSListener(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	backoff := 5 * time.Millisecond
+	var lastErr error
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		lastErr = verifySOCKSListenerHandshake(ctx, addr)
+		cancel()
+		if lastErr == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("SOCKS listener %s did not become ready: %v", addr, lastErr)
+		}
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff *= 2
+		}
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 func copyFile(t *testing.T, src, dst string) {
@@ -457,39 +573,46 @@ rules:
 
 	api := newAPIClient(filepath.Join(dir, "core.sock"), "", 2*time.Second)
 	defer api.closeIdle()
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_, err := api.version(ctx)
-		cancel()
-		if err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("control controller did not become ready: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	info, err := api.group(ctx, SelectGroup)
-	cancel()
-	if err != nil {
-		t.Fatalf("group() error = %v", err)
-	}
-	if info.Now != proxyName(n.ID) {
-		t.Fatalf("pinned binary did not restore cached selection: now=%q, want %q", info.Now, proxyName(n.ID))
-	}
+	// Wait for the KURCL group to exist before reading the restored selection;
+	// `/version` alone can answer before proxy groups are registered.
+	waitForSelectorGroup(t, api, proxyName(n.ID))
+	waitForGroupSelection(t, api, proxyName(n.ID))
 
 	baseline := ss.Connections()
-	result := probeNode(context.Background(), core.ProbeRequest{
+	controlAddr := fmt.Sprintf("127.0.0.1:%d", socksPort)
+	waitForSOCKSListener(t, controlAddr)
+	// The SOCKS listener may accept a greeting slightly before its CONNECT path
+	// is warm; wait for an actual proxied request. This still proves the cached
+	// selection routes because the harness never issues a PUT.
+	probeUntilSuccess(t, core.ProbeRequest{
 		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: httpsA.URL("/generate_204"),
 		ExpectedStatus: 204, Timeout: 6 * time.Second, Samples: 1, Aggregate: core.AggregateMedian,
-	}, measureOptions{proxyAddress: fmt.Sprintf("127.0.0.1:%d", socksPort), rootCAs: httpsA.roots})
-	if result.Failure != core.ProbeFailureNone {
-		t.Fatalf("control production probe = %+v", result)
-	}
+	}, measureOptions{proxyAddress: controlAddr, rootCAs: httpsA.roots})
 	if ss.Connections() <= baseline {
 		t.Fatalf("control expected cached selection to route to SS without a new PUT")
+	}
+}
+
+// probeUntilSuccess retries a real proxied request until it succeeds or the
+// bounded deadline expires. It is a readiness helper: the caller must not issue
+// any selection mutation between attempts.
+func probeUntilSuccess(t *testing.T, req core.ProbeRequest, opts measureOptions) core.ProbeResult {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	backoff := 10 * time.Millisecond
+	var last core.ProbeResult
+	for {
+		last = probeNode(context.Background(), req, opts)
+		if last.Failure == core.ProbeFailureNone {
+			return last
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("production probe did not succeed: %+v", last)
+		}
+		time.Sleep(backoff)
+		if backoff < 200*time.Millisecond {
+			backoff *= 2
+		}
 	}
 }

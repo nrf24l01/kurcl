@@ -408,6 +408,57 @@ restores it, and a new core always starts on `REJECT` until the daemon calls
 `Select`. No remote endpoint was contacted; the routing evidence uses the local
 deterministic Shadowsocks AEAD upstream.
 
+### I2 harness stability (flake root cause and fix)
+
+The independent verifier observed the pinned I2 tests failing intermittently
+(5 race runs: 2 pass / 3 fail; non-race 2 of 3 fail) at
+`startup_failclosed_test.go:253/403 legacy selectProxy() 404 Resource not found`
+and one `group() not_found`.
+
+Root cause: the test harness waited only for `GET /version` before issuing
+`PUT /proxies/KURCL`. The pinned binary registers the controller `/version`
+route before the `KURCL` selector group appears in `/proxies`, so the harness
+raced group registration. This was a test-harness readiness bug, not a product
+defect: the adapter's real readiness path (`Start`) verifies the controller,
+confirms `REJECT`, and verifies the SOCKS CONNECT path before reporting ready,
+and the product zero-upstream poller was never weakened.
+
+Fix (test-only):
+
+- `waitForSelectorGroup` polls `GET /proxies/KURCL` with bounded context and
+  exponential backoff until the group exists and `all` contains both `REJECT`
+  and the expected `k_<node-id>` proxy; no fixed readiness sleep.
+- After `PUT`, `waitForGroupSelection` polls until `now` equals the expected
+  node (bounded), so the selection is confirmed rather than assumed.
+- `waitForCacheSelection` polls the bbolt `cache.db` bytes for the group and
+  selected proxy name before `SIGTERM`, confirming the legacy selection is
+  actually persisted; the stop wait is bounded (`SIGTERM`, then `SIGKILL`).
+- The negative control also waits for the SOCKS listener handshake and then a
+  real proxied request with bounded retry (no selection mutation), because the
+  listener can accept a greeting a few ms before its CONNECT path is warm. The
+  control still never issues a `PUT`, so it still proves the cached selection
+  routes; the product poller and its zero-upstream assertions are unchanged.
+
+Evidence after the fix (pinned `v1.19.34`, same verified binary):
+
+```text
+$ MIHOMO_BINARY=... go test -race -count=10 -timeout 180s \
+    -run 'TestStartupIgnoresLegacyCachedSelection|TestPinnedStoreSelectedRestoresLegacySelectionControl' \
+    ./internal/core/mihomo
+ok   (3 consecutive batches, 30 race iterations)
+
+$ MIHOMO_BINARY=... go test -count=10 -timeout 180s \
+    -run 'TestStartupIgnoresLegacyCachedSelection|TestPinnedStoreSelectedRestoresLegacySelectionControl' \
+    ./internal/core/mihomo
+ok
+
+$ MIHOMO_BINARY=... go test -race -count=3 -timeout 180s ./internal/core/mihomo
+ok   (full adapter package, all pinned integration included)
+```
+
+No product behavior changed in this fix; only the startup integration test
+harness readiness and its report were updated.
+
 ## Verification (exact commands/results)
 
 Environment: Go `go1.27.4-X:nodwarf5 linux/amd64`; Mihomo
