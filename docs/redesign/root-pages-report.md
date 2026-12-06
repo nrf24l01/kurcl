@@ -339,3 +339,37 @@ space below stays blank, not stretched. Guarded by
 `TestActivityPanelHeightIsStable` and `TestEveryOverviewPanelClosedAllSizesThemes`
 (all 7 sizes × 8 themes × 12 scenarios, styled and plain), plus live PTY
 captures at 100×30 and 150×70 (5/5 borders, stable across 4 runs).
+
+## 13. Root review closure (P1/P2)
+
+Full closure table and commands: `docs/redesign/root-review-closure.md`.
+Summary:
+
+- **P1-1** Page-local Overview confirm and Nodes filter/sort/uri now route
+  through `pages.OpenModal`; root renders and owns keys; `Result()` goes to the
+  origin page; narrow Nodes detail Esc closes.
+- **P1-2** Snapshot request-ID + epoch: reloads coalesce without invalidating the
+  active request, the response relaunches the queued reload, and a stale-epoch
+  response cannot clobber the new pending request.
+- **P1-3** Active-node detail refreshes on revision advance / 15s staleness,
+  deduped by ID+revision, never the whole pool; older responses discarded.
+- **P1-4** Height-aware stacked Overview keeps connection facts, all pool
+  counts and the three checks at 72×24/80×24; page tests render through
+  `layout.Compute` and the real `Body` rect.
+- **P1-5** Failure precedence: FIRST RUN → manual disconnect → core
+  missing/version → core stopped → NO NODES YET → NO USABLE NODES. F07 shows
+  CORE NOT FOUND with binary path/versions/detection reason; F08 stays FIRST RUN.
+- **P1-6** Traffic rejects duplicate/out-of-order samples; session counters stay
+  monotonic; priming has no rate; gaps are Missing, not zeros.
+- **P1-7** Scripted input supports `wait:<ms>`; F15 types into the masked URL
+  field and submit is refused.
+- **P2** Real log staleness; pending ops projected and duplicate test/refresh
+  refused; EOF is incomplete not success; CoreCapabilities/last_refresh/
+  failure_reason projected; snapshot-ID change clears details/activity;
+  scenario-specific fixture activity; F10/F11/F14 exercise transitions;
+  KURCL_FIXTURE/seed/id enforced; Hints dedupe and advertise C Restart; F12
+  traffic says manual disconnect; fixed-height activity card keeps its border.
+
+The activity-card border fix is structural: the card no longer changes height as
+events arrive, so the terminal line diff never leaves a moved bottom border
+stale. Live PTY at 100×30/120×40/150×70 shows 5/5 balanced borders, stable.
