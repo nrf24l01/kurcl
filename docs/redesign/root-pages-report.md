@@ -234,3 +234,56 @@ Applied after inspecting the actual preview frames at 120×40, 100×30 and 60×1
 Headless fixtures now use `pages.FrameSeed` for a deterministic settled frame
 (logs/traffic/activity/details) without executing blocking stream commands;
 production clients never implement it.
+
+## 11. Final verification (after visual fixes)
+
+Scoped commands:
+
+```text
+go build ./internal/tui/... ./cmd/kurctctl                       PASS
+go test ./internal/tui -run 'Test[^Z]'                           PASS
+go test ./internal/tui/pages/overview ./internal/tui/pages/nodes
+        ./internal/tui/fixtures ./internal/tui/viewmodel
+        ./internal/tui/cmd/fixture                               PASS
+go vet ./internal/tui/...                                        PASS
+go test -race ./internal/tui ./internal/tui/pages/overview
+        ./internal/tui/pages/nodes ./internal/tui/fixtures
+        ./internal/tui/viewmodel                                 PASS
+```
+
+Real-PTY captures (fixture-labeled, sanitized, `TEST FIXTURE` visible) produced
+locally with `scripts/tui-capture` from the fixture binary:
+
+```text
+F01 overview 120x40 dark   balanced panels, hero facts, activity bounded
+F01 overview 100x30 dark   two-pane, no cropped panel borders, pool categories
+F01 overview  60x18 dark   safe essentials + resize notice
+F01 overview  40x12 none   ASCII safe mode, footer reachable
+F01 nodes    120x40 dark   table + detail, focus/active markers
+F01 nodes     60x18 dark   list essentials name/state/ping
+F05 overview 100x30 dark   version-blocked hero + pool denominators
+F12 overview 100x30 dark   manual disconnect
+F06 logs     100x30 dark   daemon logs with core stopped
+```
+
+Each capture passed `--deterministic`, `--require-text 'TEST FIXTURE'` and the
+sanitizer. The PNGs are available for visual review; this report does not claim
+full-matrix visual acceptance.
+
+### Untracked debug probes (not mine; must be removed by their owner)
+
+`internal/tui/zz_probe_test.go`, `internal/tui/forms/zz_probe_test.go`,
+`internal/tui/forms/zz_probe2_test.go` and
+`internal/tui/pages/subscriptions/zz_probe_test.go` are untracked debugging
+artifacts from the subscriptions/forms worker. They are not in any commit. Two
+issues if left in the tree:
+
+- `internal/tui/zz_probe_test.go` asserts on `strings.Contains(view, "X")`, which
+  matches the `X` in `PROXY`, so it reports a false failure; it also drains
+  Bubble Tea tick commands, so it hangs (~60–120 s).
+- They therefore make `go test ./internal/tui/...` fail even though every
+  committed test passes. `go test ./internal/tui -run 'Test[^Z]'` is green.
+
+Root routing of non-key modal command messages is fixed and covered by
+`TestOpenModalOwnsNonKeyCommandMessages`, so the underlying Tab-focus concern is
+addressed.
