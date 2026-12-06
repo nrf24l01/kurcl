@@ -175,24 +175,30 @@ reviews the script/manifest contract first, then C4 regenerates once.
 ## 7. Tooling smoke (not closure evidence)
 
 A targeted smoke, not the matrix, was run against one binary built from the
-committed revision `64ce6e6` (tree
-`9f76602d32eed9965ba5fdd6e082010627b4ede9`, binary SHA-256
-`572b340eae18c655a6f312b1b108f578cdc80c4c9a4449240177d33691243fb0`):
+committed revision `95d2b5c` (tree
+`3df083c699a663c48ff9b18c0d511af238b3e59f`, binary SHA-256
+`2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c`). The
+builder exported that HEAD with `git archive` (archive SHA-256
+`b0d74633db1b801dd4f4efa7b9ed6ca33ba04303f8e3709dd685a0b98856428b`, 3045
+members, `source_worktree_used=false`) and built in the private export:
 
 - 10 runs / 25 frames: F10 overview and logs at 72×24, 120×40, 150×70
   (initial/offline/recovered each), F14 nodes at the same three sizes
   (before/after), and F15 40×12;
 - every run passed, `timed_out=false`, terminal restored;
 - every manifest recorded the same HEAD/tree/binary hash;
+- `aggregate_final.py --build-record` reported `provenance_issues: []` and
+  `consistent: true` for the 10 runs (the aggregate still fails on the
+  intentionally missing 868-cell coverage);
 - transition runs recorded `same_process=true` with 2 signals for F10 and 1 for
   F14, and the F15 frame showed `TEST FIXTURE` plus `http(s) URL` with a masked
   value.
 
-Artifacts are in `/tmp/opencode/c2-final/out` and are deliberately **not**
+Artifacts are in `/tmp/opencode/c3-smoke/out` and are deliberately **not**
 published into `docs/screenshots`. This smoke proves the tooling/script
-contract against C1's committed fixture; it does not prove 868-cell coverage,
-the full representative PNG set, a real-daemon capture or human visual
-acceptance.
+contract against C1's committed fixture and the archive-isolated build; it does
+not prove 868-cell coverage, the full representative PNG set, a real-daemon
+capture or human visual acceptance.
 
 ## 8. Non-claims
 

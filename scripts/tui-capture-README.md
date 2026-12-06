@@ -87,7 +87,7 @@ cross-checks every run against that record instead of using the current HEAD.
 $TOOL -m pytest tests/visual -q
 ```
 
-106 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+115 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
 sanitization, manifest validation, the frozen fixture matrix/contract guards,
 fixture readiness smoke, restricted `fixture_advance` validation and exact-PID
