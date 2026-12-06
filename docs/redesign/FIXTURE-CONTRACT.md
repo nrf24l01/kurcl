@@ -77,15 +77,14 @@ size is available (unit tests). The screenshot tool always uses a real PTY.
 
 ## 3. Launcher API
 
-`internal/tui` will expose a fixture-safe entry point in the same change that
-replaces the root presentation (the compiled `pages`/`viewmodel` contract is
-already frozen; the fixture launcher codes against these names). It does **not**
-import the fixtures package:
+`internal/tui` exposes a fixture-safe entry point that does **not** import the
+fixtures package:
 
 ```go
-// internal/tui/run.go — target API, lands with the root replacement.
+// internal/tui/run.go
 type Options struct {
     Theme         theme.Options
+    ThemeExplicit bool // fixture sets true; production detects from terminal
     InitialPage   keymap.Page
     Clock         pages.Clock
     Banner        string
@@ -93,10 +92,17 @@ type Options struct {
     // DisableLiveTicks turns off reconnect/traffic/spinner ticks. Fixture mode
     // sets it true; production leaves it false.
     DisableLiveTicks bool
+    InitialStale     bool // F10: first snapshot is stale/offline
+    InitialWidth     int  // headless fallback; a real PTY size always wins
+    InitialHeight    int
 }
 
 func Run(ctx context.Context, client Client) error
 func RunWithOptions(ctx context.Context, client Client, opts Options) error
+
+// RenderOnce drives the real root model headlessly and returns one frame.
+// It is used by the fixture binary's --render-once and by golden tests.
+func RenderOnce(ctx context.Context, client Client, opts Options, width, height int) (string, error)
 ```
 
 The fixture binary wires:
@@ -296,17 +302,16 @@ Fixture tests:
 The screenshot worker owns `scripts/tui-capture`, `tests/visual/` and
 `docs/screenshots/`. The UI provides the fixture binary and scenarios.
 
+Headless single-frame render (no TTY required; useful for text goldens and
+smoke checks):
+
 ```sh
 go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture
-
-KURCL_FIXTURE=1 KURCL_FIXTURE_ID=F01 KURCL_FIXTURE_SCENARIO=F01 \
-KURCL_FIXTURE_SCREEN=overview KURCL_FIXTURE_SEED=0 \
-KURCL_FIXTURE_CLOCK=2026-01-01T00:00:00Z \
-KURCL_FIXTURE_BANNER='TEST FIXTURE' KURCL_THEME=dark \
-  /tmp/opencode/kurcl-fixture --width 120 --height 40
+/tmp/opencode/kurcl-fixture --render-once --fixture-id F01 --screen overview \
+  --theme dark --width 120 --height 40
 ```
 
-Real PTY capture:
+Real PTY capture through the fixture binary:
 
 ```sh
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture capture \

@@ -43,6 +43,11 @@ type ReloadStreams struct{}
 // ReloadConfigView requests GetConfig.
 type ReloadConfigView struct{}
 
+// Tick is forwarded by root about once per second while the TUI is visible.
+// Pages use it to restart a real-work spinner or refresh age labels. It is not
+// emitted in fixture mode.
+type Tick struct{}
+
 // RequestNodeDetail requests GetNode for a node; root caches it in
 // Snapshot.Details and calls SetSnapshot on every page.
 type RequestNodeDetail struct{ NodeID string }
@@ -83,6 +88,10 @@ type AddSubscription struct {
 	Name      string
 	Enabled   bool
 	FetchMode string
+	// RefreshInterval is the parsed, validated per-source interval from the
+	// form. Zero means "use the daemon default"; root must never substitute a
+	// fixed interval of its own.
+	RefreshInterval time.Duration
 }
 
 // EditSubscription applies a typed edit. Nil optional fields mean "unchanged".

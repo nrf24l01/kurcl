@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -217,6 +218,7 @@ func projectCapability(c *kurclv1.CapabilityStatus) CapabilityStatusView {
 		return CapabilityStatusView{}
 	}
 	return CapabilityStatusView{
+		Name:         c.GetName(),
 		Support:      CapabilitySupport(trimEnum(c.GetSupport().String(), "CAPABILITY_SUPPORT_")),
 		Availability: Availability(trimEnum(c.GetAvailability().String(), "AVAILABILITY_STATE_")),
 		Reason:       projectReason(c.GetReason()),
@@ -426,10 +428,13 @@ func ProjectTrafficSample(s *kurclv1.TrafficSample) TrafficSampleView {
 		return TrafficSampleView{}
 	}
 	return TrafficSampleView{
-		At:       timeValue(s.GetAt()),
-		Up:       s.GetUpBytes(),
-		Down:     s.GetDownBytes(),
-		Interval: duration(s.GetInterval()),
+		At:          timeValue(s.GetAt()),
+		Up:          s.GetUpBytes(),
+		Down:        s.GetDownBytes(),
+		Interval:    duration(s.GetInterval()),
+		SessionUp:   s.GetSessionUpBytes(),
+		SessionDown: s.GetSessionDownBytes(),
+		ActiveConns: s.GetActiveConnections(),
 	}
 }
 
@@ -438,7 +443,7 @@ func ProjectLogEntry(e *kurclv1.LogEntry) LogEntryView {
 	if e == nil {
 		return LogEntryView{}
 	}
-	return LogEntryView{
+	out := LogEntryView{
 		At:            timeValue(e.GetAt()),
 		Level:         LogLevel(trimEnum(e.GetLevel().String(), "LOG_LEVEL_")),
 		Source:        e.GetSource(),
@@ -447,6 +452,18 @@ func ProjectLogEntry(e *kurclv1.LogEntry) LogEntryView {
 		Truncated:     e.GetTruncated(),
 		DroppedBefore: e.GetDroppedBefore(),
 	}
+	if fields := e.GetFields(); len(fields) > 0 {
+		keys := make([]string, 0, len(fields))
+		for k := range fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out.Fields = make([]LogFieldView, 0, len(keys))
+		for _, k := range keys {
+			out.Fields = append(out.Fields, LogFieldView{Key: k, Value: fields[k]})
+		}
+	}
+	return out
 }
 
 // ProjectConfig maps a GetConfig response.

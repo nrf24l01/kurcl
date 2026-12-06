@@ -1,0 +1,40 @@
+KURCL                                                                                       RPC ● online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings                                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╭────────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────╮  
+│ DISCONNECTED (manual)                                                      │ │ Proxy pool                          │  
+│ Desired connectivity is manual-off. The proxy is not routing traffic.      │ │ Imported        6 Eligible        5 │  
+│ Auto-connect will not run until you connect explicitly.                    │ │ Loaded          5 Tested          5 │  
+│                                                                            │ │ Healthy         4 Degraded        1 │  
+│                                                                            │ │ Failed          0 Untested        1 │  
+│ c Connect                                                                  │ │ Incompat        1 Disabled        0 │  
+╰────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯  
+╭────────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────╮  
+│ Live traffic                                                               │ │ Active node checks                  │  
+│ Traffic unavailable — core not running                                     │ │ No check results for the active nod │  
+│                                                                            │ │ Press 2 to inspect the pool and run │  
+│                                                                            │ │                                     │  
+│                                                                            │ │                                     │  
+│                                                                            │ │                                     │  
+╰────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯  
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮  
+│ Recent activity                                                                                                    │  
+│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                    │  
+│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                       │  
+│ 23:59:45 INFO Refreshed Personal                                                                                   │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+                                                                                                                        
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Disconnected (manual) — proxy is not routing                                                                            
+? help  q quit UI  c connect  x disconnect  R reconnect  a add  y copy SOCKS  r refresh  T test a… IDLE · v0.1.0-fixture

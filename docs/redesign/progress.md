@@ -23,7 +23,7 @@ state why).
 | P0 | Audit, design, API contract, plan, ledger | audit/design lead | DONE | this commit; `AUDIT.md`, `DESIGN.md`, `API-CONTRACT.md`, plan |
 | P1 | Foundation: theme/layout/shell/components/keymap | foundation worker | WIP | `internal/tui/{theme,layout,components,keymap}`, `foundation-contract.md`; phase gate not verified here |
 | P2 | API projection/diagnostics/log independence/subscription edit | API worker | WIP | proto/domain/daemon diagnostics+operations, migration 0004, `API-IMPLEMENTATION-CONTRACT.md`; RPC/client edit wiring still pending |
-| P3 | Overview + Nodes | page worker | WIP (page contract frozen) | `docs/redesign/PAGE-CONTRACT.md`, `FIXTURE-CONTRACT.md`, `internal/tui/{viewmodel,pages}`; root/pages implementation in progress |
+| P3 | Overview + Nodes | page worker | WIP (root replaced; Overview+Nodes working) | `root-pages-report.md`, `PAGE-CONTRACT.md`, `FIXTURE-CONTRACT.md`; scoped build/test/race/vet pass |
 | P4 | Subscriptions | page worker | BLOCKED (P2) | — |
 | P5 | Logs + Settings/Diagnostics | page worker | BLOCKED (P2) | — |
 | P6 | Verification, perf, screenshots, docs | screenshot/verification worker | BLOCKED (P3–P5) | — |
@@ -90,6 +90,31 @@ phase complete from file presence alone.
 Next: replace the root presentation (shell, session, modal host, commands) and
 implement Overview + Nodes against this contract. Subscriptions and
 Logs/Settings workers can start from the frozen contract without editing root.
+
+### P3 root + Overview/Nodes progress (2026-12-06, later)
+
+`DONE` (scoped, evidence in `docs/redesign/root-pages-report.md`):
+
+- Root presentation replaced: `app.go`, `session.go`, `commands.go`,
+  `messages.go`, `options.go`, `render_once.go`, `support.go`, `format/`.
+  Old god model/render files deleted; `Run(ctx, Client)` preserved.
+- Overview implemented (state-specific hero, pool denominators, typed checks,
+  real-only traffic with gaps, activity, safe compact mode).
+- Nodes implemented (responsive table, stable-ID cursor, independent active
+  marker, search/filter/sort menus, detail pane, select/test/enable/add with
+  confirmations and exact blocked reasons, 5k-node benchmarks).
+- Root modal host: origin tracking, focus restore, single `Result()` dispatch
+  (root action → `PageMessage` → origin page), root-owned `MutationResult`
+  delivery to the top modal (fixes forms needing a keypress and the Logs filter
+  result being dropped).
+- Fixtures F01–F15 + deterministic fake client + `cmd/fixture` launcher with
+  `--render-once`; boundary test: only the launcher imports fixtures.
+- `go build ./internal/tui/... ./cmd/kurctctl`, `go test ./internal/tui/...`,
+  `go test -race` (tui/overview/nodes/fixtures/viewmodel), `go vet` pass.
+
+Not done here: whole-tree `go build ./...` is blocked by `internal/daemon/ops.go`
+(API worker WIP); `pages/subscriptions` should drop its duplicate
+`MutationResult` forwarding; PTY screenshots belong to the screenshot worker.
 
 ---
 

@@ -314,6 +314,9 @@ type AddNode struct{ URI string }
 
 type AddSubscription struct {
     URL, Name string; Enabled bool; FetchMode string
+    // RefreshInterval is the parsed, validated per-source interval. Zero means
+    // "use the daemon default"; root must never substitute a fixed interval.
+    RefreshInterval time.Duration
 }
 type EditSubscription struct {
     ID string
@@ -467,6 +470,8 @@ Root behavior:
 
 - Pushes `OpenModal{Modal}`. Max stack depth 2 (a confirm over a form). A
   deeper push is rejected with `Notify`, never silently dropped.
+- Records the **origin page** with each pushed modal. On close, focus is
+  restored on the origin page, not merely on whatever page is currently active.
 - On every resize, recomputes `DesiredSize`, clamps to `termW-4 × termH-4`,
   calls `Modal.Resize`, then `Modal.View`.
 - At `termW < 60 || termH < 18` or when the desired size does not fit, renders
@@ -476,13 +481,37 @@ Root behavior:
   `components.RenderOverlay(background, components.Overlay{Content, Rect,
   Fullscreen}, termW, termH)`.
 - On close: calls `Reset()` (clear secrets), pops, restores
-  `ReturnFocus` on the owning page, then emits `Result()` if non-nil.
+  `ReturnFocus` on the origin page, then dispatches `Result()` **exactly once**:
+  1. a root action (`pages.Connect`, `OpenModal`, ...) is executed by root;
+  2. otherwise, if the result is `pages.PageMessage{PageID, Msg}`, it is
+     delivered to that page's `Update`;
+  3. otherwise it is delivered to the **origin page's** `Update` (for example
+     the Logs source/level chooser result).
+  Unknown results are never silently discarded, and background keys are never
+  routed as part of this dispatch.
 - A destructive confirm defaults to Cancel. `Enter` must not confirm a
   destructive action unless the visible default is Confirm; `y` only when the
   dialog shows it.
 - A pending request disables the confirm action but keeps Cancel available.
   Canceling a request is not a claim that the daemon canceled an accepted
   operation.
+
+### 7.1 Result delivery ownership (no double delivery)
+
+- `MutationResult` is delivered by **root**: root forwards it to the top modal
+  first (so a successful form closes immediately without a keypress), then to
+  every page. Pages must not re-forward a `MutationResult` into a modal they
+  created; the modal receives it from root. A page may keep a pointer to its
+  active form only for state the page renders itself.
+- A form ignores results that do not match its kind/entity and ignores results
+  after it has closed, so duplicate forwarding cannot double-apply. New code
+  must still avoid the duplicate path: root owns modal delivery.
+- `Modal.Result()` is dispatched once by root as described above; pages must not
+  also act on the same message through a second channel.
+- Root executes every command returned by `Page.Update` and `Modal.Update`; a
+  page returning `OpenModal` must also return the modal's `Init()` command in
+  the same `tea.Cmd` (root batches it). Root does not call `Init()` a second
+  time, so forms are not double-initialized.
 
 ## 8. Complex forms: Huh v2 adapter contract (binding decision)
 

@@ -1,0 +1,40 @@
+KURCL                                                                                          RPC ● online   PROXY ● ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings                                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╭────────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────╮  
+│ Connection                                                                 │ │ Proxy pool                          │  
+│ ● CONNECTED                                                                │ │ Imported       18 Eligible       16 │  
+│ Finland 3 · main   24 ms                                                   │ │ Loaded         16 Tested         16 │  
+│ VLESS/XHTTP · TLS                                                          │ │ Healthy        14 Degraded        1 │  
+│ SOCKS5 127.0.0.1:1080                                                      │ │ Failed          1 Untested        2 │  
+│ x Disconnect   R Reconnect   y Copy SOCKS                                  │ │ Incompat        1 Disabled        1 │  
+╰────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯  
+╭────────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────╮  
+│ Live traffic                                                               │ │ Active node checks                  │  
+│ ↓ 253.9 KiB/s    ↑ 4.1 KiB/s                                               │ │ VPN connect             PASS  24 ms │  
+│                                   ▅▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │ │ Fallback                 NOT NEEDED │  
+│ Session ↓ 8.0 MiB   ↑ 1.1 MiB                                              │ │ Ping (median)           PASS  24 ms │  
+│                                                                            │ │ Checked 3s ago                      │  
+│                                                                            │ │                                     │  
+╰────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯  
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮  
+│ Recent activity                                                                                                    │  
+│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                    │  
+│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                       │  
+│ 23:59:45 INFO Refreshed Personal                                                                                   │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+│                                                                                                                    │  
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+                                                                                                                        
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled                                                                                  
+? help  q quit UI  c connect  x disconnect  R reconnect  a add  y copy SOCKS  r refresh  T t… CONNECTED · v0.1.0-fixture

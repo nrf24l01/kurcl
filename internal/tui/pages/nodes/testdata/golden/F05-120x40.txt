@@ -1,0 +1,40 @@
+Nodes (4)  Filter: all · Sort: latency ↑ · / Search                                                                     
+╭───────────────────────────────────────────────────────────────────────────────╮ Node details                          
+│ Node pool                                                                     │                                       
+│    NAME                         PROTOCOL     STATE       PING    AGE SOURCE   │ This node's detail is loading. Select 
+│ ›  XHTTP Node 1                 VLESS/XHTTP  BLOCKED        —      — Personal │ a node to inspect its redacted        
+│    XHTTP Node 2                 VLESS/XHTTP  BLOCKED        —      — Personal │ connection details, eligibility and   
+│    XHTTP Node 3                 VLESS/XHTTP  BLOCKED        —      — Personal │ check results.                        
+│    XHTTP Node 4                 VLESS/XHTTP  BLOCKED        —      — Personal │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│                                                                               │                                       
+│ 4 matching / 4 total                                                          │                                       
+╰───────────────────────────────────────────────────────────────────────────────╯                                       

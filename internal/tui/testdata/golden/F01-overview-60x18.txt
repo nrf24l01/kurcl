@@ -1,0 +1,18 @@
+KURCL                              RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set                  
+────────────────────────────────────────────────────────────
+CONNECTED                                                   
+Finland 3 · main  24 ms                                     
+VLESS/XHTTP                                                 
+SOCKS5 127.0.0.1:1080                                       
+                                                            
+Resize for full dashboard.                                  
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+────────────────────────────────────────────────────────────
+? help  q quit UI  c connect  x … CONNECTED · v0.1.0-fixture

@@ -8,10 +8,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Run starts the Kurcl TUI against client. It returns when the user quits the
-// UI or ctx is canceled. Run never calls Disconnect or stops the daemon; only
-// this TUI's RPC streams and in-flight commands are canceled.
+// Run starts the Kurcl TUI against client with production options. It returns
+// when the user quits the UI or ctx is canceled. Run never calls Disconnect or
+// stops the daemon; only this process's RPC streams and in-flight commands are
+// canceled.
 func Run(ctx context.Context, client Client) error {
+	return RunWithOptions(ctx, client, Options{})
+}
+
+// RunWithOptions is the fixture-aware entry point. Production cmd/kurctctl
+// calls Run; the test-only fixture launcher calls RunWithOptions with a
+// deterministic clock, theme, initial page and banner.
+func RunWithOptions(ctx context.Context, client Client, opts Options) error {
 	if client == nil {
 		return errors.New("tui: nil RPC client")
 	}
@@ -25,7 +33,7 @@ func Run(ctx context.Context, client Client) error {
 	rpcCtx, cancelRPC := context.WithCancel(ctx)
 	defer cancelRPC()
 
-	m := newModel(rpcCtx, cancelRPC, client)
+	m := NewWithOptions(rpcCtx, cancelRPC, client, opts)
 	program := tea.NewProgram(m, tea.WithContext(ctx))
 	_, err := program.Run()
 	cancelRPC()

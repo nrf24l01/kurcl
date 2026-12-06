@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Technik12345/kurcl/internal/tui/fixtures"
 	"github.com/Technik12345/kurcl/pkg/client"
 )
 
@@ -20,7 +21,8 @@ func TestClientAPISatisfiesTUIClient(t *testing.T) {
 
 // A canceled caller context shuts down the program without touching RPC state.
 func TestRunStopsOnContextCancellation(t *testing.T) {
-	fake := &fakeClient{snapshotResp: testSnapshot()}
+	clock := fixtures.FixedClock{At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	fake := fixtures.NewClient(fixtures.MustLookup(fixtures.F01), clock)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan error, 1)
@@ -33,7 +35,9 @@ func TestRunStopsOnContextCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after context cancellation")
 	}
-	if fake.hasCall("Disconnect") {
-		t.Fatal("Run must not disconnect the daemon")
+	for _, call := range fake.Calls() {
+		if call == "Disconnect" {
+			t.Fatal("Run must not disconnect the daemon")
+		}
 	}
 }

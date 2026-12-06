@@ -539,11 +539,14 @@ func (s SubscriptionView) ExclusiveNodeCount() uint32 {
 // TrafficSampleView is one real sample. Missing marks a gap; it is never a zero
 // sample.
 type TrafficSampleView struct {
-	At       time.Time
-	Up       uint64
-	Down     uint64
-	Interval time.Duration
-	Missing  bool
+	At          time.Time
+	Up          uint64
+	Down        uint64
+	Interval    time.Duration
+	Missing     bool
+	SessionUp   uint64
+	SessionDown uint64
+	ActiveConns uint32
 }
 
 // TrafficView is the bounded traffic projection. Samples is a fixed 60s ring at
@@ -563,7 +566,14 @@ type TrafficView struct {
 	LastSampleAt *time.Time
 }
 
-// LogEntryView is one sanitized log entry.
+// LogFieldView is one structured, redacted log field.
+type LogFieldView struct {
+	Key   string
+	Value string
+}
+
+// LogEntryView is one sanitized log entry. Fields carries the structured
+// metadata used for search and detail display; it never contains credentials.
 type LogEntryView struct {
 	At            time.Time
 	Level         LogLevel
@@ -572,6 +582,7 @@ type LogEntryView struct {
 	Sequence      uint64
 	Truncated     bool
 	DroppedBefore uint64
+	Fields        []LogFieldView
 }
 
 // LogsView is the bounded log projection owned by root.
@@ -582,6 +593,15 @@ type LogsView struct {
 	Entries []LogEntryView
 	Stale   bool
 	LastAt  *time.Time
+}
+
+// ActivityView is one meaningful state transition for the Overview activity
+// panel. Successful probes are not recorded here.
+type ActivityView struct {
+	At      time.Time
+	Level   LogLevel
+	Source  string
+	Message string
 }
 
 // ConfigFieldView is one read-only config field.
@@ -639,6 +659,7 @@ type Snapshot struct {
 	Checks      ChecksView
 	Traffic     TrafficView
 	Logs        LogsView
+	Activity    []ActivityView
 	Config      ConfigView
 	Diagnostics DiagnosticsView
 	Operations  []OperationView

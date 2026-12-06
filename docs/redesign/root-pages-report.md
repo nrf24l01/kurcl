@@ -1,0 +1,198 @@
+# Root + Overview/Nodes implementation report
+
+Date: 2026-12-06
+Owner: root/pages worker (`internal/tui` root, `pages/overview`,
+`pages/nodes`, `viewmodel`, `fixtures`, `cmd/fixture`).
+Status: **root presentation replaced; Overview and Nodes working; all five
+pages wired through their published constructors.**
+
+## 1. What replaced the old presentation
+
+The old flat presentation was deleted, not wrapped:
+
+```text
+removed: internal/tui/{model,update,views,state,config,format,help,keymap,styles}.go
+removed tests: model_test.go, review_regression_test.go, final_audit_test.go,
+               render_test.go, fake_test.go, boundary_test.go (old form)
+kept and reused: client.go (now an alias of pages.Client), run.go (public
+                 Run(ctx, Client)), sanitize.go (shared sanitizer)
+```
+
+New root layout (focused files, not one god model):
+
+```text
+internal/tui/app.go        root tea.Model: shell, navigation, focus, modal stack,
+                           action dispatch, pending ops, View composition
+internal/tui/session.go    snapshot apply, stream lifecycle, resync, ring buffers
+internal/tui/commands.go   typed tea.Cmd RPC wrappers (no I/O in Update/View)
+internal/tui/messages.go   typed async message envelopes
+internal/tui/options.go    theme/profile detection
+internal/tui/render_once.go headless one-frame driver (fixture/golden only)
+internal/tui/support.go    help modal, transitional placeholder page
+internal/tui/format/       pure label/unit/status formatting shared by pages
+internal/tui/viewmodel/    immutable Snapshot + Project
+internal/tui/pages/        frozen contract + overview, nodes, confirmdialog
+```
+
+## 2. Ownership and contracts honored
+
+- One `tea.Program`, one authoritative `viewmodel.Snapshot`. Root owns stream
+  lifecycle, navigation, focus restoration, modal stack, pending operations and
+  theme/keymap construction.
+- Pages own widgets, cursor, scroll, filter/sort drafts and form drafts.
+- Root imports pages only through their published constructor packages
+  (`overview`, `nodes`, `subscriptions`, `logs`, `settings`, `confirmdialog`).
+  A boundary test enforces this and forbids fixture imports outside
+  `internal/tui/cmd/fixture`.
+- `tui.Run(ctx, Client) error` is unchanged; `cmd/kurctctl` is untouched.
+
+## 3. Key routing
+
+Order per keypress: `Ctrl+C` → open modal → page text focus → `1`–`5` page
+switch → `?` help → `q` quit → page `Update`.
+
+- `Tab`/`Shift+Tab` never switch pages; Overview and Nodes cycle their own
+  focusables.
+- Typing `q`, `c`, `R`, `1` in a text input cannot quit, connect, reconnect or
+  switch pages (tested at root and in Nodes).
+- `Enter` never selects a production node. `s` selects explicitly and opens a
+  Cancel-default confirm when it would replace a healthy active node.
+- `R` is page-owned (reconnect on Overview, refresh-all on Subscriptions).
+- Help is generated from `keymap.FullHelpFor` plus the page's `Hints()`, so it
+  never lists actions that cannot run.
+
+## 4. Modal host and result delivery
+
+- Root records each modal's origin page, restores focus there on close, and
+  dispatches `Modal.Result()` exactly once:
+  1. root actions are executed by root;
+  2. `pages.PageMessage{PageID, Msg}` is delivered to that page;
+  3. any other result goes to the origin page (fixes the Logs source/level
+     chooser being dropped by root).
+- `MutationResult` is delivered by root to the top modal first, then to pages.
+  A successful form closes immediately with no extra keypress; recoverable
+  errors keep the modal open with the draft. Root issues no second mutation RPC
+  from a result message.
+- Root forwards snapshots to `SnapshotAware` modals (revision-conflict recovery)
+  and theme changes to `ThemeAware` modals.
+
+## 5. Overview
+
+- Connection hero with distinct states: CONNECTED, CONNECTING, FAILOVER,
+  NO USABLE NODES, CORE STOPPED, CORE VERSION BLOCKED / CORE NOT FOUND,
+  DISCONNECTED (manual), DAEMON UNREACHABLE, FIRST RUN, IDLE.
+- Verified state only: `CONNECTED` comes from the daemon state, never from RPC
+  or a running process. Unverified SOCKS5 renders as `Configured SOCKS5`.
+- Pool panel shows imported/eligible/loaded/tested/healthy/degraded/failed/
+  untested/incompatible/disabled from one snapshot.
+- Checks panel uses typed `CheckOutcome` (PASS / FAIL / NOT NEEDED / NOT RUN /
+  STALE / UNSUPPORTED / UNAVAILABLE); fallback-not-needed is not an error.
+- Traffic uses real samples only: rates from interval, session counters from the
+  daemon, gaps as gaps, and distinct `unavailable — core not running` vs
+  `not supported by this core`; stale marker on stream loss.
+- Activity shows a bounded list of meaningful transitions.
+- Safe compact mode (`<60` columns or `<15` rows) renders a plain essential
+  status plus a resize notice instead of collapsing bordered panels.
+
+## 6. Nodes
+
+- Responsive Bubbles-backed `components.DataTable` with 2-cell marker column:
+  focus `›` (ASCII `>`) and independent active `●`/`*`.
+- Stable-ID cursor across sorts, filters and live snapshots; a disappearing
+  selected node moves to the nearest surviving row and notifies without changing
+  production selection.
+- Search (`/`) over name, source, protocol and server; filter menu (`f`) and
+  sort menu (`o`) as page-owned modals; `N matching / M total` footer.
+- Detail pane at wide sizes, replaces the table on `Enter` at narrower sizes;
+  full redacted detail with eligibility, load state, compatibility reason,
+  checks with typed outcomes, cooldown and connection metadata.
+- Actions: `s` select (confirm when replacing a healthy active node), `t` test
+  focused, `T` test all eligible, `Space` enable/disable with confirm, `a` add
+  manual URI (masked), `r` reload snapshot. Incompatible/disabled/cooldown nodes
+  explain the exact reason instead of silently ignoring the key.
+- 5,000-node path: index recomputed only when inputs change (revision, filter,
+  sort, search, active ID), visible-row rendering only. Benchmarks:
+  `BenchmarkNodes5000` ≈ 8.1 ms/op (full build+render) and
+  `BenchmarkNodes5000StableEvent` ≈ 2.2 ms/op (repeated snapshot, no rebuild),
+  0.47 MB/op.
+
+## 7. Fixtures and launcher
+
+- `internal/tui/fixtures` provides F01–F15 scenarios, a deterministic fixed
+  clock, and a fake `pages.Client`/`pages.ExtendedAPI` over real protobuf
+  response types. No network, disk, SQLite, socket or credentials.
+- `internal/tui/cmd/fixture` is the test-only launcher: environment/flags per
+  `FIXTURE-CONTRACT.md`, `--render-once` for a single headless frame, and a real
+  Bubble Tea program otherwise. A boundary test proves nothing else imports
+  `fixtures`.
+- `RenderOnce` drives the real root model, not a static view.
+
+## 8. Tests and verification
+
+Scoped commands and results:
+
+```text
+go build ./internal/tui/... ./cmd/kurctctl              PASS
+go test ./internal/tui/...                              PASS (all packages)
+go test -race ./internal/tui ./internal/tui/pages/overview
+        ./internal/tui/pages/nodes ./internal/tui/fixtures
+        ./internal/tui/viewmodel                        PASS
+go vet ./internal/tui/...                               PASS
+go test -bench . ./internal/tui ./internal/tui/pages/nodes
+   BenchmarkLogsBusy       ~1.0 µs/op,  791 B/op, 19 allocs
+   BenchmarkTrafficTick    ~0.88 µs/op, 655 B/op, 19 allocs
+   BenchmarkNodes5000      ~8.1 ms/op,  4.4 MB/op
+   BenchmarkNodes5000StableEvent ~2.2 ms/op, 0.47 MB/op
+```
+
+Coverage added by the root/pages work:
+
+- Geometry at 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 for every
+  page; width/height bounds, non-blank footer, footer help at ≥24 rows.
+- Breakpoint transitions 119→120 and 95→96; resize while editing keeps draft.
+- Keymap: digits switch pages; `q` quits; `Ctrl+C` always quits; typing
+  `q/c/R/1` in a text field does not; modal consumes navigation and `q` closes
+  it; Esc restores focus.
+- Stale/offline: snapshot error marks RPC offline and the hero shows
+  DAEMON UNREACHABLE without claiming CONNECTED; a stale snapshot cannot
+  overwrite newer event state; late snapshot generations are rejected; event
+  gaps request a resync.
+- Security: no-color emits zero ANSI; malicious names/logs cannot inject OSC;
+  sanitizer strips C0/C1/CSI/bidi.
+- Session: log ring bounded and deduped; traffic gaps are missing, not zero;
+  activity bounded; streams closed on reset.
+- Modal delivery: success closes without a keypress; error keeps the draft;
+  unrelated mutations do not close; Logs source/level chooser results reach the
+  Logs page exactly once; settings shows no no-op editable controls.
+- Golden files: `internal/tui/testdata/golden/*` (shell across sizes/themes/
+  scenarios) and `pages/{overview,nodes}/testdata/golden/*` (normalized text).
+
+### Old-test migration rationale
+
+The old presentation tests were replaced rather than deleted wholesale:
+
+| Old intent | New coverage |
+|---|---|
+| Non-empty render at widths | Exact geometry/bounds/footer at 7 sizes, all pages |
+| Resize keeps frame bounded | Breakpoints 119→120, 95→96, resize while editing |
+| Sanitization of untrusted text | Root + Nodes no-color/OSC tests, shared sanitizer |
+| Quit does not disconnect | `TestRunStopsOnContextCancellation`, `TestDigitsSwitchPagesAndQQuits` |
+| Stream resync/cancel | `TestOlderSnapshotCannotOverwriteNewerEvents`, `TestEventGapRequestsSnapshot`, `TestStreamCloseOnReset` |
+| Log dedupe/bounded buffer | `TestLogRingBoundedAndDeduped` |
+| Node selection safety | `TestCursorMovementNeverSelectsProduction`, `TestExplicitSelectEmitsAction...` |
+
+Expected focus/keymap behavior changed by the user-requested keymap (`1`–`5`
+pages, `Tab` focus, `Enter` inspect, `s` select) and the new shell; those
+expectations are re-encoded in the new tests above.
+
+## 9. Known limitations / follow-ups
+
+- Whole-tree `go build ./...` currently fails in `internal/daemon/ops.go`
+  (API worker's in-progress `buildNodeWithSelection` signature). Not owned here;
+  scoped TUI build/tests pass.
+- `pages/subscriptions` still re-forwards `MutationResult` into its own form even
+  though root now delivers it. The form ignores duplicates, so behavior is
+  correct, but the forms/subscriptions worker should remove the duplicate
+  forwarding per `PAGE-CONTRACT.md` §7.1.
+- Fixture screenshots are not captured here (screenshot worker owns the PTY
+  pipeline). The launcher, scenarios and `--render-once` are ready.

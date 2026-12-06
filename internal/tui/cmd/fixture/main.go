@@ -1,0 +1,145 @@
+// Command fixture runs the real Kurcl Bubble Tea UI against deterministic,
+// sanitized fixture data. It is a test/screenshot-only binary: it is never
+// imported by production code, never installed, and never reads the real XDG
+// config, SQLite, socket, network or credentials.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Technik12345/kurcl/internal/tui"
+	"github.com/Technik12345/kurcl/internal/tui/fixtures"
+	"github.com/Technik12345/kurcl/internal/tui/theme"
+)
+
+func main() { os.Exit(run()) }
+
+func run() int {
+	id := flag.String("fixture-id", env("KURCL_FIXTURE_ID", "F01"), "fixture id F01..F15")
+	screen := flag.String("screen", env("KURCL_FIXTURE_SCREEN", "overview"), "overview|nodes|subscriptions|add-form|logs|settings-diagnostics")
+	themeName := flag.String("theme", env("KURCL_THEME", "dark"), "dark|light|ansi|none")
+	clockStr := flag.String("clock", env("KURCL_FIXTURE_CLOCK", "2026-01-01T00:00:00Z"), "deterministic RFC3339 clock")
+	seed := flag.Int("seed", 0, "must be 0 (no randomness)")
+	banner := flag.String("banner", env("KURCL_FIXTURE_BANNER", "TEST FIXTURE"), "visible fixture banner")
+	width := flag.Int("width", 0, "headless fallback width (real PTY wins)")
+	height := flag.Int("height", 0, "headless fallback height (real PTY wins)")
+	list := flag.Bool("list", false, "list scenarios and exit")
+	timeout := flag.Duration("timeout", 0, "exit after this duration (headless capture helper)")
+	renderOnce := flag.Bool("render-once", false, "render one deterministic frame to stdout and exit (no TTY required)")
+	flag.Parse()
+
+	if *list {
+		for _, id := range fixtures.All() {
+			sc := fixtures.MustLookup(id)
+			fmt.Printf("%s\t%s\n", sc.ID, sc.Name)
+		}
+		return 0
+	}
+	if *seed != 0 {
+		fmt.Fprintln(os.Stderr, "fixture: seed must be 0; fixtures are deterministic")
+		return 2
+	}
+	sc, ok := fixtures.Lookup(fixtures.ID(*id))
+	if !ok {
+		fmt.Fprintf(os.Stderr, "fixture: unknown id %q (valid: %s)\n", *id, joinIDs(fixtures.All()))
+		return 2
+	}
+	at, err := time.Parse(time.RFC3339, *clockStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fixture: invalid clock: %v\n", err)
+		return 2
+	}
+	mode, ansi, none := fixtures.ParseTheme(*themeName)
+	opts := theme.Options{Mode: theme.ModeDark, Profile: theme.ProfileTrueColor}
+	if mode == "light" {
+		opts.Mode = theme.ModeLight
+	}
+	switch {
+	case none:
+		opts.Profile = theme.ProfileNone
+	case ansi:
+		opts.Profile = theme.ProfileANSI256
+	}
+
+	page := fixtures.ScreenPage(fixtures.Screen(*screen))
+	if *screen == "" {
+		page = sc.InitialPage
+	}
+
+	clock := fixtures.FixedClock{At: at.UTC()}
+	client := fixtures.NewClient(sc, clock)
+
+	if *renderOnce {
+		w, h := *width, *height
+		if w <= 0 {
+			w = 120
+		}
+		if h <= 0 {
+			h = 40
+		}
+		out, err := tui.RenderOnce(context.Background(), client, tui.Options{
+			Theme:            opts,
+			ThemeExplicit:    true,
+			InitialPage:      page,
+			Clock:            clock,
+			Banner:           *banner,
+			ReducedMotion:    true,
+			DisableLiveTicks: true,
+			InitialStale:     sc.Stale,
+		}, w, h)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fixture: %v\n", err)
+			return 1
+		}
+		fmt.Print(out)
+		return 0
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, *timeout)
+		defer cancel()
+	}
+
+	err = tui.RunWithOptions(ctx, client, tui.Options{
+		Theme:            opts,
+		ThemeExplicit:    true,
+		InitialPage:      page,
+		Clock:            clock,
+		Banner:           *banner,
+		ReducedMotion:    true,
+		DisableLiveTicks: false,
+		InitialStale:     sc.Stale,
+		InitialWidth:     *width,
+		InitialHeight:    *height,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fixture: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func joinIDs(ids []fixtures.ID) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = string(id)
+	}
+	return strings.Join(parts, ",")
+}

@@ -1,0 +1,949 @@
+package fixtures
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"sync"
+	"time"
+
+	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/Technik12345/kurcl/pkg/client"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// Client is a deterministic fake implementing pages.Client and
+// pages.ExtendedAPI. It records calls for assertions and never touches the
+// network, disk, SQLite or a real daemon.
+type Client struct {
+	mu        sync.Mutex
+	stale     bool
+	snaps     []*kurclv1.GetSnapshotResponse
+	details   map[string]*kurclv1.NodeDetail
+	config    *kurclv1.GetConfigResponse
+	calls     []string
+	snapCalls int
+	clock     pages.Clock
+	logs      []*kurclv1.LogEntry
+	traffic   []*kurclv1.TrafficSample
+}
+
+var (
+	_ pages.Client                  = (*Client)(nil)
+	_ pages.ExtendedAPI             = (*Client)(nil)
+	_ client.Stream[*kurclv1.Event] = nil
+)
+
+// NewClient builds the fake dataset for a scenario. The clock is fixed and all
+// timestamps derive from it.
+func NewClient(s Scenario, clock pages.Clock) *Client {
+	now := clock.Now()
+	c := &Client{details: map[string]*kurclv1.NodeDetail{}, clock: clock, stale: s.Stale}
+	c.snaps = buildSnapshots(s, now)
+	c.config = buildConfig()
+	c.logs = buildLogs(s, now)
+	c.traffic = buildTraffic(now)
+	for _, snap := range c.snaps {
+		for _, n := range snap.GetNodes() {
+			if _, ok := c.details[n.GetId()]; !ok {
+				c.details[n.GetId()] = buildDetail(n, now)
+			}
+		}
+	}
+	return c
+}
+
+// Calls returns a copy of the recorded method calls.
+func (c *Client) Calls() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.calls...)
+}
+
+func (c *Client) record(call string) {
+	c.mu.Lock()
+	c.calls = append(c.calls, call)
+	c.mu.Unlock()
+}
+
+func (c *Client) Snapshot(context.Context) (*kurclv1.GetSnapshotResponse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls = append(c.calls, "Snapshot")
+	if len(c.snaps) == 0 {
+		return nil, fmt.Errorf("fixtures: no snapshot")
+	}
+	idx := min(c.snapCalls, len(c.snaps)-1)
+	c.snapCalls++
+	if c.stale && c.snapCalls > 1 {
+		return nil, fmt.Errorf("fixtures: daemon unreachable (simulated disconnect)")
+	}
+	return proto.Clone(c.snaps[idx]).(*kurclv1.GetSnapshotResponse), nil
+}
+
+func (c *Client) Connect(context.Context) (*kurclv1.ConnectResponse, error) {
+	c.record("Connect")
+	return &kurclv1.ConnectResponse{DesiredConnectivity: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO}, nil
+}
+
+func (c *Client) Disconnect(context.Context) (*kurclv1.DisconnectResponse, error) {
+	c.record("Disconnect")
+	return &kurclv1.DisconnectResponse{DesiredConnectivity: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_DISCONNECTED}, nil
+}
+
+func (c *Client) Reconnect(context.Context, string) (*kurclv1.ReconnectResponse, error) {
+	c.record("Reconnect")
+	return &kurclv1.ReconnectResponse{}, nil
+}
+
+func (c *Client) GetNode(_ context.Context, id string) (*kurclv1.GetNodeResponse, error) {
+	c.record("GetNode:" + id)
+	d, ok := c.details[id]
+	if !ok {
+		return nil, fmt.Errorf("fixtures: node %q not found", id)
+	}
+	return &kurclv1.GetNodeResponse{Node: proto.Clone(d).(*kurclv1.NodeDetail)}, nil
+}
+
+func (c *Client) AddNode(context.Context, string) (*kurclv1.AddNodeResponse, error) {
+	c.record("AddNode")
+	return &kurclv1.AddNodeResponse{}, nil
+}
+
+func (c *Client) SelectNode(_ context.Context, id string) (*kurclv1.SelectNodeResponse, error) {
+	c.record("SelectNode:" + id)
+	return &kurclv1.SelectNodeResponse{}, nil
+}
+
+func (c *Client) EnableNode(_ context.Context, id string) (*kurclv1.EnableNodeResponse, error) {
+	c.record("EnableNode:" + id)
+	return &kurclv1.EnableNodeResponse{}, nil
+}
+
+func (c *Client) DisableNode(_ context.Context, id string) (*kurclv1.DisableNodeResponse, error) {
+	c.record("DisableNode:" + id)
+	return &kurclv1.DisableNodeResponse{}, nil
+}
+
+func (c *Client) TestNodes(ctx context.Context, req *kurclv1.TestNodesRequest) (client.Stream[*kurclv1.TestEvent], error) {
+	c.record("TestNodes")
+	var ids []string
+	if req.GetAll() {
+		for id := range c.details {
+			ids = append(ids, id)
+		}
+	} else if req.GetNodeId() != "" {
+		ids = []string{req.GetNodeId()}
+	}
+	items := make([]*kurclv1.TestEvent, 0, len(ids)*2)
+	for i, id := range ids {
+		items = append(items, &kurclv1.TestEvent{NodeId: id, Progress: &kurclv1.Progress{Completed: uint32(i), Total: uint32(len(ids))}})
+		items = append(items, &kurclv1.TestEvent{NodeId: id, Progress: &kurclv1.Progress{Completed: uint32(i + 1), Total: uint32(len(ids))}, Done: i == len(ids)-1})
+	}
+	if len(items) == 0 {
+		items = append(items, &kurclv1.TestEvent{Done: true})
+	}
+	return newStream(ctx, items, nil), nil
+}
+
+func (c *Client) AddSubscription(context.Context, *kurclv1.AddSubscriptionRequest) (*kurclv1.AddSubscriptionResponse, error) {
+	c.record("AddSubscription")
+	return &kurclv1.AddSubscriptionResponse{}, nil
+}
+
+func (c *Client) RemoveSubscription(context.Context, *kurclv1.RemoveSubscriptionRequest) (*kurclv1.RemoveSubscriptionResponse, error) {
+	c.record("RemoveSubscription")
+	return &kurclv1.RemoveSubscriptionResponse{}, nil
+}
+
+func (c *Client) EnableSubscription(_ context.Context, id string) (*kurclv1.EnableSubscriptionResponse, error) {
+	c.record("EnableSubscription:" + id)
+	return &kurclv1.EnableSubscriptionResponse{}, nil
+}
+
+func (c *Client) DisableSubscription(_ context.Context, id string) (*kurclv1.DisableSubscriptionResponse, error) {
+	c.record("DisableSubscription:" + id)
+	return &kurclv1.DisableSubscriptionResponse{}, nil
+}
+
+func (c *Client) RefreshSubscriptions(ctx context.Context, req *kurclv1.RefreshSubscriptionsRequest) (client.Stream[*kurclv1.RefreshEvent], error) {
+	c.record("RefreshSubscriptions")
+	items := []*kurclv1.RefreshEvent{
+		{SubscriptionId: req.GetSubscriptionId(), Progress: &kurclv1.Progress{Completed: 0, Total: 1}},
+		{SubscriptionId: req.GetSubscriptionId(), Progress: &kurclv1.Progress{Completed: 1, Total: 1}, Done: true},
+	}
+	return newStream(ctx, items, nil), nil
+}
+
+func (c *Client) CoreStatus(context.Context) (*kurclv1.GetCoreStatusResponse, error) {
+	c.record("CoreStatus")
+	return &kurclv1.GetCoreStatusResponse{}, nil
+}
+
+func (c *Client) RestartCore(context.Context, bool) (*kurclv1.RestartCoreResponse, error) {
+	c.record("RestartCore")
+	return &kurclv1.RestartCoreResponse{}, nil
+}
+
+func (c *Client) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error) {
+	c.record("GetConfig")
+	return proto.Clone(c.config).(*kurclv1.GetConfigResponse), nil
+}
+
+func (c *Client) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
+	c.record("ReloadConfig")
+	return &kurclv1.ReloadConfigResponse{ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
+}
+
+func (c *Client) WatchEvents(ctx context.Context, _ *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error) {
+	c.record("WatchEvents")
+	if c.stale {
+		// Simulate a dropped event stream so the root marks state stale and
+		// exercises reconnect/resync for F10.
+		return newStream[*kurclv1.Event](ctx, nil, io.EOF), nil
+	}
+	return newStream[*kurclv1.Event](ctx, nil, nil), nil
+}
+
+func (c *Client) WatchLogs(ctx context.Context, req *kurclv1.WatchLogsRequest) (client.Stream[*kurclv1.LogEntry], error) {
+	c.record("WatchLogs")
+	after := req.GetAfter().GetSequence()
+	items := make([]*kurclv1.LogEntry, 0, len(c.logs))
+	for _, e := range c.logs {
+		if e.GetSequence() > after {
+			items = append(items, e)
+		}
+	}
+	return newStream(ctx, items, nil), nil
+}
+
+func (c *Client) WatchTraffic(ctx context.Context, _ *kurclv1.WatchTrafficRequest) (client.Stream[*kurclv1.TrafficSample], error) {
+	c.record("WatchTraffic")
+	return newStream(ctx, c.traffic, nil), nil
+}
+
+func (c *Client) EditSubscription(context.Context, *kurclv1.EditSubscriptionRequest) (*kurclv1.EditSubscriptionResponse, error) {
+	c.record("EditSubscription")
+	return &kurclv1.EditSubscriptionResponse{}, nil
+}
+
+func (c *Client) CoreDiagnostics(context.Context) (*kurclv1.GetCoreDiagnosticsResponse, error) {
+	c.record("CoreDiagnostics")
+	diag := c.snaps[0].GetCoreDiagnostics()
+	return &kurclv1.GetCoreDiagnosticsResponse{Diagnostics: diag}, nil
+}
+
+// --- deterministic stream ---------------------------------------------------
+
+type stream[T any] struct {
+	ctx    context.Context
+	items  []T
+	index  int
+	err    error
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newStream[T any](ctx context.Context, items []T, err error) *stream[T] {
+	return &stream[T]{ctx: ctx, items: items, err: err, closed: make(chan struct{})}
+}
+
+func (s *stream[T]) Recv() (T, error) {
+	var zero T
+	if s.index < len(s.items) {
+		v := s.items[s.index]
+		s.index++
+		return v, nil
+	}
+	if s.err != nil {
+		return zero, s.err
+	}
+	select {
+	case <-s.ctx.Done():
+		return zero, io.EOF
+	case <-s.closed:
+		return zero, io.EOF
+	}
+}
+
+func (s *stream[T]) Close() error {
+	s.once.Do(func() { close(s.closed) })
+	return nil
+}
+
+// --- data builders ----------------------------------------------------------
+
+type nodeSpec struct {
+	id           string
+	name         string
+	protocol     kurclv1.Protocol
+	transport    kurclv1.Transport
+	security     kurclv1.SecurityMode
+	server       string
+	port         uint32
+	health       kurclv1.HealthState
+	latency      *float64
+	enabled      bool
+	active       bool
+	eligibility  kurclv1.NodeEligibility
+	load         kurclv1.NodeLoadState
+	compat       kurclv1.CapabilitySupport
+	compatReason kurclv1.ReasonCode
+	sources      []string
+	tested       bool
+	cooldown     *time.Time
+}
+
+func f(v float64) *float64 { return &v }
+
+func healthy(id, name string, proto kurclv1.Protocol, tr kurclv1.Transport, server string, port uint32, latency float64, sources ...string) nodeSpec {
+	return nodeSpec{
+		id: id, name: name, protocol: proto, transport: tr, security: kurclv1.SecurityMode_SECURITY_MODE_TLS,
+		server: server, port: port, health: kurclv1.HealthState_HEALTH_STATE_HEALTHY, latency: f(latency),
+		enabled: true, eligibility: kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE,
+		load: kurclv1.NodeLoadState_NODE_LOAD_STATE_LOADED, compat: kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED,
+		sources: sources, tested: true,
+	}
+}
+
+func buildSnapshots(s Scenario, now time.Time) []*kurclv1.GetSnapshotResponse {
+	switch s.ID {
+	case F01, F10, F11, F14:
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false), buildConnected(F14, now, true)}
+	case F02:
+		return []*kurclv1.GetSnapshotResponse{buildConnecting(now)}
+	case F03:
+		return []*kurclv1.GetSnapshotResponse{buildDegraded(now)}
+	case F04:
+		return []*kurclv1.GetSnapshotResponse{buildFailover(now)}
+	case F05:
+		return []*kurclv1.GetSnapshotResponse{buildNoLoadable(now)}
+	case F06:
+		return []*kurclv1.GetSnapshotResponse{buildCoreStopped(now)}
+	case F07:
+		return []*kurclv1.GetSnapshotResponse{buildCoreMissing(now)}
+	case F08:
+		return []*kurclv1.GetSnapshotResponse{buildFirstRun(now)}
+	case F09:
+		return []*kurclv1.GetSnapshotResponse{buildRefreshFailed(now)}
+	case F12:
+		return []*kurclv1.GetSnapshotResponse{buildDisconnected(now)}
+	case F13:
+		return []*kurclv1.GetSnapshotResponse{buildTrafficUnsupported(now)}
+	default:
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false)}
+	}
+}
+
+func connectedSpecs() []nodeSpec {
+	specs := []nodeSpec{
+		healthy("n-fi-3-main", "Finland 3 · main", kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Transport_TRANSPORT_XHTTP, "198.51.100.10", 443, 24, "sub-personal"),
+		healthy("n-fi-3-alt", "Finland 3 · alt", kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Transport_TRANSPORT_XHTTP, "198.51.100.11", 443, 31, "sub-personal"),
+		healthy("n-nl-1", "Netherlands 1", kurclv1.Protocol_PROTOCOL_HYSTERIA2, kurclv1.Transport_TRANSPORT_QUIC, "198.51.100.20", 443, 41, "sub-personal"),
+		healthy("n-se-3", "Sweden 3", kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Transport_TRANSPORT_XHTTP, "198.51.100.30", 443, 68, "sub-backup"),
+	}
+	degraded := healthy("n-de-1", "Germany 1", kurclv1.Protocol_PROTOCOL_HYSTERIA2, kurclv1.Transport_TRANSPORT_QUIC, "198.51.100.40", 8443, 88, "sub-backup")
+	degraded.health = kurclv1.HealthState_HEALTH_STATE_DEGRADED
+	specs = append(specs, degraded)
+
+	incompat := healthy("n-pl-1", "Poland 1", kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Transport_TRANSPORT_XHTTP, "198.51.100.50", 443, 0, "sub-backup")
+	incompat.health = kurclv1.HealthState_HEALTH_STATE_UNKNOWN
+	incompat.latency = nil
+	incompat.eligibility = kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE
+	incompat.load = kurclv1.NodeLoadState_NODE_LOAD_STATE_NOT_LOADED
+	incompat.compat = kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN
+	incompat.compatReason = kurclv1.ReasonCode_REASON_CODE_VERSION_MISMATCH
+	incompat.tested = false
+	specs = append(specs, incompat)
+
+	failed := healthy("n-at-2", "Austria 2", kurclv1.Protocol_PROTOCOL_TROJAN, kurclv1.Transport_TRANSPORT_TCP, "198.51.100.60", 443, 0, "sub-backup")
+	failed.health = kurclv1.HealthState_HEALTH_STATE_UNHEALTHY
+	failed.latency = nil
+	failed.tested = true
+	specs = append(specs, failed)
+
+	disabled := healthy("n-ch-2", "Switzerland 2", kurclv1.Protocol_PROTOCOL_SHADOWSOCKS, kurclv1.Transport_TRANSPORT_TCP, "198.51.100.70", 8388, 0, "sub-backup")
+	disabled.enabled = false
+	disabled.health = kurclv1.HealthState_HEALTH_STATE_DISABLED
+	disabled.latency = nil
+	disabled.eligibility = kurclv1.NodeEligibility_NODE_ELIGIBILITY_DISABLED
+	disabled.load = kurclv1.NodeLoadState_NODE_LOAD_STATE_NOT_LOADED
+	disabled.tested = false
+	specs = append(specs, disabled)
+
+	cities := []string{"Denmark", "Norway", "France", "Spain", "Italy", "Japan", "Canada", "Brazil", "India", "Australia"}
+	protos := []kurclv1.Protocol{kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Protocol_PROTOCOL_HYSTERIA2, kurclv1.Protocol_PROTOCOL_VMESS}
+	transports := []kurclv1.Transport{kurclv1.Transport_TRANSPORT_XHTTP, kurclv1.Transport_TRANSPORT_QUIC, kurclv1.Transport_TRANSPORT_WS}
+	for i, city := range cities {
+		p := protos[i%len(protos)]
+		tr := transports[i%len(transports)]
+		src := "sub-personal"
+		if i%2 == 1 {
+			src = "sub-backup"
+		}
+		specs = append(specs, healthy(
+			fmt.Sprintf("n-%02d", i+10), fmt.Sprintf("%s %d", city, i+1), p, tr,
+			fmt.Sprintf("198.51.100.%d", 100+i), uint32(443+i%5), float64(90+i*13), src))
+	}
+	return specs
+}
+
+func buildConnected(id ID, now time.Time, dropFirst bool) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	if dropFirst {
+		// F14: the previously selected node disappears; selection moves on.
+		specs = specs[1:]
+	}
+	activeID := specs[0].id
+	specs[0].active = true
+	return assemble(id, now, assembleInput{
+		state:    kurclv1.DaemonState_DAEMON_STATE_CONNECTED,
+		desired:  kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs:    specs,
+		activeID: activeID,
+		subs: []*kurclv1.Subscription{
+			subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now),
+			subscription("sub-backup", "Backup", "https://provider.example/backup", 8, 1, now),
+		},
+		core:    coreReady(now),
+		socks:   socksVerified(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY),
+		uptime:  1122,
+	})
+}
+
+func buildConnecting(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	return assemble(F02, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CONNECTING, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, subs: []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 18, 2, now)},
+		core: coreReady(now), socks: socksListening(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		ops: []*kurclv1.Operation{{Id: "op-test-initial", Kind: kurclv1.OperationKind_OPERATION_KIND_TEST,
+			State: kurclv1.OperationState_OPERATION_STATE_RUNNING, Progress: &kurclv1.Progress{Completed: 7, Total: 18}}},
+		retry:  &kurclv1.DaemonStatus{RetryPhase: "selection", RetryAt: timestamppb.New(now.Add(12 * time.Second)), RetryAttempt: 1},
+		uptime: 40,
+	})
+}
+
+func buildDegraded(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	activeID := specs[0].id
+	specs[0].active = true
+	specs[0].health = kurclv1.HealthState_HEALTH_STATE_DEGRADED
+	snap := assemble(F03, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CONNECTED, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, activeID: activeID,
+		subs: []*kurclv1.Subscription{
+			subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now),
+			subscription("sub-backup", "Backup", "https://provider.example/backup", 8, 1, now),
+		},
+		core: coreReady(now), socks: socksVerified(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY),
+		uptime:  546,
+	})
+	d := snap.GetCoreDiagnostics()
+	_ = d
+	return snap
+}
+
+func buildFailover(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	activeID := specs[0].id
+	specs[0].active = true
+	specs[0].health = kurclv1.HealthState_HEALTH_STATE_UNHEALTHY
+	specs[0].latency = nil
+	return assemble(F04, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_FAILOVER, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, activeID: activeID,
+		subs: []*kurclv1.Subscription{
+			subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now),
+			subscription("sub-backup", "Backup", "https://provider.example/backup", 8, 1, now),
+		},
+		core: coreReady(now), socks: socksListening(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		retry:   &kurclv1.DaemonStatus{RetryPhase: "selection", RetryAt: timestamppb.New(now.Add(8 * time.Second)), RetryAttempt: 2},
+		ops: []*kurclv1.Operation{{Id: "op-test-failover", Kind: kurclv1.OperationKind_OPERATION_KIND_TEST,
+			State: kurclv1.OperationState_OPERATION_STATE_RUNNING, Progress: &kurclv1.Progress{Completed: 7, Total: 18}}},
+		uptime: 903,
+	})
+}
+
+func buildNoLoadable(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := make([]nodeSpec, 0, 4)
+	for i := 1; i <= 4; i++ {
+		n := healthy(fmt.Sprintf("n-xhttp-%d", i), fmt.Sprintf("XHTTP Node %d", i), kurclv1.Protocol_PROTOCOL_VLESS, kurclv1.Transport_TRANSPORT_XHTTP, fmt.Sprintf("203.0.113.%d", i), 443, 0, "sub-personal")
+		n.health = kurclv1.HealthState_HEALTH_STATE_UNKNOWN
+		n.latency = nil
+		n.eligibility = kurclv1.NodeEligibility_NODE_ELIGIBILITY_BLOCKED
+		n.load = kurclv1.NodeLoadState_NODE_LOAD_STATE_NOT_LOADED
+		n.compat = kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN
+		n.compatReason = kurclv1.ReasonCode_REASON_CODE_VERSION_MISMATCH
+		n.tested = false
+		specs = append(specs, n)
+	}
+	return assemble(F05, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_NO_AVAILABLE_NODES, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs:     specs,
+		subs:      []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 4, 0, now)},
+		core:      coreVersionMismatch(now),
+		socks:     socksStopped(),
+		traffic:   capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		diag:      coreDiagMismatch(now),
+		lastError: "no nodes are loadable by the configured core",
+		uptime:    61,
+	})
+}
+
+func buildCoreStopped(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	return assemble(F06, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_NO_AVAILABLE_NODES, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs[:4], subs: []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 4, 0, now)},
+		core:      coreStopped(now),
+		socks:     socksStopped(),
+		traffic:   capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		diag:      coreDiagStopped(now),
+		lastError: "core is not running",
+		uptime:    300,
+	})
+}
+
+func buildCoreMissing(now time.Time) *kurclv1.GetSnapshotResponse {
+	return assemble(F07, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CORE_ERROR, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		subs:      []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 4, 0, now)},
+		core:      coreStopped(now),
+		socks:     socksStopped(),
+		traffic:   capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		diag:      coreDiagMissing(now),
+		lastError: "configured core executable was not found",
+		uptime:    12,
+	})
+}
+
+func buildFirstRun(now time.Time) *kurclv1.GetSnapshotResponse {
+	return assemble(F08, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_IDLE, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		core: coreReady(now), socks: socksStopped(),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		uptime:  3,
+	})
+}
+
+func buildRefreshFailed(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()[:4]
+	sub := subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now)
+	sub.LastAttempt = timestamppb.New(now.Add(-2 * time.Minute))
+	sub.LastSuccess = timestamppb.New(now.Add(-4 * time.Hour))
+	sub.NextRefresh = timestamppb.New(now.Add(2 * time.Hour))
+	sub.LastError = "refresh failed; using last valid snapshot"
+	sub.LastErrorDetail = &kurclv1.Reason{Code: kurclv1.ReasonCode_REASON_CODE_VALIDATION_FAILED, Message: "provider returned an invalid payload"}
+	return assemble(F09, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CONNECTED, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, activeID: specs[0].id,
+		subs: []*kurclv1.Subscription{sub},
+		core: coreReady(now), socks: socksVerified(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY),
+		uptime:  2400,
+	})
+}
+
+func buildDisconnected(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()[:6]
+	return assemble(F12, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_IDLE, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_DISCONNECTED,
+		specs: specs, subs: []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now)},
+		core: coreReady(now), socks: socksStopped(),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED),
+		uptime:  600,
+	})
+}
+
+func buildTrafficUnsupported(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	specs[0].active = true
+	return assemble(F13, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CONNECTED, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, activeID: specs[0].id,
+		subs: []*kurclv1.Subscription{subscription("sub-personal", "Personal", "https://provider.example/personal", 12, 2, now)},
+		core: coreReady(now), socks: socksVerified(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNSUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_UNKNOWN),
+		uptime:  420,
+	})
+}
+
+type assembleInput struct {
+	state     kurclv1.DaemonState
+	desired   kurclv1.DesiredConnectivity
+	specs     []nodeSpec
+	subs      []*kurclv1.Subscription
+	core      *kurclv1.CoreStatus
+	socks     *kurclv1.Socks5Status
+	traffic   *kurclv1.CapabilityStatus
+	diag      *kurclv1.CoreDiagnostics
+	activeID  string
+	retry     *kurclv1.DaemonStatus
+	ops       []*kurclv1.Operation
+	lastError string
+	uptime    int64
+}
+
+func assemble(id ID, now time.Time, in assembleInput) *kurclv1.GetSnapshotResponse {
+	if in.core == nil {
+		in.core = coreReady(now)
+	}
+	if in.socks == nil {
+		in.socks = socksStopped()
+	}
+	if in.traffic == nil {
+		in.traffic = capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY)
+	}
+	pool := &kurclv1.PoolSummary{}
+	nodes := make([]*kurclv1.NodeSummary, 0, len(in.specs))
+	for _, s := range in.specs {
+		nodes = append(nodes, toProto(s, now))
+		pool.Imported++
+		if s.enabled {
+			// enabled denominator
+		}
+		switch s.eligibility {
+		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE:
+			pool.Eligible++
+		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE, kurclv1.NodeEligibility_NODE_ELIGIBILITY_BLOCKED:
+			pool.Incompatible++
+		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_DISABLED:
+			pool.Disabled++
+		}
+		if s.load == kurclv1.NodeLoadState_NODE_LOAD_STATE_LOADED {
+			pool.Loaded++
+		}
+		if s.tested {
+			pool.Tested++
+		} else {
+			pool.Untested++
+		}
+		switch s.health {
+		case kurclv1.HealthState_HEALTH_STATE_HEALTHY:
+			pool.Healthy++
+		case kurclv1.HealthState_HEALTH_STATE_DEGRADED:
+			pool.Degraded++
+		case kurclv1.HealthState_HEALTH_STATE_UNHEALTHY:
+			pool.Failed++
+		}
+	}
+	status := &kurclv1.DaemonStatus{
+		State:               in.state,
+		DesiredConnectivity: in.desired,
+		Core:                in.core,
+		Selection:           &kurclv1.Selection{NodeId: in.activeID, Generation: 1, SelectedAt: timestamppb.New(now.Add(-18 * time.Minute))},
+		Socks5Address:       in.socks.GetConfiguredAddress(),
+		UptimeSeconds:       in.uptime,
+		EventSequence:       42,
+		AppVersion:          "v0.1.0-fixture",
+		ConfigPath:          "/home/user/.config/kurcl/config.yaml",
+		LastError:           in.lastError,
+		Revision:            7,
+		Socks5:              in.socks,
+		Pool:                pool,
+		Operations:          in.ops,
+		TrafficStream:       in.traffic,
+		LogStream:           capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY),
+		LogHistory:          &kurclv1.LogHistory{Capacity: 2000, Retained: 128, FirstSequence: 1, LastSequence: 128},
+		LogSources:          logSources(),
+	}
+	if in.retry != nil {
+		status.RetryPhase = in.retry.GetRetryPhase()
+		status.RetryAt = in.retry.GetRetryAt()
+		status.RetryAttempt = in.retry.GetRetryAttempt()
+	}
+	return &kurclv1.GetSnapshotResponse{
+		Status:          status,
+		Nodes:           nodes,
+		Subscriptions:   in.subs,
+		Cursor:          &kurclv1.EventCursor{Sequence: 42, SnapshotId: "fixture-" + string(id)},
+		Pool:            pool,
+		Socks5:          in.socks,
+		Operations:      in.ops,
+		CoreDiagnostics: in.diag,
+		Revision:        7,
+		TrafficStream:   in.traffic,
+		LogStream:       status.LogStream,
+		LogHistory:      status.LogHistory,
+		LogSources:      status.LogSources,
+	}
+}
+
+func toProto(s nodeSpec, now time.Time) *kurclv1.NodeSummary {
+	n := &kurclv1.NodeSummary{
+		Id: s.id, Name: s.name, Enabled: s.enabled, Protocol: s.protocol, Transport: s.transport,
+		Security: s.security, Server: s.server, Port: s.port, Health: s.health, LatencyMs: s.latency,
+		SourceIds: s.sources, Active: s.active, Eligibility: s.eligibility, LoadState: s.load,
+		CompatibilitySupport: s.compat, Tested: s.tested, Loaded: s.load == kurclv1.NodeLoadState_NODE_LOAD_STATE_LOADED,
+		InPool: s.enabled && s.eligibility != kurclv1.NodeEligibility_NODE_ELIGIBILITY_NOT_IN_POOL,
+	}
+	if s.tested {
+		n.LastChecked = timestamppb.New(now.Add(-3 * time.Second))
+	}
+	if s.compatReason != 0 {
+		n.CompatibilityReason = &kurclv1.Reason{Code: s.compatReason, Message: "requires Mihomo v1.19.34; detected v1.19.3"}
+	}
+	if s.cooldown != nil {
+		n.CooldownUntil = timestamppb.New(*s.cooldown)
+	}
+	return n
+}
+
+func buildDetail(n *kurclv1.NodeSummary, now time.Time) *kurclv1.NodeDetail {
+	d := &kurclv1.NodeDetail{
+		Summary: n,
+		Connection: &kurclv1.NodeConnection{
+			Protocol: n.GetProtocol(), Server: n.GetServer(), Port: n.GetPort(),
+			Transport: n.GetTransport(), Security: n.GetSecurity(),
+			ServerName: "example.net", Alpn: []string{"h2", "http/1.1"},
+			TransportMode: "auto", Udp: n.GetProtocol() != kurclv1.Protocol_PROTOCOL_VLESS,
+		},
+	}
+	mk := func(kind kurclv1.CheckType, outcome kurclv1.CheckOutcome, latency *float64) *kurclv1.HealthCheckResult {
+		r := &kurclv1.HealthCheckResult{
+			NodeId: n.GetId(), Check: kind, Outcome: outcome, At: timestamppb.New(now.Add(-3 * time.Second)),
+			ExpectedStatus: 204, LatencyMs: latency,
+		}
+		switch outcome {
+		case kurclv1.CheckOutcome_CHECK_OUTCOME_PASS:
+			r.State = kurclv1.HealthState_HEALTH_STATE_HEALTHY
+			r.StatusCode = 204
+		case kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL:
+			r.State = kurclv1.HealthState_HEALTH_STATE_UNHEALTHY
+			r.FailureCode = &kurclv1.Reason{Code: kurclv1.ReasonCode_REASON_CODE_VALIDATION_FAILED, Message: "expected HTTP 204, got timeout"}
+		case kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_NEEDED:
+			r.State = kurclv1.HealthState_HEALTH_STATE_UNKNOWN
+			r.FailureCode = &kurclv1.Reason{Code: kurclv1.ReasonCode_REASON_CODE_PRIMARY_SUCCEEDED}
+		default:
+			r.State = kurclv1.HealthState_HEALTH_STATE_UNKNOWN
+		}
+		return r
+	}
+	switch n.GetHealth() {
+	case kurclv1.HealthState_HEALTH_STATE_HEALTHY:
+		d.Checks = []*kurclv1.HealthCheckResult{
+			mk(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_PASS, n.LatencyMs),
+			mk(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_NEEDED, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.CheckOutcome_CHECK_OUTCOME_PASS, n.LatencyMs),
+		}
+	case kurclv1.HealthState_HEALTH_STATE_DEGRADED:
+		d.Checks = []*kurclv1.HealthCheckResult{
+			mk(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_PASS, n.LatencyMs),
+			mk(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.CheckOutcome_CHECK_OUTCOME_PASS, n.LatencyMs),
+		}
+	case kurclv1.HealthState_HEALTH_STATE_UNHEALTHY:
+		d.Checks = []*kurclv1.HealthCheckResult{
+			mk(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL, nil),
+		}
+	default:
+		d.Checks = []*kurclv1.HealthCheckResult{
+			mk(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_RUN, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_RUN, nil),
+			mk(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_RUN, nil),
+		}
+	}
+	return d
+}
+
+func subscription(id, name, url string, nodes, shared uint32, now time.Time) *kurclv1.Subscription {
+	return &kurclv1.Subscription{
+		Id: id, Name: name, RedactedUrl: url, Enabled: true, NodeCount: nodes,
+		LastRefresh: timestamppb.New(now.Add(-4 * time.Minute)), RefreshInterval: durationpb.New(6 * time.Hour),
+		Revision: 2, LastAttempt: timestamppb.New(now.Add(-4 * time.Minute)), LastSuccess: timestamppb.New(now.Add(-4 * time.Minute)),
+		NextRefresh: timestamppb.New(now.Add(5*time.Hour + 56*time.Minute)), FetchMode: "direct", SharedNodeCount: shared,
+	}
+}
+
+func capStatus(s kurclv1.CapabilitySupport, a kurclv1.AvailabilityState) *kurclv1.CapabilityStatus {
+	return &kurclv1.CapabilityStatus{Support: s, Availability: a}
+}
+
+func logSources() []*kurclv1.LogSourceStatus {
+	return []*kurclv1.LogSourceStatus{
+		{Source: "daemon", Status: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY)},
+		{Source: "core", Status: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY)},
+		{Source: "health", Status: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY)},
+	}
+}
+
+func coreReady(now time.Time) *kurclv1.CoreStatus {
+	return &kurclv1.CoreStatus{Id: "mihomo", Version: "1.19.34", State: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_READY, Since: timestamppb.New(now.Add(-18 * time.Minute))}
+}
+
+func coreStopped(now time.Time) *kurclv1.CoreStatus {
+	return &kurclv1.CoreStatus{Id: "mihomo", Version: "1.19.34", State: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_STOPPED}
+}
+
+func coreVersionMismatch(now time.Time) *kurclv1.CoreStatus {
+	return &kurclv1.CoreStatus{Id: "mihomo", Version: "", State: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_STOPPED}
+}
+
+func socksVerified(now time.Time) *kurclv1.Socks5Status {
+	return &kurclv1.Socks5Status{ConfiguredAddress: "127.0.0.1:1080", State: kurclv1.ListenerState_LISTENER_STATE_VERIFIED,
+		VerifiedAt: timestamppb.New(now.Add(-18 * time.Minute)), LastResult: kurclv1.CheckOutcome_CHECK_OUTCOME_PASS}
+}
+
+func socksListening(now time.Time) *kurclv1.Socks5Status {
+	return &kurclv1.Socks5Status{ConfiguredAddress: "127.0.0.1:1080", State: kurclv1.ListenerState_LISTENER_STATE_LISTENING}
+}
+
+func socksStopped() *kurclv1.Socks5Status {
+	return &kurclv1.Socks5Status{ConfiguredAddress: "127.0.0.1:1080", State: kurclv1.ListenerState_LISTENER_STATE_STOPPED}
+}
+
+func coreDiagMismatch(now time.Time) *kurclv1.CoreDiagnostics {
+	return &kurclv1.CoreDiagnostics{
+		CoreId: "mihomo", BinaryPath: "/usr/bin/mihomo", InstalledVersion: "1.19.3",
+		RequiredVersion: "1.19.34", ProcessState: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_STOPPED,
+		VersionCheck: &kurclv1.CapabilityStatus{Support: kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN,
+			Availability: kurclv1.AvailabilityState_AVAILABILITY_STATE_BLOCKED,
+			Reason:       &kurclv1.Reason{Code: kurclv1.ReasonCode_REASON_CODE_VERSION_MISMATCH, Message: "requires Mihomo v1.19.34; detected v1.19.3"}},
+	}
+}
+
+func coreDiagStopped(now time.Time) *kurclv1.CoreDiagnostics {
+	return &kurclv1.CoreDiagnostics{
+		CoreId: "mihomo", BinaryPath: "/usr/bin/mihomo", InstalledVersion: "1.19.34",
+		RequiredVersion: "1.19.34", ProcessState: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_STOPPED,
+		VersionCheck: &kurclv1.CapabilityStatus{Support: kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED,
+			Availability: kurclv1.AvailabilityState_AVAILABILITY_STATE_READY},
+	}
+}
+
+func coreDiagMissing(now time.Time) *kurclv1.CoreDiagnostics {
+	return &kurclv1.CoreDiagnostics{
+		CoreId: "mihomo", BinaryPath: "/opt/kurcl/bin/mihomo",
+		VersionDetectionError: "exec: no such file or directory", RequiredVersion: "1.19.34",
+		ProcessState: kurclv1.CoreLifecycleState_CORE_LIFECYCLE_STATE_STOPPED,
+		VersionCheck: &kurclv1.CapabilityStatus{Support: kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN,
+			Availability: kurclv1.AvailabilityState_AVAILABILITY_STATE_BLOCKED,
+			Reason:       &kurclv1.Reason{Code: kurclv1.ReasonCode_REASON_CODE_BINARY_NOT_FOUND, Message: "core executable not found"}},
+	}
+}
+
+func buildConfig() *kurclv1.GetConfigResponse {
+	return &kurclv1.GetConfigResponse{
+		Path: "/home/user/.config/kurcl/config.yaml", ReadOnly: true, Revision: 3,
+		Status: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_APPLIED,
+		Categories: []*kurclv1.ConfigCategory{
+			{Name: "general", Label: "General", Fields: []*kurclv1.ConfigField{
+				{Key: "auto_connect", Label: "Auto connect", Value: "true", ReadOnly: true},
+				{Key: "app_version", Label: "App version", Value: "v0.1.0-fixture", ReadOnly: true},
+			}},
+			{Name: "socks5", Label: "SOCKS5 listener", Fields: []*kurclv1.ConfigField{
+				{Key: "listen", Label: "Listen address", Value: "127.0.0.1", ReadOnly: true},
+				{Key: "port", Label: "Port", Value: "1080", ReadOnly: true},
+			}},
+			{Name: "core", Label: "Core", Fields: []*kurclv1.ConfigField{
+				{Key: "type", Label: "Adapter", Value: "mihomo", ReadOnly: true},
+				{Key: "binary", Label: "Executable", Value: "/usr/bin/mihomo", ReadOnly: true},
+			}},
+		},
+	}
+}
+
+func buildLogs(s Scenario, now time.Time) []*kurclv1.LogEntry {
+	type logSpec struct {
+		src    string
+		lvl    kurclv1.LogLevel
+		msg    string
+		fields map[string]string
+	}
+	base := []logSpec{
+		{"daemon", kurclv1.LogLevel_LOG_LEVEL_INFO, "daemon started", map[string]string{"phase": "startup"}},
+		{"health", kurclv1.LogLevel_LOG_LEVEL_INFO, "initial probe completed: 12 healthy / 18 nodes", map[string]string{"healthy": "12", "total": "18"}},
+		{"selector", kurclv1.LogLevel_LOG_LEVEL_INFO, "selected Finland 3 · main", map[string]string{"node": "Finland 3 · main", "latency_ms": "24"}},
+		{"daemon", kurclv1.LogLevel_LOG_LEVEL_WARN, "node compatibility check rejected 1 node", map[string]string{"rejected": "1"}},
+		{"subscription", kurclv1.LogLevel_LOG_LEVEL_INFO, "refreshed Personal", map[string]string{"source": "Personal"}},
+		{"core", kurclv1.LogLevel_LOG_LEVEL_INFO, "listener started on 127.0.0.1:1080", map[string]string{"address": "127.0.0.1:1080"}},
+		{"health", kurclv1.LogLevel_LOG_LEVEL_INFO, "fallback not needed; primary succeeded", map[string]string{"check": "fallback", "outcome": "NOT_NEEDED"}},
+		{"daemon", kurclv1.LogLevel_LOG_LEVEL_INFO, "SOCKS5 production path verified", map[string]string{"check": "socks5", "outcome": "PASS"}},
+	}
+	if s.ID == F06 {
+		base = []logSpec{
+			{"daemon", kurclv1.LogLevel_LOG_LEVEL_INFO, "daemon alive; core is not running", map[string]string{"core": "STOPPED"}},
+			{"daemon", kurclv1.LogLevel_LOG_LEVEL_WARN, "proxy routing is fail-closed", map[string]string{"fail_closed": "true"}},
+			{"subscription", kurclv1.LogLevel_LOG_LEVEL_INFO, "using last valid snapshot", nil},
+		}
+	}
+	if s.ID == F11 {
+		base = append(base, logSpec{"core", kurclv1.LogLevel_LOG_LEVEL_ERROR, "upstream error: 界界界 repeated long message that must wrap safely without splitting graphemes", map[string]string{"node": "界界界", "reason": "timeout"}})
+	}
+	out := make([]*kurclv1.LogEntry, 0, len(base))
+	for i, b := range base {
+		out = append(out, &kurclv1.LogEntry{
+			At:       timestamppb.New(now.Add(-time.Duration(len(base)-i) * 2 * time.Second)),
+			Level:    b.lvl,
+			Source:   b.src,
+			Message:  b.msg,
+			Sequence: uint64(i + 1),
+			Fields:   b.fields,
+		})
+	}
+	return out
+}
+
+func buildTraffic(now time.Time) []*kurclv1.TrafficSample {
+	out := make([]*kurclv1.TrafficSample, 0, 30)
+	var up, down uint64
+	for i := 0; i < 30; i++ {
+		u := uint64(1200 + i*180)
+		d := uint64(24000 + i*900)
+		up += u
+		down += d
+		out = append(out, &kurclv1.TrafficSample{
+			At:      timestamppb.New(now.Add(-time.Duration(30-i) * time.Second)),
+			UpBytes: u, DownBytes: d, Interval: durationpb.New(time.Second),
+			SessionUpBytes: up, SessionDownBytes: down, ActiveConnections: 4,
+		})
+	}
+	return out
+}
+
+// TrafficViews returns deterministic traffic samples for fixture pages that are
+// rendered without the root stream loop. Missing samples remain gaps.
+func TrafficViews(clock pages.Clock, count int) []viewmodel.TrafficSampleView {
+	now := clock.Now()
+	out := make([]viewmodel.TrafficSampleView, 0, count)
+	var up, down uint64
+	for i := 0; i < count; i++ {
+		u := uint64(1200 + i*180)
+		d := uint64(24000 + (i%7)*900)
+		up += u
+		down += d
+		out = append(out, viewmodel.TrafficSampleView{
+			At:          now.Add(-time.Duration(count-i) * time.Second),
+			Up:          u,
+			Down:        d,
+			Interval:    time.Second,
+			SessionUp:   up,
+			SessionDown: down,
+			ActiveConns: 4,
+			Missing:     i == 9 || i == 10,
+		})
+	}
+	return out
+}
+
+// ActivityViews returns deterministic meaningful state changes for the
+// Overview activity panel.
+func ActivityViews(clock pages.Clock) []viewmodel.ActivityView {
+	now := clock.Now()
+	return []viewmodel.ActivityView{
+		{At: now.Add(-2 * time.Second), Level: viewmodel.LogLevelInfo, Source: "selector", Message: "Selected Finland 3 · main (24 ms)"},
+		{At: now.Add(-4 * time.Second), Level: viewmodel.LogLevelInfo, Source: "health", Message: "Initial probe completed: 12 healthy / 18 nodes"},
+		{At: now.Add(-15 * time.Second), Level: viewmodel.LogLevelInfo, Source: "subscription", Message: "Refreshed Personal"},
+	}
+}

@@ -1,0 +1,40 @@
+╭─────────────────────────────────────────────────────────────────────────────╮ ╭──────────────────────────────────────╮
+│ CORE VERSION BLOCKED                                                        │ │ Proxy pool                           │
+│ Proxy core is not usable; no node can be loaded.                            │ │ Imported        4 Eligible         0 │
+│ 4 imported · 0 eligible · 0 loaded · 0 tested                               │ │ Loaded          0 Tested           0 │
+│ Installed  1.19.3  required 1.19.34                                         │ │ Healthy         0 Degraded         0 │
+│ requires Mihomo v1.19.34; detected v1.19.3                                  │ │ Failed          0 Untested         4 │
+│ 5 Core diagnostics   R Retry                                                │ │ Incompat        4 Disabled         0 │
+╰─────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────────────╮ ╭──────────────────────────────────────╮
+│ Live traffic                                                                │ │ Active node checks                   │
+│ Traffic unavailable — core not running                                      │ │ No check results for the active node │
+│                                                                             │ │ Press 2 to inspect the pool and run  │
+│                                                                             │ │                                      │
+│                                                                             │ │                                      │
+│                                                                             │ │                                      │
+╰─────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                                      │
+│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                      │
+│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                         │
+│ 23:59:45 INFO Refreshed Personal                                                                                     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                        
+                                                                                                                        

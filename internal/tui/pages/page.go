@@ -206,6 +206,45 @@ type OpMessage interface {
 	OperationID() string
 }
 
+// PageMessage wraps a page-owned message that a modal returns through
+// Modal.Result. Root routes it to the page identified by PageID (the keymap
+// Page ordinal) exactly once. Pages should use this when a modal result is not
+// a root action; root otherwise falls back to the modal's origin page.
+type PageMessage struct {
+	PageID int
+	Msg    tea.Msg
+}
+
+// LayoutAware is an optional page capability. Root calls SetLayout on every
+// resize before Resize/View so a page can use the shell's computed Main/Detail
+// rectangles instead of recomputing terminal geometry. Pages that do not need
+// the split can ignore it.
+type LayoutAware interface {
+	SetLayout(layout.Layout)
+}
+
+// SnapshotAware is an optional capability for a modal that needs the latest
+// projection (for example a form recovering from a revision conflict). Root
+// forwards the snapshot after every successful reload without overwriting the
+// user's draft.
+type SnapshotAware interface {
+	SetSnapshot(viewmodel.Snapshot)
+}
+
+// ThemeAware is an optional capability for a modal that must follow a theme
+// change while it is open.
+type ThemeAware interface {
+	SetTheme(theme.Theme)
+}
+
+// SnapshotCommands is an optional page capability. After root replaces the
+// snapshot it calls AfterSnapshot on the active page and batches the returned
+// command. Pages use it to request data they need for the current view (for
+// example the selected node detail) without starting I/O from SetSnapshot.
+type SnapshotCommands interface {
+	AfterSnapshot() tea.Cmd
+}
+
 // Compile-time integration check: the shared client satisfies the page
 // contract without an adapter.
 var _ Client = (*client.Client)(nil)

@@ -1,0 +1,1052 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/internal/tui/components"
+	"github.com/Technik12345/kurcl/internal/tui/format"
+	"github.com/Technik12345/kurcl/internal/tui/keymap"
+	"github.com/Technik12345/kurcl/internal/tui/layout"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/pages/logs"
+	"github.com/Technik12345/kurcl/internal/tui/pages/nodes"
+	"github.com/Technik12345/kurcl/internal/tui/pages/overview"
+	"github.com/Technik12345/kurcl/internal/tui/pages/settings"
+	"github.com/Technik12345/kurcl/internal/tui/pages/subscriptions"
+	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/charmbracelet/colorprofile"
+)
+
+// Options configures the root program. Zero values select production defaults.
+type Options struct {
+	Theme            theme.Options
+	ThemeExplicit    bool
+	InitialPage      keymap.Page
+	Clock            pages.Clock
+	Banner           string
+	ReducedMotion    bool
+	DisableLiveTicks bool
+	// InitialStale marks the first snapshot stale/offline (fixture F10).
+	InitialStale bool
+	// InitialWidth/InitialHeight inject one synthetic window size for headless
+	// fixture runs. A real terminal always sends tea.WindowSizeMsg, which then
+	// remains the sole authoritative size.
+	InitialWidth  int
+	InitialHeight int
+}
+
+// Model is the single root Bubble Tea model. It owns the authoritative
+// projection, stream lifecycle, navigation, focus restoration and modal stack.
+type Model struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	client Client
+	opts   Options
+	keys   keymap.KeyMap
+	theme  theme.Theme
+	clock  pages.Clock
+	banner string
+
+	width  int
+	height int
+	lay    layout.Layout
+
+	page  keymap.Page
+	pages map[keymap.Page]pages.Page
+
+	snap  viewmodel.Snapshot
+	ready bool
+	now   time.Time
+
+	snapshotGen      uint64
+	snapshotInFlight bool
+	snapshotQueued   bool
+
+	eventStream     EventStream
+	eventGen        uint64
+	eventConnecting bool
+	eventAttempt    int
+
+	logStream     LogStream
+	logGen        uint64
+	logConnecting bool
+	logAttempt    int
+	logResets     int
+
+	trafficStream     TrafficStream
+	trafficGen        uint64
+	trafficConnecting bool
+	trafficAttempt    int
+
+	lastEventSeq uint64
+	snapshotID   string
+	lastLogSeq   uint64
+	logSeen      map[uint64]struct{}
+	logSeenQueue []uint64
+
+	logRing        []viewmodel.LogEntryView
+	activity       []viewmodel.ActivityView
+	details        map[string]viewmodel.NodeDetailView
+	detailsQueued  map[string]struct{}
+	trafficSamples []viewmodel.TrafficSampleView
+	trafficPrev    *viewmodel.TrafficSampleView
+	sessionUp      uint64
+	sessionDown    uint64
+	upRate         float64
+	downRate       float64
+	trafficReset   bool
+	trafficStale   bool
+
+	modals       []pages.Modal
+	modalOrigins []keymap.Page
+	pending      map[string]pendingOp
+	nextOp       uint64
+
+	toast    toastState
+	toastSeq uint64
+
+	clockStarted bool
+	quitting     bool
+}
+
+type toastState struct {
+	message string
+	detail  string
+	status  theme.Status
+	visible bool
+	seq     uint64
+}
+
+// NewWithOptions builds the root model. Run owns the terminal program.
+func NewWithOptions(ctx context.Context, cancel context.CancelFunc, client Client, opts Options) *Model {
+	if opts.Clock == nil {
+		opts.Clock = pages.RealClock{}
+	}
+	if opts.Theme == (theme.Options{}) {
+		opts.Theme = detectThemeOptions()
+	}
+	opts.Theme.ReducedMotion = opts.Theme.ReducedMotion || opts.ReducedMotion
+	m := &Model{
+		ctx:            ctx,
+		cancel:         cancel,
+		client:         client,
+		opts:           opts,
+		keys:           keymap.Default(),
+		theme:          theme.New(opts.Theme),
+		clock:          opts.Clock,
+		banner:         opts.Banner,
+		page:           opts.InitialPage,
+		pages:          map[keymap.Page]pages.Page{},
+		now:            opts.Clock.Now(),
+		logSeen:        map[uint64]struct{}{},
+		details:        map[string]viewmodel.NodeDetailView{},
+		detailsQueued:  map[string]struct{}{},
+		pending:        map[string]pendingOp{},
+		trafficSamples: make([]viewmodel.TrafficSampleView, 0, trafficHistorySize),
+	}
+	deps := pages.Deps{Client: client, Clock: opts.Clock, Theme: m.theme, Keys: m.keys}
+	m.pages[keymap.PageOverview] = overview.New(deps)
+	m.pages[keymap.PageNodes] = nodes.New(deps)
+	m.pages[keymap.PageSubscriptions] = subscriptions.New(deps)
+	m.pages[keymap.PageLogs] = logs.New(deps)
+	m.pages[keymap.PageSettings] = settings.New(deps)
+	if opts.InitialStale {
+		m.snap.Stale = true
+		m.snap.RPCOffline = true
+	}
+	m.relayout()
+	return m
+}
+
+// Init starts the first snapshot, the background color probe and the clock.
+func (m *Model) Init() tea.Cmd {
+	m.snapshotGen++
+	m.snapshotInFlight = true
+	cmds := []tea.Cmd{
+		loadSnapshotCmd(m.ctx, m.client, m.snapshotGen),
+		tea.RequestBackgroundColor,
+	}
+	if !m.opts.DisableLiveTicks {
+		m.clockStarted = true
+		cmds = append(cmds, clockTickCmd())
+	}
+	if m.opts.InitialWidth > 0 && m.opts.InitialHeight > 0 && m.width == 0 {
+		w, h := m.opts.InitialWidth, m.opts.InitialHeight
+		cmds = append(cmds, func() tea.Msg { return tea.WindowSizeMsg{Width: w, Height: h} })
+	}
+	for _, p := range m.pages {
+		if c := p.Init(); c != nil {
+			cmds = append(cmds, c)
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// Update is the single serial event loop. All I/O happens in returned commands.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// Page/root actions are processed before widget routing so a page can hand
+	// work to root without knowing how it is executed.
+	if handled, cmd := m.handleActionMsg(msg); handled {
+		return m, cmd
+	}
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = max(1, msg.Width)
+		m.height = max(1, msg.Height)
+		m.relayout()
+		return m, nil
+
+	case tea.KeyPressMsg:
+		return m.handleKey(msg)
+	case tea.KeyReleaseMsg:
+		return m, nil
+
+	case tea.BackgroundColorMsg:
+		if !m.opts.ThemeExplicit {
+			mode := theme.ModeDark
+			if !msg.IsDark() {
+				mode = theme.ModeLight
+			}
+			m.applyThemeMode(mode)
+		}
+		return m, nil
+	case tea.ColorProfileMsg:
+		if !m.opts.ThemeExplicit {
+			m.applyColorProfile(msg.Profile)
+		}
+		return m, nil
+
+	case snapshotMsg:
+		return m.handleSnapshot(msg)
+	case detailMsg:
+		return m.handleDetail(msg)
+	case configMsg:
+		return m.handleConfig(msg)
+	case mutationMsg:
+		return m.handleMutation(msg)
+	case opEndMsg:
+		return m.handleOpEnd(msg)
+
+	case connectResultMsg:
+		return m.handleSimpleResult("Connected", msg.err)
+	case disconnectResultMsg:
+		return m.handleSimpleResult("Disconnected (manual)", msg.err)
+	case reconnectResultMsg:
+		return m.handleSimpleResult("Reconnecting", msg.err)
+	case restartCoreResultMsg:
+		return m.handleSimpleResult("Core restart requested", msg.err)
+	case reloadConfigResultMsg:
+		return m.handleReloadConfigResult(msg)
+	case selectNodeResultMsg:
+		if msg.err != nil {
+			return m, m.notifyCmd("Select failed", rpcErrorText(msg.err), theme.StatusDanger)
+		}
+		return m, tea.Batch(m.notifyCmd("Node selected", "", theme.StatusSuccess), m.reloadSnapshotCmd())
+
+	case eventStreamReadyMsg:
+		return m.handleEventStreamReady(msg)
+	case eventMsg:
+		return m.handleEvent(msg)
+	case logStreamReadyMsg:
+		return m.handleLogStreamReady(msg)
+	case logEntryMsg:
+		return m.handleLogEntry(msg)
+	case trafficStreamReadyMsg:
+		return m.handleTrafficStreamReady(msg)
+	case trafficSampleMsg:
+		return m.handleTrafficSample(msg)
+
+	case testStreamReadyMsg:
+		return m.handleTestStreamReady(msg)
+	case testEventMsg:
+		return m.handleTestEvent(msg)
+	case refreshStreamReadyMsg:
+		return m.handleRefreshStreamReady(msg)
+	case refreshEventMsg:
+		return m.handleRefreshEvent(msg)
+
+	case reconnectTickMsg:
+		return m.handleReconnectTick(msg)
+	case streamRetryMsg:
+		return m.handleStreamRetry(msg)
+	case clockTickMsg:
+		m.now = m.clock.Now()
+		m.snap.CapturedAt = m.now
+		follow := m.pushPages()
+		if p := m.activePage(); p != nil {
+			next, c := p.Update(pages.Tick{})
+			m.pages[m.page] = next
+			follow = tea.Batch(follow, c)
+		}
+		if !m.opts.DisableLiveTicks && !m.quitting {
+			return m, tea.Batch(clockTickCmd(), follow)
+		}
+		return m, follow
+	case toastExpireMsg:
+		if msg.seq == m.toast.seq {
+			m.toast.visible = false
+		}
+		return m, nil
+	}
+
+	// Any other message is forwarded to the active page (widget ticks, form
+	// messages, mutation results already handled above).
+	return m.forwardPage(msg)
+}
+
+// View renders the shell and the active page. It is a pure function of state.
+func (m *Model) View() tea.View {
+	if m.width <= 0 || m.height <= 0 {
+		return tea.NewView("")
+	}
+	bg := m.renderShell()
+	if len(m.modals) > 0 {
+		top := m.modals[len(m.modals)-1]
+		w, h, fullscreen := m.modalSize(top)
+		top.Resize(w, h)
+		content := top.View(w, h)
+		ov := components.Overlay{Content: content, Fullscreen: fullscreen}
+		if !fullscreen {
+			ov.Rect = layout.Center(m.width, m.height, w, h)
+		}
+		bg = components.RenderOverlay(bg, ov, m.width, m.height)
+	}
+	v := tea.NewView(bg)
+	v.AltScreen = true
+	return v
+}
+
+func (m *Model) activePage() pages.Page { return m.pages[m.page] }
+
+func (m *Model) setPage(p keymap.Page) tea.Cmd {
+	if p < keymap.PageOverview || p > keymap.PageSettings {
+		return nil
+	}
+	m.page = p
+	var follow tea.Cmd
+	if pg := m.activePage(); pg != nil {
+		pg.SetSnapshot(m.snap)
+		pg.SetTheme(m.theme)
+		if la, ok := pg.(pages.LayoutAware); ok {
+			la.SetLayout(m.lay)
+		}
+		pg.Resize(m.lay.Body)
+		if sc, ok := pg.(pages.SnapshotCommands); ok {
+			follow = sc.AfterSnapshot()
+		}
+	}
+	return follow
+}
+
+func (m *Model) relayout() {
+	m.lay = layout.Compute(m.width, m.height)
+	for _, p := range m.pages {
+		if la, ok := p.(pages.LayoutAware); ok {
+			la.SetLayout(m.lay)
+		}
+		p.Resize(m.lay.Body)
+	}
+	for _, modal := range m.modals {
+		w, h, _ := m.modalSize(modal)
+		modal.Resize(w, h)
+	}
+}
+
+func (m *Model) modalSize(modal pages.Modal) (int, int, bool) {
+	w, h, full := modal.DesiredSize(m.width, m.height)
+	if m.width < 60 || m.height < 18 {
+		return max(1, m.width), max(1, m.height), true
+	}
+	r, fits := layout.OverlayRect(m.width, m.height, w, h, 1)
+	if !fits {
+		return max(1, m.width), max(1, m.height), true
+	}
+	return r.W, r.H, full
+}
+
+func (m *Model) pushPages() tea.Cmd {
+	for _, p := range m.pages {
+		p.SetSnapshot(m.snap)
+	}
+	for _, modal := range m.modals {
+		if sa, ok := modal.(pages.SnapshotAware); ok {
+			sa.SetSnapshot(m.snap)
+		}
+	}
+	if p := m.activePage(); p != nil {
+		if sc, ok := p.(pages.SnapshotCommands); ok {
+			if cmd := sc.AfterSnapshot(); cmd != nil {
+				return cmd
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Model) applyThemeMode(mode theme.Mode) {
+	if m.opts.Theme.Mode == mode && m.theme.Mode == mode {
+		return
+	}
+	m.opts.Theme.Mode = mode
+	m.theme = theme.New(m.opts.Theme)
+	for _, p := range m.pages {
+		p.SetTheme(m.theme)
+	}
+	for _, modal := range m.modals {
+		if ta, ok := modal.(pages.ThemeAware); ok {
+			ta.SetTheme(m.theme)
+		}
+	}
+}
+
+func (m *Model) applyColorProfile(p colorprofile.Profile) {
+	switch {
+	case p <= colorprofile.ASCII:
+		m.opts.Theme.Profile = theme.ProfileNone
+	case p <= colorprofile.ANSI:
+		m.opts.Theme.Profile = theme.ProfileANSI16
+	case p == colorprofile.ANSI256:
+		m.opts.Theme.Profile = theme.ProfileANSI256
+	default:
+		m.opts.Theme.Profile = theme.ProfileTrueColor
+	}
+	m.theme = theme.New(m.opts.Theme)
+	for _, page := range m.pages {
+		page.SetTheme(m.theme)
+	}
+	for _, modal := range m.modals {
+		if ta, ok := modal.(pages.ThemeAware); ok {
+			ta.SetTheme(m.theme)
+		}
+	}
+}
+
+// renderShell composes the fixed shell: header, tabs, divider, body, footer.
+func (m *Model) renderShell() string {
+	l := m.lay
+	var blocks []string
+	if l.Header.H > 0 {
+		blocks = append(blocks, m.renderHeader())
+	}
+	if l.Tabs.H > 0 {
+		blocks = append(blocks, m.renderTabs())
+	}
+	if l.Divider.H > 0 {
+		blocks = append(blocks, m.renderDivider())
+	}
+	body := ""
+	if p := m.activePage(); p != nil {
+		body = p.View(l.Body)
+	}
+	blocks = append(blocks, components.FitBlock(body, max(0, l.Body.W), max(0, l.Body.H)))
+	if l.FooterSeparator.H > 0 {
+		blocks = append(blocks, m.renderDivider())
+	}
+	if l.Footer.H > 0 {
+		blocks = append(blocks, m.renderFooter())
+	}
+	return components.FitBlock(strings.Join(blocks, "\n"), m.width, m.height)
+}
+
+func (m *Model) renderHeader() string {
+	w := m.width
+	left := m.theme.Styles.Title.Render("KURCL")
+	if m.banner != "" {
+		left += "  " + m.theme.Styles.Warning.Render(components.SanitizeLine(m.banner))
+	}
+	sym := m.theme.Symbols.Active
+	rpc := "RPC " + sym + " online"
+	rpcStatus := theme.StatusSuccess
+	if m.snap.RPCOffline || !m.ready {
+		rpc = "RPC " + m.theme.Symbols.Cross + " offline"
+		rpcStatus = theme.StatusDanger
+		if !m.ready && !m.snap.RPCOffline {
+			rpc = "RPC " + m.theme.Symbols.Bullet + " connecting"
+			rpcStatus = theme.StatusWarning
+		}
+	}
+	proxy := "PROXY " + sym + " ok"
+	proxyStatus := theme.StatusSuccess
+	if !m.proxyVerified() {
+		proxy = "PROXY " + format.ListenerLabel(m.snap.Status.SOCKS5.State)
+		proxyStatus = theme.StatusWarning
+		if m.snap.RPCOffline {
+			proxyStatus = theme.StatusMuted
+		}
+	}
+	right := m.theme.StatusStyle(rpcStatus).Render(rpc) + "   " + m.theme.StatusStyle(proxyStatus).Render(proxy)
+	lw := components.CellWidth(left)
+	rw := components.CellWidth(right)
+	if lw+rw+1 > w {
+		right = components.ClipTail(right, max(0, w/2), m.theme.Symbols.Ellipsis)
+		rw = components.CellWidth(right)
+	}
+	if lw+rw+1 > w {
+		left = components.ClipTail(left, max(0, w-rw-1), m.theme.Symbols.Ellipsis)
+	}
+	gap := max(1, w-lw-rw)
+	return components.Pad(left+strings.Repeat(" ", gap)+right, w)
+}
+
+func (m *Model) renderTabs() string {
+	tabs := []components.Tab{
+		{Label: "Overview", ShortLabel: "Over", Number: 1},
+		{Label: "Nodes", ShortLabel: "Nodes", Number: 2},
+		{Label: "Subscriptions", ShortLabel: "Subs", Number: 3},
+		{Label: "Logs", ShortLabel: "Logs", Number: 4},
+		{Label: "Settings", ShortLabel: "Set", Number: 5},
+	}
+	return components.TabBar(m.theme, components.TabBarSpec{
+		Width:   m.width,
+		Tabs:    tabs,
+		Active:  int(m.page),
+		Compact: m.lay.Mode == layout.ModeCompact || m.lay.Mode == layout.ModeNarrow,
+	})
+}
+
+func (m *Model) renderDivider() string {
+	ch := "─"
+	if m.theme.IsNoColor() {
+		ch = "-"
+	}
+	return m.theme.Styles.Muted.Render(strings.Repeat(ch, max(0, m.width)))
+}
+
+func (m *Model) renderFooter() string {
+	var hints []key.Binding
+	if len(m.modals) > 0 {
+		hints = m.keys.Hints([]keymap.Action{keymap.ActionBack, keymap.ActionHelp})
+	} else {
+		actions := make([]keymap.Action, 0, 10)
+		// Help and quit are always reachable and must survive truncation.
+		actions = append(actions, keymap.ActionHelp, keymap.ActionQuit)
+		if p := m.activePage(); p != nil {
+			actions = append(actions, p.Hints()...)
+		}
+		actions = append(actions, keymap.ActionPages)
+		hints = m.keys.Hints(actions)
+	}
+	notification := ""
+	right := m.footerRight()
+	if m.lay.Footer.H >= 2 {
+		notification = m.notificationLine()
+	} else if m.toast.visible {
+		right = components.SanitizeLine(m.toast.message)
+	}
+	return components.Footer(m.theme, components.FooterSpec{
+		Rect:               m.lay.Footer,
+		Notification:       notification,
+		NotificationStatus: m.notificationStatus(),
+		Hints:              hints,
+		Right:              right,
+		Compact:            m.lay.Height <= layout.HeightEssential,
+	})
+}
+func (m *Model) pageFocus() keymap.Focus {
+	if p := m.activePage(); p != nil {
+		return p.Focus()
+	}
+	return keymap.FocusPrimary
+}
+
+func (m *Model) enabledActions() func(keymap.Action) bool {
+	set := map[keymap.Action]bool{}
+	if p := m.activePage(); p != nil {
+		for _, a := range p.Hints() {
+			set[a] = true
+		}
+	}
+	// Root-owned navigation/help/quit are always available in normal mode.
+	for _, a := range []keymap.Action{
+		keymap.ActionPageOverview, keymap.ActionPageNodes, keymap.ActionPageSubs,
+		keymap.ActionPageLogs, keymap.ActionPageSettings, keymap.ActionFocusNext,
+		keymap.ActionFocusPrev, keymap.ActionHelp, keymap.ActionQuit,
+	} {
+		set[a] = true
+	}
+	return func(a keymap.Action) bool { return set[a] }
+}
+
+func (m *Model) notificationLine() string {
+	if m.toast.visible {
+		if m.toast.detail != "" {
+			return components.SanitizeLine(m.toast.message) + " — " + components.SanitizeLine(m.toast.detail)
+		}
+		return components.SanitizeLine(m.toast.message)
+	}
+	if m.snap.RPCOffline {
+		return "Daemon unreachable — live actions disabled, reconnecting"
+	}
+	if m.snap.Stale {
+		return "State may be stale — resynchronising"
+	}
+	switch m.snap.Status.State {
+	case viewmodel.StateConnected:
+		return "Connected · automatic failover enabled"
+	case viewmodel.StateFailover:
+		return "Failover in progress — sticky lowest latency"
+	case viewmodel.StateConnecting:
+		return "Connecting — testing candidates"
+	case viewmodel.StateNoAvailable:
+		return "No usable nodes — proxy fail-closed"
+	case viewmodel.StateCoreError:
+		return "Core error — see Settings diagnostics"
+	}
+	if m.snap.Status.Desired == viewmodel.DesiredDisconnected {
+		return "Disconnected (manual) — proxy is not routing"
+	}
+	return "Daemon " + strings.ToLower(string(m.snap.Status.State))
+}
+
+func (m *Model) notificationStatus() theme.Status {
+	if m.toast.visible {
+		return m.toast.status
+	}
+	if m.snap.RPCOffline || m.snap.Stale {
+		return theme.StatusWarning
+	}
+	switch m.snap.Status.State {
+	case viewmodel.StateConnected:
+		return theme.StatusSuccess
+	case viewmodel.StateNoAvailable, viewmodel.StateCoreError:
+		return theme.StatusDanger
+	case viewmodel.StateFailover, viewmodel.StateConnecting:
+		return theme.StatusWarning
+	}
+	return theme.StatusNeutral
+}
+
+func (m *Model) footerRight() string {
+	version := m.snap.Status.AppVersion
+	if version == "" {
+		version = "kurcld"
+	}
+	return format.StateLabel(m.snap.Status.State) + " · " + version
+}
+
+func (m *Model) proxyVerified() bool {
+	return m.snap.Status.SOCKS5.State == viewmodel.ListenerVerified
+}
+
+func (m *Model) notifyCmd(message, detail string, status theme.Status) tea.Cmd {
+	seq := m.toastSeq + 1
+	m.toastSeq = seq
+	return func() tea.Msg {
+		return notifyRequest{message: message, detail: detail, status: status, seq: seq}
+	}
+}
+
+// notifyRequest is an internal message so notifyCmd can be used inside a
+// tea.Cmd without mutating the model from a goroutine.
+type notifyRequest struct {
+	message string
+	detail  string
+	status  theme.Status
+	seq     uint64
+}
+
+func (m *Model) forwardPage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	p := m.activePage()
+	if p == nil {
+		return m, nil
+	}
+	next, cmd := p.Update(msg)
+	m.pages[m.page] = next
+	return m, cmd
+}
+
+func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.keys.Matches(msg, keymap.ActionForceQuit) {
+		m.quitting = true
+		if m.cancel != nil {
+			m.cancel()
+		}
+		return m, tea.Quit
+	}
+	if len(m.modals) > 0 {
+		top := m.modals[len(m.modals)-1]
+		next, cmd := top.Update(msg)
+		m.modals[len(m.modals)-1] = next
+		var cmds []tea.Cmd
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if next.Closed() {
+			if c := m.closeTopModal(); c != nil {
+				cmds = append(cmds, c)
+			}
+		}
+		return m, tea.Batch(cmds...)
+	}
+	// A focused text input owns printable keys: never let q/c/R/1 fire here.
+	if m.pageFocus() == keymap.FocusText {
+		return m.forwardPage(msg)
+	}
+	if m.keys.Matches(msg, keymap.ActionPageOverview) {
+		return m, m.setPage(keymap.PageOverview)
+	}
+	if m.keys.Matches(msg, keymap.ActionPageNodes) {
+		return m, m.setPage(keymap.PageNodes)
+	}
+	if m.keys.Matches(msg, keymap.ActionPageSubs) {
+		return m, m.setPage(keymap.PageSubscriptions)
+	}
+	if m.keys.Matches(msg, keymap.ActionPageLogs) {
+		return m, m.setPage(keymap.PageLogs)
+	}
+	if m.keys.Matches(msg, keymap.ActionPageSettings) {
+		return m, m.setPage(keymap.PageSettings)
+	}
+	if m.keys.Matches(msg, keymap.ActionHelp) {
+		m.pushHelp()
+		return m, nil
+	}
+	if m.keys.Matches(msg, keymap.ActionQuit) {
+		m.quitting = true
+		if m.cancel != nil {
+			m.cancel()
+		}
+		return m, tea.Quit
+	}
+	return m.forwardPage(msg)
+}
+
+func (m *Model) pushModal(modal pages.Modal) tea.Cmd {
+	if modal == nil {
+		return nil
+	}
+	if len(m.modals) >= 2 {
+		return m.notify("Dialog stack full", "close the current dialog first", theme.StatusWarning)
+	}
+	m.modals = append(m.modals, modal)
+	m.modalOrigins = append(m.modalOrigins, m.page)
+	w, h, _ := m.modalSize(modal)
+	modal.Resize(w, h)
+	return nil
+}
+
+// popModal removes the top layer and returns its origin page.
+func (m *Model) popModal() (pages.Modal, keymap.Page) {
+	n := len(m.modals)
+	top := m.modals[n-1]
+	origin := m.page
+	if len(m.modalOrigins) == n {
+		origin = m.modalOrigins[n-1]
+		m.modalOrigins = m.modalOrigins[:n-1]
+	}
+	m.modals = m.modals[:n-1]
+	return top, origin
+}
+
+func (m *Model) closeTopModal() tea.Cmd {
+	if len(m.modals) == 0 {
+		return nil
+	}
+	top, origin := m.popModal()
+	top.Reset()
+	if p := m.pages[origin]; p != nil {
+		p.SetFocus(top.ReturnFocus())
+	}
+	if res := top.Result(); res != nil {
+		return m.dispatchModalResult(res, origin)
+	}
+	return nil
+}
+
+// dispatchModalResult routes a closed modal's result. Root actions are executed
+// once by root; any other result is a page-owned message (for example a logs
+// filter choice) and is delivered exactly once to the page that opened the
+// modal. Background keys are never routed here.
+func (m *Model) dispatchModalResult(res tea.Msg, origin keymap.Page) tea.Cmd {
+	if handled, cmd := m.handleActionMsg(res); handled {
+		return cmd
+	}
+	if wrapped, ok := res.(pages.PageMessage); ok {
+		origin = keymap.Page(wrapped.PageID)
+		res = wrapped.Msg
+	}
+	p := m.pages[origin]
+	if p == nil {
+		return nil
+	}
+	next, cmd := p.Update(res)
+	m.pages[origin] = next
+	return cmd
+}
+
+func (m *Model) pushHelp() {
+	ctx := keymap.Context{Page: m.page, Focus: m.pageFocus()}
+	groups := m.keys.FullHelpFor(ctx, m.enabledActions())
+	lines := make([]string, 0, 24)
+	for _, group := range groups {
+		row := make([]string, 0, len(group))
+		for _, b := range group {
+			h := b.Help()
+			if h.Key == "" && h.Desc == "" {
+				continue
+			}
+			row = append(row, h.Key+" "+h.Desc)
+		}
+		if len(row) > 0 {
+			lines = append(lines, strings.Join(row, "   "))
+		}
+	}
+	m.pushModal(newHelpModal(m.theme, m.page.String(), lines))
+}
+
+// handleActionMsg processes page/root action messages. It returns handled=true
+// when the message was a known action.
+func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
+	switch a := msg.(type) {
+	case notifyRequest:
+		if a.seq != 0 {
+			m.toastSeq = max(m.toastSeq, a.seq)
+		}
+		m.toast = toastState{message: a.message, detail: a.detail, status: a.status, visible: true, seq: a.seq}
+		return true, toastExpireCmd(a.seq)
+	case pages.Notify:
+		return true, m.notify(a.Message, a.Detail, a.Status)
+	case pages.SwitchPage:
+		return true, m.setPage(a.Page)
+	case pages.OpenModal:
+		return true, m.pushModal(a.Modal)
+	case pages.CloseModal:
+		return true, m.closeTopModal()
+	case pages.Quit:
+		m.quitting = true
+		if m.cancel != nil {
+			m.cancel()
+		}
+		return true, tea.Quit
+	case pages.ReloadSnapshot:
+		return true, m.reloadSnapshotCmd()
+	case pages.ReloadStreams:
+		m.resetStreams()
+		return true, m.reloadSnapshotCmd()
+	case pages.ReloadConfigView:
+		return true, getConfigCmd(m.ctx, m.client)
+	case pages.RequestNodeDetail:
+		return true, m.requestDetail(a.NodeID)
+	case pages.Connect:
+		return true, connectCmd(m.ctx, m.client)
+	case pages.Disconnect:
+		return true, disconnectCmd(m.ctx, m.client)
+	case pages.Reconnect:
+		return true, reconnectCmd(m.ctx, m.client, a.NodeID)
+	case pages.SelectNode:
+		return true, selectNodeCmd(m.ctx, m.client, a.NodeID)
+	case pages.TestNodes:
+		return true, m.startTest(a)
+	case pages.SetNodeEnabled:
+		key := fmt.Sprintf("node-%s-%t", a.NodeID, a.Enabled)
+		return true, setNodeEnabledCmd(m.ctx, m.client, key, a.NodeID, a.Enabled)
+	case pages.AddNode:
+		return true, addNodeCmd(m.ctx, m.client, "node.add", a.URI)
+	case pages.AddSubscription:
+		return true, addSubscriptionCmd(m.ctx, m.client, "subscription.add", a)
+	case pages.EditSubscription:
+		return true, editSubscriptionCmd(m.ctx, m.client, "subscription.edit", a)
+	case pages.RemoveSubscription:
+		return true, removeSubscriptionCmd(m.ctx, m.client, "subscription.remove", a.ID)
+	case pages.SetSubscriptionEnabled:
+		key := fmt.Sprintf("sub-%s-%t", a.ID, a.Enabled)
+		return true, setSubscriptionEnabledCmd(m.ctx, m.client, key, a.ID, a.Enabled)
+	case pages.RefreshSubscriptions:
+		return true, m.startRefresh(a)
+	case pages.RestartCore:
+		return true, restartCoreCmd(m.ctx, m.client)
+	case pages.ReloadConfig:
+		return true, reloadConfigCmd(m.ctx, m.client)
+	case pages.OpBegin:
+		m.pending[a.ID] = pendingOp{id: a.ID, kind: a.Kind, entityIDs: a.EntityIDs, total: a.Total}
+		return true, nil
+	case pages.OpProgress:
+		if op, ok := m.pending[a.ID]; ok {
+			op.completed = a.Completed
+			op.total = a.Total
+			m.pending[a.ID] = op
+		}
+		return true, nil
+	case pages.OpEnd:
+		return true, m.finishOp(a.ID, a.Err)
+	case pages.OpenAddSubscription:
+		return true, m.openAddSubscription()
+	case pages.OpenNodeDetail:
+		return true, m.openNodeDetail(a.NodeID)
+	case pages.OpenSettingsCategory:
+		return true, m.openSettingsCategory(a.Name)
+	}
+	if om, ok := msg.(pages.OpMessage); ok {
+		return true, m.finishOp(om.OperationID(), nil)
+	}
+	return false, nil
+}
+
+func (m *Model) notify(message, detail string, status theme.Status) tea.Cmd {
+	seq := m.toastSeq + 1
+	m.toastSeq = seq
+	m.toast = toastState{message: message, detail: detail, status: status, visible: true, seq: seq}
+	return toastExpireCmd(seq)
+}
+
+func (m *Model) reloadSnapshotCmd() tea.Cmd {
+	m.snapshotGen++
+	gen := m.snapshotGen
+	if m.snapshotInFlight {
+		m.snapshotQueued = true
+		return nil
+	}
+	m.snapshotInFlight = true
+	return loadSnapshotCmd(m.ctx, m.client, gen)
+}
+
+func (m *Model) requestDetail(id string) tea.Cmd {
+	if id == "" {
+		return nil
+	}
+	if _, ok := m.details[id]; ok {
+		return nil
+	}
+	if _, ok := m.detailsQueued[id]; ok {
+		return nil
+	}
+	m.detailsQueued[id] = struct{}{}
+	return getNodeDetailCmd(m.ctx, m.client, id)
+}
+
+func (m *Model) startTest(a pages.TestNodes) tea.Cmd {
+	m.nextOp++
+	id := fmt.Sprintf("test-%d", m.nextOp)
+	total := uint32(len(a.NodeIDs))
+	if a.All {
+		total = m.snap.Pool.Eligible
+	}
+	m.pending[id] = pendingOp{id: id, kind: string(viewmodel.OperationKindTest), entityIDs: a.NodeIDs, total: total}
+	return startTestCmd(m.ctx, m.client, id, a.NodeIDs, a.All)
+}
+
+func (m *Model) startRefresh(a pages.RefreshSubscriptions) tea.Cmd {
+	m.nextOp++
+	id := fmt.Sprintf("refresh-%d", m.nextOp)
+	total := uint32(len(a.IDs))
+	if a.All {
+		total = uint32(len(m.snap.Subs))
+	}
+	m.pending[id] = pendingOp{id: id, kind: string(viewmodel.OperationKindRefresh), entityIDs: a.IDs, total: total}
+	return startRefreshCmd(m.ctx, m.client, id, a.IDs, a.All)
+}
+
+func (m *Model) finishOp(id string, err error) tea.Cmd {
+	op, ok := m.pending[id]
+	if !ok {
+		return nil
+	}
+	delete(m.pending, id)
+	if err != nil {
+		return m.notify(opLabel(op.kind)+" failed", rpcErrorText(err), theme.StatusDanger)
+	}
+	return tea.Batch(m.notify(opLabel(op.kind)+" complete", "", theme.StatusSuccess), m.reloadSnapshotCmd())
+}
+
+func opLabel(kind string) string {
+	switch kind {
+	case string(viewmodel.OperationKindTest):
+		return "Test"
+	case string(viewmodel.OperationKindRefresh):
+		return "Refresh"
+	case string(viewmodel.OperationKindRestartCore):
+		return "Core restart"
+	case string(viewmodel.OperationKindConfigReload):
+		return "Config reload"
+	}
+	return "Operation"
+}
+
+func (m *Model) openAddSubscription() tea.Cmd {
+	if p := m.pages[keymap.PageSubscriptions]; p != nil {
+		if opener, ok := p.(pages.AddFormOpener); ok {
+			if modal, cmd := opener.OpenAddForm(); modal != nil {
+				m.page = keymap.PageSubscriptions
+				m.pushPages()
+				return tea.Batch(cmd, m.pushModal(modal))
+			}
+		}
+	}
+	return m.notify("Add subscription unavailable", "the subscriptions page is not available in this build", theme.StatusWarning)
+}
+
+func (m *Model) openNodeDetail(nodeID string) tea.Cmd {
+	if p := m.pages[keymap.PageNodes]; p != nil {
+		if opener, ok := p.(pages.NodeDetailOpener); ok {
+			m.page = keymap.PageNodes
+			m.pushPages()
+			return opener.OpenNodeDetail(nodeID)
+		}
+	}
+	return nil
+}
+
+func (m *Model) openSettingsCategory(name string) tea.Cmd {
+	if p := m.pages[keymap.PageSettings]; p != nil {
+		if opener, ok := p.(pages.CategoryOpener); ok {
+			m.page = keymap.PageSettings
+			m.pushPages()
+			opener.OpenCategory(name)
+		}
+	}
+	return nil
+}
+
+func (m *Model) handleSimpleResult(message string, err error) (tea.Model, tea.Cmd) {
+	if err != nil {
+		return m, m.notify(message+" failed", rpcErrorText(err), theme.StatusDanger)
+	}
+	return m, tea.Batch(m.notify(message, "", theme.StatusSuccess), m.reloadSnapshotCmd())
+}
+
+func (m *Model) handleReloadConfigResult(msg reloadConfigResultMsg) (tea.Model, tea.Cmd) {
+	var res pages.MutationResult
+	res.Kind = "config.reload"
+	if msg.err != nil {
+		res.Err = msg.err
+		res.Message = "reload failed"
+	} else {
+		// The message is display-only; the page renders apply state from the
+		// typed snapshot it refetches below. Never claim APPLIED when the
+		// daemon reported a restart requirement.
+		switch msg.resp.GetApplyState() {
+		case kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED:
+			res.Message = "restart required"
+		case kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_VALIDATION_FAILED:
+			res.Message = "validation failed"
+		case kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_APPLIED:
+			res.Message = "applied"
+		default:
+			res.Message = "not applied"
+		}
+	}
+	status := theme.StatusSuccess
+	if msg.err != nil {
+		status = theme.StatusDanger
+	}
+	cmds := []tea.Cmd{m.notify("Config reload", res.Message, status)}
+	for page, p := range m.pages {
+		next, cmd := p.Update(res)
+		m.pages[page] = next
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	// Refetch the config projection so the page shows the daemon's real
+	// apply_state/restart_required rather than a client-side guess.
+	cmds = append(cmds, getConfigCmd(m.ctx, m.client))
+	return m, tea.Batch(cmds...)
+}

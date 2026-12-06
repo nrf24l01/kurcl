@@ -3,237 +3,246 @@ package tui
 import (
 	"context"
 	"errors"
-	"strings"
+	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
 	"github.com/Technik12345/kurcl/pkg/client"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-// isLogResyncError reports whether a log subscription failed because the
-// requested cursor is outside the daemon's retained replay window. The client
-// API has no dedicated sentinel (pkg/client does not export ErrResyncRequired),
-// so the daemon's ErrResyncRequired arrives as an RPCError/status whose message
-// contains "resync". This is a UI-only heuristic; the caller reacts by resetting
-// the cursor to 0 and resubscribing once, not by changing protocol semantics.
-func isLogResyncError(err error) bool {
-	if err == nil {
-		return false
-	}
-	var rpcErr *client.RPCError
-	if errors.As(err, &rpcErr) && strings.Contains(strings.ToLower(rpcErr.Message), "resync") {
-		return true
-	}
-	if st, ok := status.FromError(err); ok && strings.Contains(strings.ToLower(st.Message()), "resync") {
-		return true
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "resync")
-}
+// Every RPC happens inside a tea.Cmd. Update never blocks on the network.
 
-func isUnimplemented(err error) bool {
-	if err == nil {
-		return false
-	}
-	st, ok := status.FromError(err)
-	return ok && st.Code() == codes.Unimplemented
-}
-
-func rpcErrorText(err error) string {
-	if err == nil {
-		return ""
-	}
-	if errors.Is(err, context.Canceled) {
-		return "canceled"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "deadline exceeded"
-	}
-	if st, ok := status.FromError(err); ok {
-		text := st.Code().String()
-		if msg := st.Message(); msg != "" {
-			text += ": " + msg
-		}
-		for _, detail := range st.Details() {
-			if d, ok := detail.(*kurclv1.ErrorDetail); ok && d != nil {
-				if d.GetTraceId() != "" {
-					text += " (trace " + d.GetTraceId() + ")"
-				}
-				if d.GetRetryable() {
-					text += " [retryable]"
-				}
-			}
-		}
-		if st.Code() == codes.Canceled {
-			return "canceled"
-		}
-		return sanitizeLine(text)
-	}
-	return sanitizeLine(err.Error())
-}
-
-func loadSnapshotCmd(ctx context.Context, client Client, gen uint64) tea.Cmd {
+func loadSnapshotCmd(ctx context.Context, c Client, gen uint64) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := client.Snapshot(ctx)
+		resp, err := c.Snapshot(ctx)
 		return snapshotMsg{gen: gen, resp: resp, err: err}
 	}
 }
 
-func getNodeDetailCmd(ctx context.Context, client Client, id string) tea.Cmd {
+func getNodeDetailCmd(ctx context.Context, c Client, id string) tea.Cmd {
 	if id == "" {
 		return nil
 	}
 	return func() tea.Msg {
-		resp, err := client.GetNode(ctx, id)
+		resp, err := c.GetNode(ctx, id)
 		if err != nil {
-			return nodeDetailMsg{id: id, err: err}
+			return detailMsg{id: id, err: err}
 		}
-		return nodeDetailMsg{id: id, detail: resp.GetNode()}
+		return detailMsg{id: id, detail: resp.GetNode()}
 	}
 }
 
-func connectCmd(ctx context.Context, client Client, op uint64) tea.Cmd {
+func getConfigCmd(ctx context.Context, c Client) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := client.Connect(ctx)
-		return connectResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func disconnectCmd(ctx context.Context, client Client, op uint64) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.Disconnect(ctx)
-		return disconnectResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func reconnectCmd(ctx context.Context, client Client, op uint64, nodeID string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.Reconnect(ctx, nodeID)
-		return reconnectResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func restartCoreCmd(ctx context.Context, client Client, op uint64) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.RestartCore(ctx, true)
-		return restartCoreResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func selectNodeCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.SelectNode(ctx, id)
-		return selectNodeResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func enableNodeCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.EnableNode(ctx, id)
-		return nodeUpdatedMsg{op: op, node: resp.GetNode(), err: err}
-	}
-}
-
-func disableNodeCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.DisableNode(ctx, id)
-		return nodeUpdatedMsg{op: op, node: resp.GetNode(), err: err}
-	}
-}
-
-func addNodeCmd(ctx context.Context, client Client, op uint64, uri string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.AddNode(ctx, uri)
-		return addNodeResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func addSubscriptionCmd(ctx context.Context, client Client, op uint64, url, name string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.AddSubscription(ctx, &kurclv1.AddSubscriptionRequest{Url: url, Name: name})
-		return addSubscriptionResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func removeSubscriptionCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.RemoveSubscription(ctx, &kurclv1.RemoveSubscriptionRequest{
-			SubscriptionId:  id,
-			KeepManualNodes: true,
-		})
-		return removeSubscriptionResultMsg{op: op, resp: resp, err: err}
-	}
-}
-
-func enableSubscriptionCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.EnableSubscription(ctx, id)
-		return subscriptionUpdatedMsg{op: op, sub: resp.GetSubscription(), err: err}
-	}
-}
-
-func disableSubscriptionCmd(ctx context.Context, client Client, op uint64, id string) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.DisableSubscription(ctx, id)
-		return subscriptionUpdatedMsg{op: op, sub: resp.GetSubscription(), err: err}
-	}
-}
-
-func getConfigCmd(ctx context.Context, client Client) tea.Cmd {
-	return func() tea.Msg {
-		resp, err := client.GetConfig(ctx)
+		resp, err := c.GetConfig(ctx)
 		return configMsg{resp: resp, err: err}
 	}
 }
 
-func reloadConfigCmd(ctx context.Context, client Client, op uint64) tea.Cmd {
+func connectCmd(ctx context.Context, c Client) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := client.ReloadConfig(ctx, "")
-		return reloadConfigResultMsg{op: op, resp: resp, err: err}
+		resp, err := c.Connect(ctx)
+		return connectResultMsg{resp: resp, err: err}
 	}
 }
 
-func getCoreStatusCmd(ctx context.Context, client Client) tea.Cmd {
+func disconnectCmd(ctx context.Context, c Client) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := client.CoreStatus(ctx)
-		return coreStatusMsg{resp: resp, err: err}
+		resp, err := c.Disconnect(ctx)
+		return disconnectResultMsg{resp: resp, err: err}
 	}
 }
 
-func startTestCmd(ctx context.Context, client Client, op uint64, req *kurclv1.TestNodesRequest) tea.Cmd {
+func reconnectCmd(ctx context.Context, c Client, nodeID string) tea.Cmd {
 	return func() tea.Msg {
-		stream, err := client.TestNodes(ctx, req)
+		resp, err := c.Reconnect(ctx, nodeID)
+		return reconnectResultMsg{resp: resp, err: err}
+	}
+}
+
+func restartCoreCmd(ctx context.Context, c Client) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := c.RestartCore(ctx, true)
+		return restartCoreResultMsg{resp: resp, err: err}
+	}
+}
+
+func selectNodeCmd(ctx context.Context, c Client, id string) tea.Cmd {
+	return func() tea.Msg {
+		_, err := c.SelectNode(ctx, id)
+		return selectNodeResultMsg{nodeID: id, err: err}
+	}
+}
+
+func reloadConfigCmd(ctx context.Context, c Client) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := c.ReloadConfig(ctx, "")
+		return reloadConfigResultMsg{resp: resp, err: err}
+	}
+}
+
+func addNodeCmd(ctx context.Context, c Client, key, uri string) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := c.AddNode(ctx, uri)
+		return mutationMsg{MutationResult: pages.MutationResult{
+			Key: key, Kind: "node.add", EntityID: resp.GetNode().GetId(), Err: err,
+		}}
+	}
+}
+
+func setNodeEnabledCmd(ctx context.Context, c Client, key, id string, enabled bool) tea.Cmd {
+	return func() tea.Msg {
+		if enabled {
+			_, err := c.EnableNode(ctx, id)
+			return mutationMsg{MutationResult: pages.MutationResult{
+				Key: key, Kind: "node.enable", EntityID: id, Err: err,
+			}}
+		}
+		_, err := c.DisableNode(ctx, id)
+		return mutationMsg{MutationResult: pages.MutationResult{
+			Key: key, Kind: "node.disable", EntityID: id, Err: err,
+		}}
+	}
+}
+
+func addSubscriptionCmd(ctx context.Context, c Client, key string, req pages.AddSubscription) tea.Cmd {
+	return func() tea.Msg {
+		r := &kurclv1.AddSubscriptionRequest{
+			Url:       req.URL,
+			Name:      req.Name,
+			Enabled:   &req.Enabled,
+			FetchMode: req.FetchMode,
+		}
+		// Wire the real per-source interval only when the form supplied one.
+		// Root never invents a fixed interval.
+		if req.RefreshInterval > 0 {
+			r.RefreshInterval = durationpb.New(req.RefreshInterval)
+		}
+		resp, err := c.AddSubscription(ctx, r)
+		msg := pages.MutationResult{Key: key, Kind: "subscription.add", Err: err}
+		if err == nil {
+			msg.EntityID = resp.GetSubscription().GetId()
+			msg.Message = fmt.Sprintf("imported %d nodes", resp.GetImportedNodes())
+		}
+		return mutationMsg{MutationResult: msg}
+	}
+}
+
+func editSubscriptionCmd(ctx context.Context, c Client, key string, req pages.EditSubscription) tea.Cmd {
+	return func() tea.Msg {
+		ext, ok := pages.AsExtended(c)
+		if !ok {
+			return mutationMsg{MutationResult: pages.MutationResult{
+				Key: key, Kind: "subscription.edit", EntityID: req.ID,
+				Err: errors.New("daemon does not support subscription edit"),
+			}}
+		}
+		r := &kurclv1.EditSubscriptionRequest{
+			SubscriptionId:   req.ID,
+			ExpectedRevision: req.ExpectedRevision,
+			ReplaceUrl:       req.ReplaceURL,
+		}
+		if req.Name != nil {
+			r.Name = req.Name
+		}
+		if req.Enabled != nil {
+			r.Enabled = req.Enabled
+		}
+		if req.RefreshInterval != nil {
+			r.RefreshInterval = durationpb.New(*req.RefreshInterval)
+		}
+		if req.FetchMode != nil {
+			r.FetchMode = req.FetchMode
+		}
+		if req.ReplaceURL && req.URL != nil {
+			r.Url = req.URL
+		}
+		resp, err := ext.EditSubscription(ctx, r)
+		msg := pages.MutationResult{Key: key, Kind: "subscription.edit", EntityID: req.ID, Err: err}
+		if err == nil {
+			msg.EntityID = resp.GetSubscription().GetId()
+		}
+		return mutationMsg{MutationResult: msg}
+	}
+}
+
+func removeSubscriptionCmd(ctx context.Context, c Client, key, id string) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := c.RemoveSubscription(ctx, &kurclv1.RemoveSubscriptionRequest{
+			SubscriptionId:  id,
+			KeepManualNodes: true,
+		})
+		msg := pages.MutationResult{Key: key, Kind: "subscription.remove", EntityID: id, Err: err}
+		if err == nil {
+			msg.Message = fmt.Sprintf("removed %d nodes", resp.GetRemovedNodes())
+		}
+		return mutationMsg{MutationResult: msg}
+	}
+}
+
+func setSubscriptionEnabledCmd(ctx context.Context, c Client, key, id string, enabled bool) tea.Cmd {
+	return func() tea.Msg {
+		if enabled {
+			_, err := c.EnableSubscription(ctx, id)
+			return mutationMsg{MutationResult: pages.MutationResult{
+				Key: key, Kind: "subscription.enable", EntityID: id, Err: err,
+			}}
+		}
+		_, err := c.DisableSubscription(ctx, id)
+		return mutationMsg{MutationResult: pages.MutationResult{
+			Key: key, Kind: "subscription.disable", EntityID: id, Err: err,
+		}}
+	}
+}
+
+// startTestCmd opens a test stream. The operation ID is client-supplied so root
+// can correlate accepted/running/completed events even before the first event.
+func startTestCmd(ctx context.Context, c Client, op string, nodeIDs []string, all bool) tea.Cmd {
+	return func() tea.Msg {
+		req := &kurclv1.TestNodesRequest{OperationId: op}
+		if all || len(nodeIDs) == 0 {
+			req.Target = &kurclv1.TestNodesRequest_All{All: true}
+		} else {
+			req.Target = &kurclv1.TestNodesRequest_NodeId{NodeId: nodeIDs[0]}
+		}
+		stream, err := c.TestNodes(ctx, req)
 		return testStreamReadyMsg{op: op, stream: stream, err: err}
 	}
 }
 
-func recvTestEventCmd(op uint64, stream TestStream) tea.Cmd {
+func recvTestEventCmd(op string, stream TestStream) tea.Cmd {
 	return func() tea.Msg {
 		ev, err := stream.Recv()
 		return testEventMsg{op: op, stream: stream, event: ev, err: err}
 	}
 }
 
-func startRefreshCmd(ctx context.Context, client Client, op uint64, req *kurclv1.RefreshSubscriptionsRequest) tea.Cmd {
+func startRefreshCmd(ctx context.Context, c Client, op string, ids []string, all bool) tea.Cmd {
 	return func() tea.Msg {
-		stream, err := client.RefreshSubscriptions(ctx, req)
+		req := &kurclv1.RefreshSubscriptionsRequest{OperationId: op}
+		if all || len(ids) == 0 {
+			req.Target = &kurclv1.RefreshSubscriptionsRequest_All{All: true}
+		} else {
+			req.Target = &kurclv1.RefreshSubscriptionsRequest_SubscriptionId{SubscriptionId: ids[0]}
+		}
+		stream, err := c.RefreshSubscriptions(ctx, req)
 		return refreshStreamReadyMsg{op: op, stream: stream, err: err}
 	}
 }
 
-func recvRefreshEventCmd(op uint64, stream RefreshStream) tea.Cmd {
+func recvRefreshEventCmd(op string, stream RefreshStream) tea.Cmd {
 	return func() tea.Msg {
 		ev, err := stream.Recv()
 		return refreshEventMsg{op: op, stream: stream, event: ev, err: err}
 	}
 }
 
-func watchEventsCmd(ctx context.Context, client Client, gen uint64, cursor *kurclv1.EventCursor) tea.Cmd {
+func watchEventsCmd(ctx context.Context, c Client, gen uint64, cursor *kurclv1.EventCursor) tea.Cmd {
 	return func() tea.Msg {
-		stream, err := client.WatchEvents(ctx, &kurclv1.WatchEventsRequest{After: cursor, MaxReplay: 100})
+		stream, err := c.WatchEvents(ctx, &kurclv1.WatchEventsRequest{After: cursor, MaxReplay: 100})
 		return eventStreamReadyMsg{gen: gen, stream: stream, err: err}
 	}
 }
@@ -245,9 +254,9 @@ func recvEventCmd(gen uint64, stream EventStream) tea.Cmd {
 	}
 }
 
-func watchLogsCmd(ctx context.Context, client Client, gen uint64, after uint64) tea.Cmd {
+func watchLogsCmd(ctx context.Context, c Client, gen uint64, after uint64) tea.Cmd {
 	return func() tea.Msg {
-		stream, err := client.WatchLogs(ctx, &kurclv1.WatchLogsRequest{
+		stream, err := c.WatchLogs(ctx, &kurclv1.WatchLogsRequest{
 			After:       &kurclv1.EventCursor{Sequence: after},
 			Follow:      true,
 			BufferLines: maxLogEntries,
@@ -263,10 +272,10 @@ func recvLogCmd(gen uint64, stream LogStream) tea.Cmd {
 	}
 }
 
-func watchTrafficCmd(ctx context.Context, client Client, gen uint64) tea.Cmd {
+func watchTrafficCmd(ctx context.Context, c Client, gen uint64) tea.Cmd {
 	return func() tea.Msg {
-		stream, err := client.WatchTraffic(ctx, &kurclv1.WatchTrafficRequest{
-			Interval: durationProto(time.Second),
+		stream, err := c.WatchTraffic(ctx, &kurclv1.WatchTrafficRequest{
+			Interval: durationpb.New(time.Second),
 		})
 		return trafficStreamReadyMsg{gen: gen, stream: stream, err: err}
 	}
@@ -279,30 +288,30 @@ func recvTrafficCmd(gen uint64, stream TrafficStream) tea.Cmd {
 	}
 }
 
-const healthRefreshInterval = 15 * time.Second
-
-func refreshTickCmd() tea.Cmd {
-	return tea.Tick(healthRefreshInterval, func(time.Time) tea.Msg {
-		return refreshTickMsg{}
-	})
-}
-
 func reconnectTickCmd(attempt int) tea.Cmd {
 	return tea.Tick(reconnectDelay(attempt), func(time.Time) tea.Msg {
 		return reconnectTickMsg{attempt: attempt}
 	})
 }
 
-func logReconnectTickCmd(attempt int) tea.Cmd {
+func streamRetryCmd(which string, attempt int) tea.Cmd {
 	return tea.Tick(reconnectDelay(attempt), func(time.Time) tea.Msg {
-		return logReconnectTickMsg{attempt: attempt}
+		return streamRetryMsg{which: which, attempt: attempt}
 	})
 }
 
-func trafficReconnectTickCmd(attempt int) tea.Cmd {
-	return tea.Tick(reconnectDelay(attempt), func(time.Time) tea.Msg {
-		return trafficReconnectTickMsg{attempt: attempt}
-	})
+func clockTickCmd() tea.Cmd {
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return clockTickMsg{} })
+}
+
+func toastExpireCmd(seq uint64) tea.Cmd {
+	return tea.Tick(4*time.Second, func(time.Time) tea.Msg { return toastExpireMsg{seq: seq} })
+}
+
+// isResyncError reports a typed cursor/resync failure from the shared client.
+// It never parses human-readable messages.
+func isResyncError(err error) bool {
+	return client.IsResyncRequired(err)
 }
 
 func reconnectDelay(attempt int) time.Duration {
@@ -316,6 +325,25 @@ func reconnectDelay(attempt int) time.Duration {
 	return d
 }
 
-func durationProto(d time.Duration) *durationpb.Duration {
-	return durationpb.New(d)
+// rpcErrorText returns a redacted, single-line display error. It never includes
+// credentials; daemon messages are already redacted, but sanitization is
+// applied again at render time.
+func rpcErrorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "deadline exceeded"
+	}
+	if client.IsResyncRequired(err) {
+		return "state changed; resynchronising"
+	}
+	var rpcErr *client.RPCError
+	if errors.As(err, &rpcErr) && rpcErr.Message != "" {
+		return rpcErr.Message
+	}
+	return err.Error()
 }

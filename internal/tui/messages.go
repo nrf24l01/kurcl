@@ -1,155 +1,101 @@
 package tui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
 )
 
+// snapshotMsg carries the authoritative snapshot response. gen rejects a
+// response superseded by a newer request.
 type snapshotMsg struct {
 	gen  uint64
 	resp *kurclv1.GetSnapshotResponse
 	err  error
 }
 
-type connectResultMsg struct {
-	op   uint64
-	resp *kurclv1.ConnectResponse
-	err  error
-}
-
-type disconnectResultMsg struct {
-	op   uint64
-	resp *kurclv1.DisconnectResponse
-	err  error
-}
-
-type reconnectResultMsg struct {
-	op   uint64
-	resp *kurclv1.ReconnectResponse
-	err  error
-}
-
-type restartCoreResultMsg struct {
-	op   uint64
-	resp *kurclv1.RestartCoreResponse
-	err  error
-}
-
-type selectNodeResultMsg struct {
-	op   uint64
-	resp *kurclv1.SelectNodeResponse
-	err  error
-}
-
-type nodeUpdatedMsg struct {
-	op   uint64
-	node *kurclv1.NodeSummary
-	err  error
-}
-
-type nodeDetailMsg struct {
+// detailMsg carries a GetNode response for one node.
+type detailMsg struct {
 	id     string
 	detail *kurclv1.NodeDetail
 	err    error
 }
 
-type addNodeResultMsg struct {
-	op   uint64
-	resp *kurclv1.AddNodeResponse
-	err  error
-}
-
-type addSubscriptionResultMsg struct {
-	op   uint64
-	resp *kurclv1.AddSubscriptionResponse
-	err  error
-}
-
-type removeSubscriptionResultMsg struct {
-	op   uint64
-	resp *kurclv1.RemoveSubscriptionResponse
-	err  error
-}
-
-type subscriptionUpdatedMsg struct {
-	op  uint64
-	sub *kurclv1.Subscription
-	err error
-}
-
+// configMsg carries a GetConfig response.
 type configMsg struct {
 	resp *kurclv1.GetConfigResponse
 	err  error
 }
 
+// mutationMsg completes a short mutation (add/edit/remove subscription, node
+// enable/disable/add). key correlates it with the page that requested it.
+type mutationMsg struct {
+	pages.MutationResult
+}
+
+// opEndMsg completes a root-executed operation tracked by ID.
+type opEndMsg struct {
+	id  string
+	err error
+	// notify is shown on success when non-empty.
+	notify string
+}
+
+// connectResultMsg, disconnectResultMsg, reconnectResultMsg, selectNodeResultMsg,
+// restartCoreResultMsg and reloadConfigResultMsg complete root actions.
+type connectResultMsg struct {
+	resp *kurclv1.ConnectResponse
+	err  error
+}
+type disconnectResultMsg struct {
+	resp *kurclv1.DisconnectResponse
+	err  error
+}
+type reconnectResultMsg struct {
+	resp *kurclv1.ReconnectResponse
+	err  error
+}
+type selectNodeResultMsg struct {
+	nodeID string
+	err    error
+}
+type restartCoreResultMsg struct {
+	resp *kurclv1.RestartCoreResponse
+	err  error
+}
 type reloadConfigResultMsg struct {
-	op   uint64
 	resp *kurclv1.ReloadConfigResponse
 	err  error
 }
 
-type coreStatusMsg struct {
-	resp *kurclv1.GetCoreStatusResponse
-	err  error
-}
-
-type testStreamReadyMsg struct {
-	op     uint64
-	stream TestStream
-	err    error
-}
-
-type testEventMsg struct {
-	op     uint64
-	stream TestStream
-	event  *kurclv1.TestEvent
-	err    error
-}
-
-type refreshStreamReadyMsg struct {
-	op     uint64
-	stream RefreshStream
-	err    error
-}
-
-type refreshEventMsg struct {
-	op     uint64
-	stream RefreshStream
-	event  *kurclv1.RefreshEvent
-	err    error
-}
-
+// stream lifecycle messages.
 type eventStreamReadyMsg struct {
 	gen    uint64
 	stream EventStream
 	err    error
 }
-
 type eventMsg struct {
 	gen    uint64
 	stream EventStream
 	event  *kurclv1.Event
 	err    error
 }
-
 type logStreamReadyMsg struct {
 	gen    uint64
 	stream LogStream
 	err    error
 }
-
 type logEntryMsg struct {
 	gen    uint64
 	stream LogStream
 	entry  *kurclv1.LogEntry
 	err    error
 }
-
 type trafficStreamReadyMsg struct {
 	gen    uint64
 	stream TrafficStream
 	err    error
 }
-
 type trafficSampleMsg struct {
 	gen    uint64
 	stream TrafficStream
@@ -157,11 +103,62 @@ type trafficSampleMsg struct {
 	err    error
 }
 
+// testStreamReadyMsg/refreshStreamReadyMsg and their event messages carry the
+// root-assigned operation ID.
+type testStreamReadyMsg struct {
+	op     string
+	stream TestStream
+	err    error
+}
+type testEventMsg struct {
+	op     string
+	stream TestStream
+	event  *kurclv1.TestEvent
+	err    error
+}
+type refreshStreamReadyMsg struct {
+	op     string
+	stream RefreshStream
+	err    error
+}
+type refreshEventMsg struct {
+	op     string
+	stream RefreshStream
+	event  *kurclv1.RefreshEvent
+	err    error
+}
+
+// reconnectTickMsg retries the snapshot/event loop with bounded backoff.
 type reconnectTickMsg struct{ attempt int }
 
-// refreshTickMsg triggers the bounded background health/config refresh.
-type refreshTickMsg struct{}
+// streamRetryMsg retries one auxiliary stream.
+type streamRetryMsg struct {
+	which   string // logs | traffic
+	attempt int
+}
 
-type logReconnectTickMsg struct{ attempt int }
+// clockTickMsg advances age labels about once per second while visible.
+type clockTickMsg struct{}
 
-type trafficReconnectTickMsg struct{ attempt int }
+// toastExpireMsg clears a transient notification.
+type toastExpireMsg struct{ seq uint64 }
+
+// spinnerTickMsg advances the spinner only while real work is pending.
+type spinnerTickMsg struct{}
+
+// pendingOp tracks one root-executed long-running request.
+type pendingOp struct {
+	id        string
+	kind      string
+	entityIDs []string
+	completed uint32
+	total     uint32
+	started   bool
+
+	testStream    TestStream
+	refreshStream RefreshStream
+}
+
+// Ensure the concrete message types implement the root operation contract when
+// used by pages.
+var _ tea.Msg = connectResultMsg{}
