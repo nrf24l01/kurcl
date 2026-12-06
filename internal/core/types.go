@@ -234,13 +234,22 @@ type ProbeResult struct {
 	Failure    ProbeFailureCategory
 }
 
-// TrafficSample is a non-blocking observation of recent traffic. UpBytes and
-// DownBytes are deltas since the previous sample, not cumulative totals.
+// TrafficSample is a non-blocking observation of traffic.
 //
-// Interval, SessionUpBytes and SessionDownBytes are filled by the daemon's
-// traffic wrapper. Adapters leave them zero. Session counters are coherent with
-// the deltas and reset when the daemon restarts; clients must not synthesize
-// them from instantaneous rates.
+// UpBytes and DownBytes are the true byte delta since the previously emitted
+// sample (never a 1-second source blip). Interval is the actual elapsed time
+// between those samples; zero means unknown (for example the first sample after
+// a stream (re)start) and must not be treated as 1 ms.
+//
+// Adapters that can read monotonic source counters set HasTotals with UpTotal/
+// DownTotal. CounterReset marks a sample where the source counters restarted
+// (for example a core restart) and CounterEpoch increments on each reset. The
+// daemon uses totals, when present, to derive coherent session counters and
+// never sums repeated totals.
+//
+// SessionUpBytes and SessionDownBytes are daemon-owned. Adapters leave them
+// zero. They are coherent across subscribers, continue across subscriber churn
+// and reset only when the daemon restarts.
 type TrafficSample struct {
 	At                time.Time
 	UpBytes           uint64
@@ -249,6 +258,11 @@ type TrafficSample struct {
 	Interval          time.Duration
 	SessionUpBytes    uint64
 	SessionDownBytes  uint64
+	HasTotals         bool
+	UpTotal           uint64
+	DownTotal         uint64
+	CounterReset      bool
+	CounterEpoch      uint64
 }
 
 // LogLevel is a normalized core log level.
