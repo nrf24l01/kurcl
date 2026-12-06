@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                         RPC ● online   PROXY stopped
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  Diagnostics                                                                                        Read-only
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ Diagnostics                                                                          │
+│   General                 │ │ Runtime                                                                              │
+│   SOCKS5                  │ │ Adapter                    mihomo                                                    │
+│   Core                    │ │ Executable                 /opt/kurcl/bin/mihomo                                     │
+│   Selection               │ │ Installed version          Unknown — exec: no such file or directory                 │
+│   Health checks           │ │ Required version           1.19.34                                                   │
+│   Subscriptions           │ │ Process                    STOPPED                                                   │
+│   Logging                 │ │ Version check              UNKNOWN / BLOCKED                                         │
+│ › Diagnostics             │ │ Gate reason                BINARY_NOT_FOUND: core executable not found               │
+│   Raw config              │ │ Gate reason                BINARY_NOT_FOUND: core executable not found               │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │ Pool                                                                                 │
+│                           │ │ Imported                   0                                                         │
+│                           │ │ Eligible                   0                                                         │
+│                           │ │ Loaded                     0                                                         │
+│                           │ │ Tested                     0                                                         │
+│                           │ │ Healthy / degraded / faile 0 / 0 / 0                                                 │
+│                           │ │ Rejected / incompatible    0                                                         │
+│                           │ │                                                                                      │
+│                           │ │ Capabilities                                                                         │
+│                           │ │ FEATURE                SUPPORT     AVAILABILITY REASON                               │
+│                           │ │ Version check          UNKNOWN     BLOCKED      BINARY_NOT_FOUND: core executable …  │
+│                           │ │ Traffic stream         SUPPORTED   STOPPED                                           │
+│                           │ │ Daemon log stream      SUPPORTED   READY                                             │
+│                           │ │ Core logs              SUPPORTED   READY                                             │
+│                           │ │                                                                                      │
+│                           │ │ Reasons marked … are shortened here; press Enter for the full redacted report.       │
+│                           │ │                                                                                      │
+│                           │ │ Capability reasons                                                                   │
+│                           │ │ Read-only · L reload · C restart                                                     │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Core error — see Settings diagnostics
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 tabs                  CORE ERROR · v0.1.0-fixture

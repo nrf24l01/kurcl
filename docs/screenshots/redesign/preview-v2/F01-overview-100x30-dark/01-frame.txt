@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                        RPC ● online   PROXY ● ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                 x Disconnect   R Reconnect   y Copy SOCKS
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ Connection                                                 │ │ Proxy pool                      │
+│ ● CONNECTED                                                │ │ 18 imported · 16 eligible       │
+│ Finland 3 · main                                     24 ms │ │ 16 loaded · 16 tested           │
+│ SOCKS5 127.0.0.1:1080                                      │ │ 14 healthy · 1 degraded         │
+│ up 18m 42s · mihomo 1.19.34 · VLESS/XHTTP · TLS            │ │ 1 failed·1 incompat·1 disabled  │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ Live traffic                                               │ │ Active node checks              │
+│ ↓ 48.9 KiB/s    ↑ 6.3 KiB/s                                │ │ VPN connect         PASS  24 ms │
+│                             ▄▄▄▄▄▄▄▅▅▅▅▅▅▅▅▆▆▆▆▆▆▆▇▇▇▇▇▇▇█ │ │ Fallback             NOT NEEDED │
+│ Session ↓ 1.1 MiB   ↑ 111.6 KiB                            │ │ Ping (median)       PASS  24 ms │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                │
+│ 00:00:00 INFO proxy core ready                                                                 │
+│ 00:00:00 INFO initial probe completed: 12 healthy / 18 nodes                                   │
+│ 00:00:00 INFO selected Finland 3 · main (24 ms)                                                │
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspec… CONNECTED · v0.1.0-fixture

@@ -1,0 +1,21 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "a"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "type", "text": "not-a-url"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "screenshot", "name": "add-form", "require_text": ["http(s) URL"]},
+    {"action": "resize", "width": 72, "height": 20},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "screenshot", "name": "add-form-72x20", "require_text": ["http(s) URL"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}
