@@ -58,7 +58,7 @@ different host or Python version.
 /tmp/opencode/tui-capture-venv/bin/python -m pytest tests/visual -q
 ```
 
-Expected: **59 passed**. The suite covers:
+Expected: **70 passed**. The suite covers:
 
 - pyte ANSI/truecolor/256-color/bold/italic/underline/reverse/wide/combining
   cells, resize, alternate screen, cursor bounds and control characters;
@@ -71,6 +71,9 @@ Expected: **59 passed**. The suite covers:
 - the frozen fixture table: F01–F15, per-scenario screens, sizes, themes,
   unknown-fixture/screen rejection, conflicting-env rejection, bounded
   representative PNG policy and `smoke-fixtures`;
+- font fallback: cmap-based coverage, CJK/emoji/combining cells painted inside
+  their exact cell boxes, missing glyphs left blank (no tofu), pinned font
+  SHA-256/license/non-executable checks and the doctor/download scripts;
 - an end-to-end capture of a real Bubble Tea v2 process in a real PTY with
   keys, focus, resize, multiple frames, themes, deterministic reproduction and
   sanitization failure with no raw artifacts.
@@ -230,10 +233,17 @@ markers.
   are not implemented in this task; the matrix table is pending.
 - **No real-daemon redesign capture yet.** A later task must run the actual
   `kurcld` and `kurctctl tui` with isolated private paths and no user secrets.
-- The host has no CJK font. `界` is reported as a missing glyph in manifests.
-  Use `--font` with coverage or keep fixture text to covered scripts;
-  `--require-glyph-coverage` makes this fatal. JetBrains Mono Regular (unpatched)
-  is the default; no Nerd Font is required.
+- **Unicode/CJK is now covered by a pinned optional font.** The host ships no
+  CJK monospace, so `scripts/tui-capture-fonts` fetches Noto Sans CJK SC and
+  Noto Color Emoji into `/tmp/opencode/tui-capture-fonts`. They are data-only,
+  verified by SHA-256 and recorded in the manifest. `doctor --require-unicode`
+  reports full coverage on this host. If the cache is absent, CJK/emoji cells
+  are reported as missing and `--require-unicode` fails rather than claiming
+  F11 is complete. JetBrains Mono Regular (unpatched) stays the primary face;
+  no Nerd Font is required.
+- Color emoji are downscaled from a bitmap strike and depend on the pinned
+  font; regional-indicator flags may occupy two cells because pyte reports them
+  that way.
 - pyte 0.8.2 is the emulator. Alternate-screen switching is implemented by the
   wrapper; xterm modifyOtherKeys `CSI > …` sequences are filtered because pyte
   would misread them as underline. Sixel/Kitty graphics, mouse and terminal

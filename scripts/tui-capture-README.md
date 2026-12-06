@@ -64,7 +64,7 @@ Use `--script script.json` for keys, resizes, waits and multiple frames. See
 $TOOL -m pytest tests/visual -q
 ```
 
-59 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+70 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
 sanitization, manifest validation, the frozen fixture matrix/contract guards,
 fixture readiness smoke, and an end-to-end real Bubble Tea v2 capture.
@@ -74,10 +74,12 @@ fixture readiness smoke, and an end-to-end real Bubble Tea v2 capture.
 ```text
 scripts/tui-capture                     executable CLI
 scripts/tui-capture-setup               isolated venv setup
+scripts/tui-capture-fonts               optional pinned Noto CJK/emoji fetch
 scripts/tui-capture-requirements.txt    pinned Python tooling deps
 scripts/tui_capture/pty_session.py      real PTY driver
 scripts/tui_capture/terminal.py         pyte wrapper, cell grid, validation
 scripts/tui_capture/render.py           Pillow/SVG renderer, font provenance
+scripts/tui_capture/fonts.py            font chain, coverage, pinned pins
 scripts/tui_capture/sanitize.py         secret/OSC scanner
 scripts/tui_capture/manifest.py         manifest schema, merge, validate
 scripts/tui_capture/script.py           capture script schema
@@ -93,6 +95,10 @@ tests/visual/                           unit, PTY, render, manifest, E2E tests
   that pyte would misread as underline.
 - Sixel/Kitty graphics, mouse and terminal-specific glyph shaping are out of
   scope.
+- CJK/emoji coverage needs the pinned font cache
+  (`scripts/tui-capture-fonts`). Without it those cells are reported missing and
+  `--require-unicode` fails. Coverage is cmap-based, so tofu is never counted as
+  a glyph. See `docs/redesign/FONTS.md`.
 - CJK/emoji glyph coverage depends on the host font. Missing glyphs are
   recorded; use `--font` with coverage or `--require-glyph-coverage`.
 - PNG bytes depend on the font file; the manifest records its SHA-256.

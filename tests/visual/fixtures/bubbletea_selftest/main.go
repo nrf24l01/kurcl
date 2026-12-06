@@ -26,9 +26,10 @@ const (
 	screenNodes
 	screenLogs
 	screenForm
+	screenUnicode
 )
 
-var screenNames = []string{"overview", "nodes", "logs", "form"}
+var screenNames = []string{"overview", "nodes", "logs", "form", "unicode"}
 
 type model struct {
 	width   int
@@ -71,6 +72,8 @@ func initialModel() model {
 		m.screen = screenLogs
 	case "form", "add-form":
 		m.screen = screenForm
+	case "unicode":
+		m.screen = screenUnicode
 	case "subscriptions", "settings-diagnostics", "settings":
 		// This tiny fixture has no dedicated screen for these; keep the
 		// overview so the capture is still deterministic and labelled.
@@ -104,6 +107,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.screen = screenLogs
 		case "4", "a":
 			m.screen = screenForm
+		case "5", "u":
+			m.screen = screenUnicode
 		case "esc":
 			m.screen = screenOverview
 		case "tab":
@@ -200,6 +205,8 @@ func (m model) body(w int) []string {
 		return m.logs(w)
 	case screenForm:
 		return m.form(w)
+	case screenUnicode:
+		return m.unicode(w)
 	default:
 		return m.overview(w)
 	}
@@ -291,6 +298,25 @@ func (m model) form(w int) []string {
 		fit("", w),
 		fit("Paste the full subscription URL. Credentials stay private.", w),
 		fit("                          [ Cancel ]  [ Add subscription ]", w),
+	}
+	return lines
+}
+
+func (m model) unicode(w int) []string {
+	lines := []string{
+		fit("Renderer Unicode coverage probe (tooling only)", w),
+		m.rule(w),
+		fit("ASCII     ABC abc 0123 !?.,:;()[]{}", w),
+		fit("Latin-1   é ł č ş   Greek  λ Ω π Σ   Cyrillic  д Я ж", w),
+		fit("Box       ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼ ━", w),
+		fit("Blocks    ▁ ▂ ▃ ▅ ▇ █ ░ ▒ ▓", w),
+		fit("Arrows    ← → ↑ ↓ ↔     Geometric  ● ○ ◆ ◇ ■ □ ▪", w),
+		fit("Math      ∑ √ ∞ ≈ ≠ ≤ ≥", w),
+		fit("CJK       界 漢 字 日 本 語  （全角）", w),
+		fit("Emoji     😀 🚀 ✅ ❌ ⚠", w),
+		fit("Combining é ä ñ  (one cell each)", w),
+		fit("", w),
+		fit("A missing glyph is reported, not drawn as tofu.", w),
 	}
 	return lines
 }

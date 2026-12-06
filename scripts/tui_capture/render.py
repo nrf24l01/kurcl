@@ -1,9 +1,13 @@
 """Faithful PNG/SVG rendering of an emulated terminal cell grid.
 
 The renderer never invents cells.  It draws exactly the grid produced by pyte,
-with a real monospace font, and fails when the grid is not internally
-consistent.  Missing glyphs are recorded rather than silently replaced with a
-different character.
+honours the recorded display-cell width (a wide glyph occupies two cells), and
+falls back per cell to any font whose cmap actually covers the character.  A
+glyph that no font covers is recorded as missing and left blank; it is never
+replaced with a tofu box that could be mistaken for real content.
+
+Every glyph is rasterised into a tile exactly the size of its cell box before
+being composited, so painted pixels cannot leak outside the recorded bounds.
 """
 
 from __future__ import annotations
@@ -15,11 +19,13 @@ import subprocess
 import xml.sax.saxutils as xml_escape
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 
+from . import fonts as fontlib
+from .fonts import CoverageRow, FontFace
 from .palette import Palette, get_palette
 from .terminal import Cell, CellGrid
 
@@ -32,6 +38,8 @@ FONT_CANDIDATES = (
     "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
     "/usr/share/fonts/noto/NotoSansMono-Regular.ttf",
 )
+
+COLOR_EMOJI_SIZES = (109, 128, 136, 160)
 
 
 @dataclass
@@ -52,20 +60,45 @@ class FontSet:
     family: str
     sha256: Dict[str, str] = field(default_factory=dict)
     cmap: Set[int] = field(default_factory=set)
+    faces: List[FontFace] = field(default_factory=list)
+    coverage: List[CoverageRow] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)
+    prefer_color_emoji: bool = True
+    _handles: Dict[Tuple[str, int], ImageFont.FreeTypeFont] = field(
+        default_factory=dict, repr=False
+    )
+    _masks: Dict[Tuple[str, str, bool, bool, int, int], Image.Image] = field(
+        default_factory=dict, repr=False
+    )
+    _color: Dict[Tuple[str, str, int, int], Image.Image] = field(
+        default_factory=dict, repr=False
+    )
 
-    def font(self, *, bold: bool = False, italic: bool = False) -> ImageFont.FreeTypeFont:
-        if bold and italic:
-            return self.bold_italic
-        if bold:
-            return self.bold
-        if italic:
-            return self.italic
-        return self.regular
+    # ------------------------------------------------------------------ faces
+    @property
+    def primary_face(self) -> Optional[FontFace]:
+        for face in self.faces:
+            if face.path == self.regular_path.resolve():
+                return face
+        return self.faces[0] if self.faces else None
+
+    def face_for(self, text: str) -> Optional[FontFace]:
+        if not text:
+            return None
+        primary = self.primary_face
+        if primary is not None and primary.covers(text):
+            return primary
+        for face in self.faces:
+            if face is primary:
+                continue
+            if face.covers(text):
+                return face
+        return None
 
     def has_glyph(self, char: str) -> bool:
         if not char or char.isspace():
             return True
-        return all(ord(cp) in self.cmap for cp in char)
+        return self.face_for(char) is not None
 
     def missing_glyphs(self, grid: CellGrid) -> List[str]:
         missing: Set[str] = set()
@@ -77,6 +110,34 @@ class FontSet:
                     missing.add(cell.text)
         return sorted(missing)
 
+    def coverage_rows(self) -> List[CoverageRow]:
+        return fontlib.coverage(self.faces)
+
+    def font(self, *, bold: bool = False, italic: bool = False) -> ImageFont.FreeTypeFont:
+        if bold and italic:
+            return self.bold_italic
+        if bold:
+            return self.bold
+        if italic:
+            return self.italic
+        return self.regular
+
+    def _face_font(self, face: FontFace, size: int) -> ImageFont.FreeTypeFont:
+        key = (str(face.path), size)
+        handle = self._handles.get(key)
+        if handle is None:
+            handle = ImageFont.truetype(str(face.path), size)
+            self._handles[key] = handle
+        return handle
+
+    def _face_font_primary(
+        self, face: FontFace, bold: bool, italic: bool
+    ) -> ImageFont.FreeTypeFont:
+        if face is self.primary_face:
+            return self.font(bold=bold, italic=italic)
+        return self._face_font(face, self.size)
+
+    # --------------------------------------------------------------- coverage
     def to_dict(self) -> Dict[str, object]:
         return {
             "family": self.family,
@@ -97,6 +158,13 @@ class FontSet:
                 "cjk_sample": self.has_glyph("界"),
                 "emoji_sample": self.has_glyph("😀"),
             },
+            "fallback_chain": [face.to_dict() for face in self.faces],
+            "coverage": fontlib.coverage_dict(self.coverage_rows()),
+            "coverage_missing_categories": [
+                row.category for row in self.coverage_rows() if not row.ok
+            ],
+            "notes": list(self.notes),
+            "prefer_color_emoji": self.prefer_color_emoji,
         }
 
 
@@ -137,7 +205,6 @@ def discover_font(explicit: Optional[str] = None) -> Path:
 
 
 def _variant_path(regular: Path, suffix: str) -> Path:
-    name = regular.name
     stem = regular.stem
     if stem.endswith("-Regular"):
         candidate = regular.with_name(stem[: -len("-Regular")] + suffix + regular.suffix)
@@ -156,11 +223,23 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _is_color_bitmap(path: Path) -> bool:
+    try:
+        tt = TTFont(str(path), fontNumber=0, lazy=True)
+        color = any(table in tt for table in ("CBDT", "sbix", "COLR"))
+        tt.close()
+        return color
+    except Exception:
+        return False
+
+
 def load_font_set(
     font_path: Optional[str] = None,
     *,
     size: int = 15,
     allow_non_mono: bool = False,
+    font_dir: Optional[str] = None,
+    prefer_color_emoji: bool = True,
 ) -> FontSet:
     regular_path = discover_font(font_path)
     bold_path = _variant_path(regular_path, "-Bold")
@@ -189,7 +268,6 @@ def load_font_set(
         cmap = set(best.keys())
         tt.close()
     except Exception:
-        # Coverage is advisory; rendering still works with Pillow's fallback.
         cmap = set()
 
     hashes = {
@@ -198,7 +276,22 @@ def load_font_set(
         "italic": _sha256(italic_path),
         "bold_italic": _sha256(bold_italic_path),
     }
-    return FontSet(
+
+    previous = os.environ.get("TUI_CAPTURE_FONT_DIR")
+    if font_dir:
+        os.environ["TUI_CAPTURE_FONT_DIR"] = font_dir
+    try:
+        faces, notes = fontlib.discover_faces(
+            regular_path, prefer_color_emoji=prefer_color_emoji
+        )
+    finally:
+        if font_dir:
+            if previous is None:
+                os.environ.pop("TUI_CAPTURE_FONT_DIR", None)
+            else:
+                os.environ["TUI_CAPTURE_FONT_DIR"] = previous
+
+    font_set = FontSet(
         regular_path=regular_path,
         bold_path=bold_path,
         italic_path=italic_path,
@@ -215,7 +308,12 @@ def load_font_set(
         family=family,
         sha256=hashes,
         cmap=cmap,
+        faces=faces,
+        notes=notes,
+        prefer_color_emoji=prefer_color_emoji,
     )
+    font_set.coverage = font_set.coverage_rows()
+    return font_set
 
 
 @dataclass
@@ -230,6 +328,8 @@ class RenderResult:
     missing_glyphs: List[str]
     png_sha256: str = ""
     svg_sha256: str = ""
+    glyph_sources: Dict[str, int] = field(default_factory=dict)
+    unicode_categories: Dict[str, Dict[str, object]] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, object]:
         return {
@@ -241,6 +341,8 @@ class RenderResult:
             "grid_height": self.grid_height,
             "caption_height": self.caption_height,
             "missing_glyphs": self.missing_glyphs,
+            "glyph_sources": dict(sorted(self.glyph_sources.items())),
+            "unicode_categories": self.unicode_categories,
             "png_sha256": self.png_sha256,
             "svg_sha256": self.svg_sha256,
         }
@@ -278,6 +380,132 @@ def _caption_text(
         f"{fixture}{screen_part} · {capture_name} · {columns}x{rows} · {theme}",
         f"label: {label} · rendered from recorded terminal cells, not a mockup",
     ]
+
+
+def _tint(mask: Image.Image, color: Tuple[int, int, int]) -> Image.Image:
+    tinted = Image.new("RGBA", mask.size, (*color, 0))
+    tinted.putalpha(mask)
+    return tinted
+
+
+def _glyph_mask(
+    font_set: FontSet,
+    face: FontFace,
+    text: str,
+    *,
+    bold: bool,
+    italic: bool,
+    box_w: int,
+    box_h: int,
+) -> Image.Image:
+    key = (str(face.path), text, bold, italic, box_w, box_h)
+    cached = font_set._masks.get(key)
+    if cached is not None:
+        return cached
+    mask = Image.new("L", (box_w, box_h), 0)
+    draw = ImageDraw.Draw(mask)
+    font = font_set._face_font_primary(face, bold, italic)
+    baseline = font_set.ascent
+    draw.text((0, baseline), text, font=font, fill=255, anchor="ls")
+    font_set._masks[key] = mask
+    return mask
+
+
+def _color_emoji_tile(
+    font_set: FontSet,
+    face: FontFace,
+    text: str,
+    *,
+    box_w: int,
+    box_h: int,
+) -> Optional[Image.Image]:
+    key = (str(face.path), text, box_w, box_h)
+    cached = font_set._color.get(key)
+    if cached is not None:
+        return cached
+    font = None
+    native = None
+    for size in COLOR_EMOJI_SIZES:
+        try:
+            font = ImageFont.truetype(str(face.path), size)
+            native = size
+            break
+        except OSError:
+            continue
+    if font is None or native is None:
+        return None
+    canvas = Image.new("RGBA", (native + 8, native + 8), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    try:
+        draw.text((4, 4), text, font=font, embedded_color=True, anchor="la")
+    except Exception:
+        draw.text((4, 4), text, font=font, anchor="la")
+    bbox = canvas.getbbox()
+    if bbox is None:
+        return None
+    glyph = canvas.crop(bbox)
+    scale = min(box_w / glyph.width, box_h / glyph.height)
+    target_w = max(1, int(glyph.width * scale))
+    target_h = max(1, int(glyph.height * scale))
+    glyph = glyph.resize((target_w, target_h), Image.LANCZOS)
+    tile = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    tile.paste(glyph, ((box_w - target_w) // 2, (box_h - target_h) // 2), glyph)
+    font_set._color[key] = tile
+    return tile
+
+
+def _face_is_color(font_set: FontSet, face: FontFace) -> bool:
+    return face.kind == "emoji-color" or _is_color_bitmap(face.path)
+
+
+def _draw_cell(
+    image: Image.Image,
+    font_set: FontSet,
+    cell: Cell,
+    x0: int,
+    y0: int,
+    box_w: int,
+    box_h: int,
+    fg: Tuple[int, int, int],
+    sources: Dict[str, int],
+) -> bool:
+    """Draw one cell glyph into an exact-size tile. Returns False if missing."""
+    if not cell.text:
+        return True
+    face = font_set.face_for(cell.text)
+    if face is None:
+        sources["missing"] = sources.get("missing", 0) + 1
+        return False
+    if face.kind in {"cjk", "emoji-color"} and face.pinned:
+        source_key = f"pinned:{face.family}"
+    elif face is font_set.primary_face:
+        source_key = "primary"
+    else:
+        source_key = f"fallback:{face.family}"
+    if _face_is_color(font_set, face):
+        tile = _color_emoji_tile(font_set, face, cell.text, box_w=box_w, box_h=box_h)
+        if tile is not None:
+            image.paste(tile, (x0, y0), tile)
+            sources[source_key] = sources.get(source_key, 0) + 1
+            return True
+    mask = _glyph_mask(
+        font_set,
+        face,
+        cell.text,
+        bold=cell.bold,
+        italic=cell.italics,
+        box_w=box_w,
+        box_h=box_h,
+    )
+    tinted = _tint(mask, fg)
+    image.paste(tinted, (x0, y0), tinted)
+    sources[source_key] = sources.get(source_key, 0) + 1
+    return True
+
+
+def _unused_bounds_check() -> None:  # pragma: no cover - documentation only
+    """Painted pixels are clipped by construction: every glyph is drawn into a
+    tile of exactly ``box_w × box_h`` and pasted at the cell origin."""
 
 
 def render_png(
@@ -320,6 +548,7 @@ def render_png(
 
     image = Image.new("RGB", (total_w, total_h), palette.resolve("default", background=True))
     draw = ImageDraw.Draw(image)
+    sources: Dict[str, int] = {}
 
     for y, line in enumerate(grid.lines):
         for x, cell in enumerate(line):
@@ -335,21 +564,23 @@ def render_png(
                 draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=bg)
             if not cell.text:
                 continue
-            font = font_set.font(bold=cell.bold, italic=cell.italics)
-            baseline = y0 + font_set.ascent
-            draw.text((x0, y0), cell.text, font=font, fill=fg, anchor="la")
+            ok = _draw_cell(
+                image,
+                font_set,
+                cell,
+                x0,
+                y0,
+                width_cells * font_set.cell_width,
+                font_set.cell_height,
+                fg,
+                sources,
+            )
+            if not ok:
+                continue
             if cell.underscore:
-                draw.line(
-                    [(x0, baseline + 1), (x1 - 1, baseline + 1)],
-                    fill=fg,
-                    width=1,
-                )
+                draw.line([(x0, y0 + font_set.ascent + 1), (x1 - 1, y0 + font_set.ascent + 1)], fill=fg, width=1)
             if cell.strikethrough:
-                draw.line(
-                    [(x0, y0 + font_set.cell_height // 2), (x1 - 1, y0 + font_set.cell_height // 2)],
-                    fill=fg,
-                    width=1,
-                )
+                draw.line([(x0, y0 + font_set.cell_height // 2), (x1 - 1, y0 + font_set.cell_height // 2)], fill=fg, width=1)
 
     if not grid.cursor_hidden and 0 <= grid.cursor_y < grid.rows and 0 <= grid.cursor_x < grid.columns:
         x0 = grid.cursor_x * font_set.cell_width
@@ -364,11 +595,6 @@ def render_png(
         draw.rectangle(
             [0, grid_h, total_w - 1, total_h - 1],
             fill=palette.resolve("default", background=True),
-        )
-        draw.line(
-            [(0, grid_h), (total_w - 1, grid_h)],
-            fill=palette.resolve("default", background=True),
-            width=1,
         )
         y = grid_h + 4
         for line in caption_lines:
@@ -394,6 +620,8 @@ def render_png(
         caption_height=caption_h,
         missing_glyphs=font_set.missing_glyphs(grid),
         png_sha256=digest,
+        glyph_sources=sources,
+        unicode_categories=fontlib.coverage_dict(font_set.coverage),
     )
 
 
@@ -460,6 +688,7 @@ def render_svg(
     default_bg = palette.resolve("default", background=True)
     default_fg = palette.resolve("default", background=False)
     family = _xml(font_set.family)
+    sources: Dict[str, int] = {}
     for y, line in enumerate(grid.lines):
         for x, cell in enumerate(line):
             if cell.continuation:
@@ -475,22 +704,27 @@ def render_svg(
                 )
             if not cell.text:
                 continue
-            if (
-                cell.text == " "
-                and not cell.underscore
-                and not cell.strikethrough
-            ):
+            face = font_set.face_for(cell.text)
+            if face is None:
+                sources["missing"] = sources.get("missing", 0) + 1
                 continue
+            source_key = (
+                "primary"
+                if face is font_set.primary_face
+                else f"fallback:{face.family}"
+            )
+            sources[source_key] = sources.get(source_key, 0) + 1
             attrs = [
                 f'x="{x0}"',
                 f'y="{y0 + font_set.ascent}"',
                 f'fill="{_svg_color(fg)}"',
-                f'font-family="{family}, monospace"',
+                f'font-family="{_xml(face.family)}, monospace"',
                 f'font-size="{font_set.size}"',
+                'style="white-space:pre"',
             ]
-            if cell.bold:
+            if cell.bold and face is font_set.primary_face:
                 attrs.append('font-weight="bold"')
-            if cell.italics:
+            if cell.italics and face is font_set.primary_face:
                 attrs.append('font-style="italic"')
             parts.append(f"<text {' '.join(attrs)}>{_xml(cell.text)}</text>")
             if cell.underscore:
@@ -538,8 +772,9 @@ def render_svg(
         grid_height=grid_h,
         caption_height=caption_h,
         missing_glyphs=font_set.missing_glyphs(grid),
-        png_sha256="",
         svg_sha256=_sha256(out_path),
+        glyph_sources=sources,
+        unicode_categories=fontlib.coverage_dict(font_set.coverage),
     )
 
 

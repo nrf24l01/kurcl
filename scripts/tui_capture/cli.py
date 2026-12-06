@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import __version__
 from . import fixture_contract
+from . import fonts as fontlib
 from .manifest import (
     MANIFEST_SCHEMA,
     merge_manifest,
@@ -83,6 +84,10 @@ class CaptureOptions:
     caption_text: List[str] = field(default_factory=list)
     require_text: List[str] = field(default_factory=list)
     require_glyph_coverage: bool = False
+    require_unicode: bool = False
+    required_categories: List[str] = field(default_factory=list)
+    emoji_style: str = "auto"
+    font_dir: Optional[str] = None
     allowed_hosts: List[str] = field(default_factory=lambda: sorted(DEFAULT_ALLOWED_HOSTS))
     custom_redactions: List[Any] = field(default_factory=list)
     manifest: Optional[Path] = None
@@ -307,7 +312,34 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         options.font,
         size=options.font_size,
         allow_non_mono=options.allow_non_mono,
+        font_dir=options.font_dir,
+        prefer_color_emoji=options.emoji_style in {"auto", "color"},
     )
+    required = list(options.required_categories)
+    if options.require_unicode:
+        required = list(dict.fromkeys(required + list(fontlib.UNICODE_REQUIRED_CATEGORIES)))
+    if required:
+        rows = font_set.coverage
+        missing = fontlib.missing_categories(rows, required)
+        if missing:
+            detail = {
+                row.category: list(row.missing)
+                for row in rows
+                if row.category in missing
+            }
+            _write_failure(
+                options,
+                error_type="UnicodeCoverageError",
+                message=(
+                    "required Unicode categories are not covered by any font: "
+                    + ", ".join(missing)
+                ),
+                extra={"unicode_missing": detail, "required_categories": required},
+            )
+            raise CaptureError(
+                "Unicode coverage incomplete; refusing to claim the capture is "
+                "visually verified (missing: " + ", ".join(missing) + ")"
+            )
     palette = get_palette(options.theme)
     env = build_env(options)
     if options.fixture_id and not options.screen:
@@ -561,15 +593,24 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
             if "svg" in options.formats:
                 files["svg"] = _rel(svg_path, options.out)
                 hashes["svg"] = render_result.svg_sha256
-            if options.require_glyph_coverage and render_result.missing_glyphs:
+            if (
+                options.require_glyph_coverage or options.require_unicode
+            ) and render_result.missing_glyphs:
                 shutil.rmtree(capture_dir, ignore_errors=True)
                 _write_failure(
                     options,
                     error_type="GlyphCoverageError",
-                    message="font is missing glyphs: "
+                    message="captured text contains glyphs no font covers: "
                     + ", ".join(repr(ch) for ch in render_result.missing_glyphs[:12]),
+                    extra={
+                        "missing_glyphs": render_result.missing_glyphs[:64],
+                        "unicode_categories": render_result.unicode_categories,
+                    },
                 )
-                raise CaptureError("font coverage is incomplete")
+                raise CaptureError(
+                    "capture contains missing glyphs; it is not a complete "
+                    "Unicode visual verification"
+                )
 
         capture_records.append(
             {
@@ -608,6 +649,20 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                     "cell_width": font_set.cell_width,
                     "cell_height": font_set.cell_height,
                     "missing_glyphs": render_result.missing_glyphs if render_result else [],
+                    "glyph_sources": render_result.glyph_sources if render_result else {},
+                },
+                "unicode": {
+                    "required": options.require_unicode,
+                    "required_categories": required,
+                    "categories": render_result.unicode_categories
+                    if render_result
+                    else {},
+                    "missing_glyphs": render_result.missing_glyphs
+                    if render_result
+                    else [],
+                    "status": "pass"
+                    if render_result and not render_result.missing_glyphs
+                    else ("missing" if render_result else "not_rendered"),
                 },
                 "render": render_result.to_dict() if render_result else None,
                 "sanitization": {"status": "pass", "violations": []},
@@ -661,6 +716,24 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         },
         "exit": exit_dict,
         "font": font_set.to_dict(),
+        "unicode": {
+            "required": options.require_unicode,
+            "required_categories": required,
+            "categories": fontlib.coverage_dict(font_set.coverage),
+            "missing_categories": [
+                row.category for row in font_set.coverage if not row.ok
+            ],
+            "status": "pass"
+            if not fontlib.missing_categories(font_set.coverage, required)
+            else "incomplete",
+        },
+        "fonts": {
+            "primary": font_set.family,
+            "fallback_chain": [face.to_dict() for face in font_set.faces],
+            "pinned_cache": fontlib.pinned_status(),
+            "cache_metadata": fontlib.cache_metadata(),
+            "prefer_color_emoji": font_set.prefer_color_emoji,
+        },
         "sanitization": {
             "status": "pass",
             "allowed_hosts": sorted(options.allowed_hosts),
@@ -787,6 +860,10 @@ def cmd_capture(args: argparse.Namespace) -> int:
         caption_text=list(args.caption_text or []),
         require_text=list(args.require_text or []),
         require_glyph_coverage=args.require_glyph_coverage,
+        require_unicode=args.require_unicode,
+        required_categories=list(args.require_category or []),
+        emoji_style=args.emoji_style,
+        font_dir=args.font_dir,
         allowed_hosts=list(args.allow_url_host or []) + sorted(DEFAULT_ALLOWED_HOSTS),
         custom_redactions=compile_custom_patterns(args.redact or []),
         manifest=Path(args.manifest).expanduser() if args.manifest else None,
@@ -815,7 +892,13 @@ def cmd_render(args: argparse.Namespace) -> int:
     if not validation.ok:
         print(json.dumps({"status": "failed", "validation": validation.to_dict()}, sort_keys=True))
         return 1
-    font_set = load_font_set(args.font, size=args.font_size, allow_non_mono=args.allow_non_mono)
+    font_set = load_font_set(
+        args.font,
+        size=args.font_size,
+        allow_non_mono=args.allow_non_mono,
+        font_dir=args.font_dir,
+        prefer_color_emoji=args.emoji_style in {"auto", "color"},
+    )
     palette = get_palette(args.theme)
     out = Path(args.out).expanduser()
     svg = Path(args.svg).expanduser() if args.svg else None
@@ -839,8 +922,89 @@ def cmd_render(args: argparse.Namespace) -> int:
         screen=args.screen,
         theme=args.theme,
     )
+    if result.missing_glyphs and args.require_unicode:
+        print(
+            json.dumps(
+                {
+                    "status": "failed",
+                    "error": "missing glyphs",
+                    "render": result.to_dict(),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+        )
+        return 1
     print(json.dumps({"status": "pass", "render": result.to_dict()}, ensure_ascii=False, sort_keys=True))
     return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Report font coverage, fallback chain and optional pinned fonts."""
+    try:
+        font_set = load_font_set(
+            args.font,
+            size=args.font_size,
+            allow_non_mono=args.allow_non_mono,
+            font_dir=args.font_dir,
+            prefer_color_emoji=args.emoji_style in {"auto", "color"},
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(
+            json.dumps(
+                {"status": "failed", "error": f"{type(exc).__name__}: {exc}"},
+                sort_keys=True,
+            )
+        )
+        return 1
+    rows = font_set.coverage
+    required = list(args.require_category or [])
+    if args.require_unicode:
+        required = list(
+            dict.fromkeys(required + list(fontlib.UNICODE_REQUIRED_CATEGORIES))
+        )
+    missing = fontlib.missing_categories(rows, required)
+    pinned = fontlib.pinned_status()
+    pinned_problems = [
+        name
+        for name, entry in pinned.items()
+        if entry.get("exists")
+        and entry.get("expected_sha256")
+        and not entry.get("sha256_ok", entry.get("actual_sha256") == entry.get("expected_sha256"))
+    ]
+    report = {
+        "schema": "tui-capture/doctor/v1",
+        "status": "pass" if not missing and not pinned_problems else "incomplete",
+        "primary": {
+            "family": font_set.family,
+            "path": str(font_set.regular_path),
+            "size": font_set.size,
+            "cell_width": font_set.cell_width,
+            "cell_height": font_set.cell_height,
+            "monospace": True,
+            "sha256": font_set.sha256,
+        },
+        "fallback_chain": [face.to_dict() for face in font_set.faces],
+        "coverage": fontlib.coverage_dict(rows),
+        "required_categories": required,
+        "missing_categories": missing,
+        "missing_chars": {
+            row.category: list(row.missing)
+            for row in rows
+            if not row.ok
+        },
+        "pinned_fonts": pinned,
+        "pinned_problems": pinned_problems,
+        "cache_metadata": fontlib.cache_metadata(),
+        "notes": list(font_set.notes),
+        "limitations": [
+            "Coverage is cmap/glyph-name based; a .notdef box is not accepted as coverage.",
+            "Color emoji are downscaled from a bitmap strike and are host-font dependent.",
+            "Regional-indicator flags may occupy separate cells because pyte reports them that way.",
+        ],
+    }
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "pass" else 1
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -1260,6 +1424,10 @@ def build_parser() -> argparse.ArgumentParser:
     cap.add_argument("--caption-text", action="append", default=[])
     cap.add_argument("--require-text", action="append", default=[])
     cap.add_argument("--require-glyph-coverage", action="store_true")
+    cap.add_argument("--require-unicode", action="store_true")
+    cap.add_argument("--require-category", action="append", default=[])
+    cap.add_argument("--emoji-style", choices=["auto", "color", "mono"], default="auto")
+    cap.add_argument("--font-dir", default=None)
     cap.add_argument("--allow-url-host", action="append", default=[])
     cap.add_argument("--redact", action="append", default=[])
     cap.add_argument("--manifest", default=None)
@@ -1284,11 +1452,26 @@ def build_parser() -> argparse.ArgumentParser:
     ren.add_argument("--fixture-id", default=None)
     ren.add_argument("--screen", default=None)
     ren.add_argument("--caption", action="store_true")
+    ren.add_argument("--require-unicode", action="store_true")
+    ren.add_argument("--emoji-style", choices=["auto", "color", "mono"], default="auto")
+    ren.add_argument("--font-dir", default=None)
 
     val = sub.add_parser("validate", help="validate a cells.json or a manifest")
     val.add_argument("--cells", default=None)
     val.add_argument("--manifest", default=None)
     val.add_argument("--check-files", action="store_true")
+
+    doc = sub.add_parser(
+        "doctor",
+        help="report font coverage, fallback chain and pinned font status",
+    )
+    doc.add_argument("--font", default=None)
+    doc.add_argument("--font-size", type=int, default=15)
+    doc.add_argument("--allow-non-mono", action="store_true")
+    doc.add_argument("--font-dir", default=None)
+    doc.add_argument("--emoji-style", choices=["auto", "color", "mono"], default="auto")
+    doc.add_argument("--require-unicode", action="store_true")
+    doc.add_argument("--require-category", action="append", default=[])
 
     has = sub.add_parser("hash", help="sha256 files")
     has.add_argument("paths", nargs="+")
@@ -1335,6 +1518,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return cmd_render(args)
         if args.command == "validate":
             return cmd_validate(args)
+        if args.command == "doctor":
+            return cmd_doctor(args)
         if args.command == "hash":
             return cmd_hash(args)
         if args.command == "matrix":
@@ -1353,9 +1538,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # Rendering can fail after some artifacts have been written (for
         # example an unknown ANSI colour).  Do not leave a partial, misleading
         # screenshot directory behind.
-        capture_dir = Path(args.out).expanduser() / safe_component(args.label)
-        if not (capture_dir / "FAILED.json").exists():
-            shutil.rmtree(capture_dir, ignore_errors=True)
+        out_dir = getattr(args, "out", None)
+        label = getattr(args, "label", None)
+        if out_dir and label:
+            capture_dir = Path(out_dir).expanduser() / safe_component(label)
+            if not (capture_dir / "FAILED.json").exists():
+                shutil.rmtree(capture_dir, ignore_errors=True)
         print(
             json.dumps(
                 {"status": "failed", "error": f"{type(exc).__name__}: {exc}"},

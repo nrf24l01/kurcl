@@ -326,10 +326,29 @@ line of defence, not a licence to display secrets.
 - The renderer uses an unpatched monospace font, JetBrains Mono Regular at
   15 px by default. Font family, file paths and SHA-256 are recorded. No Nerd
   Font or patched glyph is required.
-- Missing glyphs are recorded per capture. This host has no CJK font, so `界`
-  is reported as missing. Use `--font` with a font that covers the fixture text,
-  or keep fixtures to covered scripts; `--require-glyph-coverage` turns a
-  missing glyph into a hard failure.
+- **Per-cell fallback.** Any character the primary face does not cover is drawn
+  with the first font whose cmap actually contains it (and whose glyph name is
+  not `.notdef`). Coverage is never inferred from painted pixels, so a tofu box
+  is not mistaken for a real glyph. The fallback chain is recorded in the
+  manifest (`fonts.fallback_chain`) with each face's SHA-256.
+- **Optional pinned Unicode fonts.** `scripts/tui-capture-fonts` fetches Noto
+  Sans CJK SC and Noto Color Emoji into a private cache
+  (`/tmp/opencode/tui-capture-fonts` by default). They are data files, never
+  installed system-wide, never executable, and only used when their SHA-256
+  matches the pin. Upstream URL, revision, license, expected/actual SHA-256 and
+  byte size are recorded in the cache `metadata.json` and in every capture
+  manifest. See `docs/redesign/FONTS.md`.
+- **Unicode gate.** `--require-unicode` (and `--require-category`) makes a
+  capture fail if any required category — ASCII, box drawing, block elements,
+  arrows, geometric shapes, CJK, emoji, combining marks — or any glyph actually
+  present in the captured text is uncovered. A failing capture writes only
+  `FAILED.json` and does not claim visual Unicode completeness.
+- `tui-capture doctor --require-unicode` reports coverage, the fallback chain
+  and pinned-font verification. It exits non-zero when a required category is
+  missing.
+- Color emoji are rasterised from the font's bitmap strike and downscaled into
+  the cell box; regional-indicator flags may occupy two cells because pyte
+  reports each regional indicator as width 2.
 - pyte 0.8.2 handles SGR, 256-color, truecolor, wide characters, combining
   marks and cursor movement. The tool implements 47/1047/1049 alternate-screen
   save/restore and filters xterm modifyOtherKeys `CSI > …` sequences that pyte
@@ -374,7 +393,7 @@ Ready now:
 - fixture-contract guard: unknown fixture IDs, screens a fixture does not
   define, and conflicting `KURCL_FIXTURE_*` overrides are hard errors;
 - `smoke-fixtures` readiness command for the root worker's binary;
-- 59 Python unit/integration tests, including a real Bubble Tea v2 selftest
+- 70 Python unit/integration tests, including a real Bubble Tea v2 selftest
   process;
 - toolchain selftest evidence clearly labelled as **not** redesign UI evidence.
 

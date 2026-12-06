@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Fetch the optional pinned Unicode fonts into a private cache.
+
+These are data files (fonts), not executables. They are never installed
+system-wide, never require root, and are only used by the capture renderer when
+their SHA-256 matches the pin in `scripts/tui_capture/fonts.py`.
+
+Usage:
+    /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts
+    /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts --check
+    /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts --cache DIR
+
+Exit codes: 0 all pinned assets present and verified, 1 missing/mismatched.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from tui_capture import fonts as fontlib  # noqa: E402
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download(url: str, dest: Path, expected_sha256: str, expected_bytes: int) -> dict:
+    request = urllib.request.Request(url, headers={"User-Agent": "kurcl-tui-capture/1"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        data = response.read()
+    actual = sha256_bytes(data)
+    if actual != expected_sha256:
+        raise ValueError(
+            f"sha256 mismatch for {url}: got {actual}, expected {expected_sha256}"
+        )
+    if len(data) != expected_bytes:
+        raise ValueError(
+            f"size mismatch for {url}: got {len(data)}, expected {expected_bytes}"
+        )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, dest)
+    return {"bytes": len(data), "sha256": actual}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", default=None, help="private cache directory")
+    parser.add_argument("--check", action="store_true", help="verify without downloading")
+    parser.add_argument(
+        "--allow-network",
+        action="store_true",
+        default=True,
+        help="permit the pinned downloads (default)",
+    )
+    args = parser.parse_args(argv)
+
+    cache = Path(args.cache).expanduser() if args.cache else fontlib.font_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    report: dict = {
+        "schema": "tui-capture/font-cache/v1",
+        "cache": str(cache),
+        "data_only": True,
+        "installed_system_wide": False,
+        "generated_at": datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z"),
+        "fonts": {},
+        "licenses": {},
+        "status": "pass",
+    }
+
+    for name, meta in fontlib.PINNED_FONTS.items():
+        dest = cache / name
+        entry = {
+            "url": meta["url"],
+            "upstream": meta["upstream"],
+            "revision": meta["revision"],
+            "license": meta["license"],
+            "license_url": meta["license_url"],
+            "expected_sha256": meta["sha256"],
+            "expected_bytes": int(meta["bytes"]),
+            "data_only": True,
+        }
+        if dest.is_file() and sha256_file(dest) == meta["sha256"]:
+            entry.update(
+                {"present": True, "verified": True, "sha256": meta["sha256"]}
+            )
+        elif args.check:
+            entry.update({"present": dest.is_file(), "verified": False})
+            report["status"] = "incomplete"
+        else:
+            try:
+                fetched = download(
+                    meta["url"], dest, meta["sha256"], int(meta["bytes"])
+                )
+                entry.update({"present": True, "verified": True, **fetched})
+            except Exception as exc:  # network, TLS, mismatch
+                entry.update(
+                    {"present": dest.is_file(), "verified": False, "error": str(exc)}
+                )
+                report["status"] = "failed"
+        report["fonts"][name] = entry
+
+    for name, meta in fontlib.PINNED_LICENSES.items():
+        dest = cache / "licenses" / name
+        entry = {
+            "url": meta["url"],
+            "revision": meta["revision"],
+            "expected_sha256": meta["sha256"],
+        }
+        if dest.is_file() and sha256_file(dest) == meta["sha256"]:
+            entry.update({"present": True, "verified": True})
+        elif args.check:
+            entry.update({"present": dest.is_file(), "verified": False})
+            report["status"] = "incomplete"
+        else:
+            try:
+                request = urllib.request.Request(
+                    meta["url"], headers={"User-Agent": "kurcl-tui-capture/1"}
+                )
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    data = response.read()
+                if sha256_bytes(data) != meta["sha256"]:
+                    raise ValueError("license sha256 mismatch")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+                entry.update({"present": True, "verified": True})
+            except Exception as exc:
+                entry.update(
+                    {"present": dest.is_file(), "verified": False, "error": str(exc)}
+                )
+                report["status"] = "failed"
+        report["licenses"][name] = entry
+
+    metadata = cache / "metadata.json"
+    metadata.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

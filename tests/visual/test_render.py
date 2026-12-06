@@ -105,17 +105,19 @@ def test_invalid_grid_is_refused(tmp_path: Path, font_set) -> None:
 
 
 def test_missing_glyph_is_reported(tmp_path: Path, font_set) -> None:
-    if font_set.has_glyph("界"):
-        pytest.skip("installed font covers CJK; missing-glyph check not applicable")
-    grid = make_grid("界".encode("utf-8"))
+    # A private-use codepoint that no bundled font covers, so the check always
+    # exercises the real missing-glyph path.
+    char = "\U0010FFFD"
+    assert not font_set.has_glyph(char)
+    grid = make_grid(char.encode("utf-8"))
     result = render_both(
         grid,
-        png_path=tmp_path / "cjk.png",
+        png_path=tmp_path / "missing.png",
         svg_path=None,
         font_set=font_set,
         palette=get_palette("dark"),
     )
-    assert "界" in result.missing_glyphs
+    assert char in result.missing_glyphs
 
 
 def test_light_and_no_color_palettes(tmp_path: Path, font_set) -> None:
