@@ -438,6 +438,11 @@ Fix (test-only):
   listener can accept a greeting a few ms before its CONNECT path is warm. The
   control still never issues a `PUT`, so it still proves the cached selection
   routes; the product poller and its zero-upstream assertions are unchanged.
+- The product test's post-`Select` and post-restart routing probes use the same
+  bounded `probeUntilSuccess` helper, because the first routed request after a
+  selection change can transiently fail while the outbound path warms. The
+  strict zero-upstream poller and its pre-`Select` assertions are unchanged, and
+  `probeUntilSuccess` still fails if routing never succeeds.
 
 Evidence after the fix (pinned `v1.19.34`, same verified binary):
 

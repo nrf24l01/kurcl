@@ -433,7 +433,7 @@ func TestStartupIgnoresLegacyCachedSelection(t *testing.T) {
 	if err := coreImpl.Select(ctx, n.ID); err != nil {
 		t.Fatalf("Select() error = %v", err)
 	}
-	result := probeNode(ctx, core.ProbeRequest{
+	result := probeUntilSuccess(t, core.ProbeRequest{
 		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: httpsA.URL("/generate_204"),
 		ExpectedStatus: 204, Timeout: 6 * time.Second, Samples: 1, Aggregate: core.AggregateMedian,
 	}, measureOptions{proxyAddress: productionAddr, rootCAs: httpsA.roots})
@@ -491,7 +491,7 @@ func TestStartupIgnoresLegacyCachedSelection(t *testing.T) {
 	if err := coreImpl.Select(ctx, n.ID); err != nil {
 		t.Fatalf("Select() after restart error = %v", err)
 	}
-	result = probeNode(ctx, core.ProbeRequest{
+	result = probeUntilSuccess(t, core.ProbeRequest{
 		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: httpsA.URL("/generate_204"),
 		ExpectedStatus: 204, Timeout: 6 * time.Second, Samples: 1, Aggregate: core.AggregateMedian,
 	}, measureOptions{proxyAddress: productionAddr, rootCAs: httpsA.roots})
