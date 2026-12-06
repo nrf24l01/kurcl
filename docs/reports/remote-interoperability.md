@@ -6,6 +6,11 @@ Pinned core: `Mihomo Meta v1.19.34 linux amd64 with go1.26.11`
 (binary verified before use; only the pinned `/tmp/opencode` binary was used,
 never the system `v1.19.3`).
 
+**Status: superseded by the Hysteria2 pin fix.** The sections below describe
+the pre-fix diagnostics (when `pinSHA256` was rejected). `pinSHA256` is now a
+typed, normalized certificate pin rendered as Mihomo `fingerprint`; see the
+follow-up at the end and `docs/reports/hysteria2-fix.md`.
+
 Scope: **diagnostics only**. No product code, parser, adapter, supervisor, or
 service configuration was changed; nothing was committed. The existing user
 daemon/service was not touched. All probes ran through an isolated in-process
