@@ -1,0 +1,899 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="884" viewBox="0 0 1080 884" role="img">
+<title>F01 frame</title>
+<desc>Rendered from recorded terminal cells by tui-capture; not a mockup.</desc>
+<rect x="0" y="0" width="1080" height="884" fill="#11151c"/>
+<text x="0" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="9" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="18" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="27" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="45" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="54" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="63" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">X</text>
+<text x="72" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="81" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">U</text>
+<text x="90" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="99" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="117" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">-</text>
+<text x="135" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="144" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="153" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="162" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="171" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">C</text>
+<text x="180" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="189" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="198" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="207" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="225" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="234" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="243" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="252" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="261" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">-</text>
+<text x="270" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="279" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="288" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="297" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="315" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">-</text>
+<text x="333" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="342" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="351" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="369" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="378" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="387" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="396" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">D</text>
+<text x="405" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">U</text>
+<text x="414" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">C</text>
+<text x="423" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="441" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">U</text>
+<text x="450" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="0" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">f</text>
+<text x="9" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="18" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">x</text>
+<text x="27" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="36" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="45" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="54" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="72" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="81" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="90" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="117" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="126" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">h</text>
+<text x="135" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="144" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">m</text>
+<text x="153" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="171" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="180" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="189" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="198" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">k</text>
+<text x="225" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="234" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">l</text>
+<text x="243" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="252" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="261" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">k</text>
+<text x="279" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="288" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="297" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="306" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">6</text>
+<text x="315" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">-</text>
+<text x="324" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="333" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="342" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">-</text>
+<text x="351" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="360" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="369" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="378" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="387" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="396" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">:</text>
+<text x="405" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="414" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="423" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">:</text>
+<text x="432" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="441" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="450" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">Z</text>
+<text x="0" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="9" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="18" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="27" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="36" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="45" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="54" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="63" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="72" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="81" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="90" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="99" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="108" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="117" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="126" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="135" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="144" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="153" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="162" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="171" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="180" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="189" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="198" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="207" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="216" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="225" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="234" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="243" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="252" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="261" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="270" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="279" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="288" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="297" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="306" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="315" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="324" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="333" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="342" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="351" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="360" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="369" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="378" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="387" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="396" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="405" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="414" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="423" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="432" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="441" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="450" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="459" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="468" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="477" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="486" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="495" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="504" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="513" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="522" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="531" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="540" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="549" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="558" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="567" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="576" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="585" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="594" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="603" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="612" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="621" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="630" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="639" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="648" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="657" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="666" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="675" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="684" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="693" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="702" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="711" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="720" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="729" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="738" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="747" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="756" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="765" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="774" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="783" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="792" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="801" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="810" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="819" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="828" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="837" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="846" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="855" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="864" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="873" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="882" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="891" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="900" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="909" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="918" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="927" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="936" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="945" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="954" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="963" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="972" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="981" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="990" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="999" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1008" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1017" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1026" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1035" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1044" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1053" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1062" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1071" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="18" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="36" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="45" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">v</text>
+<text x="54" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="63" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="72" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">v</text>
+<text x="81" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="90" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="99" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">w</text>
+<text x="126" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">[</text>
+<text x="144" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">2</text>
+<text x="162" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">N</text>
+<text x="171" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">o</text>
+<text x="180" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">d</text>
+<text x="189" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">e</text>
+<text x="198" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">s</text>
+<text x="216" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">]</text>
+<text x="243" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">3</text>
+<text x="261" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="270" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="279" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">g</text>
+<text x="288" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="333" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">4</text>
+<text x="351" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="360" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="369" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="378" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">m</text>
+<text x="423" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="432" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="441" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">C</text>
+<text x="459" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="468" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">K</text>
+<text x="495" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="504" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="513" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="522" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">X</text>
+<text x="531" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">Y</text>
+<text x="549" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="558" y="79" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15">K</text>
+<text x="0" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="9" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="18" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="27" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="36" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="45" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="54" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="63" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="72" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="81" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="90" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="99" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="108" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="117" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="126" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="135" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="144" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="153" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="162" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="171" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="180" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="189" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="198" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="207" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="216" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="225" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="234" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="243" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="252" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="261" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="270" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="279" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="288" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="297" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="306" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="315" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="324" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="333" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="342" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="351" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="360" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="369" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="378" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="387" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="396" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="405" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="414" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="423" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="432" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="441" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="450" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="459" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="468" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="477" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="486" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="495" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="504" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="513" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="522" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="531" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="540" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="549" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="558" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="567" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="576" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="585" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="594" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="603" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="612" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="621" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="630" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="639" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="648" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="657" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="666" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="675" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="684" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="693" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="702" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="711" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="720" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="729" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="738" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="747" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="756" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="765" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="774" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="783" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="792" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="801" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="810" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="819" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="828" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="837" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="846" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="855" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="864" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="873" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="882" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="891" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="900" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="909" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="918" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="927" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="936" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="945" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="954" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="963" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="972" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="981" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="990" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="999" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1008" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1017" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1026" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1035" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1044" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1053" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1062" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1071" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="0" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="9" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="18" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="27" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="36" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="54" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">(</text>
+<text x="63" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">5</text>
+<text x="72" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">)</text>
+<text x="108" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">f</text>
+<text x="117" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="126" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="135" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="144" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="162" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="171" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="180" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">5</text>
+<text x="216" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="225" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="234" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="243" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="252" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="261" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="270" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="288" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">0</text>
+<text x="27" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="36" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="45" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">M</text>
+<text x="54" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="216" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="225" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="234" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="243" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="252" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="261" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">C</text>
+<text x="270" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="279" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="351" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="360" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="369" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="378" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="387" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="450" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="459" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="468" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="477" y="142" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15">G</text>
+<rect x="0" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="9" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="9" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">›</text>
+<rect x="18" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="27" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="27" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">F</text>
+<rect x="36" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="36" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">i</text>
+<rect x="45" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="45" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">n</text>
+<rect x="54" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="54" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">l</text>
+<rect x="63" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="63" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">a</text>
+<rect x="72" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="72" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">n</text>
+<rect x="81" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="81" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">d</text>
+<rect x="90" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="99" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="99" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">3</text>
+<rect x="108" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="117" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="117" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">·</text>
+<rect x="126" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="135" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="135" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">m</text>
+<rect x="144" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="144" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">a</text>
+<rect x="153" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="153" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">i</text>
+<rect x="162" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="162" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">n</text>
+<rect x="171" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="180" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="189" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="198" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="207" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="216" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="216" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">V</text>
+<rect x="225" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="225" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">L</text>
+<rect x="234" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="234" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">E</text>
+<rect x="243" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="243" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">S</text>
+<rect x="252" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="252" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">S</text>
+<rect x="261" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="261" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">/</text>
+<rect x="270" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="270" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">X</text>
+<rect x="279" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="279" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">H</text>
+<rect x="288" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="288" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">T</text>
+<rect x="297" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="297" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">T</text>
+<rect x="306" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="306" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">P</text>
+<rect x="315" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="324" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="333" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="342" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="351" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="351" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">H</text>
+<rect x="360" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="360" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">E</text>
+<rect x="369" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="369" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">A</text>
+<rect x="378" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="378" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">L</text>
+<rect x="387" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="387" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">T</text>
+<rect x="396" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="396" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">H</text>
+<rect x="405" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="405" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">Y</text>
+<rect x="414" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="423" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="432" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="441" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="450" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="450" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">2</text>
+<rect x="459" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="459" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">4</text>
+<rect x="468" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="477" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="477" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">m</text>
+<rect x="486" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="486" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" font-weight="bold">s</text>
+<rect x="495" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="504" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="513" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="522" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="531" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="540" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="549" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="558" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="567" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="576" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="585" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="594" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="603" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="612" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="621" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="630" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="639" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="648" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="657" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="666" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="675" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="684" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="693" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="702" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="711" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="720" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="729" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="738" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="747" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="756" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="765" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="774" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="783" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="792" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="801" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="810" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="819" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="828" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="837" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="846" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="855" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="864" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="873" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="882" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="891" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="900" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="909" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="918" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="927" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="936" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="945" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="954" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="963" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="972" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="981" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="990" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="999" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1008" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1017" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1026" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1035" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1044" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1053" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1062" y="147" width="9" height="21" fill="#1b2330"/>
+<rect x="1071" y="147" width="9" height="21" fill="#1b2330"/>
+<text x="27" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="36" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="45" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="54" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">h</text>
+<text x="63" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="72" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="81" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">l</text>
+<text x="90" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="99" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="108" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="117" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="135" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="216" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="225" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">Y</text>
+<text x="234" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="351" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="360" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="369" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="378" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="387" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="396" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="405" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">Y</text>
+<text x="450" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">4</text>
+<text x="459" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="477" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">m</text>
+<text x="486" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="27" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="36" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">w</text>
+<text x="45" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="54" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="63" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="72" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="90" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">3</text>
+<text x="216" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">V</text>
+<text x="225" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="234" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="243" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="252" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="261" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="270" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">X</text>
+<text x="279" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="288" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="297" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="306" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="351" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">D</text>
+<text x="360" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="369" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">G</text>
+<text x="378" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="387" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="396" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">D</text>
+<text x="405" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="414" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">D</text>
+<text x="450" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">6</text>
+<text x="459" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">8</text>
+<text x="477" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">m</text>
+<text x="486" y="205" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="27" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="36" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="45" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="54" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">l</text>
+<text x="63" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="72" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="81" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="99" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="216" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">V</text>
+<text x="225" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="234" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="243" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="252" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="261" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="270" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">X</text>
+<text x="279" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="288" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="297" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="306" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="351" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="360" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">N</text>
+<text x="369" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">C</text>
+<text x="378" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">O</text>
+<text x="387" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">M</text>
+<text x="396" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">P</text>
+<text x="405" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="414" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="450" y="226" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">—</text>
+<text x="27" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">G</text>
+<text x="36" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="45" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="54" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">m</text>
+<text x="63" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="72" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="81" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">y</text>
+<text x="99" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="216" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">H</text>
+<text x="225" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">Y</text>
+<text x="234" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">2</text>
+<text x="351" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="360" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">A</text>
+<text x="369" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="378" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">L</text>
+<text x="387" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="396" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">D</text>
+<text x="450" y="247" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15">—</text>
+<text x="18" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">U</text>
+<text x="27" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="36" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="45" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="54" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="63" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="72" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="81" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">:</text>
+<text x="99" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">λ</text>
+<text x="117" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">✓</text>
+<text x="135" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">→</text>
+<text x="153" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="180" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">w</text>
+<text x="189" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="198" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="207" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="216" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">:</text>
+<text x="234" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">界</text>
+<text x="261" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">(</text>
+<text x="270" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">f</text>
+<text x="279" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="288" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="297" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="315" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="324" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="333" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">v</text>
+<text x="342" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="351" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="360" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="369" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">g</text>
+<text x="378" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="396" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="405" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="414" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">p</text>
+<text x="423" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="432" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="441" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="450" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="459" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="477" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="486" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="495" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">p</text>
+<text x="504" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="513" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="522" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="531" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="540" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="549" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">l</text>
+<text x="558" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">y</text>
+<text x="567" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">)</text>
+<text x="0" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="9" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="18" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="27" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="36" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="45" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="54" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="63" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="72" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="81" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="90" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="99" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="108" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="117" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="126" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="135" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="144" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="153" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="162" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="171" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="180" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="189" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="198" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="207" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="216" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="225" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="234" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="243" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="252" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="261" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="270" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="279" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="288" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="297" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="306" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="315" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="324" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="333" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="342" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="351" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="360" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="369" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="378" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="387" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="396" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="405" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="414" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="423" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="432" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="441" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="450" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="459" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="468" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="477" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="486" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="495" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="504" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="513" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="522" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="531" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="540" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="549" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="558" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="567" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="576" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="585" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="594" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="603" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="612" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="621" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="630" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="639" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="648" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="657" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="666" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="675" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="684" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="693" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="702" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="711" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="720" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="729" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="738" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="747" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="756" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="765" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="774" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="783" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="792" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="801" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="810" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="819" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="828" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="837" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="846" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="855" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="864" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="873" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="882" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="891" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="900" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="909" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="918" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="927" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="936" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="945" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="954" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="963" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="972" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="981" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="990" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="999" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1008" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1017" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1026" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1035" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1044" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1053" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1062" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="1071" y="793" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">─</text>
+<text x="0" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="9" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="18" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">S</text>
+<text x="27" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="45" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">F</text>
+<text x="54" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">I</text>
+<text x="63" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">X</text>
+<text x="72" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">T</text>
+<text x="81" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">U</text>
+<text x="90" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">R</text>
+<text x="99" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">E</text>
+<text x="126" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">·</text>
+<text x="153" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="162" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="171" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">d</text>
+<text x="180" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="189" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="216" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">·</text>
+<text x="243" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">f</text>
+<text x="252" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="261" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="270" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="279" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="297" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">1</text>
+<text x="306" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="315" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">5</text>
+<text x="0" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="18" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">r</text>
+<text x="27" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">e</text>
+<text x="36" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">p</text>
+<text x="45" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="54" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="63" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">n</text>
+<text x="72" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="99" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<text x="108" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">a</text>
+<text x="117" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">b</text>
+<text x="126" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="135" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">j</text>
+<text x="144" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">/</text>
+<text x="153" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">k</text>
+<text x="171" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">f</text>
+<text x="180" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">o</text>
+<text x="189" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">c</text>
+<text x="198" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="207" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">s</text>
+<text x="234" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">q</text>
+<text x="252" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">q</text>
+<text x="261" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">u</text>
+<text x="270" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
+<text x="279" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
+<rect x="0" y="840" width="1080" height="44" fill="#11151c"/>
+<text x="9" y="855" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">TEST FIXTURE F01 · nodes · frame · 120x40 · dark</text>
+<text x="9" y="873" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">label: nodes-120x40-dark · rendered from recorded terminal cells, not a mockup</text>
+</svg>

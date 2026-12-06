@@ -1,0 +1,20 @@
+[?2026$p[?2027$p[>4m[?1049h[?25l[?5W[?2004h]2;Kurcl capture selftest[>4;2m[>1u[?u[H[2JTEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture F01  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────
+[38;2;129;183;255;1m[ 1 Overview ][38;2;148;163;184;22m  2 Nodes    3 Logs    4 Form  [m  [38;2;105;217;165mRPC OK[m  [38;2;105;217;165mPROXY OK[m
+────────────────────────────────────────────────────────────────────────────────
+
+Connection
+  [38;2;105;217;165;1mCONNECTED[m  [38;2;148;163;184mactive node: Finland 3 · main[m
+  latency 24 ms   SOCKS5 127.0.0.1:1080   uptime 18m 42s
+
+Pool
+12 healthy   2 degraded   3 failed   1 incompatible
+  18 nodes from 2 subscriptions   sticky-lowest-latency
+
+Checks
+  VPN connect   PASS   24 ms
+  Fallback      NOT NEEDED
+  Ping median   24 ms[4B────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  overview  ·  focus 1/5
+r repaint  tab/j/k focus  q quit[>4m[<1u[?1049l[?25h[?2004l]2;[c

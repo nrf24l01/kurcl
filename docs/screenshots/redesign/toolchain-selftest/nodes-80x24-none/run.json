@@ -1,0 +1,169 @@
+{
+  "captures": [
+    "nodes-80x24-none/01-frame"
+  ],
+  "command": [
+    "$TMP/tui-capture-build/bubbletea_selftest"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "651fc9c4df9a09cb1b85cd8ecbcba725bdbceb5434235dc3bbe996ab807617c6"
+    ],
+    "quiet_ms": 300,
+    "sha256": "e65edc57e0018948ef0ffb90e8fd9c621887f48acd487088b06584cffc09a6a5",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F01",
+    "KURCL_FIXTURE_SCENARIO": "F01",
+    "KURCL_FIXTURE_SCREEN": "nodes",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "none",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "NO_COLOR": "1",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_id": "F01",
+  "font": {
+    "ascent": 16,
+    "cell_height": 21,
+    "cell_width": 9,
+    "descent": 5,
+    "family": "JetBrains Mono",
+    "files": {
+      "bold": "[REDACTED:long_base64]-Bold.ttf",
+      "bold_italic": "[REDACTED:long_base64]-BoldItalic.ttf",
+      "italic": "[REDACTED:long_base64]-Italic.ttf",
+      "regular": "[REDACTED:long_base64]-Regular.ttf"
+    },
+    "glyph_coverage": {
+      "cjk_sample": false,
+      "cmap_codepoints": 1363,
+      "emoji_sample": false
+    },
+    "sha256": {
+      "bold": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+      "bold_italic": "4039d5ce0ed225bf9c8b2c8c6436290ae2f356b7e90d70fa666227238324aa3b",
+      "italic": "9d0a1f7a708e6af183f1193b7e81d40da294f5c67682c085d8401c60aac8ded4",
+      "regular": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"
+    },
+    "size": 15
+  },
+  "id": "nodes-80x24-none",
+  "label": "nodes-80x24-none",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F01",
+  "screen": "nodes",
+  "script": {
+    "source": "default",
+    "steps": [
+      {
+        "action": "wait_stable",
+        "interval_ms": 100,
+        "min_wait_ms": 0,
+        "quiet_ms": 300,
+        "stable_frames": 2,
+        "timeout_ms": 20000
+      },
+      {
+        "action": "screenshot",
+        "name": "frame"
+      },
+      {
+        "action": "quit"
+      },
+      {
+        "action": "wait_exit",
+        "timeout_ms": 10000
+      }
+    ]
+  },
+  "session_ansi": {
+    "bytes": 1219,
+    "path": "nodes-80x24-none/session.ansi",
+    "sha256": "eb4e8a135311a040c77451ebdc6d3021e3df67724e3cd53a278a07019681c86a"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": null,
+    "columns": 80,
+    "no_color": true,
+    "rows": 24,
+    "term": "xterm-256color"
+  },
+  "theme": "none"
+}

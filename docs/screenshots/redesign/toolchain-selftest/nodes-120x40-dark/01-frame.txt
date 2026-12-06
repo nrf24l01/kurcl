@@ -1,0 +1,40 @@
+TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture F01  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  1 Overview  [ 2 Nodes ]  3 Logs    4 Form    RPC OK  PROXY OK
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (5)   focus 1/5   counter 0
+   NAME                 PROTOCOL       STATE      PING
+ › Finland 3 · main     VLESS/XHTTP    HEALTHY    24 ms
+   Netherlands 1        HY2            HEALTHY    41 ms
+   Sweden 3             VLESS/XHTTP    DEGRADED   68 ms
+   Finland 2            VLESS/XHTTP    INCOMPAT   —
+   Germany 2            HY2            FAILED     —
+  Unicode: λ ✓ → ─  wide: 界 (font coverage reported separately)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  nodes  ·  focus 1/5
+r repaint  tab/j/k focus  q quit

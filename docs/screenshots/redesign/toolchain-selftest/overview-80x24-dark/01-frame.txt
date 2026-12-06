@@ -1,0 +1,24 @@
+TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture F01  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────
+[ 1 Overview ]  2 Nodes    3 Logs    4 Form    RPC OK  PROXY OK
+────────────────────────────────────────────────────────────────────────────────
+
+Connection
+  CONNECTED  active node: Finland 3 · main
+  latency 24 ms   SOCKS5 127.0.0.1:1080   uptime 18m 42s
+
+Pool
+  12 healthy   2 degraded   3 failed   1 incompatible
+  18 nodes from 2 subscriptions   sticky-lowest-latency
+
+Checks
+  VPN connect   PASS   24 ms
+  Fallback      NOT NEEDED
+  Ping median   24 ms
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  overview  ·  focus 1/5
+r repaint  tab/j/k focus  q quit

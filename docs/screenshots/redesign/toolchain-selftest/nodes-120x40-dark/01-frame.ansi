@@ -1,0 +1,15 @@
+[?2026$p[?2027$p[>4m[?1049h[?25l[?5W[?2004h]2;Kurcl capture selftest[>4;2m[>1u[?u[H[2JTEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture F01  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;2;148;163;184m  1 Overview  [38;2;129;183;255;1m[ 2 Nodes ][38;2;148;163;184;22m  3 Logs    4 Form  [m  [38;2;105;217;165mRPC OK[m  [38;2;105;217;165mPROXY OK[m
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (5)   focus 1/5   counter 0
+[38;2;148;163;184m   NAME[17X[7;25HPROTOCOL       STATE      PING[K[m
+[38;2;226;232;240;48;2;27;35;48;1m › Finland 3 · main     VLESS/XHTTP    HEALTHY    24 ms[K[m
+[4GNetherlands 1        HY2            HEALTHY    41 ms
+[38;2;240;195;107m   Sweden 3[13X[10;25HVLESS/XHTTP    DEGRADED   68 ms[K[m
+[38;2;255;129;139m   Finland 2            VLESS/XHTTP    INCOMPAT   —[K[m
+[38;2;255;129;139m   Germany 2            HY2            FAILED     —[K[?7l[m
+[K  Unicode: λ ✓ → ─  wide: 界 (font coverage reported separately)[?7h[13;65H[38d────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  nodes  ·  focus 1/5
+r repaint  tab/j/k focus  q quit
