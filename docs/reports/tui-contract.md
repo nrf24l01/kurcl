@@ -99,12 +99,20 @@ type Stream[T any] interface {
 - `TestNodes` and `RefreshSubscriptions` emit real `Progress.completed/total`
   counters. The TUI renders these numbers, never a timer or synthetic bar. A
   final `done=true` event is expected. `io.EOF` is a clean end.
-- `TestEvent.result` updates node detail and the node table. Aggregate node
-  health is derived only from `vpn_connect` and `fallback_connect`, matching the
-  daemon precedence (primary success -> HEALTHY, fallback-only -> DEGRADED,
-  primary failure -> UNHEALTHY). `ping` updates latency only and must never
-  overwrite aggregate connectivity health. In-progress results never overwrite
-  the last completed health state.
+- `TestEvent.result` updates node detail and the node table. `ping` updates
+  latency only and must never overwrite aggregate connectivity health.
+  In-progress results never overwrite the last completed health state.
+- **Connectivity event aggregate-vs-per-check ambiguity:** `node.proto` describes
+  connectivity results as per-check, but the current daemon emits the aggregate
+  connectivity outcome on **both** `vpn_connect` and `fallback_connect` events.
+  A fallback-only node therefore arrives as `vpn=DEGRADED, fallback=DEGRADED`,
+  not `vpn=UNHEALTHY, fallback=HEALTHY`. The TUI accepts both shapes with this
+  precedence: primary HEALTHY -> HEALTHY; any DEGRADED or fallback HEALTHY ->
+  DEGRADED; primary UNHEALTHY -> UNHEALTHY; both UNKNOWN -> keep the snapshot
+  value. DEGRADED outranks UNHEALTHY so a fallback result that arrives before a
+  primary failure cannot be erased. If the daemon later moves to true per-check
+  events, this remains compatible; Stage 7 should keep progress/fixtures honest
+  about which shape the wire uses.
 - `WatchLogs` uses `LogEntry.sequence` as its cursor. The TUI bounds its local
   buffer to 2000 entries and applies level/source/search filters locally. It
   passes `min_level=UNSPECIFIED`, `source=""`, `follow=true`.

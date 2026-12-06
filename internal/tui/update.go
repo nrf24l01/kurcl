@@ -1609,9 +1609,19 @@ func (m *Model) connectivityFor(id string) *nodeConnectivityState {
 	return st
 }
 
-// recomputeAggregateHealth mirrors the daemon's persisted-health precedence:
-// primary success -> HEALTHY, fallback-only success -> DEGRADED, primary
-// failure -> UNHEALTHY, otherwise UNKNOWN. Ping is deliberately not consulted.
+// recomputeAggregateHealth accepts both event shapes the RPC layer may expose:
+// the current daemon emits the aggregate outcome on both connectivity checks
+// (so a fallback-only node arrives as vpn=DEGRADED, fallback=DEGRADED), while a
+// future per-check stream may emit vpn=UNHEALTHY, fallback=HEALTHY. The
+// precedence below is compatible with both:
+//
+//	primary HEALTHY                         -> HEALTHY
+//	any DEGRADED, or fallback HEALTHY       -> DEGRADED
+//	primary UNHEALTHY                       -> UNHEALTHY
+//	both UNKNOWN                            -> keep snapshot value
+//
+// DEGRADED deliberately outranks UNHEALTHY so a fallback event that arrives
+// before a primary failure cannot be erased. Ping is never consulted.
 func (m *Model) recomputeAggregateHealth(n *kurclv1.NodeSummary, st *nodeConnectivityState) {
 	if st == nil {
 		return
@@ -1620,7 +1630,9 @@ func (m *Model) recomputeAggregateHealth(n *kurclv1.NodeSummary, st *nodeConnect
 	case st.vpn == kurclv1.HealthState_HEALTH_STATE_HEALTHY:
 		n.Health = kurclv1.HealthState_HEALTH_STATE_HEALTHY
 		n.HealthReason = ""
-	case st.fallback == kurclv1.HealthState_HEALTH_STATE_HEALTHY:
+	case st.vpn == kurclv1.HealthState_HEALTH_STATE_DEGRADED ||
+		st.fallback == kurclv1.HealthState_HEALTH_STATE_DEGRADED ||
+		st.fallback == kurclv1.HealthState_HEALTH_STATE_HEALTHY:
 		n.Health = kurclv1.HealthState_HEALTH_STATE_DEGRADED
 		n.HealthReason = st.vpnReason
 	case st.vpn == kurclv1.HealthState_HEALTH_STATE_UNHEALTHY:

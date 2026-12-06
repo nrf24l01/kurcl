@@ -396,3 +396,158 @@ func TestReviewSubscriptionURLNotEchoedInStatusOrLogs(t *testing.T) {
 		}
 	}
 }
+
+// P1-1 residual: the daemon emits the aggregate connectivity outcome on both
+// connectivity checks. A fallback-only node therefore arrives as
+// vpn=DEGRADED, fallback=DEGRADED, not vpn=UNHEALTHY/fallback=HEALTHY.
+func TestReviewRealAggregateDegradedConnectivity(t *testing.T) {
+	at := timestamppb.Now()
+	result := func(check kurclv1.CheckType, state kurclv1.HealthState) *kurclv1.HealthCheckResult {
+		return &kurclv1.HealthCheckResult{NodeId: "n1", Check: check, State: state, At: at}
+	}
+	cases := []struct {
+		name    string
+		results []*kurclv1.HealthCheckResult
+	}{
+		{
+			name: "real vpn degraded, fallback degraded, ping healthy",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+				result(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+				result(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.HealthState_HEALTH_STATE_HEALTHY),
+			},
+		},
+		{
+			name: "ping first, then real degraded pair",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.HealthState_HEALTH_STATE_HEALTHY),
+				result(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+				result(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+			},
+		},
+		{
+			name: "fallback degraded first, then primary failure must not erase degraded",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+				result(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.HealthState_HEALTH_STATE_UNHEALTHY),
+				result(kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.HealthState_HEALTH_STATE_HEALTHY),
+			},
+		},
+		{
+			name: "primary failure first, then fallback degraded",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.HealthState_HEALTH_STATE_UNHEALTHY),
+				result(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+			},
+		},
+		{
+			name: "partial state: only fallback degraded",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+			},
+		},
+		{
+			name: "partial state: only primary degraded",
+			results: []*kurclv1.HealthCheckResult{
+				result(kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, kurclv1.HealthState_HEALTH_STATE_DEGRADED),
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+			for _, r := range tc.results {
+				m.applyHealthResult(r)
+			}
+			if got := m.nodeByID("n1").GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_DEGRADED {
+				t.Fatalf("aggregate health = %v, want DEGRADED", got)
+			}
+		})
+	}
+}
+
+func TestReviewPingOnlyNeverChangesAggregateHealth(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	before := m.nodeByID("n1").GetHealth()
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_PING,
+		State: kurclv1.HealthState_HEALTH_STATE_UNHEALTHY, At: timestamppb.Now(),
+	})
+	if got := m.nodeByID("n1").GetHealth(); got != before {
+		t.Fatalf("ping-only result changed aggregate health %v -> %v", before, got)
+	}
+}
+
+// P1-1 residual via the real TestEvent wire shape: the daemon emits the
+// aggregate outcome on both connectivity checks and real Progress counters.
+func TestReviewRealTestStreamAggregateDegraded(t *testing.T) {
+	orders := []struct {
+		name  string
+		first kurclv1.CheckType
+		next  kurclv1.CheckType
+	}{
+		{name: "vpn then fallback", first: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT, next: kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT},
+		{name: "fallback then vpn", first: kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT, next: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT},
+	}
+	for _, order := range orders {
+		t.Run(order.name, func(t *testing.T) {
+			fake := &fakeClient{snapshotResp: testSnapshot()}
+			m := loadedModel(t, fake)
+			m, _ = press(t, m, keyCode(tea.KeyTab))
+			m, cmd := press(t, m, keyRune('t'))
+			for _, msg := range execCmd(cmd) {
+				next, _ := m.Update(msg)
+				m = next.(Model)
+			}
+			if m.testStream == nil {
+				t.Fatal("expected test stream")
+			}
+			at := timestamppb.Now()
+			send := func(index, total uint32, check kurclv1.CheckType, state kurclv1.HealthState, target string) {
+				t.Helper()
+				ev := &kurclv1.TestEvent{
+					NodeId:   "n1",
+					Check:    check,
+					Progress: &kurclv1.Progress{Completed: index, Total: total},
+					Result: &kurclv1.HealthCheckResult{
+						NodeId: "n1", Check: check, State: state, At: at,
+						StatusCode: 204, Target: target, FailureReason: "",
+					},
+					Done: false,
+				}
+				next, _ := m.Update(testEventMsg{op: m.opID, stream: m.testStream, event: ev})
+				m = next.(Model)
+				if m.opCompleted != index || m.opTotal != total {
+					t.Fatalf("progress = %d/%d, want %d/%d", m.opCompleted, m.opTotal, index, total)
+				}
+				if got := m.nodeByID("n1").GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_DEGRADED {
+					t.Fatalf("health after %s = %v, want DEGRADED", orderLabel(check), got)
+				}
+			}
+			send(1, 3, order.first, kurclv1.HealthState_HEALTH_STATE_DEGRADED, "https://www.gstatic.com/generate_204")
+			send(2, 3, order.next, kurclv1.HealthState_HEALTH_STATE_DEGRADED, "https://cp.cloudflare.com/generate_204")
+			send(3, 3, kurclv1.CheckType_CHECK_TYPE_PING, kurclv1.HealthState_HEALTH_STATE_HEALTHY, "https://www.gstatic.com/generate_204")
+			next, _ := m.Update(testEventMsg{op: m.opID, stream: m.testStream, event: &kurclv1.TestEvent{
+				Progress: &kurclv1.Progress{Completed: 3, Total: 3}, Done: true,
+			}})
+			m = next.(Model)
+			if m.busy {
+				t.Fatal("done event should finish the test")
+			}
+			if got := m.nodeByID("n1").GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_DEGRADED {
+				t.Fatalf("final health = %v, want DEGRADED", got)
+			}
+		})
+	}
+}
+
+func orderLabel(check kurclv1.CheckType) string {
+	switch check {
+	case kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT:
+		return "vpn"
+	case kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT:
+		return "fallback"
+	default:
+		return "ping"
+	}
+}

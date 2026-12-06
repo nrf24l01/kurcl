@@ -154,7 +154,7 @@ progress) are indirect entries.
 
 ## Testing
 
-New tests in `internal/tui` (74 passing):
+New tests in `internal/tui` (77 passing):
 
 - Snapshot populates dashboard/nodes/subs and starts all supported streams.
 - Unsupported traffic/log streams are not started and are visibly reported.
@@ -181,9 +181,12 @@ New tests in `internal/tui` (74 passing):
   results; log buffer bound; pause/follow/level/search; delta-sample traffic
   totals/rates; config load/reload confirmation and failure warnings.
 - Completed health results update cached detail checks; ping results update
-  latency only and never mask aggregate connectivity health; fallback-only
-  success yields DEGRADED; in-progress results do not overwrite completed
-  health; a disconnected status clears active markers.
+  latency only and never mask aggregate connectivity health; the real daemon
+  aggregate `vpn=DEGRADED, fallback=DEGRADED` sequence (both orders, with ping
+  before/after) yields DEGRADED; idealized per-check `vpn=UNHEALTHY,
+  fallback=HEALTHY` and partial connectivity states also yield DEGRADED;
+  in-progress results do not overwrite completed health; a disconnected status
+  clears active markers.
 - A new snapshot generation resets the event cursor and recreates log/traffic
   streams after a daemon restart.
 - Entering Logs renders entries buffered while another view was active.
@@ -213,7 +216,7 @@ All P1 and P2 findings from `docs/reports/stage-6-review.md` are fixed in
 
 | ID | Fix | Regression test |
 |---|---|---|
-| P1-1 | Aggregate health is derived only from `vpn_connect`/`fallback_connect` using the daemon precedence; ping updates latency only. | `TestReviewPingResultDoesNotMaskConnectivityFailure` |
+| P1-1 | Aggregate health is derived only from `vpn_connect`/`fallback_connect`; `DEGRADED` is accepted as a real aggregate state and outranks `UNHEALTHY`, so real daemon `vpn=DEGRADED, fallback=DEGRADED` sequences and fallback-first ordering stay DEGRADED. Ping updates latency only. | `TestReviewPingResultDoesNotMaskConnectivityFailure`, `TestReviewRealAggregateDegradedConnectivity`, `TestReviewRealTestStreamAggregateDegraded`, `TestReviewPingOnlyNeverChangesAggregateHealth` |
 | P1-2 | A same-generation snapshot older than `lastEventSeq` is ignored (state and cursor are not rolled back); changed `snapshot_id` still applies. | `TestReviewSnapshotInFlightDoesNotRevertNewerEventState` |
 | P1-3 | Entering Logs rebuilds the viewport from the bounded buffer and follows to bottom when enabled. | `TestReviewLogsViewShowsBufferedLogsOnSwitch` |
 | P1-4 | C0/C1 controls, ESC/CSI/OSC introducers, DEL, invalid UTF-8 and bidi/zero-width overrides are stripped from all untrusted strings before trusted Lip Gloss styling. Newline/tab are preserved only for log/detail/config. Focused inputs display safely while submitted URLs/URIs keep encoded credentials. | `TestReviewTerminalEscapesAreSanitized`, `TestReviewRPCErrorAndConfigAreSanitized`, `TestReviewTextInputSanitizesControlCharacters`, `TestReviewTextInputSubmissionPreservesEncodedCredentials`, `TestReviewSubscriptionURLNotEchoedInStatusOrLogs` |
@@ -244,7 +247,7 @@ go get charm.land/bubbles/v2/progress@v2.2.2 charm.land/bubbles/v2/textinput@v2.
 go mod verify                    # all modules verified
 gofmt -l internal/tui            # no output
 go vet ./internal/tui            # pass
-go test ./internal/tui -count=1  # ok (74 tests)
+go test ./internal/tui -count=1  # ok (77 tests)
 go test -race ./internal/tui -count=1
                                  # ok
 go build ./internal/tui ./pkg/client ./internal/cli ./cmd/kurctctl
