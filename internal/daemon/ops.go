@@ -30,6 +30,7 @@ func (s *Service) Connect(ctx context.Context) (Status, error) {
 			return
 		}
 		s.setDesired(storage.DesiredConnected)
+		s.setRestartSuppressed(false)
 		s.setState(StateConnecting, "")
 		s.startRound("")
 	})
@@ -133,6 +134,7 @@ func (s *Service) Reconnect(ctx context.Context, nodeID string) (Status, error) 
 		}
 		cancel()
 		s.setDesired(storage.DesiredConnected)
+		s.setRestartSuppressed(false)
 		s.setState(StateConnecting, "")
 		s.startRound(preferred)
 	})
@@ -165,6 +167,7 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 			s.setError(StateCoreError, "fail-closed state could not be verified; stopping core: "+invalidateErr.Error())
 		}
 
+		s.noteManagedStop()
 		stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 		stopErr := s.core.Stop(stopCtx)
 		cancelStop()
@@ -173,11 +176,18 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 			s.setError(StateCoreError, stopErr.Error())
 			return
 		}
+		// The core is now intentionally stopped: no active health target, and no
+		// selected route. Desired connectivity is left unchanged.
+		s.sched.Update(healthcheck.Update{})
 		if restore && s.desiredConnected() {
+			s.setRestartSuppressed(false)
 			s.setState(StateConnecting, "")
 			s.startRound("")
 			return
 		}
+		// Explicit no-restore: leave the core stopped, state IDLE (not an error),
+		// and suppress implicit reselection until an explicit Connect/Reconnect.
+		s.setRestartSuppressed(true)
 		s.setState(StateIdle, "")
 	})
 	if err == nil && opErr != nil {

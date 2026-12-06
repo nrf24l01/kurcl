@@ -158,6 +158,33 @@ Core:
 | `GetCoreCapabilities(ctx)` | `GetCoreCapabilities(ctx) (string, string, core.Capabilities, error)` |
 | `RestartCore(ctx, restore)` | `RestartCore(ctx, restore bool) (core.Status, Status, error)` |
 
+### `RestartCore` semantics (restore vs no-restore)
+
+`RestartCore` always fails production closed first (`sel.Invalidate`), clears the
+selection and clears the health scheduler's active target. The core is stopped
+with a managed-stop credit so its `LifecycleStopped` event is consumed as an
+expected transition, never mistaken for a crash (`CORE_ERROR`). A real crash uses
+`LifecycleExited` and is never filtered.
+
+- `restore=true`: desired connectivity is unchanged; if it is connected the
+  daemon starts a fresh selection round and reaches `CONNECTED` (no transient
+  `CORE_ERROR`). A scheduled retry is reset on success.
+- `restore=false` (CLI `core restart --no-restore`): the core is left stopped and
+  the daemon reports `IDLE` (not `CORE_ERROR`), with no selected route.
+  Desired connectivity is **unchanged** (persisted value is not rewritten). To
+  avoid surprising implicit reconnection, the daemon **suppresses implicit
+  reselection** (retry loop, membership changes, health faults, degraded
+  lifecycle) until an explicit `Connect` or `Reconnect`. The suppression is
+  in-memory only: a daemon process restart re-honors the persisted desired
+  connectivity (auto-connect) as usual.
+
+This is a deliberate operator hold for inspection, not an error: status shows
+`Desired` (possibly connected) with `State=IDLE` and a stopped core until the
+operator reconnects. No public RPC/daemon type changes are required; the frozen
+`RestartCore(restoreConnectivity bool)` flag keeps its documented meaning
+("restore desired connectivity afterwards"), and no-restore additionally holds
+implicit reselection.
+
 Monitor:
 
 | contract.Monitor | daemon.Service |
@@ -231,6 +258,9 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
 - One serialized control loop applies all state transitions. Selection rounds run
   in a cancellable worker; newer commands bump a revision token and cancel the
   obsolete round, which can never publish a selection.
+- Deliberate core stops register an expected-stop credit that consumes the
+  matching `LifecycleStopped`; an unmatched `LifecycleStopped` is an unexpected
+  stop (`CORE_ERROR`), and crashes (`LifecycleExited`) are always surfaced.
 - The global state mutex is never held during network, core or storage I/O.
 - `Status.Selection` is the **confirmed** selection only. It is cleared in memory
   as soon as a new selection round starts and whenever the active node is

@@ -34,7 +34,7 @@ type roundResult struct {
 // responsive to newer commands.
 func (s *Service) startRound(preferred node.ID) {
 	s.mu.Lock()
-	if s.runCtx == nil || s.closing || s.desired != storage.DesiredConnected {
+	if s.runCtx == nil || s.closing || s.desired != storage.DesiredConnected || s.restartSuppressed {
 		s.mu.Unlock()
 		return
 	}
@@ -268,6 +268,7 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 
 	if len(eligible) == 0 {
 		if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
+			s.noteManagedStop()
 			stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 			_ = s.core.Stop(stopCtx)
 			cancel()
@@ -298,6 +299,7 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		return eligible, nil
 	}
 	if statusErr == nil && status.State != core.StateStopped {
+		s.noteManagedStop()
 		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 		_ = s.core.Stop(stopCtx)
 		cancel()
@@ -327,6 +329,7 @@ func (s *Service) failClosedDetached() {
 	err := s.sel.Invalidate(ctx)
 	cancel()
 	if err != nil {
+		s.noteManagedStop()
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 		_ = s.core.Stop(stopCtx)
 		stopCancel()
@@ -409,6 +412,12 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 	if s.isClosing() || !s.desiredConnected() {
 		return
 	}
+	// While restart suppression is active (explicit RestartCore(false)), do not
+	// reload or restart the core or reselect: only an explicit Connect/Reconnect
+	// resumes connectivity. Membership events are still published above.
+	if s.isRestartSuppressed() {
+		return
+	}
 	// Stop any in-flight selection before mutating core membership so the
 	// adapter is never reloaded underneath a running round.
 	s.cancelRound()
@@ -473,7 +482,7 @@ func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
 		"kind":  string(fault.Kind),
 		"error": fault.Error(),
 	})
-	if !s.desiredConnected() {
+	if !s.desiredConnected() || s.isRestartSuppressed() {
 		return
 	}
 
@@ -563,12 +572,22 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.setError(StateCoreError, event.Message)
 		s.bumpRetry()
 	case core.LifecycleStopped:
-		if !s.isClosing() {
-			s.cancelRound()
-			s.clearSelection(ctx)
-			s.setError(StateCoreError, "core stopped")
-			s.bumpRetry()
+		if s.isClosing() {
+			return
 		}
+		// A LifecycleStopped that matches a deliberate core.Stop() is expected:
+		// consume the credit and leave the caller's state intact (IDLE for
+		// RestartCore(restore=false), CONNECTING for a restore, CORE_ERROR for
+		// fail-closed cleanup). An unmatched LifecycleStopped is an unexpected
+		// stop and is surfaced as a core error. Crashes use LifecycleExited and
+		// are never filtered here.
+		if s.consumeManagedStop() {
+			return
+		}
+		s.cancelRound()
+		s.clearSelection(ctx)
+		s.setError(StateCoreError, "core stopped unexpectedly")
+		s.bumpRetry()
 	}
 }
 
@@ -709,6 +728,7 @@ func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
 // verified. The desired state is unchanged; recovery restarts the core later.
 func (s *Service) stopCoreFailClosed(cause error) {
 	s.cancelRound()
+	s.noteManagedStop()
 	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 	err := s.core.Stop(stopCtx)
 	cancel()
@@ -727,6 +747,7 @@ func (s *Service) stopCoreFailClosed(cause error) {
 // stopCoreQuietly stops the core so the retry loop can restart it cleanly after
 // a backend fault. It does not change desired connectivity.
 func (s *Service) stopCoreQuietly() {
+	s.noteManagedStop()
 	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 	_ = s.core.Stop(stopCtx)
 	cancel()

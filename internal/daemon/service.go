@@ -87,6 +87,16 @@ type Service struct {
 	pendingFault      *healthcheck.Fault
 	pendingMembership bool
 
+	// managedStops is an expected-stop credit. Each deliberate core.Stop()
+	// registers one; the matching LifecycleStopped event consumes it. An
+	// unmatched LifecycleStopped (credit 0) is an unexpected stop and is treated
+	// as a core error. Unexpected crashes use LifecycleExited and are unaffected.
+	managedStops int
+	// restartSuppressed holds implicit reselection while the core is stopped by
+	// an explicit RestartCore(restore=false). Only an explicit Connect/Reconnect
+	// clears it. A daemon process restart does not inherit it.
+	restartSuppressed bool
+
 	// roundCancel cancels the currently running selection round. It is set and
 	// cleared by the control loop while mu is held, and invoked from any
 	// goroutine to discard obsolete work.
@@ -320,6 +330,7 @@ func (s *Service) stop(ctx context.Context) error {
 	_ = s.sel.Invalidate(cleanupCtx)
 	cancelCleanup()
 
+	s.noteManagedStop()
 	stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 	coreErr := s.core.Stop(stopCtx)
 	cancelStop()
@@ -489,7 +500,7 @@ func (s *Service) signalLifecycle(event core.LifecycleEvent) {
 func (s *Service) shouldRetry() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closing || s.desired != storage.DesiredConnected {
+	if s.closing || s.desired != storage.DesiredConnected || s.restartSuppressed {
 		return false
 	}
 	// A retry must never cancel an in-flight or pending round.

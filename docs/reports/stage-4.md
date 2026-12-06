@@ -358,6 +358,39 @@ $ go test -count=1 -timeout 150s ./...
 The reviewer's `docs/reports/stage-4-review.md` is preserved (untracked, owned
 by the reviewer). No temporary repro files were present in the tree.
 
+## Final architecture audit remediation (I-1)
+
+The final architecture audit (`docs/reports/final-architecture-review.md`) found
+I-1: `core restart --no-restore` was not honored — the daemon treated its own
+deliberate core stop as an unexpected `CORE_ERROR` and then reconnected via the
+retry loop, and with persisted disconnect it still reported `CORE_ERROR` instead
+of `IDLE`.
+
+Fix:
+
+- Deliberate `core.Stop()` calls register an **expected-stop credit**
+  (`Service.managedStops`, `internal/daemon/managed.go`). The matching
+  `LifecycleStopped` consumes the credit and is ignored (the caller's state is
+  kept); an unmatched `LifecycleStopped` is still an unexpected stop and becomes
+  `CORE_ERROR` + retry. Crashes use `LifecycleExited` and are never filtered, so
+  a real crash is never dropped.
+- `RestartCore(restore=false)` leaves the core stopped, clears the selection and
+  the scheduler active target, reports `IDLE` (not `CORE_ERROR`), keeps desired
+  connectivity unchanged, and sets an in-memory `restartSuppressed` hold that
+  blocks implicit reselection (retry loop, membership changes, health faults,
+  degraded lifecycle) until an explicit `Connect`/`Reconnect`. The hold is not
+  persisted; a daemon process restart re-honors persisted desired connectivity.
+- `RestartCore(restore=true)` consumes the managed stop and reaches `CONNECTED`
+  without a transient `CORE_ERROR`; the retry counter is reset on success.
+
+No public RPC/daemon type changed (the frozen `RestartCore(restoreConnectivity
+bool)` flag keeps its meaning); `daemon-contract.md` documents the exact
+semantics. Regression tests (each confirmed to fail on the pre-fix code):
+`TestRestartNoRestoreLeavesIdleAndSuppressesReselection`,
+`TestRestartNoRestoreWithDisconnectedDesiredIsIdle`,
+`TestRestartRestoreReconnectsWithoutCoreError`, `TestUnexpectedStopIsCoreError`,
+`TestCrashRecoversAfterRestartRestore`.
+
 ### Residual (non-blocking) limitations after review
 
 - `Status`/`publishStatus` still performs a live `core.Status` call, which for a

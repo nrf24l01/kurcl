@@ -461,20 +461,27 @@ func TestCoreLogsArePumpedAndFiniteReplayHonorsBuffer(t *testing.T) {
 	}
 
 	// follow=true streams a live record. Subscribe after the current log tail so
-	// the replayed backlog does not mask the live record.
+	// the replayed backlog does not mask the live record; the stream may still
+	// replay a few daemon records emitted after the tail, so scan until "live".
 	tail, _ := h.svc.logHub.Latest()
-	followCh, err := h.svc.WatchLogs(context.Background(), EventCursor{Sequence: tail}, core.LogDebug, "", true, 4)
+	followCh, err := h.svc.WatchLogs(context.Background(), EventCursor{Sequence: tail}, core.LogDebug, "", true, 8)
 	if err != nil {
 		t.Fatalf("WatchLogs(follow=true) error = %v", err)
 	}
 	h.core.EmitLog(core.LogEntry{At: h.clock.Now(), Level: core.LogInfo, Source: "core", Message: "live"})
-	select {
-	case record, ok := <-followCh:
-		if !ok || record.Message != "live" {
-			t.Fatalf("follow record = %+v ok=%v", record, ok)
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case record, ok := <-followCh:
+			if !ok {
+				t.Fatal("follow log channel closed before live record")
+			}
+			if record.Message == "live" {
+				return
+			}
+		case <-deadline:
+			t.Fatal("did not receive live log record")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("did not receive live log record")
 	}
 }
 
