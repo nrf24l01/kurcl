@@ -246,19 +246,19 @@ go build ./internal/tui ./pkg/client ./internal/cli ./cmd/curclctl
                                  # ok
 go test ./pkg/client ./internal/cli -count=1
                                  # ok (Stage 5 packages still green)
+go build ./...
+                                 # ok at final verification
 ```
 
-`go build ./...` is still blocked by concurrently owned WIP, not by Stage 6.
-Observed during final verification: `internal/daemon` (`s.coreLifecycleLoop`
-and `s.subscriptionLoop` undefined) and `internal/app` (`undefined:
-debugDumpGoroutines`); earlier in the same session `internal/daemon`,
-`internal/storage/sqlite` and `internal/cli` also had transient leaf errors while
-other workers edited them. `internal/tui`, `pkg/client` and `internal/cli` build
-and test independently. No Stage 6 file contributes to those failures. This
-matches the recovery checkpoint
+At the final verification pass the whole module built successfully:
+`go build ./...` returned 0. Earlier in the same session the build was
+transiently blocked by concurrently owned WIP in `internal/daemon`,
+`internal/app`, `internal/storage/sqlite` and `internal/cli`; those were fixed by
+their owners, not by Stage 6. This matches the recovery checkpoint
 `docs/reports/recovery-2026-12-06.md`, which was read before resuming and whose
-B1–B4 ownership was respected: no app/daemon/core/CLI/config/storage edits were
-made by this stage.
+ownership was respected: no app/daemon/core/CLI/config/storage edits were made
+by this stage. The full repository test suite was not run here (scoped Stage 6
+verification only).
 
 ## Known limitations / unverified
 
