@@ -310,7 +310,9 @@ func TestReadmeDocumentsTruthfulLimitations(t *testing.T) {
 		"sticky lowest-latency",
 		"128",
 		"core.max_nodes",
-		"UDP is unsupported",
+		"udp_associate=false",
+		"UDP ASSOCIATE",
+		"preserved",
 		"Remote interoperability is unverified",
 		"auto_connect",
 		"fail closed",
@@ -321,5 +323,10 @@ func TestReadmeDocumentsTruthfulLimitations(t *testing.T) {
 		if !strings.Contains(readme, fragment) {
 			t.Errorf("README missing %q", fragment)
 		}
+	}
+	// The README must not claim node UDP flags are rejected; the adapter
+	// preserves them while the client UDP feature remains unimplemented.
+	if strings.Contains(readme, "udp: true` are rejected") {
+		t.Errorf("README falsely claims udp:true nodes are rejected")
 	}
 }

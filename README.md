@@ -396,9 +396,14 @@ credentials are required. Real remote VLESS XHTTP and Hysteria2 endpoints are
 - **Remote interoperability is unverified.** VLESS XHTTP and Hysteria2 parser
   support and local integration are not proof of working remote protocols. No
   remote credentials were available for this implementation.
-- **UDP is unsupported.** Mihomo is not configured or advertised for SOCKS5 UDP
-  ASSOCIATE; nodes requesting `udp: true` are rejected rather than silently
-  downgraded. Only TCP CONNECT is supported.
+- **Client SOCKS5 UDP is unimplemented; node UDP flags are preserved.** The
+  production listener advertises only TCP CONNECT. Kurcl does not expose SOCKS5
+  UDP ASSOCIATE and reports `udp_associate=false` in core capabilities, so
+  applications cannot send UDP through the local proxy. Separately, per-node
+  protocol UDP flags (for example `udp: true` on VLESS/VMess/Trojan/Shadowsocks)
+  are parsed and rendered into the core configuration rather than dropped, so
+  the node's own UDP support is preserved for future client UDP support; this is
+  not a claim that the local client proxies UDP today.
 - **Node cap.** The default runtime pool is 128 nodes because the adapter
   pre-allocates one probe listener per node. `core.max_nodes` can be raised only
   up to what the adapter advertises.
