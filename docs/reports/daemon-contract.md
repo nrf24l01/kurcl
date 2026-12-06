@@ -267,9 +267,14 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
   invalidated, so it never names a node the selector/core no longer has active.
 - `Reject`/`Invalidate` failure always stops the core (fail-closed) and leaves
   desired connectivity unchanged; the retry loop restarts the core later.
-  `Disconnect` always attempts fail-closed cleanup on a detached bounded context,
-  even if `core.Status` fails; if fail-closed cannot be verified it stops the
-  core and reports `CORE_ERROR`, never `IDLE`.
+  `Disconnect` always attempts fail-closed cleanup on a detached bounded context.
+  Only `core.StateStopped` (with a nil `Status` error) is treated as proof that
+  nothing is routing. Every other state — `Ready`, `Degraded`, `Starting`,
+  `Stopping`, `Error`, or an unknown state because `Status` failed — attempts
+  `sel.Invalidate`/`Reject`. `StateError` means child termination was *not*
+  confirmed and is therefore never treated as stopped. If fail-closed cannot be
+  verified, the daemon clears its reported selection, stops the core and reports
+  `CORE_ERROR` (with the error chain), never `IDLE`.
 - A membership `Reload` on the control loop is bounded by `CoreReloadTimeout`; a
   membership reload failure fails closed (detached `Invalidate`, stop on failure)
   and clears the reported selection. An unresponsive core therefore cannot freeze

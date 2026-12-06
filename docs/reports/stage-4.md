@@ -391,6 +391,33 @@ semantics. Regression tests (each confirmed to fail on the pre-fix code):
 `TestRestartRestoreReconnectsWithoutCoreError`, `TestUnexpectedStopIsCoreError`,
 `TestCrashRecoversAfterRestartRestore`.
 
+## Final audit R-3b remediation (fail-closed disconnect across core states)
+
+The final architecture audit (`docs/reports/final-architecture-review.md`)
+reopened R-3 as **R-3b**: `Disconnect` treated any non-ready core state as
+"definitively stopped" (`statusErr == nil && !status.State.Ready()`). The adapter
+sets `core.StateError` precisely when child termination was *not* confirmed, so a
+`StateError` core with a live production selection caused `Disconnect` to skip
+`Reject`, report `IDLE`, and leave the child routing.
+
+Fix (`internal/daemon/ops.go`): only `statusErr == nil && status.State ==
+core.StateStopped` is treated as definitive. `Ready`, `Degraded`, `Starting`,
+`Stopping`, `Error`, and an unknown state (because `Status` failed) all attempt
+`sel.Invalidate`/`Reject` on a detached bounded context. If fail-closed cannot be
+verified, the daemon clears its reported selection, stops the core and reports
+`CORE_ERROR` with the error chain — never `IDLE`. Desired disconnect is still
+persisted first.
+
+Regression: `TestDisconnectFailClosedAcrossCoreStates` is table-driven over every
+defined `core.State` (`Stopped`, `Starting`, `Ready`, `Degraded`, `Error`,
+`Stopping`) plus a `Status` error, each with a live selection and with
+reject/stop success and failure. It asserts: only `StateStopped` skips `Reject`;
+every other case attempts it; a failed reject stops the core; and — the R-3b
+counterexample — `Disconnect` never reports `IDLE` while `core.Selected` is still
+live. `TestDisconnectFailClosedErrorChain` proves the error wraps the typed core
+failure. The `StateError` + live-selection row was confirmed **red** on the old
+`!Ready` condition and is now **green** on `== StateStopped`.
+
 ### Residual (non-blocking) limitations after review
 
 - `Status`/`publishStatus` still performs a live `core.Status` call, which for a
