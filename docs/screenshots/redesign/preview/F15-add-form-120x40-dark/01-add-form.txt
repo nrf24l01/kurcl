@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Subscriptions (2)  2 sources · 18 unique nodes                                       a Add   r Refresh   R Refresh all
+╭────────────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ Sources                                                                        │ │ Subscription                    │
+│    NAME                            STATE       NODES   LAST REFRESH ERROR      │ │ Name       Personal             │
+│ ›  Personal                        ENABLED        12         4m ago            │ │ Source     https://provider.exa │
+│    Backup             ╭──────────────────────────────────────────────────────────────────────╮ENABLED              │
+│                       │ Add subscription                                                     │10                   │
+│                       │ Paste the full subscription URL. Credentials stay private and are    │2                    │
+│                       │ never shown in lists.                                                │6h                   │
+│                       │ Through active proxy uses the current working SOCKS5 path.           │Direct               │
+│                       │ ┃ Display name (optional)                                            │4m ago · 23:56:00    │
+│                       │ ┃ > not-a-url                                                        │4m ago · 23:56:00    │
+│                       │   Source URL                                                         │in 5h 56m            │
+│                       │   > https://provider.example/subscription                            │None                 │
+│                       │   Fetch mode                                                         │                     │
+│                       │   > Direct                                                           │                     │
+│                       │     Through active proxy                                             │                     │
+│                       │                                                                      │                     │
+│                       │   Refresh interval                                                   │                     │
+│                       │   > 6h                                                               │                     │
+│                       │   Enabled                                                            │                     │
+│                       │                                                                      │                     │
+│                       │    Yes  No                                                           │                     │
+│                       │                                                                      │                     │
+│                       │                                                                      │                     │
+│                       │                                                                      │                     │
+│                       │ Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              │                     │
+│                       │  [ Cancel ]   [ Add subscription ]                                   │                     │
+│                       ╰──────────────────────────────────────────────────────────────────────╯                     │
+│                                                                                │ │                                 │
+│                                                                                │ │                                 │
+│                                                                                │ │                                 │
+│                                                                                │ │ e edit  r refresh  space disabl │
+╰────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

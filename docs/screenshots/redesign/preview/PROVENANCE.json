@@ -1,0 +1,732 @@
+{
+  "captures": [
+    {
+      "columns": 120,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F01-nodes-120x40-dark/01-frame.ansi",
+        "cells": "F01-nodes-120x40-dark/01-frame.cells.json",
+        "png": "F01-nodes-120x40-dark/01-frame.png",
+        "svg": "F01-nodes-120x40-dark/01-frame.svg",
+        "text": "F01-nodes-120x40-dark/01-frame.txt"
+      },
+      "fixture_id": "F01",
+      "font_sources": {
+        "primary": 4800
+      },
+      "hashes": {
+        "ansi": "2002d76591164484ae6d55b6601c7c949879687831055e24b26b48ec3def5b27",
+        "cells": "e653f51074d737b9fcc69f9d87db24623b2ac0a9426a429cb4289439ba3be4b8",
+        "frame": "9fc8e15217cfa22f704b046cb421ade5b5dff6d5fe7c0782d0e64a8a282edf83",
+        "png": "deaed41b082d5aee09cbf6ca925a57e99cfe91cea22c76ce1c8b122f79544ecd",
+        "svg": "684a9d9869a1d48c0a0118c62c4d02410dcfb6b3e39ab4889b01aee5334d14f3",
+        "text": "e94159cb86bf184597b0fbbe73cb71772d27545790adcf565b77965d1a2717f9"
+      },
+      "id": "F01-nodes-120x40-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 40,
+      "screen": "nodes",
+      "styles": {
+        "bold_cells": 299,
+        "distinct_bg": 1,
+        "distinct_fg": 7
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 60,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F01-nodes-60x18-dark/01-frame.ansi",
+        "cells": "F01-nodes-60x18-dark/01-frame.cells.json",
+        "png": "F01-nodes-60x18-dark/01-frame.png",
+        "svg": "F01-nodes-60x18-dark/01-frame.svg",
+        "text": "F01-nodes-60x18-dark/01-frame.txt"
+      },
+      "fixture_id": "F01",
+      "font_sources": {
+        "primary": 1080
+      },
+      "hashes": {
+        "ansi": "19d728daa7bc43501cb36944d8ca7244937eb26a2041faa6e009304905248000",
+        "cells": "df4f159fe82f85e5102f996c8d95f2756aa6587508b1b424e12299421f203c78",
+        "frame": "3b51e0c03f4af0b6527094f8f235c68c2e5d4205a52e3c4bab4b4c5ca8d0e73b",
+        "png": "7c37fdb59820744d8567e87eb1dcc5416bfd377534c9cb7e01ac37005ed6438f",
+        "svg": "b45c977325b13e9ada7815a5e625a1bb24146b1c18670fec2811158e3522d004",
+        "text": "52c4105b577bc4d4753e0c9ced32be7924c797e1bcaea4d9eee024086d9c3073"
+      },
+      "id": "F01-nodes-60x18-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 18,
+      "screen": "nodes",
+      "styles": {
+        "bold_cells": 154,
+        "distinct_bg": 1,
+        "distinct_fg": 5
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 100,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F01-overview-100x30-dark/01-frame.ansi",
+        "cells": "F01-overview-100x30-dark/01-frame.cells.json",
+        "png": "F01-overview-100x30-dark/01-frame.png",
+        "svg": "F01-overview-100x30-dark/01-frame.svg",
+        "text": "F01-overview-100x30-dark/01-frame.txt"
+      },
+      "fixture_id": "F01",
+      "font_sources": {
+        "primary": 3000
+      },
+      "hashes": {
+        "ansi": "9d5bb1e593aa1162b8b8292fd229b5262b55f2d60d70fe7ba62b86fb8d9041e3",
+        "cells": "fc5b4c1ed3a3a718c0b4d86d786561143ed1ae2312342d34fbdae61b4bf83126",
+        "frame": "1990b25881a5ccaf001c5cbb12d47d929165be9df98a9155a18b0bfd42ec6c77",
+        "png": "f68d6d1e54618b80c5d77c8fad81c351319f9637944d4b1d99aae818f463c095",
+        "svg": "b81906802abcf8061bebc2a98f8e9e782c7d918d15acd1236539449051e45d23",
+        "text": "d23d8164a6e9f4c920c4a3c32439059dd3d90f8ab0b25b42e0528d711efdf4e3"
+      },
+      "id": "F01-overview-100x30-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 30,
+      "screen": "overview",
+      "styles": {
+        "bold_cells": 73,
+        "distinct_bg": 1,
+        "distinct_fg": 6
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 120,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F01-overview-120x40-dark/01-frame.ansi",
+        "cells": "F01-overview-120x40-dark/01-frame.cells.json",
+        "png": "F01-overview-120x40-dark/01-frame.png",
+        "svg": "F01-overview-120x40-dark/01-frame.svg",
+        "text": "F01-overview-120x40-dark/01-frame.txt"
+      },
+      "fixture_id": "F01",
+      "font_sources": {
+        "primary": 4800
+      },
+      "hashes": {
+        "ansi": "76ee4d329febdbc82799444e588f40eb9afb3a46e03fa9de5ab87724c0723314",
+        "cells": "da2a304cbd0cff0e0247ee6ee4976bff3c0df8f29a87e679ab407de148dfeabe",
+        "frame": "35bbd4f538df8c701ee5df4ae7f03e472f442b049e6a71f41c36218cef8a9766",
+        "png": "7a8f4a9825d4e736817ad1b4a067ceb15c5d92e987844997373b57a06140fdd4",
+        "svg": "66ac758ea44189613d43048f5efc200efb779514e1bfec8b997c876eb0596982",
+        "text": "c7055c942a6cad10d13c92f0f8295645106e4d35272b11e258cb77ca47704797"
+      },
+      "id": "F01-overview-120x40-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 40,
+      "screen": "overview",
+      "styles": {
+        "bold_cells": 90,
+        "distinct_bg": 1,
+        "distinct_fg": 6
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 100,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F01-subscriptions-100x30-dark/01-frame.ansi",
+        "cells": "F01-subscriptions-100x30-dark/01-frame.cells.json",
+        "png": "F01-subscriptions-100x30-dark/01-frame.png",
+        "svg": "F01-subscriptions-100x30-dark/01-frame.svg",
+        "text": "F01-subscriptions-100x30-dark/01-frame.txt"
+      },
+      "fixture_id": "F01",
+      "font_sources": {
+        "primary": 3000
+      },
+      "hashes": {
+        "ansi": "5a8e9cf7e219c1359921c0b0b78325883cd63a3530ac797f61525e352a88f00a",
+        "cells": "d37b7a72c33cc1474945cf5c518d22d5392740b620f2640a97c245a8f4adcc54",
+        "frame": "7bd985f684583e6a3e20789df4461c855d40f5f04c7d4bbec9154aed427f091e",
+        "png": "7b3cac27f26de85e1622d3fba49741a059883c9e6b857f7d42fd62e43d4f85d4",
+        "svg": "8325517a9dae9bcc49d4fc442ddc7c725efc757ff2a55d9e70fa668b90dbaf51",
+        "text": "8c457cdd4348c3d27e21ca1f83a0e9b68b83d80e58336dc06e4241f39a504aa6"
+      },
+      "id": "F01-subscriptions-100x30-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 30,
+      "screen": "subscriptions",
+      "styles": {
+        "bold_cells": 200,
+        "distinct_bg": 1,
+        "distinct_fg": 6
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 120,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F06-logs-120x40-dark/01-frame.ansi",
+        "cells": "F06-logs-120x40-dark/01-frame.cells.json",
+        "png": "F06-logs-120x40-dark/01-frame.png",
+        "svg": "F06-logs-120x40-dark/01-frame.svg",
+        "text": "F06-logs-120x40-dark/01-frame.txt"
+      },
+      "fixture_id": "F06",
+      "font_sources": {
+        "primary": 4800
+      },
+      "hashes": {
+        "ansi": "468d7113fd28df0e7d53b59348ee0d5f56307bd3c5bd488259ddfec6c649b42e",
+        "cells": "f9dcb29ef8886978f687252368f643eed303c931efeb71d31441931b1086e258",
+        "frame": "25c828ab7eae0955de0b52c63ab9b7b258b3ae561c9613cf1dc4494c281fc5b6",
+        "png": "b757c45e36733a277705958810433963afa95ffc0b2993cb3e42d1128f974877",
+        "svg": "d9df089bcd20bfa8d3caead61d0dda73daf9a6add52cefef3336d473c3efeb2f",
+        "text": "e25a88579a3bb792e36b3668e7fc10e40909bd14a99f7f540c8f6fe4b80e08a2"
+      },
+      "id": "F06-logs-120x40-dark/01-frame",
+      "missing_glyphs": [],
+      "rows": 40,
+      "screen": "logs",
+      "styles": {
+        "bold_cells": 34,
+        "distinct_bg": 1,
+        "distinct_fg": 7
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 120,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F07-settings-diagnostics-120x40-dark/01-diagnostics.ansi",
+        "cells": "F07-settings-diagnostics-120x40-dark/01-diagnostics.cells.json",
+        "png": "F07-settings-diagnostics-120x40-dark/01-diagnostics.png",
+        "svg": "F07-settings-diagnostics-120x40-dark/01-diagnostics.svg",
+        "text": "F07-settings-diagnostics-120x40-dark/01-diagnostics.txt"
+      },
+      "fixture_id": "F07",
+      "font_sources": {
+        "primary": 4800
+      },
+      "hashes": {
+        "ansi": "582e8a6673b5734a1b3c86097dcfba6ad62486ed50598151e084561f1e68e024",
+        "cells": "c28d47e98684af8ade179c0da48d4101b16b21f48adb9384c18e019cf91c79f8",
+        "frame": "84731dd1e46476b1126ed1c670a09582f36b13ca2fa78fe36766109c21ac4392",
+        "png": "3d571171ee4bdf82aba1c94907ab644123cc6ef7cf6468208b3e854d47ed5a9d",
+        "svg": "25dfc7553c190330614acb7d3af9e545deefc46ee51d14fa34d20fa78d4c61d4",
+        "text": "ba5cf1406593e4227229ada71b3f04ca26d107b9b6f536c1e95495b25b2c5bde"
+      },
+      "id": "F07-settings-diagnostics-120x40-dark/01-diagnostics",
+      "missing_glyphs": [],
+      "rows": 40,
+      "screen": "settings-diagnostics",
+      "styles": {
+        "bold_cells": 123,
+        "distinct_bg": 1,
+        "distinct_fg": 7
+      },
+      "theme": "dark"
+    },
+    {
+      "columns": 120,
+      "exit": {
+        "code": 0,
+        "termios_restored": true
+      },
+      "files": {
+        "ansi": "F15-add-form-120x40-dark/01-add-form.ansi",
+        "cells": "F15-add-form-120x40-dark/01-add-form.cells.json",
+        "png": "F15-add-form-120x40-dark/01-add-form.png",
+        "svg": "F15-add-form-120x40-dark/01-add-form.svg",
+        "text": "F15-add-form-120x40-dark/01-add-form.txt"
+      },
+      "fixture_id": "F15",
+      "font_sources": {
+        "primary": 4800
+      },
+      "hashes": {
+        "ansi": "53f29f2be1e3f06b32355d3b413c9d840ee7292a28674885384608c5e6148fcc",
+        "cells": "613ab08df1b3f0fdb95a240f7ea2b682ca3e9c50cf5faaa569139ad54cad6e8f",
+        "frame": "bb776ce728b3b421e59158b51f46f8bd33fc5103538d88a77de7dcb576b0a353",
+        "png": "01e1956e51f6f24af02ba7813c54610fc840ed363bfe96c598028acbfa4429ed",
+        "svg": "c0e4fa02aab661eba06f6d1344e7de3e7bbab08d8c4ab52b89578107593a13b5",
+        "text": "161ff1522285d5f7cb2f7ef70db186a6f4a0303c682c6c3035d88ebb0a6ff1ba"
+      },
+      "id": "F15-add-form-120x40-dark/01-add-form",
+      "missing_glyphs": [],
+      "rows": 40,
+      "screen": "add-form",
+      "styles": {
+        "bold_cells": 326,
+        "distinct_bg": 2,
+        "distinct_fg": 9
+      },
+      "theme": "dark"
+    }
+  ],
+  "changed_paths": [
+    {
+      "path": "ocs/redesign/FIXTURE-CONTRACT.md",
+      "status": "M"
+    },
+    {
+      "path": "docs/redesign/HYSTERIA-CONTRACT.md",
+      "status": "M"
+    },
+    {
+      "path": "docs/redesign/PAGE-CONTRACT.md",
+      "status": "M"
+    },
+    {
+      "path": "docs/redesign/progress.md",
+      "status": "M"
+    },
+    {
+      "path": "docs/reports/hysteria2-fix.md",
+      "status": "M"
+    },
+    {
+      "path": "docs/reports/parser-adapter-contract.md",
+      "status": "M"
+    },
+    {
+      "path": "internal/app/operations.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/app/rpc_adapters.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/app/subscriptions.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/core/mihomo/events.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/core/mihomo/nodes.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/diagnostics.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/operations.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/ops.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/persist.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/reconcile.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/service.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/status.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/daemon/test.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/node/certpin.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/node/redact.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/rpc/convert.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/rpc/rpctest/fake.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/storage/sqlite/health.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/storage/sqlite/subscriptions.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/storage/storage.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/subscription/parser/clash.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/subscription/parser/helpers.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/subscription/parser/uri.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/boundary_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/client_test.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/commands.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/config.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/fake_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/final_audit_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/format.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/forms/modal.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/help.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/keymap.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/messages.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/model.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/model_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/pages/actions.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/pages/page.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/pages/subscriptions/page.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/pages/subscriptions/view.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/render_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/review_regression_test.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/run.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/state.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/styles.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/update.go",
+      "status": "D"
+    },
+    {
+      "path": "internal/tui/viewmodel/project.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/viewmodel/types.go",
+      "status": "M"
+    },
+    {
+      "path": "internal/tui/views.go",
+      "status": "D"
+    },
+    {
+      "path": "scripts/tui_capture/sanitize.py",
+      "status": "M"
+    },
+    {
+      "path": "tests/visual/test_sanitize.py",
+      "status": "M"
+    },
+    {
+      "path": "TUI_SPEC.md",
+      "status": "??"
+    },
+    {
+      "path": "docs/redesign/reviews/",
+      "status": "??"
+    },
+    {
+      "path": "docs/redesign/root-pages-report.md",
+      "status": "??"
+    },
+    {
+      "path": "docs/screenshots/redesign/preview/",
+      "status": "??"
+    },
+    {
+      "path": "internal/core/mihomo/certpin_hardening_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/daemon/eligibility.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/daemon/review_fix_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/daemon/traffic.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/node/certpin_redact_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/rpc/capability_consistency_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/storage/sqlite/review_fix_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/subscription/parser/certpin_empty_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/add_subscription_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/app.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/app_golden_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/app_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/bench_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/boundary_fixture_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/cmd/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/fixtures/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/format/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/logs_integration_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/modal_delivery_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/options.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/pages/confirmdialog/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/pages/nodes/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/pages/overview/",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/render_once.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/session.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/session_test.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/support.go",
+      "status": "??"
+    },
+    {
+      "path": "internal/tui/testdata/",
+      "status": "??"
+    },
+    {
+      "path": "migrations/0005_health_outcome_backfill.sql",
+      "status": "??"
+    },
+    {
+      "path": "nodes.test",
+      "status": "??"
+    },
+    {
+      "path": "scripts/tui_capture/__pycache__/",
+      "status": "??"
+    },
+    {
+      "path": "tests/visual/__pycache__/",
+      "status": "??"
+    },
+    {
+      "path": "tests/visual/scripts/",
+      "status": "??"
+    }
+  ],
+  "environment": {
+    "TERM": {
+      "ansi": "xterm",
+      "dark": "xterm-256color",
+      "light": "xterm-256color",
+      "none": "dumb"
+    },
+    "deterministic": true,
+    "env_mode": "minimal",
+    "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md"
+  },
+  "fixture_binary": {
+    "build_command": "go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture",
+    "path": "/tmp/opencode/kurcl-fixture",
+    "sha256": "eec0d71d761a5837a843badcc875d7c04d648eb0d1641be50c3c069be572092a",
+    "tool_commit": "6419d8ee618d3eb63cb912c260df54c2a6bbec8a"
+  },
+  "fonts": {
+    "coverage_missing_categories": [],
+    "pinned": {
+      "NotoColorEmoji.ttf": {
+        "license": "SIL Open Font License 1.1",
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "url": "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts/NotoColorEmoji.ttf"
+      },
+      "NotoSansCJKsc-Regular.otf": {
+        "license": "SIL Open Font License 1.1",
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "url": "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@Sans2.004/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
+      }
+    },
+    "primary": "JetBrains Mono Regular 15px (unpatched)"
+  },
+  "head_commit": "6419d8ee618d3eb63cb912c260df54c2a6bbec8a",
+  "kind": "DEVELOPMENT FIXTURE preview",
+  "label": "DEVELOPMENT FIXTURE",
+  "not_final_acceptance": true,
+  "notes": [
+    "These are real PTY captures of the actual new root UI running against the deterministic fixture client.",
+    "They are labelled DEVELOPMENT FIXTURE and are not final visual acceptance.",
+    "F15 add-form: the form modal is open with a typed draft; field focus stays on Display name because the capture sends the frozen contract input 'key:a;type:not-a-url' without extra tabbing.",
+    "F07 settings-diagnostics: the Diagnostics category is opened with scripted arrow keys in the real UI.",
+    "Subscription origins are truncated by the layout and remain within the .example allowlist; no credentials/UUIDs are present."
+  ],
+  "schema": "tui-capture/preview-provenance/v1",
+  "tool": {
+    "dependencies": {
+      "fonttools": "4.59.2",
+      "pillow": "13.0.0",
+      "pyte": "0.8.2",
+      "wcwidth": "0.9.6"
+    },
+    "name": "tui-capture",
+    "python": "3.14.10",
+    "schema": "tui-capture/v1",
+    "source_commit": "6419d8ee618d3eb63cb912c260df54c2a6bbec8a",
+    "source_dirty": true,
+    "version": "0.1.0"
+  },
+  "worktree_dirty": true
+}

@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                        RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Subscriptions (2)  2 sources · 18 unique nodes                   a Add   r Refresh   R Refresh all
+╭──────────────────────────────────────────────────────────────────╮ ╭───────────────────────────╮
+│ Sources                                                          │ │ Subscription              │
+│    NAME                     STATE       NODES LAST REFRES ERROR  │ │ Name     Personal         │
+│ ›  Personal                 ENABLED        12      4m ago        │ │ Source   https://provider │
+│    Backup                   ENABLED         8      4m ago        │ │ Enabled  ENABLED          │
+│                                                                  │ │ Unique n 10               │
+│                                                                  │ │ Shared n 2                │
+│                                                                  │ │ Refresh  6h               │
+│                                                                  │ │ Fetch mo Direct           │
+│                                                                  │ │ Last att 4m ago · 23:56:0 │
+│                                                                  │ │ Last suc 4m ago · 23:56:0 │
+│                                                                  │ │ Next ref in 5h 56m        │
+│                                                                  │ │ Last err None             │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │                           │
+│                                                                  │ │ e edit  r refresh  space  │
+╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all  d rem… CONNECTED · v0.1.0-fixture
