@@ -507,6 +507,16 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 	if ok && containsNodeID(eligible, active) {
 		// Sticky: additions and removals elsewhere never preempt a healthy
 		// active node. The core was reloaded with the new membership above.
+		//
+		// A cancelled in-flight round may already have cleared the daemon
+		// selection (startRound clears it so status never names an unconfirmed
+		// node). The selector still confirms this active node, so restore the
+		// projection before reporting CONNECTED; otherwise status would claim
+		// CONNECTED with no active node and no retry would repair it.
+		if s.currentSelection() == nil {
+			generation, _ := s.sel.ActiveGeneration()
+			s.setSelection(ctx, active, generation)
+		}
 		s.updateSchedulerActive(active)
 		if s.currentState() != StateConnected {
 			s.setState(StateConnected, "")

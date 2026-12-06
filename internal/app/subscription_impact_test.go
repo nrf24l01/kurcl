@@ -113,26 +113,82 @@ func (h *impactHarness) views(t *testing.T) []subscription.SubscriptionView {
 	return views
 }
 
-func (h *impactHarness) waitActive(t *testing.T) string {
+// waitConnectedSnapshot returns one coherent snapshot whose status is CONNECTED
+// and which names exactly one active node matching the confirmed selection. It is
+// event-gated (no fixed sleeps): it subscribes at the snapshot cursor and
+// re-snapshots on the next change, so the precondition and the active node come
+// from the same projection. A CONNECTED snapshot without a selection fails
+// immediately because that is the product-state invariant, not a timing artefact.
+func (h *impactHarness) waitConnectedSnapshot(t *testing.T) daemon.Snapshot {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		status, err := h.service.Status(context.Background())
-		if err == nil && status.Selection != nil {
-			return string(status.Selection.NodeID)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no active node (state=%s err=%s)", status.State, status.LastError)
-		}
-		time.Sleep(10 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	snapshot, err := h.service.Snapshot(ctx)
+	if err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
 	}
+	events, err := h.service.WatchEvents(ctx, snapshot.Cursor, 0)
+	if err != nil {
+		t.Fatalf("WatchEvents() error = %v", err)
+	}
+	for {
+		if check := connectedPrecondition(snapshot); check == "" {
+			return snapshot
+		} else if check == connectedWithoutSelection {
+			t.Fatalf("product invariant violated: snapshot is CONNECTED with no selection (%+v)", snapshot.Status)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no coherent CONNECTED snapshot (state=%s selection=%v nodes=%d)",
+				snapshot.Status.State, snapshot.Status.Selection, len(snapshot.Nodes))
+		case _, ok := <-events:
+			if !ok {
+				t.Fatalf("event stream closed before a CONNECTED snapshot")
+			}
+			snapshot, err = h.service.Snapshot(ctx)
+			if err != nil {
+				t.Fatalf("Snapshot() error = %v", err)
+			}
+		}
+	}
+}
+
+const connectedWithoutSelection = "connected-without-selection"
+
+// connectedPrecondition returns "" when the snapshot is a coherent CONNECTED
+// projection, connectedWithoutSelection for the invariant violation, or a
+// human-readable reason to keep waiting.
+func connectedPrecondition(snapshot daemon.Snapshot) string {
+	if snapshot.Status.State != daemon.StateConnected {
+		return "not connected"
+	}
+	if snapshot.Status.Selection == nil {
+		return connectedWithoutSelection
+	}
+	active := 0
+	activeMatches := false
+	for _, view := range snapshot.Nodes {
+		if !view.Active {
+			continue
+		}
+		active++
+		if view.Node.ID == snapshot.Status.Selection.NodeID {
+			activeMatches = true
+		}
+	}
+	if active != 1 || !activeMatches {
+		return "active marker does not match the confirmed selection"
+	}
+	return ""
 }
 
 // Removing a source that leaves the active node only in a disabled source must
 // report the actual impact (true), not a false negative from "sole source".
 func TestRemoveSubscriptionReportsImpactWhenOtherSourceDisabled(t *testing.T) {
 	h := newImpactHarness(t, 2)
-	activeID := h.waitActive(t)
+	snapshot := h.waitConnectedSnapshot(t)
+	activeID := string(snapshot.Status.Selection.NodeID)
 	views := h.views(t)
 	first, second := views[0], views[1]
 	if _, err := h.manager.SetSubscriptionEnabled(context.Background(), second.ID, false); err != nil {
@@ -159,7 +215,7 @@ func TestRemoveSubscriptionReportsImpactWhenOtherSourceDisabled(t *testing.T) {
 // impact must be false and known.
 func TestRemoveSubscriptionNoImpactWithEnabledRemainingSource(t *testing.T) {
 	h := newImpactHarness(t, 2)
-	h.waitActive(t)
+	h.waitConnectedSnapshot(t)
 	views := h.views(t)
 	result, err := h.rt.RemoveSubscription(context.Background(), views[0].ID, false)
 	if err != nil {

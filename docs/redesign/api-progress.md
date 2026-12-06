@@ -247,12 +247,9 @@ The independent re-review of `73b2e9d` + `2083287` + adapter `c902b1d` is in
   `go test ./...`, `go test -race ./...` and `go vet ./...` exit 0 unpiped
   (`/tmp/opencode/apireview3/archive-*.log`). The dirty worktree has unrelated
   in-progress UI edits and was not used as the API gate.
-- Remaining items are P3 nice-to-have/cleanup, plus one latent P3: an in-stream
-  counter reset followed by an adapter-stream reconnect can re-add the
-  post-reset total because the daemon compares per-stream `CounterEpoch` across
-  streams. Pinned Mihomo totals are monotonic per process and the fetched route
-  handlers do not call `ResetStatistic`, so reachability is low; documented in
-  the review, not changed here.
+- The one latent P3 (epoch comparison across streams) is closed in `6b1ca84`;
+  see “Epoch semantics closure” below. Remaining items are P3
+  nice-to-have/cleanup only.
 - The stale “Deliberate limits” bullets above that call P2-A/P2-B open are
   superseded by this section.
 
@@ -273,4 +270,80 @@ reconnected and primed with epoch 0). Accounting now:
   on daemon process restart.
 
 Tests: `TestTrafficResetThenReconnectEpoch0DoesNotReAddTotals` (reviewer repro:
-reset epoch 1 → EOF → reconnect epoch 0 keeps session stable), `TestTrafficProcessResetAcrossPumpAddsNewTotalOnce`, plus the existing duplicate/skip/reset and cancel/EOF tests. Scoped gates and `-count=100` on the traffic lifecycle tests pass on the worktree; exact exit codes recorded in the hand-off message. No adapter/root edits; contract clarified in `TRAFFIC-CONTRACT.md`.
+reset epoch 1 → EOF → reconnect epoch 0 keeps session stable), `TestTrafficProcessResetAcrossPumpAddsNewTotalOnce`, plus the existing duplicate/skip/reset and cancel/EOF tests. No adapter/root edits; contract clarified in `TRAFFIC-CONTRACT.md`.
+
+Independent re-review (`docs/redesign/reviews/api-review.md`, fourth narrow
+re-review) re-ran the reviewer overlay repro (now passes; previously 20/30 vs
+15/25) and the committed archive at `6b1ca84`:
+
+| Gate | Exit |
+|---|---|
+| archive `go build ./...` | 0 |
+| archive `go test ./...` | 0 (one unrelated app-test flake on first run, passed 20x standalone, `-race`, and on rerun) |
+| archive `go vet ./...` | 0 |
+| archive `go test -race -count=20` epoch/reconnect/EOF traffic tests | 0 |
+| archive `go test -race -count=100` EOF/cancel tests | 0 |
+
+Logs under `/tmp/opencode/apireview3/` (`final-*.log`). Pinned source proof:
+`ResetStatistic` zeroes both counters (`tunnel/statistic/manager.go:106-113`)
+and the fetched route handlers do not call it, so a mixed-direction reset is
+not produced; the reset branch is safe.
+
+## Flake investigation: CONNECTED with no active node
+
+Recorded symptom: `TestRemoveSubscriptionReportsImpactWhenOtherSourceDisabled`
+failed once with `no active node (state=CONNECTED)` after a 5 s wait; 20
+standalone `-race` re-runs passed.
+
+### Root cause (product state, not harness timing)
+
+`Status` and `Snapshot` read state and selection under one lock, so
+`CONNECTED` + `Selection == nil` was a real daemon projection, not two
+inconsistent reads. `handleMembershipChanged`'s sticky branch set
+`StateConnected` when the selector still confirmed the active node but did not
+ensure the daemon's `s.selection` was set. `startRound` clears `s.selection`
+while a round is in flight; if that round is cancelled by a membership change
+and the selector still confirms the node, the old code returned to `CONNECTED`
+with no selection. `shouldRetry` excludes `CONNECTED`, so nothing repaired it —
+the violation was persistent, which is why a 5 s wait observed it.
+
+Deterministic reproduction (fails on the pre-fix code, passes after):
+
+```text
+--- FAIL: TestConnectedStatusAlwaysNamesSelectionAfterMembershipChange
+    no selection repair event arrived (state=CONNECTED selection=<nil>)
+```
+
+### Fix
+
+`handleMembershipChanged` restores the confirmed selection from the selector
+(`ActiveGeneration`) before reporting `CONNECTED`, so the projection always
+names the active node. No timeout was increased and no sleep loop was added.
+
+### Test hardening
+
+- `TestConnectedStatusAlwaysNamesSelectionAfterMembershipChange` is event-gated
+  from the current cursor: it waits for the repair event a healthy handler emits
+  and fails when none arrives. No polling, no sleeps.
+- `TestSnapshotConnectedProjectionIsCoherent` asserts one coherent snapshot:
+  `CONNECTED`, selection present, exactly one active node with that ID.
+- The app harness now waits on a **single** coherent snapshot (state + selection
+  + exactly one matching active node) and fails immediately on any
+  `CONNECTED`-without-selection projection, instead of a state-only loop. The
+  selected ID comes from that same snapshot.
+
+### Evidence
+
+| Gate | Exit |
+|---|---|
+| `go build ./...` | 0 |
+| `go test -count=100 ./internal/app/` and `./internal/daemon/` (original flake count) | 0 each |
+| `go test -race -count=30 ./internal/app/` and `./internal/daemon/` (full parent packages) | 0 each |
+| `go test -race -count=30 -run 'RemoveSubscription\|ConnectedStatusAlwaysNamesSelection\|SnapshotConnectedProjectionIsCoherent\|Traffic'` | 0 |
+| `go vet ./internal/app/ ./internal/daemon/` | 0 |
+| `go test ./internal/rpc/ ./internal/rpc/contract/ ./internal/storage/sqlite/ ./pkg/client/ ./api/` | 0 |
+
+Evidence limitation: the original failure was intermittent (1 in 20). The
+invariant is now proven by a deterministic unit-level reproduction of the
+reachable precondition plus the 100×/30×-race stress runs; that bounds, but
+cannot retroactively prove, the original occurrence path.
