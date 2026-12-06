@@ -184,7 +184,11 @@ def record_binary(command: Sequence[str]) -> Dict[str, Any]:
 def build_revision_record(
     repo_root: Path, command: Sequence[str]
 ) -> Dict[str, Any]:
+    code_revision = git_revision(repo_root)
+    # Keep the per-run manifest compact: the classified lists are enough; the
+    # raw status entries would be repeated in every capture record.
+    code_revision.pop("status_entries", None)
     return {
-        "code_revision": git_revision(repo_root),
+        "code_revision": code_revision,
         "binary": record_binary(command),
     }

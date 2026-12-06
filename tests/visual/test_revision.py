@@ -139,6 +139,16 @@ def test_build_script_dry_run_allows_user_untracked(tmp_path: Path) -> None:
     assert "docs/reports/note.md" in payload["untracked_user"]
 
 
+def test_build_revision_record_omits_raw_status_entries(tmp_path: Path) -> None:
+    repo = init_repo(tmp_path)
+    binary = tmp_path / "fixture"
+    binary.write_bytes(b"binary")
+    record = revision.build_revision_record(repo, [str(binary)])
+    assert "status_entries" not in record["code_revision"]
+    assert record["code_revision"]["head"] == git(repo, "rev-parse", "HEAD")
+    assert record["binary"]["sha256"] == revision.sha256_file(binary)
+
+
 def test_revision_cli_reports_tree_and_binary(tmp_path: Path, tool_path: Path) -> None:
     repo = init_repo(tmp_path)
     binary = tmp_path / "fixture"
