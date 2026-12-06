@@ -39,7 +39,32 @@ manual use, but environment support is mandatory because the matrix runner uses
 it. The command line is passed without a shell; arguments are never
 interpolated.
 
-### 1.1 Fixture mode requirements
+### 1.1 Command, flags and dimensions
+
+Preferred fixture command:
+
+```sh
+kurctctl tui --fixture F01 --screen overview --theme dark
+```
+
+- `--fixture <F01…F15>` selects scenario data. If omitted but
+  `KURCL_FIXTURE_ID` is set, the environment wins.
+- `--screen <overview|nodes|subscriptions|add-form|logs|settings-diagnostics>`
+  selects the initial screen. `KURCL_FIXTURE_SCREEN` is the matrix equivalent.
+- `--theme <dark|light|ansi|none>` selects the theme. `KURCL_THEME` is the
+  matrix equivalent.
+- **Do not add required `--width`/`--height` flags.** The capture tool owns the
+  real PTY and changes its cell size with `TIOCSWINSZ`; the UI must render from
+  the actual `tea.WindowSizeMsg`. Optional debug flags may exist but must not
+  override the PTY size.
+- The fixed clock (`KURCL_FIXTURE_CLOCK`), seed (`KURCL_FIXTURE_SEED`), visible
+  banner (`KURCL_FIXTURE_BANNER`) and reduced motion are environment inputs,
+  not interactive options.
+- The only permitted smoke before the UI exists is the selftest fixture
+  (`tests/visual/fixtures/bubbletea_selftest`). Do not produce screenshots of
+  an unimplemented screen or describe a wireframe as verified.
+
+### 1.2 Fixture mode requirements
 
 1. **Real Bubble Tea v2 process.** Fixture mode runs the actual root model,
    `Update`, `View`, Bubbles components and Lip Gloss theme. It is not a
@@ -70,7 +95,7 @@ interpolated.
 9. **No hidden state.** Fixture mode must not leave files, sockets or child
    processes behind.
 
-### 1.2 Fixture scenarios
+### 1.3 Fixture scenarios
 
 The UI owner supplies the fixture data and interactions. The capture tool only
 records them. Required scenarios from `TUI_SPEC.md`:
