@@ -45,7 +45,8 @@ func BenchmarkDataTableView5k(b *testing.B) {
 func BenchmarkDataTableSetRows5k(b *testing.B) {
 	rows := benchRows(5000)
 	dt := NewDataTable(layout.NodeColumns()).WithRect(layout.Rect{W: 120, H: 40})
-	dt.SetRows(rows) // warm the navigation model
+	dt.SetRows(rows)   // warm the navigation model
+	dt.SetCursor(2500) // stable-ID restore scans to the selected row
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

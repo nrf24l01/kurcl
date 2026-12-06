@@ -524,8 +524,9 @@ adapter's top offset) serves the table; do not nest it in another viewport.
 
 `SetRows` only updates the Bubbles navigation model when the row count changes
 or the cursor actually moves. A steady-state snapshot with unchanged count and
-selected ID allocates nothing (benchmarked 0 B/op). Changing the row count still
-costs Bubbles' transient O(n) navigation re-render; that is measured by
+selected ID allocates nothing (benchmarked 0 B/op); it still restores the cursor
+with an O(n) stable-ID scan. Changing the row count costs Bubbles' transient
+O(n) navigation re-render; that is measured by
 `BenchmarkDataTableSetRows5kResize`, not claimed as O(1).
 
 ### Dialogs / overlays

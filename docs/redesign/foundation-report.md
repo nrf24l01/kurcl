@@ -140,20 +140,21 @@ Recorded on this machine (`i3-12100F`, linux/amd64), three runs after the
 review fixes:
 
 ```text
-BenchmarkDataTableView5k-8          603-819   1311878-2193785 ns/op
-                                    138457-138478 B/op   3236 allocs/op
-BenchmarkDataTableSetRows5k-8    16576766-18788601   65.59-66.65 ns/op
+BenchmarkDataTableView5k-8            996-1189   1013530-1135693 ns/op
+                                          138456 B/op   3236 allocs/op
+BenchmarkDataTableSetRows5k-8      306488-359434   3471-3520 ns/op
                                           0 B/op   0 allocs/op
-BenchmarkDataTableSetRows5kResize   17470-30123   46394-74112 ns/op
+BenchmarkDataTableSetRows5kResize   32335-33148   36396-39218 ns/op
                                      207264 B/op   51 allocs/op
 ```
 
 `View` renders only the visible 40-row window regardless of 5,000 rows; the 5k
 test asserts off-window rows are absent. `SetRows` in steady state (same count
 and selected stable ID) performs no Bubbles navigation update and allocates
-nothing. Changing the row count still costs Bubbles' transient O(n) navigation
-re-render; `BenchmarkDataTableSetRows5kResize` measures that honestly rather
-than claiming O(1).
+nothing; it still scans rows to restore the selected ID (O(n) time, no
+allocation). Changing the row count still costs Bubbles' transient O(n)
+navigation re-render; `BenchmarkDataTableSetRows5kResize` measures that honestly
+rather than claiming O(1).
 
 ### Whole-tree status (not foundation)
 
