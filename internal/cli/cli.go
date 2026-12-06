@@ -1,4 +1,4 @@
-// Package cli implements the curclctl command tree. All daemon-facing
+// Package cli implements the kurctctl command tree. All daemon-facing
 // commands use the shared typed RPC client; no command reads the database or
 // touches the core directly.
 package cli
@@ -22,7 +22,7 @@ import (
 )
 
 // TUI is the optional Stage 6 integration point. The CLI never imports
-// internal/tui directly; cmd/curclctl can pass a callback when it exists.
+// internal/tui directly; cmd/kurctctl can pass a callback when it exists.
 type TUI func(ctx context.Context, api client.API) error
 
 // DialFunc creates a daemon client for a command. Tests inject fakes via
@@ -64,7 +64,7 @@ func (e *ExitError) Unwrap() error {
 	return e.Err
 }
 
-// New constructs the curclctl command tree.
+// New constructs the kurctctl command tree.
 func New(opts Options) *cobra.Command {
 	if opts.Out == nil {
 		opts.Out = os.Stdout
@@ -91,7 +91,7 @@ func New(opts Options) *cobra.Command {
 		}
 	}
 	root := &cobra.Command{
-		Use:           "curclctl",
+		Use:           "kurctctl",
 		Short:         "Control the Kurcl proxy daemon",
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -240,8 +240,8 @@ If you use a custom runtime directory, pass --socket with the daemon socket path
 func coreUnavailableHint() string {
 	return `The Kurcl daemon is running, but the managed core is not available.
 Check the core with:
-  curclctl core status
-  curclctl core version
+  kurctctl core status
+  kurctctl core version
 Verify core.binary in the configuration and the core logs, then retry. This is not a daemon connectivity problem.`
 }
 

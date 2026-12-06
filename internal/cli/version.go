@@ -9,7 +9,7 @@ import (
 func newVersionCommand(opts *Options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Show curclctl version",
+		Short: "Show kurctctl version",
 		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info := struct {
@@ -20,7 +20,7 @@ func newVersionCommand(opts *Options) *cobra.Command {
 			if jsonFlag(cmd) {
 				return writeJSONValue(cmd, info)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "curclctl %s", info.Version)
+			fmt.Fprintf(cmd.OutOrStdout(), "kurctctl %s", info.Version)
 			if info.Commit != "" {
 				fmt.Fprintf(cmd.OutOrStdout(), " (%s)", info.Commit)
 			}

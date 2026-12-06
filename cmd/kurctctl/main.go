@@ -30,7 +30,7 @@ func run() int {
 	return cli.Execute(ctx, root)
 }
 
-// newRoot builds the curclctl command tree and installs the production TUI
+// newRoot builds the kurctctl command tree and installs the production TUI
 // callback unless the caller supplied one (tests inject a fake).
 func newRoot(opts cli.Options) *cobra.Command {
 	if opts.TUI == nil {

@@ -1,7 +1,7 @@
 # RPC integration contract (Stage 5 -> Stage 4)
 
 Status: published early for the concurrently owned daemon/events work.
-Owner: Stage 5 (`internal/rpc`, `pkg/client`, `internal/cli`, `cmd/curclctl`).
+Owner: Stage 5 (`internal/rpc`, `pkg/client`, `internal/cli`, `cmd/kurctctl`).
 Stage 4 owner: `internal/daemon`, `internal/events` (do not edit from Stage 5).
 
 The gRPC server never imports `internal/core/mihomo`, the SQLite driver or the

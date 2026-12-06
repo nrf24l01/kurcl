@@ -108,7 +108,7 @@ func newTUICommand(opts *Options, socketPath *string) *cobra.Command {
 		Args:  positional(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.TUI == nil {
-				return &ExitError{Code: 1, Err: errors.New("the TUI is not available in this build (embedders must set cli.Options.TUI; curclctl sets it)")}
+				return &ExitError{Code: 1, Err: errors.New("the TUI is not available in this build (embedders must set cli.Options.TUI; kurctctl sets it)")}
 			}
 			return opts.withAPI(cmd.Context(), *socketPath, func(api client.API) error {
 				return opts.TUI(cmd.Context(), api)

@@ -278,7 +278,7 @@ func TestLogsAndCompletion(t *testing.T) {
 	if code := cli.Execute(context.Background(), root); code != 0 {
 		t.Fatalf("completion exit = %d, stderr=%s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "bash completion") && !strings.Contains(stdout.String(), "__start_curclctl") {
+	if !strings.Contains(stdout.String(), "bash completion") && !strings.Contains(stdout.String(), "__start_kurctctl") {
 		t.Fatalf("completion output missing shell function: %s", stdout.String()[:min(200, stdout.Len())])
 	}
 }

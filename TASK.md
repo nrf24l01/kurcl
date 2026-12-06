@@ -6,7 +6,7 @@ Implement a production-quality, Linux-first SOCKS5 proxy client named Kurcl. Thi
 
 **Mandatory architectural constraints:**
 
-- Use Go for both executables: `kurcld` (daemon) and `curclctl` (CLI/TUI). The asymmetric spelling is intentional.
+- Use Go for both executables: `kurcld` (daemon) and `kurctctl` (CLI/TUI). Use the exact spelling `kurctctl` for the client binary.
 - Put all proxy-core-specific code behind a core abstraction. Mihomo is the first implementation, not the application architecture.
 - Use **Bubble Tea and Bubbles** for the TUI; both are mandatory dependencies. Use Lip Gloss for styling. Do not replace these with a custom terminal framework.
 - Use a single long-lived user-level daemon, controlled over gRPC via a Unix-domain socket.
@@ -22,10 +22,10 @@ Expected workflow after installation:
 
 ```sh
 systemctl --user enable --now kurcld.service
-curclctl sub add 'https://provider-a.example/sub'
-curclctl sub add 'https://provider-b.example/sub'
-curclctl status
-curclctl tui
+kurctctl sub add 'https://provider-a.example/sub'
+kurctctl sub add 'https://provider-b.example/sub'
+kurctctl status
+kurctctl tui
 curl --proxy socks5h://127.0.0.1:1080 https://example.com/
 ```
 
@@ -50,7 +50,7 @@ Use mutually compatible stable dependency versions, pin them, and commit `go.sum
 ## 3. Architecture
 
 ```text
-curclctl CLI   curclctl TUI   future GUI
+kurctctl CLI   kurctctl TUI   future GUI
       |             |             |
       +-------------+-------------+
              gRPC / Unix socket
@@ -222,37 +222,37 @@ On daemon restart, restore the desired connectivity state. For auto-connected st
 
 Expose daemon states `STARTING`, `IDLE`, `CONNECTING`, `CONNECTED`, `FAILOVER`, `NO_AVAILABLE_NODES`, `CORE_ERROR`, `STOPPING`. Keep desired connectivity, actual core state and actual node selection distinct. Use a serialized reconciliation/state-machine loop (or equivalent rigorously tested synchronization) for subscription changes, selection, manual commands and core lifecycle. Never hold global locks during network I/O. Use revision tokens to discard obsolete asynchronous results. Maintain a consistent state snapshot and monotonically increasing event sequence. Slow subscribers must not block the daemon; allow bounded queues, disconnect or signal resync on overflow. CLI/TUI reconnect should resnapshot after a lost event stream.
 
-## 9. CLI — `curclctl`
+## 9. CLI — `kurctctl`
 
 Implement these commands with context-aware RPC calls, useful exit codes and machine-readable `--json` on read commands. Print human-readable diagnostics by default; never leak credentials. Support shell completion.
 
 ```text
-curclctl status [--json]
-curclctl connect
-curclctl disconnect
-curclctl reconnect
-curclctl tui
-curclctl sub add <url> [--name <name>]
-curclctl sub list
-curclctl sub remove <id>
-curclctl sub enable <id>
-curclctl sub disable <id>
-curclctl sub refresh <id> | --all
-curclctl nodes list
-curclctl nodes show <id>
-curclctl nodes add <uri>
-curclctl nodes test <id> | --all
-curclctl nodes select <id>
-curclctl nodes enable <id>
-curclctl nodes disable <id>
-curclctl core status
-curclctl core version
-curclctl core restart
-curclctl logs -f
-curclctl traffic
-curclctl config show
-curclctl config reload
-curclctl version
+kurctctl status [--json]
+kurctctl connect
+kurctctl disconnect
+kurctctl reconnect
+kurctctl tui
+kurctctl sub add <url> [--name <name>]
+kurctctl sub list
+kurctctl sub remove <id>
+kurctctl sub enable <id>
+kurctctl sub disable <id>
+kurctctl sub refresh <id> | --all
+kurctctl nodes list
+kurctctl nodes show <id>
+kurctctl nodes add <uri>
+kurctctl nodes test <id> | --all
+kurctctl nodes select <id>
+kurctctl nodes enable <id>
+kurctctl nodes disable <id>
+kurctctl core status
+kurctctl core version
+kurctctl core restart
+kurctctl logs -f
+kurctctl traffic
+kurctctl config show
+kurctctl config reload
+kurctctl version
 ```
 
 `connect` enables desired connectivity; `disconnect` disables it without stopping the daemon. `reconnect` explicitly initiates fresh selection. Long-running refresh/test operations report progress and errors. If the daemon is unavailable, show how to start it using systemd; the CLI must not silently launch an independent core.
@@ -385,7 +385,7 @@ Document optional `loginctl enable-linger "$USER"` for operation before login an
 
 ```text
 cmd/kurcld/
-cmd/curclctl/
+cmd/kurctctl/
 api/proto/kurcl/v1/
 internal/
   daemon/
@@ -428,7 +428,7 @@ Provide integration tests for Mihomo config validation, controller socket permis
 
 MVP is accepted only when:
 
-- `go build ./cmd/kurcld ./cmd/curclctl`, `go test ./...`, `go vet ./...` and `go test -race ./...` pass (document any platform-specific limitations).
+- `go build ./cmd/kurcld ./cmd/kurctctl`, `go test ./...`, `go vet ./...` and `go test -race ./...` pass (document any platform-specific limitations).
 - Both binaries and a usable systemd user unit are installable.
 - Adding two subscriptions merges their nodes; adding the first triggers auto-connect without a manual command.
 - The core abstraction is demonstrably replaceable by a fake backend without changing the daemon, selector, health-check scheduler, storage, or UI. Enforce import boundaries in a test or static check.

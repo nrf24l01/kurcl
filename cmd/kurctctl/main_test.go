@@ -158,7 +158,7 @@ func TestTUICommandPropagatesCallbackError(t *testing.T) {
 }
 
 func TestProductionTUICallbackIsInstalled(t *testing.T) {
-	// newRoot must not leave TUI nil, otherwise `curclctl tui` would print the
+	// newRoot must not leave TUI nil, otherwise `kurctctl tui` would print the
 	// "not available in this build" placeholder instead of launching the TUI.
 	callback := newTUICallback()
 	if callback == nil {
@@ -183,4 +183,65 @@ func TestTUIWithoutCallbackStillReportsUnavailable(t *testing.T) {
 	if !strings.Contains(stderr.String(), "TUI") {
 		t.Fatalf("stderr missing TUI diagnostic: %s", stderr.String())
 	}
+}
+
+// TestBinaryNameIsKurctctl pins the required executable/command spelling. The
+// client binary must be `kurctctl` (not `curclctl`); Cobra derives the command
+// name, help usage and completion function names from root.Use.
+func TestBinaryNameIsKurctctl(t *testing.T) {
+	root := newRoot(cli.Options{Client: &fakeAPI{}, Version: "test"})
+	if got := root.Name(); got != "kurctctl" {
+		t.Fatalf("root command name = %q, want kurctctl", got)
+	}
+	if got := root.Use; got != "kurctctl" {
+		t.Fatalf("root Use = %q, want kurctctl", got)
+	}
+
+	t.Run("help usage", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		root := newRoot(cli.Options{Client: &fakeAPI{}, Version: "test"})
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		root.SetArgs([]string{"--help"})
+		if code := cli.Execute(context.Background(), root); code != 0 {
+			t.Fatalf("help exit = %d, stderr=%s", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "kurctctl") {
+			t.Fatalf("help usage missing kurctctl: %s", stdout.String())
+		}
+		if strings.Contains(stdout.String(), "curclctl") {
+			t.Fatalf("help usage still mentions curclctl: %s", stdout.String())
+		}
+	})
+
+	t.Run("bash completion function", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		root := newRoot(cli.Options{Client: &fakeAPI{}, Version: "test"})
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		root.SetArgs([]string{"completion", "bash"})
+		if code := cli.Execute(context.Background(), root); code != 0 {
+			t.Fatalf("completion exit = %d, stderr=%s", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "__start_kurctctl") {
+			t.Fatalf("bash completion missing __start_kurctctl")
+		}
+		if strings.Contains(stdout.String(), "__start_curclctl") {
+			t.Fatalf("bash completion still uses __start_curclctl")
+		}
+	})
+
+	t.Run("version output", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		root := newRoot(cli.Options{Client: &fakeAPI{}, Version: "1.2.3"})
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		root.SetArgs([]string{"version"})
+		if code := cli.Execute(context.Background(), root); code != 0 {
+			t.Fatalf("version exit = %d, stderr=%s", code, stderr.String())
+		}
+		if !strings.HasPrefix(stdout.String(), "kurctctl 1.2.3") {
+			t.Fatalf("version output = %q, want prefix 'kurctctl 1.2.3'", stdout.String())
+		}
+	})
 }

@@ -5,6 +5,14 @@ Status: **Stage 5 implemented and scoped verification green.** Repository-wide
 gates still depend on concurrently owned Stage 4/6 WIP. The Kurcl MVP is **not**
 complete.
 
+> **Rename note (2026-12-06):** the user corrected the client executable name to
+> `kurctctl` (exact spelling). The Stage 5 client directory is now
+> `cmd/kurctctl` and every CLI/help/completion/version reference uses
+> `kurctctl`. Earlier review artifacts (`docs/reports/stage-5-review.md`,
+> `stage-5-rereview.md`, `stage-5-final-review.md`) and historic commit
+> messages still say `curclctl`; that spelling is obsolete. The daemon stays
+> `kurcld`, and the Go module/domain packages are unchanged.
+
 ## Scope delivered
 
 - `internal/rpc/contract`: the neutral boundary between the daemon and the
@@ -32,16 +40,16 @@ complete.
   diagnostics and exit codes, systemd hint when the daemon is unreachable, and
   an optional `TUI` callback so `internal/cli` has no compile-time TUI
   dependency.
-- `cmd/curclctl`: real entrypoint with signal-driven context cancellation,
+- `cmd/kurctctl`: real entrypoint with signal-driven context cancellation,
   version/commit/date injection and **the production TUI callback**
   (`newRoot`/`newTUICallback`) that adapts `internal/tui.Run` to the shared
-  `pkg/client.API`. `curclctl tui` launches the real Bubble Tea UI; there is no
+  `pkg/client.API`. `kurctctl tui` launches the real Bubble Tea UI; there is no
   unsupported placeholder in the shipped binary.
 
 Stage 4-owned paths (`internal/daemon`, `internal/events`) were **not edited**.
 The RPC layer only consumes the published contract. Stage 6 owns
 `internal/tui`; Stage 5 only adapts its exported `Run(ctx, Client)` signature in
-`cmd/curclctl`.
+`cmd/kurctctl`.
 
 ## Public APIs
 
@@ -165,26 +173,26 @@ live-socket and cancellation semantics. They were then implemented until green.
 ## Verification (scoped, exact)
 
 ```text
-$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
 
-$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0 (no output)
 
-$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           0.020s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.003s
 ?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
 ok   github.com/Technik12345/kurcl/pkg/client             0.387s
 ok   github.com/Technik12345/kurcl/internal/cli           0.007s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           0.004s
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           0.004s
 
-$ go test -race -count=1 -timeout 120s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -race -count=1 -timeout 120s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           1.067s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  1.012s
 ok   github.com/Technik12345/kurcl/pkg/client             1.401s
 ok   github.com/Technik12345/kurcl/internal/cli           1.027s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           1.017s
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           1.017s
 
 $ go mod verify
 all modules verified
@@ -235,7 +243,7 @@ The concurrently owned Stage 4 work already imports this contract:
    must report an error, not a synthetic healthy result.
 5. **TUI.** Wired. `internal/tui` exports
    `Run(ctx, Client)` and asserts `var _ Client = (*client.Client)(nil)`, so the
-   shared client is the integration point. `cmd/curclctl` installs
+   shared client is the integration point. `cmd/kurctctl` installs
    `newTUICallback()` (`tui.Run(ctx, api)`) into `cli.Options.TUI`, so the
    shipped binary launches the real Bubble Tea UI. The TUI stays a pure RPC
    client and never disconnects/stops the daemon on quit. `internal/cli` still
@@ -269,29 +277,29 @@ The concurrently owned Stage 4 work already imports this contract:
 
 ## TUI integration (shipped)
 
-`cmd/curclctl` installs the production callback via `newRoot` →
+`cmd/kurctctl` installs the production callback via `newRoot` →
 `newTUICallback`, which adapts `internal/tui.Run(ctx, Client)` to the shared
 `pkg/client.API`. Verified end-to-end with a live gRPC daemon under a PTY:
 
-- `curclctl tui` rendered `RPC CONNECTED`, Dashboard / Nodes / Subscriptions /
+- `kurctctl tui` rendered `RPC CONNECTED`, Dashboard / Nodes / Subscriptions /
   Logs / Settings views, daemon state, `mihomo v1.19.34 (READY)`,
   `socks5: 127.0.0.1:1080` and the active `Tokyo` node with `VLESS/XHTTP/TLS`
   and `24 ms`.
 - `q` exited the program with code 0; the daemon stayed running.
-- With no daemon, `curclctl tui` prints the systemd hint and exits 3; it never
+- With no daemon, `kurctctl tui` prints the systemd hint and exits 3; it never
   prints the old "not available in this build" placeholder.
-- `cmd/curclctl/main_test.go` proves `newRoot` installs the callback, the
+- `cmd/kurctctl/main_test.go` proves `newRoot` installs the callback, the
   `tui` command invokes it with the injected `pkg/client.API`, callback errors
   propagate, and the placeholder only appears when no callback is configured.
 
 ## Commit
 
 Stage 5 commits contain only Stage 5-owned paths (`internal/rpc/**`,
-`pkg/client/**`, `internal/cli/**`, `cmd/curclctl/**`, `docs/reports/rpc-contract.md`,
+`pkg/client/**`, `internal/cli/**`, `cmd/kurctctl/**`, `docs/reports/rpc-contract.md`,
 `docs/reports/stage-5.md`, the progress ledger) plus the `go.mod`/`go.sum`
 Cobra addition. Stage 4 `internal/daemon`/`internal/events`, Stage 6
 `internal/tui` and Stage 2 adapter changes are not included. The TUI wiring
-commit touches only `cmd/curclctl/` (production callback + tests) and this
+commit touches only `cmd/kurctctl/` (production callback + tests) and this
 report.
 
 ## Independent review remediation (2026-12-06)
@@ -329,27 +337,27 @@ was not changed (no `go mod tidy`).
 ### Verification (exact, final)
 
 ```text
-$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
 
-$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
 
-$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           0.331s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.006s
 ?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
 ok   github.com/Technik12345/kurcl/pkg/client             0.394s
 ok   github.com/Technik12345/kurcl/internal/cli           0.008s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           0.003s
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           0.003s
 
-$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           1.432s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  1.012s
 ?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
 ok   github.com/Technik12345/kurcl/pkg/client             1.411s
 ok   github.com/Technik12345/kurcl/internal/cli           1.032s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           1.010s
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           1.010s
 
 $ go test -count=50 -run TestConcurrentStartsOnlyOneOwnsSocket ./internal/rpc
 ok   github.com/Technik12345/kurcl/internal/rpc           0.181s
@@ -365,14 +373,14 @@ $ go list -deps ./internal/rpc ./internal/cli | grep -E 'core/mihomo|storage/sql
 Manual exit-code checks:
 
 ```text
-$ curclctl nodes show            -> exit 2 (usage)
-$ curclctl sub add               -> exit 2 (usage)
-$ curclctl status  (no daemon)   -> exit 3 (daemon unavailable + systemctl hint)
+$ kurctctl nodes show            -> exit 2 (usage)
+$ kurctctl sub add               -> exit 2 (usage)
+$ kurctctl status  (no daemon)   -> exit 3 (daemon unavailable + systemctl hint)
 ```
 
 ### TUI callback (re-verified after fixes)
 
-`curclctl tui` still launches the real Bubble Tea UI through
+`kurctctl tui` still launches the real Bubble Tea UI through
 `newTUICallback`→`tui.Run` over `pkg/client.API`. Verified under a PTY against a
 live gRPC daemon (which now also creates `daemon.sock.lock`): it rendered
 `RPC CONNECTED`, Dashboard/Nodes/Subscriptions/Logs/Settings, `mihomo v1.19.34`,
@@ -429,18 +437,18 @@ secret paths, `/api/v1` preserved), and that headers/options equal
 ### Verification (exact)
 
 ```text
-$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
-$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
-$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           0.469s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.045s
 ?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
 ok   github.com/Technik12345/kurcl/pkg/client             0.441s
 ok   github.com/Technik12345/kurcl/internal/cli           0.093s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           0.047s
-$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           0.047s
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   (all packages, race clean)
 $ go test ./internal/archtest ./internal/boundarytest
 ok   (import boundaries intact)
@@ -475,18 +483,18 @@ Regression tests added: `TestAcquireSocketLockRejectsSymlinkAndNonRegular`,
 ### Verification (exact, scoped)
 
 ```text
-$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
-$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 exit 0
-$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   github.com/Technik12345/kurcl/internal/rpc           0.367s
 ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.003s
 ?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
 ok   github.com/Technik12345/kurcl/pkg/client             0.394s
 ok   github.com/Technik12345/kurcl/internal/cli           0.009s
-ok   github.com/Technik12345/kurcl/cmd/curclctl           0.003s
-$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/cmd/kurctctl           0.003s
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/kurctctl
 ok   (all packages, race clean)
 $ go test -count=20 -run 'TestConcurrentStartsOnlyOneOwnsSocket|TestStopDoesNotDeleteReplacementSocket' ./internal/rpc
 ok   github.com/Technik12345/kurcl/internal/rpc           0.040s
