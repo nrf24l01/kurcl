@@ -374,7 +374,7 @@ Ready now:
 - fixture-contract guard: unknown fixture IDs, screens a fixture does not
   define, and conflicting `KURCL_FIXTURE_*` overrides are hard errors;
 - `smoke-fixtures` readiness command for the root worker's binary;
-- 58 Python unit/integration tests, including a real Bubble Tea v2 selftest
+- 59 Python unit/integration tests, including a real Bubble Tea v2 selftest
   process;
 - toolchain selftest evidence clearly labelled as **not** redesign UI evidence.
 

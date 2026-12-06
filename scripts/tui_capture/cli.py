@@ -310,6 +310,16 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
     )
     palette = get_palette(options.theme)
     env = build_env(options)
+    if options.fixture_id and not options.screen:
+        raise CaptureError(
+            "fixture capture requires --screen: the frozen contract requires "
+            "KURCL_FIXTURE_SCREEN"
+        )
+    if options.fixture_id and not options.deterministic:
+        raise CaptureError(
+            "fixture capture requires --deterministic: the frozen contract "
+            "requires KURCL_FIXTURE_CLOCK/SEED"
+        )
 
     if options.script:
         steps = load_script(options.script)

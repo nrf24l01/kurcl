@@ -88,6 +88,31 @@ def test_capture_rejects_unknown_fixture_id(tmp_path: Path, tool_path: Path) -> 
     assert "unknown fixture id" in payload["error"]
 
 
+def test_capture_requires_screen_and_determinism(
+    tmp_path: Path, tool_path: Path
+) -> None:
+    base = [
+        sys.executable,
+        str(tool_path),
+        "capture",
+        "--out",
+        str(tmp_path / "out"),
+        "--label",
+        "incomplete",
+        "--fixture-id",
+        "F01",
+    ]
+    missing_screen = run([*base, "--deterministic", "--", "/bin/true"])
+    assert missing_screen.returncode == 1
+    assert "requires --screen" in json.loads(missing_screen.stdout)["error"]
+
+    missing_deterministic = run(
+        [*base, "--screen", "overview", "--", "/bin/true"]
+    )
+    assert missing_deterministic.returncode == 1
+    assert "requires --deterministic" in json.loads(missing_deterministic.stdout)["error"]
+
+
 def test_capture_rejects_unlisted_screen(tmp_path: Path, tool_path: Path) -> None:
     result = run(
         [

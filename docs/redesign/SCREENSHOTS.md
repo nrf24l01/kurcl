@@ -58,7 +58,7 @@ different host or Python version.
 /tmp/opencode/tui-capture-venv/bin/python -m pytest tests/visual -q
 ```
 
-Expected: **58 passed**. The suite covers:
+Expected: **59 passed**. The suite covers:
 
 - pyte ANSI/truecolor/256-color/bold/italic/underline/reverse/wide/combining
   cells, resize, alternate screen, cursor bounds and control characters;

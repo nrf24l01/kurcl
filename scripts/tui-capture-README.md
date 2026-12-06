@@ -64,7 +64,7 @@ Use `--script script.json` for keys, resizes, waits and multiple frames. See
 $TOOL -m pytest tests/visual -q
 ```
 
-58 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+59 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
 sanitization, manifest validation, the frozen fixture matrix/contract guards,
 fixture readiness smoke, and an end-to-end real Bubble Tea v2 capture.
