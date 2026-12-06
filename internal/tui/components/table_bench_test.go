@@ -39,13 +39,36 @@ func BenchmarkDataTableView5k(b *testing.B) {
 	}
 }
 
+// BenchmarkDataTableSetRows5k measures steady-state snapshots where the row
+// count and selected stable ID are unchanged. The adapter skips Bubbles'
+// internal O(n) row re-render in this case.
 func BenchmarkDataTableSetRows5k(b *testing.B) {
 	rows := benchRows(5000)
 	dt := NewDataTable(layout.NodeColumns()).WithRect(layout.Rect{W: 120, H: 40})
+	dt.SetRows(rows) // warm the navigation model
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		dt.SetRows(rows)
+	}
+}
+
+// BenchmarkDataTableSetRows5kResize forces the row count to change every
+// iteration, so Bubbles re-renders its navigation rows. This is the honest
+// transient O(n) cost, not a steady-state claim.
+func BenchmarkDataTableSetRows5kResize(b *testing.B) {
+	full := benchRows(5000)
+	short := benchRows(4999)
+	dt := NewDataTable(layout.NodeColumns()).WithRect(layout.Rect{W: 120, H: 40})
+	dt.SetRows(full)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if i%2 == 0 {
+			dt.SetRows(short)
+		} else {
+			dt.SetRows(full)
+		}
 	}
 }
 

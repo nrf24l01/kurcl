@@ -114,16 +114,17 @@ func (d *DataTable) SetRows(rows []TableRow) {
 	}
 	d.cursor = cursor
 
-	if cap(d.navRows) < len(rows) {
+	// Bubbles table only needs the row count for navigation bounds. Updating
+	// its rows re-renders every row internally (O(n) transient); skip that
+	// work when the count is unchanged, and only move its cursor when ours
+	// actually changed. Steady-state snapshots therefore allocate nothing.
+	if len(d.navRows) != len(rows) {
 		d.navRows = make([]table.Row, len(rows))
-	} else {
-		d.navRows = d.navRows[:len(rows)]
-		for i := range d.navRows {
-			d.navRows[i] = nil
-		}
+		d.nav.SetRows(d.navRows)
 	}
-	d.nav.SetRows(d.navRows)
-	d.nav.SetCursor(cursor)
+	if d.nav.Cursor() != d.cursor {
+		d.nav.SetCursor(d.cursor)
+	}
 	d.top = layout.EnsureVisible(d.top, d.cursor, len(d.rows), d.visibleRows())
 }
 
@@ -345,8 +346,12 @@ func (d DataTable) renderRow(t theme.Theme, index int, alloc []layout.Column, ma
 		if cell.Status != theme.StatusNeutral {
 			style = t.StatusStyle(cell.Status)
 		}
-		cellStyle := rowStyle
+		// Semantic cell styles apply to every row, not only the focused one.
+		// The focused row keeps its raised background and combines it with the
+		// cell's semantic foreground so status remains legible.
+		cellStyle := style
 		if selected {
+			cellStyle = rowStyle
 			if fg := style.GetForeground(); fg != nil {
 				cellStyle = cellStyle.Foreground(fg)
 			}

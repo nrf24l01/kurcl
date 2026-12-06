@@ -82,6 +82,8 @@ type EmptyStateSpec struct {
 	Status  theme.Status
 	Actions []Action
 	Focus   int
+	// Scroll is the caller-owned body offset. Actions are always reserved.
+	Scroll int
 }
 
 func EmptyState(t theme.Theme, spec EmptyStateSpec) string {
@@ -98,29 +100,36 @@ func EmptyState(t theme.Theme, spec EmptyStateSpec) string {
 			titleStyle = titleStyle.Bold(true)
 		}
 	}
-	var lines []string
-	if title != "" {
+
+	actions := renderActions(t, spec.Actions, spec.Focus, r.W)
+	actionsH := 0
+	if actions != "" {
+		actionsH = 1
+	}
+	contentH := max(0, r.H-actionsH)
+	lines := make([]string, 0, r.H)
+	if title != "" && contentH > 0 {
 		lines = append(lines, titleStyle.Render(title))
+		contentH--
 	}
-	if message != "" {
-		if len(lines) > 0 {
+	if message != "" && contentH > 0 {
+		if len(lines) > 0 && contentH >= 2 {
 			lines = append(lines, "")
+			contentH--
 		}
-		lines = append(lines, strings.Split(Wrap(message, r.W), "\n")...)
+		body := WrapBlockTail(message, r.W, contentH, spec.Scroll, t.Symbols.Ellipsis)
+		lines = append(lines, strings.Split(body, "\n")...)
+		contentH = 0
 	}
-	if len(spec.Actions) > 0 {
-		if len(lines) > 0 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, renderActions(t, spec.Actions, spec.Focus, r.W))
+	// Pad the body region so the reserved action row stays at the bottom.
+	for len(lines) < max(0, r.H-actionsH) {
+		lines = append(lines, "")
+	}
+	if actionsH > 0 {
+		lines = append(lines, actions)
 	}
 	if len(lines) == 0 {
 		return FitBlock("", r.W, r.H)
-	}
-	// Keep a little intentional breathing room, but never exceed the region.
-	if len(lines) < r.H {
-		top := min(2, (r.H-len(lines))/2)
-		lines = append(make([]string, top), lines...)
 	}
 	return FitBlock(strings.Join(lines, "\n"), r.W, r.H)
 }

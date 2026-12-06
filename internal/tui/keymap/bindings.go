@@ -255,9 +255,11 @@ func (k KeyMap) MatchPage(msg tea.KeyPressMsg, page Page) (Action, bool) {
 	return "", false
 }
 
-// MatchModal resolves a key while a confirm/modal layer owns input.
+// MatchModal resolves a key while a confirm/modal layer owns input. ActionHelp
+// is included so a help overlay can be closed with the same `?` key that opened
+// it (the root decides whether ? toggles help or opens it).
 func (k KeyMap) MatchModal(msg tea.KeyPressMsg) (Action, bool) {
-	for _, a := range []Action{ActionConfirm, ActionDeny, ActionFocusNext, ActionFocusPrev} {
+	for _, a := range []Action{ActionConfirm, ActionDeny, ActionHelp, ActionFocusNext, ActionFocusPrev} {
 		if k.Matches(msg, a) {
 			return a, true
 		}
@@ -492,7 +494,7 @@ var pageActions = map[Page][]Action{
 	},
 	PageNodes: {
 		ActionInspect, ActionSelectNode, ActionTest, ActionTestAll,
-		ActionFilter, ActionSort, ActionSearch, ActionAdd, ActionToggle, ActionRefresh,
+		ActionFilter, ActionSort, ActionSearch,
 	},
 	PageSubscriptions: {
 		ActionInspect, ActionAdd, ActionEdit, ActionRefresh, ActionRefreshAll,
@@ -503,7 +505,9 @@ var pageActions = map[Page][]Action{
 		ActionInspect, ActionBack,
 	},
 	PageSettings: {
-		ActionInspect, ActionEdit, ActionReloadConfig, ActionRestartCore, ActionBack,
+		// Settings are deliberately read-only in this release (DESIGN §8.2);
+		// do not advertise an edit action without a typed patch RPC.
+		ActionInspect, ActionReloadConfig, ActionRestartCore, ActionBack,
 	},
 }
 
@@ -517,7 +521,8 @@ var globalActions = []Action{
 
 // HintsFor builds context-sensitive help. It never returns actions that are
 // invalid for the current page, focus or modal, and never returns the old
-// Tab-switches-page binding.
+// Tab-switches-page binding. Focus-aware groups prevent table actions from
+// appearing while the detail pane or a modal owns the keyboard.
 func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 	if ctx.Modal == ModalConfirm {
 		return k.HintsEnabled([]Action{ActionFocusNext, ActionFocusPrev, ActionConfirm, ActionDeny}, enabled)
@@ -526,11 +531,42 @@ func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 		return k.HintsEnabled([]Action{ActionSubmit, ActionFocusNext, ActionFocusPrev, ActionBack}, enabled)
 	}
 	if ctx.Modal == ModalHelp {
-		return k.HintsEnabled([]Action{ActionBack, ActionHelp}, enabled)
+		return helpCloseBindings(k, enabled)
 	}
-	actions := append([]Action(nil), pageActions[ctx.Page]...)
-	actions = append(actions, ActionPages, ActionFocusNext, ActionHelp, ActionQuit)
-	return k.HintsEnabled(actions, enabled)
+
+	var actions []Action
+	switch ctx.Focus {
+	case FocusDetail:
+		actions = append(actions, navigationActions...)
+		actions = append(actions, ActionPages, ActionBack, ActionHelp, ActionQuit)
+	case FocusActions:
+		actions = append(actions, pageActions[ctx.Page]...)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
+	case FocusPrimary, FocusNav:
+		actions = append(actions, pageActions[ctx.Page]...)
+		actions = append(actions, navigationActions...)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionHelp, ActionQuit)
+	default:
+		actions = append(actions, pageActions[ctx.Page]...)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionHelp, ActionQuit)
+	}
+	return k.HintsEnabled(dedupeActions(actions), enabled)
+}
+
+// helpCloseBindings are the actual close routes for a help overlay. They match
+// MatchModal (esc -> deny/close, ? -> help/toggle) rather than advertising a key
+// the root cannot receive.
+func helpCloseBindings(k KeyMap, enabled func(Action) bool) []key.Binding {
+	var out []key.Binding
+	if enabled == nil || enabled(ActionBack) {
+		out = append(out, key.NewBinding(
+			key.WithKeys("esc"), key.WithHelp("esc", "close help")))
+	}
+	if enabled == nil || enabled(ActionHelp) {
+		out = append(out, key.NewBinding(
+			key.WithKeys("?"), key.WithHelp("?", "close help")))
+	}
+	return out
 }
 
 func isTextModal(m ModalKind) bool {
@@ -542,19 +578,60 @@ func isTextModal(m ModalKind) bool {
 	}
 }
 
-// FullHelpFor returns grouped full help for a context.
+// FullHelpFor returns grouped full help for a context and respects the same
+// enabled predicate as HintsFor, including modal groups.
 func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Binding {
 	if ctx.Modal == ModalConfirm {
-		return k.FullHelp([][]Action{{ActionFocusNext, ActionFocusPrev, ActionConfirm, ActionDeny}})
+		return k.fullHelpEnabled([][]Action{{ActionFocusNext, ActionFocusPrev, ActionConfirm, ActionDeny}}, enabled)
 	}
 	if isTextModal(ctx.Modal) || ctx.TextInput || ctx.Focus == FocusText {
-		return k.FullHelp([][]Action{{ActionSubmit, ActionFocusNext, ActionFocusPrev, ActionBack}})
+		return k.fullHelpEnabled([][]Action{{ActionSubmit, ActionFocusNext, ActionFocusPrev, ActionBack}}, enabled)
 	}
+	if ctx.Modal == ModalHelp {
+		if h := helpCloseBindings(k, enabled); len(h) > 0 {
+			return [][]key.Binding{h}
+		}
+		return nil
+	}
+
 	nav := []Action{ActionNavUp, ActionNavDown, ActionPageUp, ActionPageDn, ActionTop, ActionBottom}
-	groups := [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionHelp, ActionQuit}}
+	var groups [][]Action
+	switch ctx.Focus {
+	case FocusDetail:
+		groups = [][]Action{nav, {ActionPages, ActionBack, ActionHelp, ActionQuit}}
+	case FocusActions:
+		groups = [][]Action{pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
+	case FocusPrimary, FocusNav:
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionHelp, ActionQuit}}
+	default:
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionHelp, ActionQuit}}
+	}
+	return k.fullHelpEnabled(groups, enabled)
+}
+
+func (k KeyMap) fullHelpEnabled(groups [][]Action, enabled func(Action) bool) [][]key.Binding {
 	out := make([][]key.Binding, 0, len(groups))
 	for _, group := range groups {
-		out = append(out, k.HintsEnabled(group, enabled))
+		h := k.HintsEnabled(dedupeActions(group), enabled)
+		if len(h) > 0 {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func dedupeActions(actions []Action) []Action {
+	if len(actions) < 2 {
+		return actions
+	}
+	seen := make(map[Action]struct{}, len(actions))
+	out := make([]Action, 0, len(actions))
+	for _, a := range actions {
+		if _, ok := seen[a]; ok {
+			continue
+		}
+		seen[a] = struct{}{}
+		out = append(out, a)
 	}
 	return out
 }

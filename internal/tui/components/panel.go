@@ -82,8 +82,11 @@ func BoundedPanel(t theme.Theme, spec PanelSpec) string {
 	innerH := r.H - style.GetVerticalFrameSize()
 	if innerW <= 0 || innerH <= 0 {
 		// Too small for a border/padding frame: return a safe clipped block
-		// rather than a negative-width Lip Gloss render.
-		return FitBlock(spec.Title+"\n"+spec.Body, r.W, r.H)
+		// rather than a negative-width Lip Gloss render. Sanitize before the
+		// fallback branch too; untrusted text must never bypass sanitization.
+		title := SanitizeLine(spec.Title)
+		body := SanitizeMultiline(spec.Body)
+		return FitBlock(title+"\n"+body, r.W, r.H)
 	}
 
 	title := SanitizeLine(spec.Title)

@@ -213,6 +213,16 @@ func NodeColumns() []ColumnSpec {
 	}
 }
 
+// NodeColumnsCompact is the compact (72-95 column) node-table policy: name,
+// health and ping only. Protocol, age and source belong in the detail pane.
+func NodeColumnsCompact() []ColumnSpec {
+	return []ColumnSpec{
+		{Key: "name", Title: "NAME", Min: 12, Preferred: 24, Max: 36, Flexible: true, Priority: 0},
+		{Key: "state", Title: "STATE", Min: 8, Preferred: 11, Max: 13, Priority: 1},
+		{Key: "ping", Title: "PING", Min: 6, Preferred: 8, Max: 9, Priority: 1, Align: AlignRight},
+	}
+}
+
 // SubscriptionColumns is the default responsive subscription-table policy.
 func SubscriptionColumns() []ColumnSpec {
 	return []ColumnSpec{

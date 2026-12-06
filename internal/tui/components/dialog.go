@@ -17,6 +17,30 @@ const (
 	DialogFocusConfirm
 )
 
+// DESIGN §9.3 dialog caps. Bodies scroll inside these bounds; only narrow or
+// short terminals fall back to a deterministic full-screen dialog.
+const (
+	dialogMaxWidth  = 72
+	dialogMaxHeight = 20
+)
+
+func dialogRect(termW, termH, desiredW, desiredH int) (layout.Rect, bool) {
+	termW = max(1, termW)
+	termH = max(1, termH)
+	if termW < layout.BreakpointNarrow || termH < layout.BreakpointMinHeight {
+		return layout.Rect{X: 0, Y: 0, W: termW, H: termH}, true
+	}
+	maxW := min(dialogMaxWidth, max(1, termW-4))
+	maxH := min(dialogMaxHeight, max(1, termH-4))
+	w := min(max(1, desiredW), maxW)
+	h := min(max(1, desiredH), maxH)
+	rect, fits := layout.OverlayRect(termW, termH, w, h, 1)
+	if !fits {
+		return layout.Rect{X: 0, Y: 0, W: termW, H: termH}, true
+	}
+	return rect, false
+}
+
 // ConfirmDialogSpec is a centred confirmation dialog. Cancel is the default
 // focus and is always distinct from the destructive action.
 type ConfirmDialogSpec struct {
@@ -61,6 +85,7 @@ func ConfirmDialog(t theme.Theme, spec ConfirmDialogSpec) Overlay {
 	buttons := dialogButtons(t, cancelLabel, confirmLabel, spec.Destructive, spec.Focus, spec.Pending, spec.ReducedMotion, spec.SpinnerView)
 
 	innerW := clampInt(max(36, lipgloss.Width(title)+2), 32, 68)
+	innerW = min(innerW, max(1, spec.TermW-4))
 	desiredW := innerW + 4
 	msgLines := len(strings.Split(Wrap(message, innerW), "\n"))
 	desiredH := msgLines + 6 // title, gap, message, gap, buttons, frame
@@ -71,14 +96,7 @@ func ConfirmDialog(t theme.Theme, spec ConfirmDialogSpec) Overlay {
 		desiredH = 9
 	}
 
-	fullscreen := spec.TermW < 60 || spec.TermH < 18 || desiredW > spec.TermW-2 || desiredH > spec.TermH-2
-	rect, fits := layout.OverlayRect(spec.TermW, spec.TermH, desiredW, desiredH, 1)
-	if !fits {
-		fullscreen = true
-	}
-	if fullscreen {
-		rect = layout.Rect{X: 0, Y: 0, W: max(1, spec.TermW), H: max(1, spec.TermH)}
-	}
+	rect, fullscreen := dialogRect(spec.TermW, spec.TermH, desiredW, desiredH)
 	panel := BoundedPanel(t, PanelSpec{
 		Rect:      rect,
 		Title:     title,
@@ -135,12 +153,13 @@ func TextDialog(t theme.Theme, spec TextDialogSpec) Overlay {
 	buttons := dialogButtons(t, cancelLabel, confirmLabel, false, spec.Focus, spec.Pending, spec.ReducedMotion, spec.SpinnerView)
 
 	innerW := clampInt(max(36, lipgloss.Width(title)+2), 32, 68)
+	innerW = min(innerW, max(1, spec.TermW-4))
 	desiredW := innerW + 4
 	inputView := spec.InputView
 	if inputView == "" {
 		inputView = t.Styles.Muted.Render(SanitizeLine(spec.Placeholder))
 	}
-	boxStyle := t.Styles.Panel.Border(lipgloss.NormalBorder()).Width(innerW).Height(3)
+	boxStyle := t.Styles.Panel.Border(t.Styles.Panel.GetBorderStyle()).Width(innerW).Height(3)
 	boxInner := max(1, innerW-boxStyle.GetHorizontalFrameSize())
 	inputBox := boxStyle.Render(Pad(inputView, boxInner))
 	bodyLines := 0
@@ -163,14 +182,7 @@ func TextDialog(t theme.Theme, spec TextDialogSpec) Overlay {
 	if desiredH < 12 {
 		desiredH = 12
 	}
-	fullscreen := spec.TermW < 60 || spec.TermH < 18 || desiredW > spec.TermW-2 || desiredH > spec.TermH-2
-	rect, fits := layout.OverlayRect(spec.TermW, spec.TermH, desiredW, desiredH, 1)
-	if !fits {
-		fullscreen = true
-	}
-	if fullscreen {
-		rect = layout.Rect{X: 0, Y: 0, W: max(1, spec.TermW), H: max(1, spec.TermH)}
-	}
+	rect, fullscreen := dialogRect(spec.TermW, spec.TermH, desiredW, desiredH)
 
 	body := make([]string, 0, bodyLines+2)
 	if label != "" {

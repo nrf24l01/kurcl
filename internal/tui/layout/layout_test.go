@@ -231,3 +231,23 @@ func TestRequiredSizesBodyUsable(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeColumnsCompactPolicy(t *testing.T) {
+	specs := NodeColumnsCompact()
+	for _, c := range specs {
+		switch c.Key {
+		case "protocol", "age", "source":
+			t.Fatalf("compact policy includes optional column %q", c.Key)
+		}
+	}
+	alloc := AllocateColumns(72, specs, 1)
+	visible := 0
+	for _, c := range alloc {
+		if c.Visible {
+			visible++
+		}
+	}
+	if visible == 0 || visible > 3 {
+		t.Fatalf("compact visible columns = %d, want 1-3", visible)
+	}
+}

@@ -37,7 +37,12 @@ func StatusPill(t theme.Theme, spec StatusPillSpec) string {
 	text := sym + " " + label
 	if t.IsNoColor() {
 		// DESIGN.md §2.4: ASCII status pills are bracketed words, not colour.
-		text = "[" + strings.ToUpper(label) + "]"
+		// The independent production-active marker is always "* ACTIVE".
+		if spec.Active {
+			text = "* " + strings.ToUpper(label)
+		} else {
+			text = "[" + strings.ToUpper(label) + "]"
+		}
 	} else if spec.Brackets {
 		text = "[ " + text + " ]"
 	}

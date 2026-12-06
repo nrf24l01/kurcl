@@ -176,19 +176,24 @@ var (
 		danger:        "124",
 		info:          "61",
 	}
+	// ANSI-16 has no exact DESIGN mapping (DESIGN §2.3 specifies ANSI-256).
+	// These choices keep muted text legible on raised surfaces: dark uses a
+	// blue raised surface with white/gray foregrounds; light uses a bright
+	// white surface with dark foregrounds. Do not reuse the same index for
+	// muted and surfaceRaised (that was a 1:1 contrast bug).
 	darkANSI16 = ansiFallback{
-		surfaceRaised: "8",
+		surfaceRaised: "4",
 		text:          "15",
-		muted:         "8",
+		muted:         "7",
 		border:        "8",
-		accent:        "12",
+		accent:        "14",
 		success:       "10",
 		warning:       "11",
 		danger:        "9",
 		info:          "14",
 	}
 	lightANSI16 = ansiFallback{
-		surfaceRaised: "7",
+		surfaceRaised: "15",
 		text:          "0",
 		muted:         "8",
 		border:        "8",

@@ -108,8 +108,12 @@ Key style fields: `Title`, `Section`, `Label`, `Value`, `Muted`, `Accent`,
 
 `ProfileNone` uses ASCII borders/symbols and emits no ANSI bytes at all
 (no colour, bold, underline or reverse); hierarchy comes from words, brackets
-and markers. `ProfileANSI16` and `ProfileANSI256` use the exact indexed fallback
-mapping in `DESIGN.md` §2.3. Light and dark variants are both supported.
+and markers. `ProfileANSI256` uses the exact indexed fallback mapping in
+`DESIGN.md` §2.3. `ProfileANSI16` is a high-contrast basic-colour approximation
+(DESIGN specifies no exact ANSI-16 table): dark uses raised `4`, text `15`,
+muted `7`; light uses raised `15`, text `0`, muted `8`. Muted and raised are
+never the same index, and muted-on-raised contrast is >= 3:1. Light and dark
+variants are both supported.
 
 ## Layout (`internal/tui/layout`)
 
@@ -206,6 +210,7 @@ type Column struct { ColumnSpec; Width int; Visible bool }
 
 func AllocateColumns(available int, specs []ColumnSpec, gap int) []Column
 func NodeColumns() []ColumnSpec
+func NodeColumnsCompact() []ColumnSpec // 72-95: name, health, ping only
 func SubscriptionColumns() []ColumnSpec
 ```
 
@@ -294,7 +299,6 @@ type Context struct {
 
 func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding
 func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Binding
-func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Binding
 ```
 
 Contract rules encoded by the defaults:
@@ -311,6 +315,16 @@ Contract rules encoded by the defaults:
   `enter`/`tab`/`esc`. Root must route all non-emergency keys to the modal.
 - `HintsFor` omits invalid actions and disabled bindings; it never produces a
   long global list of actions that do nothing on the current page.
+- Help is focus-aware: `FocusDetail` shows scrolling/back instead of table
+  actions, `FocusActions` shows action/field navigation, and modal branches own
+  their keys. `FullHelpFor` applies the same `enabled` predicate to modal
+  groups, so disabled/pending confirm actions never appear.
+- Settings help does not advertise `e edit` (settings are deliberately
+  read-only in this release; DESIGN §8.2). Nodes help contains only the
+  contract keys (`Enter`, `s`, `t`, `T`, `/`, `f`, `o`, navigation), not
+  `a`/`Space`/`r`.
+- A help overlay advertises `esc` and `?` to close, and `MatchModal` returns
+  `ActionHelp` for `?`, so the advertised route is actually deliverable.
 - Navigation keys (`j/k`, arrows, PgUp/PgDn, g/G) resolve through
   `MatchPage`; page-owned actions win first (for example `End` follows logs).
 
@@ -418,6 +432,7 @@ type EmptyStateSpec struct {
     Status theme.Status
     Actions []Action
     Focus int
+    Scroll int // caller-owned body offset; action row is always reserved
 }
 func EmptyState(t theme.Theme, spec EmptyStateSpec) string
 
@@ -499,11 +514,19 @@ func (d DataTable) View(t theme.Theme) string
 The adapter uses a Bubbles `table.Model` for navigation semantics, but renders
 its own visible window (header + `height-1` rows). It reserves a 2-cell leading
 marker column: focus `›`/`>` and independent active `●`/`*`. The focused row
-receives a full-row raised background (or bold+underline in no-color mode), and
-active color remains visible independently. Cursor is restored by stable `ID`
-across `SetRows`; a missing ID falls back to the nearest surviving index. One
-scroll mechanism (the adapter's top offset) serves the table; do not nest it in
-another viewport.
+receives a full-row raised background; in no-color mode it is distinguished by
+the leading `>` marker only (no ANSI, bold or underline). Semantic cell
+status/muted/disabled foregrounds apply to every row, focused or not, and are
+combined with the raised background for the focused row. Active color remains
+visible independently. Cursor is restored by stable `ID` across `SetRows`; a
+missing ID falls back to the nearest surviving index. One scroll mechanism (the
+adapter's top offset) serves the table; do not nest it in another viewport.
+
+`SetRows` only updates the Bubbles navigation model when the row count changes
+or the cursor actually moves. A steady-state snapshot with unchanged count and
+selected ID allocates nothing (benchmarked 0 B/op). Changing the row count still
+costs Bubbles' transient O(n) navigation re-render; that is measured by
+`BenchmarkDataTableSetRows5kResize`, not claimed as O(1).
 
 ### Dialogs / overlays
 
@@ -546,13 +569,17 @@ func TextDialog(t theme.Theme, spec TextDialogSpec) Overlay
 ```
 
 Dialogs are centred with Lip Gloss v2 `Layer`/`Compositor` and
-`RenderOverlay`; at <60 columns, <18 rows, or when the desired size does not
-fit, they use a deterministic full-screen overlay. They are never concatenated
-below a full-height screen. Cancel is the default focus and is visually
-distinct from the destructive action. The component renders the actual focus
-passed by root; it never invents an action or auto-confirms. Pending disables
-the confirm action and keeps Cancel available; `ReducedMotion` replaces the
-spinner with a static marker.
+`RenderOverlay`. Their geometry follows DESIGN §9.3: width is capped at 72
+cells and height at 20 cells (`min(72, W-4)` / `min(20, H-4)`); the body scrolls
+inside via `Scroll`. A long message at 120×40 therefore produces a centred,
+scrolling ≤20-line dialog, not a full-screen overlay. Only `<60` columns or
+`<18` rows use the deterministic full-screen fallback. Dialogs are never
+concatenated below a full-height screen. Cancel is the default focus and is
+visually distinct from the destructive action. The component renders the actual
+focus passed by root; it never invents an action or auto-confirms. Pending
+disables the confirm action and keeps Cancel available; `ReducedMotion`
+replaces the spinner with a static marker. The text-input box uses the central
+theme border, so `ProfileNone` renders ASCII `+ - |`, not Unicode box drawing.
 
 `TextDialog` takes the root-owned Bubbles `textinput` view as `InputView`; it
 never edits or stores text itself. Masking/validation/submission remain root
@@ -571,8 +598,11 @@ responsibilities. On cancel/success the root must clear sensitive buffers.
   then `MatchText`, otherwise `MatchPage`. Do not dispatch global actions while
   a modal/text input owns input.
 - Keep scroll state in root/pages and pass offsets into `WrapBlock`,
-  `ErrorBanner.Scroll`, dialogs, and Bubbles viewports. Components never own
-  timers, goroutines, RPC or animation.
+  `EmptyStateSpec.Scroll`, `ErrorBanner.Scroll`, dialogs, and Bubbles
+  viewports. Components never own timers, goroutines, RPC or animation.
+- Help is a modal layer: route all non-emergency keys to `MatchModal`, where
+  `?` returns `ActionHelp` and `Esc` returns `ActionDeny`; the root closes the
+  help overlay on either. Do not let `?` shrink the page body.
 - Never derive proxy health from RPC connectivity, never fabricate rows,
   progress, traffic or test results, and never put credentials/URLs in UI
   fixtures.

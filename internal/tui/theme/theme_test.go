@@ -157,3 +157,41 @@ func TestDetect(t *testing.T) {
 		}
 	}
 }
+
+func TestANSI16FallbackTokensAreDistinct(t *testing.T) {
+	cases := []struct {
+		mode Mode
+		want map[string]string
+	}{
+		{ModeDark, map[string]string{
+			"raised": "4", "text": "15", "muted": "7", "border": "8",
+			"accent": "14", "success": "10", "warning": "11", "danger": "9", "info": "14",
+		}},
+		{ModeLight, map[string]string{
+			"raised": "15", "text": "0", "muted": "8", "border": "8",
+			"accent": "4", "success": "2", "warning": "3", "danger": "1", "info": "6",
+		}},
+	}
+	for _, tc := range cases {
+		p := PaletteFor(tc.mode, ProfileANSI16)
+		got := map[string]any{
+			"raised": p.SurfaceRaised, "text": p.Text, "muted": p.Muted,
+			"border": p.Border, "accent": p.Accent, "success": p.Success,
+			"warning": p.Warning, "danger": p.Danger, "info": p.Info,
+		}
+		for name, want := range tc.want {
+			if got[name] != lipgloss.Color(want) {
+				t.Fatalf("%s ANSI16 %s = %v, want %s", tc.mode, name, got[name], want)
+			}
+		}
+		th := ANSI16Theme(tc.mode)
+		fg := th.Styles.Muted.GetForeground()
+		bg := th.Styles.RowFocused.GetBackground()
+		if fg == nil || bg == nil {
+			t.Fatalf("%s: missing muted fg or raised bg", tc.mode)
+		}
+		if fg == bg {
+			t.Fatalf("%s: muted fg equals raised bg", tc.mode)
+		}
+	}
+}
