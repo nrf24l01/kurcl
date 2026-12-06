@@ -118,13 +118,20 @@ func run() int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, *timeout)
+		defer cancel()
+	}
 	// SIGUSR1 is a fixture-only control: it advances F10 (online -> offline ->
 	// recovered) and F14 (18 -> 17 nodes). It is installed by this dedicated
-	// screenshot launcher only; production kurctctl never handles it.
+	// screenshot launcher only; production kurctctl never handles it. The
+	// handler receives the final context so it exits on cancellation without
+	// racing a later timeout reassignment.
 	usr1 := make(chan os.Signal, 1)
 	signal.Notify(usr1, syscall.SIGUSR1)
 	defer signal.Stop(usr1)
-	go func() {
+	go func(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
@@ -133,12 +140,7 @@ func run() int {
 				client.AdvanceScenario()
 			}
 		}
-	}()
-	if *timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, *timeout)
-		defer cancel()
-	}
+	}(ctx)
 
 	err = tui.RunWithOptions(ctx, client, tui.Options{
 		Theme:            opts,
