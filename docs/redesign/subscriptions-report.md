@@ -176,6 +176,24 @@ Test coverage highlights:
 - **P3-4 offline:** offline form submission is blocked in `Submit` and on Huh
   completion; offline Hints only advertise Back when it actually returns from a
   detail view.
+- **Visual acceptance (capture F01):** standard widths now guarantee full
+  metadata labels. At 100×30 the page splits 65/34 (detail minimum 34, main
+  minimum 48, one-cell gap); at 96 the detail is 34. Wide ≥120 uses a 36–44
+  detail. If the minimum detail + main do not fit, the page does not split and
+  `Enter` opens the full-width scrollable detail.
+  Detail rows use a 12-cell label column and wrap values; a value that cannot
+  fit the inline value column is stacked under its complete label instead of
+  clipping. Table metadata columns reserve real minimums
+  (`STATE` 8, `NODES` 5, `LAST REFRESH` 12, `ERROR` 6) before the flexible name
+  grows; the `LAST REFRESH` header and compact age are never truncated.
+  The table shows only compact ages (`4m ago`); detail shows
+  `4m ago · 11:56:00` plus a full `Next at` timestamp, never a clipped clock.
+  The safe source origin (scheme/host) wraps in the scrollable detail and is
+  fully reachable after `Enter`; path/query/token text is still removed.
+  At `<60` columns the minimal view clips with an ellipsis.
+  Tests assert literal full labels (not fragments), table headers, cell bounds,
+  exact 100/96/72/60 renders, and the full origin in detail without secrets.
+
 - **Dialog geometry (capture F15):** `DesiredSize` is now capped at
   `min(72, W-4) x min(20, H-4)` instead of 24/25 rows. At 120×40 the dialog is
   exactly 72×20 centered. The title and Cancel/Submit footer are fixed; the Huh

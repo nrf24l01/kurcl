@@ -101,7 +101,8 @@ func (p *page) minimalView(rect layout.Rect) string {
 	}
 	lines = append(lines, t.Styles.Muted.Render(hint))
 	for i := range lines {
-		lines[i] = components.SanitizeLine(lines[i])
+		line := components.SanitizeLine(lines[i])
+		lines[i] = components.ClipTail(line, rect.W, t.Symbols.Ellipsis)
 	}
 	return components.FitBlock(strings.Join(lines, "\n"), rect.W, rect.H)
 }
@@ -185,23 +186,15 @@ func (p *page) detailPanel(rect layout.Rect) string {
 }
 
 func (p *page) detailText(rect layout.Rect) string {
-	t := p.deps.Theme
 	sub, ok := p.selected()
 	if !ok {
 		return ""
 	}
 	inner := components.PanelInner(rect, 1, 0, false)
 	w := max(10, inner.W)
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 20)
 	field := func(label, value string, status theme.Status, wrap bool) {
-		fields = append(fields, components.DetailField(t, components.DetailFieldSpec{
-			Label:      label,
-			Value:      value,
-			Width:      w,
-			LabelWidth: min(14, max(9, w/3+2)),
-			Status:     status,
-			Wrap:       wrap,
-		}))
+		fields = append(fields, detailField(p.deps.Theme, label, value, status, w, wrap))
 	}
 
 	field("Name", displayName(sub), theme.StatusNeutral, false)
@@ -212,7 +205,9 @@ func (p *page) detailText(rect layout.Rect) string {
 	if origin == "" {
 		origin = "—"
 	}
-	field("Source", origin, theme.StatusNeutral, false)
+	// A long safe origin wraps inside the scrollable detail viewport; the full
+	// scheme/host is reachable here after Enter. Path/query/tokens never appear.
+	field("Source", origin, theme.StatusNeutral, true)
 	state := enabledLabel(sub.Enabled)
 	stateStatus := theme.StatusSuccess
 	if !sub.Enabled {
@@ -224,6 +219,9 @@ func (p *page) detailText(rect layout.Rect) string {
 	field("Exclusive", strconv.FormatUint(uint64(sub.ExclusiveNodeCount()), 10), theme.StatusNeutral, false)
 	field("Refresh", formatInterval(sub.RefreshInterval), theme.StatusNeutral, false)
 	field("Fetch mode", fetchModeLabel(sub.FetchMode), theme.StatusNeutral, false)
+	// The table shows only the compact real age. The detail row carries both the
+	// compact age and the full timestamp; when the pane is narrow it wraps as a
+	// stacked value instead of clipping the clock.
 	field("Last attempt", formatWhen(sub.LastAttempt, p.now), theme.StatusNeutral, false)
 	field("Last success", formatWhen(sub.LastSuccess, p.now), theme.StatusNeutral, false)
 	nextStatus := theme.StatusNeutral
@@ -233,6 +231,7 @@ func (p *page) detailText(rect layout.Rect) string {
 		nextStatus = theme.StatusMuted
 	}
 	field("Next refresh", next, nextStatus, false)
+	field("Next at", formatStamp(sub.NextRefresh), theme.StatusMuted, false)
 
 	if op, ok := p.refreshOperation(sub.ID); ok {
 		progress := strings.ToLower(string(op.State))
@@ -242,7 +241,7 @@ func (p *page) detailText(rect layout.Rect) string {
 		field("Operation", progress, theme.StatusInfo, false)
 	}
 	if p.stale || p.offline {
-		field("Snapshot", staleLabel(p.stale, p.offline), theme.StatusWarning, false)
+		field("Snapshot", staleLabel(p.stale, p.offline), theme.StatusWarning, true)
 	}
 	if sub.LastError != "" {
 		errText := redactText(sub.LastError)
@@ -260,6 +259,29 @@ func (p *page) detailText(rect layout.Rect) string {
 		field("Edit", "Read-only — this daemon does not expose the subscription edit RPC.", theme.StatusMuted, true)
 	}
 	return strings.Join(fields, "\n")
+}
+
+// detailField renders one metadata row without truncating its label. Wide
+// panes use an aligned label/value row; narrow detail panes stack the label
+// above wrapped value lines so full labels and values remain readable.
+func detailField(t theme.Theme, label, value string, status theme.Status, width int, wrap bool) string {
+	label = components.SanitizeLine(label)
+	value = components.SanitizeMultiline(value)
+	width = max(8, width)
+	const labelW = 12
+	valueW := max(1, width-labelW-1)
+	stacked := wrap || width < labelW+2 || components.CellWidth(value) > valueW
+	if stacked {
+		out := []string{components.FitLine(t.Styles.Label.Render(components.ClipTail(label, width, t.Symbols.Ellipsis)), width)}
+		wrapped := components.Wrap(value, width)
+		for _, line := range strings.Split(wrapped, "\n") {
+			out = append(out, t.StatusStyle(status).Render(components.FitLine(line, width)))
+		}
+		return strings.Join(out, "\n")
+	}
+	left := components.FitLine(t.Styles.Label.Render(components.ClipTail(label, labelW, t.Symbols.Ellipsis)), labelW)
+	right := t.StatusStyle(status).Render(components.Pad(value, valueW))
+	return left + " " + right
 }
 
 func (p *page) detailFooter(sub viewmodel.SubscriptionView) string {

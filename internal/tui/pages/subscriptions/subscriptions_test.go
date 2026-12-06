@@ -482,8 +482,9 @@ func TestServerErrorTextCannotLeakFullSubscriptionURL(t *testing.T) {
 	if !strings.Contains(out, "provider.example") {
 		t.Fatalf("safe origin missing from redacted error:\n%s", out)
 	}
-	if !strings.Contains(out, "last valid snapshot") {
-		t.Fatalf("failed refresh did not explain snapshot retention:\n%s", out)
+	flat := plainBlock(out)
+	if !strings.Contains(flat, "Refresh failed") || !strings.Contains(flat, "using last valid") || !strings.Contains(flat, "snapshot") {
+		t.Fatalf("failed refresh did not explain snapshot retention:\n%s", flat)
 	}
 }
 
@@ -648,4 +649,137 @@ func TestMinimalViewSanitizesAllBranches(t *testing.T) {
 		}
 		assertBlock(t, out, 40, 12)
 	}
+}
+
+func TestMetadataLabelsAreNeverTruncated(t *testing.T) {
+	labels := []string{"Unique nodes", "Shared nodes", "Fetch mode", "Last attempt", "Last success", "Next refresh", "Last error"}
+	for _, size := range [][2]int{{100, 30}, {96, 30}, {72, 24}, {60, 18}} {
+		p := newPage(t, baseClient{}, snapshot(sub("s1", "Personal", true)), size[0], size[1])
+		if size[0] >= 96 {
+			out := plainBlock(p.View(layout.Rect{W: size[0], H: size[1]}))
+			for _, label := range labels {
+				if !strings.Contains(out, label) {
+					t.Fatalf("%dx%d truncated label %q:\n%s", size[0], size[1], label, out)
+				}
+			}
+			assertNoClippedLabels(t, out, labels)
+			assertBlock(t, p.View(layout.Rect{W: size[0], H: size[1]}), size[0], size[1])
+			continue
+		}
+		// Compact/narrow replaces the table with the scrollable detail pane.
+		press(t, p, "enter")
+		for _, label := range labels {
+			p.detailScroll = 0
+			top := plainBlock(p.View(layout.Rect{W: size[0], H: size[1]}))
+			p.detailScroll = p.maxDetailScroll()
+			bottom := plainBlock(p.View(layout.Rect{W: size[0], H: size[1]}))
+			if !strings.Contains(top, label) && !strings.Contains(bottom, label) {
+				t.Fatalf("%dx%d label %q unreachable by scrolling", size[0], size[1], label)
+			}
+			assertNoClippedLabels(t, top, labels)
+			assertNoClippedLabels(t, bottom, labels)
+		}
+		assertBlock(t, p.View(layout.Rect{W: size[0], H: size[1]}), size[0], size[1])
+	}
+}
+
+func TestTableHeadersAndMetadataColumnsAtStandardAndCompact(t *testing.T) {
+	for _, size := range [][2]int{{100, 30}, {96, 30}, {72, 24}, {60, 18}} {
+		p := newPage(t, baseClient{}, snapshot(sub("s1", "Personal", true), sub("s2", "Backup", false)), size[0], size[1])
+		out := plainBlock(p.View(layout.Rect{W: size[0], H: size[1]}))
+		for _, header := range []string{"NAME", "STATE", "NODES", "LAST REFRESH", "ERROR"} {
+			if !strings.Contains(out, header) {
+				t.Fatalf("%dx%d table header %q truncated:\n%s", size[0], size[1], header, out)
+			}
+		}
+		row := ""
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, "Personal") && strings.Contains(line, "ENABLED") {
+				row = line
+				break
+			}
+		}
+		if row == "" {
+			t.Fatalf("%dx%d table row missing:\n%s", size[0], size[1], out)
+		}
+		if !strings.Contains(row, "4m ago") {
+			t.Fatalf("%dx%d compact age missing from LAST REFRESH row %q", size[0], size[1], row)
+		}
+		if strings.Contains(row, "11:56:00") {
+			t.Fatalf("%dx%d table row uses a timestamp instead of a compact age: %q", size[0], size[1], row)
+		}
+	}
+}
+
+func TestFullSafeOriginReachableViaInspectWithoutSecrets(t *testing.T) {
+	s := sub("s1", "", true) // no display name -> origin is the fallback name
+	s.RedactedURL = "https://provider-with-a-long-name.example.net/private?token=abc"
+	p := newPage(t, baseClient{}, snapshot(s), 72, 24)
+	before := plainBlock(p.View(layout.Rect{W: 72, H: 24}))
+	if strings.Contains(before, "provider-with-a-long-name.example.net") {
+		t.Fatal("precondition: detail should be hidden before Enter")
+	}
+	press(t, p, "enter")
+	out := plainBlock(p.View(layout.Rect{W: 72, H: 24}))
+	joined := strings.Join(strings.Split(out, "\n"), "")
+	if !strings.Contains(joined, "provider-with-a-long-name.example.net") {
+		t.Fatalf("full safe origin not reachable in detail:\n%s", out)
+	}
+	for _, secret := range []string{"private", "token=abc", "?token"} {
+		if strings.Contains(joined, secret) {
+			t.Fatalf("detail leaked %q:\n%s", secret, out)
+		}
+	}
+}
+
+func TestTimestampFullValueInDetailNotClipped(t *testing.T) {
+	p := newPage(t, baseClient{}, snapshot(sub("s1", "Personal", true)), 100, 30)
+	out := plainBlock(p.View(layout.Rect{W: 100, H: 30}))
+	if !strings.Contains(out, "4m ago · 11:56:00") {
+		t.Fatalf("full last-success time not visible in detail:\n%s", out)
+	}
+	if strings.Contains(out, "11:56:0 \x1b") || strings.Contains(out, "11:56:0\u2026") {
+		t.Fatal("timestamp clipped")
+	}
+}
+
+// assertNoClippedLabels fails if any detail line shows a label prefix without
+// its complete label (for example "Unique n" without "Unique nodes").
+func assertNoClippedLabels(t *testing.T, block string, _ []string) {
+	t.Helper()
+	checks := []struct {
+		prefix string
+		full   []string
+	}{
+		{"Unique", []string{"Unique nodes"}},
+		{"Shared", []string{"Shared nodes"}},
+		{"Fetch", []string{"Fetch mode"}},
+		{"Last", []string{"Last attempt", "Last success", "Last error"}},
+		{"Next", []string{"Next refresh", "Next at"}},
+	}
+	for _, line := range strings.Split(block, "\n") {
+		for _, c := range checks {
+			if !strings.Contains(line, c.prefix) {
+				continue
+			}
+			ok := false
+			for _, full := range c.full {
+				if strings.Contains(line, full) {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				t.Fatalf("clipped label %q in line %q", c.prefix, line)
+			}
+		}
+	}
+}
+
+func plainBlock(s string) string {
+	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = components.SanitizeLine(lines[i])
+	}
+	return strings.Join(lines, "\n")
 }

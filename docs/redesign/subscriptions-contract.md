@@ -174,6 +174,23 @@ Forward these messages to the page's `Update`. The page emits no
 `Connect`, `Disconnect` or `Quit`; navigating or closing the TUI never changes
 connectivity.
 
+## 4a. Subscription page geometry and detail content
+
+- Wide (`>=120`): main/detail split with detail 36–44 columns (30%, capped).
+- Standard (`96–119`): split only when detail `>=34` and main `>=48`; at 100
+  columns this is 65/34 with a one-cell gap.
+- Compact/narrow (`<96` or height too small): no split; `Enter` replaces the
+  list with the full-width scrollable detail and `Esc` returns.
+- Table columns are page-local but match the shared subscription policy with
+  raised metadata minimums: `STATE` 8, `NODES` 5, `LAST REFRESH` 12,
+  `ERROR` 6, flexible `NAME` 12–40. Metadata is allocated before the name grows;
+  the `LAST REFRESH` header and compact age are never truncated.
+- Detail labels are never clipped. Wide detail uses a 12-cell aligned label
+  column; when the value does not fit or wrapping is required, the value is
+  stacked under its complete label. The safe origin wraps in the detail
+  viewport; path/query/token text is never shown. Ages are compact in the
+  table and `age · full-time` in detail, with a separate full `Next at` row.
+
 ## 5. What root must provide
 
 Current root status (integration note): `internal/tui/app.go` forwards

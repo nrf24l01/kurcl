@@ -24,6 +24,21 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
 
+// subscriptionColumns is this page's responsive column policy. It mirrors the
+// shared subscriptions columns but raises the LAST REFRESH minimum so the
+// header and a compact real age are never truncated, and gives metadata
+// priorities ahead of the flexible name column. Foundation columns are not
+// modified.
+func subscriptionColumns() []layout.ColumnSpec {
+	return []layout.ColumnSpec{
+		{Key: "name", Title: "NAME", Min: 12, Preferred: 24, Max: 40, Flexible: true, Priority: 4},
+		{Key: "state", Title: "STATE", Min: 8, Preferred: 10, Max: 12, Priority: 0},
+		{Key: "nodes", Title: "NODES", Min: 5, Preferred: 6, Max: 7, Priority: 1, Align: layout.AlignRight},
+		{Key: "refresh", Title: "LAST REFRESH", Min: 12, Preferred: 14, Max: 16, Priority: 1, Align: layout.AlignRight},
+		{Key: "error", Title: "ERROR", Min: 6, Preferred: 10, Max: 14, Priority: 2},
+	}
+}
+
 // page is the frozen pages.Page implementation.
 type page struct {
 	deps pages.Deps
@@ -69,7 +84,7 @@ func New(deps pages.Deps) pages.Page {
 		noticeStatus: theme.StatusInfo,
 		now:          deps.Clock.Now(),
 		table: components.NewDataTable(
-			layout.SubscriptionColumns(),
+			subscriptionColumns(),
 			components.WithTableEmpty("No subscriptions yet"),
 		),
 	}
@@ -237,9 +252,14 @@ func (p *page) layoutFor(rect layout.Rect) (main, detail layout.Rect, hasDetail 
 	detailW := 0
 	switch {
 	case body.W >= 120:
-		detailW = clamp(body.W*3/10, 28, 44)
+		// Wide detail must fit full metadata labels and a full timestamp value
+		// inline (>=32 inner cells); cap as DESIGN.md requires.
+		detailW = clamp(body.W*3/10, 36, 44)
 	case body.W >= 96:
-		detailW = clamp(body.W*3/10, 24, 36)
+		// Standard: prefer a detail pane wide enough for full labels. If that
+		// minimum does not leave the main minimum, do not split at all and let
+		// Enter show the full detail in the single pane.
+		detailW = clamp(body.W*34/100, 34, 36)
 	}
 	if detailW <= 0 {
 		return body, layout.Rect{}, false
@@ -725,6 +745,16 @@ func formatAge(at *time.Time, now time.Time) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 	}
+}
+
+// formatStamp is the full, unfoldable local timestamp. It is shown only as a
+// dedicated detail row (or in the scrollable detail pane), never squeezed into
+// a table cell or combined with an age string.
+func formatStamp(at *time.Time) string {
+	if at == nil || at.IsZero() {
+		return "—"
+	}
+	return at.Format("2006-01-02 15:04:05")
 }
 
 func formatWhen(at *time.Time, now time.Time) string {
