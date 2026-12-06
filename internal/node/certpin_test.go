@@ -6,12 +6,12 @@ import (
 )
 
 const (
-	pinA = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
+	pinA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	pinB = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 )
 
 func TestNormalizeCertificateSHA256(t *testing.T) {
-	colonUpper := "DC:55:98:CB:3D:0F:C4:6E:A3:40:86:2A:3B:1D:41:90:3C:14:DA:B9:80:78:C2:BC:B8:1E:FC:09:B6:06:F9:18"
+	colonUpper := "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
 	cases := []struct {
 		name    string
 		input   string
@@ -143,7 +143,7 @@ func TestCertificatePinIdentity(t *testing.T) {
 	}
 
 	colonVariant := base.Clone()
-	colonVariant.Security.CertificateSHA256 = "DC:55:98:CB:3D:0F:C4:6E:A3:40:86:2A:3B:1D:41:90:3C:14:DA:B9:80:78:C2:BC:B8:1E:FC:09:B6:06:F9:18"
+	colonVariant.Security.CertificateSHA256 = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
 	idColon, err := ComputeID(colonVariant)
 	if err != nil {
 		t.Fatalf("colon variant ComputeID() error = %v", err)

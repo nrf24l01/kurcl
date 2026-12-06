@@ -236,7 +236,7 @@ func TestShadowsocksUDPTrueRenders(t *testing.T) {
 
 func TestHysteria2FixturePinAcceptedAtParseAndAdapter(t *testing.T) {
 	// pinSHA256 is a certificate pin and must be preserved as such.
-	const pin = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
+	const pin = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	n, err := parser.ParseURI("hy2://pass@198.51.100.72:443?sni=example.net&pinSHA256="+pin, parser.DefaultOptions())
 	if err != nil {
 		t.Fatalf("parser.ParseURI(pinSHA256) error = %v", err)

@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	fixtureCertPin  = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
+	fixtureCertPin  = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	fixtureCertPinB = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 )
 

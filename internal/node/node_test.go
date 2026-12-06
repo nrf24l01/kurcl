@@ -249,7 +249,7 @@ func TestComputeIDChangesWithEffectiveSettings(t *testing.T) {
 		{"alpn", func(c *Connection) { c.Security.ALPN = []string{"h2"} }},
 		{"fingerprint", func(c *Connection) { c.Security.Fingerprint = "firefox" }},
 		{"certificate pin", func(c *Connection) {
-			c.Security.CertificateSHA256 = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
+			c.Security.CertificateSHA256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 		}},
 		{"insecure", func(c *Connection) { c.Security.AllowInsecure = true }},
 		{"reality public key", func(c *Connection) { c.Security.Reality.PublicKey = "other-key" }},

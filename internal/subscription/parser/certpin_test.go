@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	fixturePin           = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
-	fixturePinColonUpper = "DC:55:98:CB:3D:0F:C4:6E:A3:40:86:2A:3B:1D:41:90:3C:14:DA:B9:80:78:C2:BC:B8:1E:FC:09:B6:06:F9:18"
+	fixturePin           = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	fixturePinColonUpper = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
 )
 
 func TestHysteria2URIPinAcceptedAndNormalized(t *testing.T) {
