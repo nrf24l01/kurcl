@@ -64,6 +64,7 @@ func (f *fakeSubs) SetNodeEnabled(ctx context.Context, id node.ID, enabled bool)
 type probeScript struct {
 	mu    sync.Mutex
 	fn    func(core.ProbeRequest) core.ProbeResult
+	fnCtx func(context.Context, core.ProbeRequest) (core.ProbeResult, error)
 	errFn func(core.ProbeRequest) error
 	calls []core.ProbeRequest
 }
@@ -72,6 +73,7 @@ func (p *probeScript) probe(ctx context.Context, req core.ProbeRequest) (core.Pr
 	p.mu.Lock()
 	p.calls = append(p.calls, req)
 	fn := p.fn
+	fnCtx := p.fnCtx
 	errFn := p.errFn
 	p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -81,6 +83,9 @@ func (p *probeScript) probe(ctx context.Context, req core.ProbeRequest) (core.Pr
 		if err := errFn(req); err != nil {
 			return core.ProbeResult{}, err
 		}
+	}
+	if fnCtx != nil {
+		return fnCtx(ctx, req)
 	}
 	if fn == nil {
 		return core.ProbeResult{NodeID: req.NodeID, Kind: req.Kind, Target: req.URL, Failure: core.ProbeFailureNetwork}, nil
@@ -92,6 +97,13 @@ func (p *probeScript) set(fn func(core.ProbeRequest) core.ProbeResult) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.fn = fn
+	p.fnCtx = nil
+}
+
+func (p *probeScript) setCtx(fn func(context.Context, core.ProbeRequest) (core.ProbeResult, error)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.fnCtx = fn
 }
 
 func (p *probeScript) setError(fn func(core.ProbeRequest) error) {

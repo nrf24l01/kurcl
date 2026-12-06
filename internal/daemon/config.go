@@ -73,12 +73,8 @@ func DefaultConfig() Config {
 
 func (c Config) withDefaults() Config {
 	defaults := DefaultConfig()
-	if c.Health.ActiveInterval <= 0 {
-		c.Health = mergeHealth(c.Health, defaults.Health)
-	}
-	if c.Selector.Strategy == "" {
-		c.Selector = mergeSelector(c.Selector, defaults.Selector)
-	}
+	c.Health = mergeHealth(c.Health, defaults.Health)
+	c.Selector = mergeSelector(c.Selector, defaults.Selector)
 	if c.SubscriptionRefresh <= 0 {
 		c.SubscriptionRefresh = defaults.SubscriptionRefresh
 	}
@@ -87,6 +83,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.SubscriptionTick <= 0 {
 		c.SubscriptionTick = defaults.SubscriptionTick
+	}
+	if c.SOCKS5Address == "" {
+		c.SOCKS5Address = defaults.SOCKS5Address
 	}
 	if c.RetryInitial <= 0 {
 		c.RetryInitial = defaults.RetryInitial
@@ -115,18 +114,77 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
+// mergeHealth fills zero fields individually so a caller that supplies only
+// custom targets or intervals keeps them while the rest fall back to defaults.
 func mergeHealth(c, defaults healthcheck.Config) healthcheck.Config {
-	// healthcheck applies its own defaults via NewChecker/NewScheduler; here we
-	// only need to know whether the caller supplied a non-zero config.
 	if c.ActiveInterval <= 0 {
-		return defaults
+		c.ActiveInterval = defaults.ActiveInterval
+	}
+	if c.StandbyInterval <= 0 {
+		c.StandbyInterval = defaults.StandbyInterval
+	}
+	if c.Concurrency <= 0 {
+		c.Concurrency = defaults.Concurrency
+	}
+	if c.FailureThreshold <= 0 {
+		c.FailureThreshold = defaults.FailureThreshold
+	}
+	if c.MaxResultAge <= 0 {
+		c.MaxResultAge = defaults.MaxResultAge
+	}
+	c.VPNConnect = mergeTarget(c.VPNConnect, defaults.VPNConnect)
+	c.FallbackConnect = mergeTarget(c.FallbackConnect, defaults.FallbackConnect)
+	c.Ping = mergeTarget(c.Ping, defaults.Ping)
+	return c
+}
+
+func mergeTarget(c, defaults healthcheck.TargetConfig) healthcheck.TargetConfig {
+	if c.URL == "" {
+		c.URL = defaults.URL
+	}
+	if c.ExpectedStatus == 0 {
+		c.ExpectedStatus = defaults.ExpectedStatus
+	}
+	if c.Timeout <= 0 {
+		c.Timeout = defaults.Timeout
+	}
+	if c.Samples <= 0 {
+		c.Samples = defaults.Samples
+	}
+	if c.Aggregate == "" {
+		c.Aggregate = defaults.Aggregate
 	}
 	return c
 }
 
+// mergeSelector fills zero fields individually so partial overrides are kept.
 func mergeSelector(c, defaults selector.Config) selector.Config {
 	if c.Strategy == "" {
-		return defaults
+		c.Strategy = defaults.Strategy
+	}
+	if c.SelectionTimeout <= 0 {
+		c.SelectionTimeout = defaults.SelectionTimeout
+	}
+	if c.MaxResultAge <= 0 {
+		c.MaxResultAge = defaults.MaxResultAge
+	}
+	if c.CooldownInitial <= 0 {
+		c.CooldownInitial = defaults.CooldownInitial
+	}
+	if c.CooldownMaximum <= 0 {
+		c.CooldownMaximum = defaults.CooldownMaximum
+	}
+	if c.FailureThreshold <= 0 {
+		c.FailureThreshold = defaults.FailureThreshold
+	}
+	if c.ProbeConcurrency <= 0 {
+		c.ProbeConcurrency = defaults.ProbeConcurrency
+	}
+	if c.RejectTimeout <= 0 {
+		c.RejectTimeout = defaults.RejectTimeout
+	}
+	if len(c.PingTargets) == 0 {
+		c.PingTargets = append([]string(nil), defaults.PingTargets...)
 	}
 	return c
 }

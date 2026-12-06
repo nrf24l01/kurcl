@@ -107,6 +107,7 @@ type Health struct {
 	Reason      string
 	Latency     *time.Duration
 	LastChecked time.Time
+	InProgress  bool
 	Checks      []HealthResult
 }
 
@@ -189,10 +190,19 @@ type ConfigView struct {
 }
 
 // ReloadResult reports the outcome of a configuration reload.
+//
+// Applied must be true only when runtime settings were actually applied; a
+// controller that can only update the file must leave it false and report
+// RestartRequired. RestartRequired lists settings that could not be applied live
+// (for example core type, selector policy or listener address) so clients can
+// tell the user to restart. MembershipChanged tells the daemon whether to
+// reconcile the node pool; it is ignored unless Applied is true.
 type ReloadResult struct {
-	Applied  bool
-	Warnings []string
-	Status   Status
+	Applied           bool
+	RestartRequired   []string
+	MembershipChanged bool
+	Warnings          []string
+	Status            Status
 }
 
 // MonitorCapabilities truthfully reports optional streams.

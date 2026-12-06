@@ -149,6 +149,38 @@ func (h *Hub[T]) Latest() (uint64, string) {
 	return h.nextSeq - 1, h.snapshotID
 }
 
+// RecordsAfter returns retained records with a sequence strictly greater than
+// after, bounded to the most recent max records when max > 0. It is used for
+// finite replay (for example non-following log reads). A cursor outside the
+// window returns ErrResyncRequired.
+func (h *Hub[T]) RecordsAfter(after uint64, max int) ([]Record[T], error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil, ErrClosed
+	}
+	latest := uint64(0)
+	if h.nextSeq > 0 {
+		latest = h.nextSeq - 1
+	}
+	if after > latest {
+		return nil, ErrResyncRequired
+	}
+	if after != 0 && (len(h.window) == 0 || after+1 < h.firstSeq) {
+		return nil, ErrResyncRequired
+	}
+	out := make([]Record[T], 0, len(h.window))
+	for _, rec := range h.window {
+		if rec.Sequence > after {
+			out = append(out, rec)
+		}
+	}
+	if max > 0 && len(out) > max {
+		out = out[len(out)-max:]
+	}
+	return out, nil
+}
+
 // Subscribe returns a subscription that first replays retained events with a
 // sequence strictly greater than after, then continues with live events. A
 // cursor of 0 subscribes from the oldest retained event. If the cursor is
@@ -166,7 +198,7 @@ func (h *Hub[T]) SubscribeLimit(after uint64, maxReplay uint32) (*Subscription[T
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
-		return nil, ErrResyncRequired
+		return nil, errors.Join(ErrResyncRequired, ErrClosed)
 	}
 	latest := uint64(0)
 	if h.nextSeq > 0 {
@@ -194,12 +226,11 @@ func (h *Hub[T]) SubscribeLimit(after uint64, maxReplay uint32) (*Subscription[T
 
 	id := h.nextSub
 	h.nextSub++
-	// Queue capacity must hold replayed events plus a live burst so that replay
-	// does not immediately overflow the subscriber.
-	queueCap := h.queueSize
-	if len(pending) > queueCap {
-		queueCap = len(pending)
-	}
+	// The queue must hold every replayed event plus a live burst so replay never
+	// immediately overflows the subscriber. Sizing it as len(pending)+queueSize
+	// guarantees a replaying client keeps at least queueSize live slots after the
+	// backlog drains.
+	queueCap := len(pending) + h.queueSize
 	sub := &subscriber[T]{C: make(chan Record[T], queueCap)}
 	for _, rec := range pending {
 		sub.C <- rec

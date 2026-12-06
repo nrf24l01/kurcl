@@ -136,8 +136,33 @@ type ConfigController interface {
     Reload(ctx context.Context, yaml string) (daemon.ReloadResult, error)
 }
 svc.GetConfig(ctx)            // (ConfigView, error)
-svc.ReloadConfig(ctx, yaml)   // (ReloadResult, error); successful reload notifies reconciliation
+svc.ReloadConfig(ctx, yaml)   // (ReloadResult, error)
 ```
+
+`daemon.ReloadResult` is:
+
+```go
+type ReloadResult struct {
+    Applied           bool     // true only when runtime settings were actually applied
+    RestartRequired   []string // settings that cannot be applied live
+    MembershipChanged bool     // controller asserts the node pool changed
+    Warnings          []string
+    Status            Status
+}
+```
+
+Rules for the controller (composition root):
+
+- Never set `Applied=true` for a reload that only wrote the file or only changed
+  `cfgNow`. If runtime policy/core/listener changes cannot be applied safely live,
+  set `Applied=false`, populate `RestartRequired`, and preserve the working
+  runtime/config. An MVP controller may reject such changes outright with a clear
+  restart-required result.
+- Set `MembershipChanged=true` only when the effective node pool actually changed.
+  `ReloadConfig` reconciles membership only for `Applied && MembershipChanged`; a
+  no-op or logging-only reload never triggers a spurious pool reconciliation.
+- An invalid replacement must leave the working runtime intact and return an
+  error or `Applied=false` with warnings.
 
 Subscriptions: the daemon does NOT implement `contract.Subscriptions`. The
 composition root keeps `subscription.Manager` and implements those methods,
@@ -146,9 +171,19 @@ the daemon reconciles membership. `NotifyPoolChanged` never triggers a
 latency-only reselection; a healthy active node stays sticky.
 
 Event replay/resync: `WatchEvents` replays from the cursor. A stale or
-out-of-window cursor returns `events.ErrResyncRequired`; the RPC layer should map
-that to a `ResyncRequired` event and the client calls `Snapshot` again.
-`Status.EventSequence` equals the cursor sequence at snapshot time.
+out-of-window cursor, or a cursor whose `SnapshotID` differs from the running
+daemon's snapshot (for example before a restart), returns
+`events.ErrResyncRequired`; the RPC layer should map that to a `ResyncRequired`
+event and the client calls `Snapshot` again. `Status.EventSequence` equals the
+cursor sequence at snapshot time, and `Snapshot` captures the cursor before
+reading data so a concurrent change is always replayed to a resuming client.
+
+Logs: the daemon runs a real core-log pump into a dedicated log hub with its own
+monotonic sequence and replay window. `WatchLogs(follow=false, buffer=N)` performs
+a finite replay of the most recent N records after the cursor and closes;
+`follow=true` replays then streams live. `MonitorCapabilities.Logs` is truthful:
+it reflects the core's log-stream capability, and `WatchLogs` returns
+`core.ErrUnsupported` when the backend has no log stream.
 
 ## Threading and guarantees
 

@@ -233,9 +233,84 @@ ok   github.com/Technik12345/kurcl/internal/selector
   calls `svc.NotifyPoolChanged()` after any subscription/node mutation.
 - Config reload/view is delegated to a `daemon.ConfigController` supplied by the
   composition root (config file I/O and adapter reconstruction are composition
-  concerns), so the daemon stays free of YAML and adapter imports.
-- `internal/app` currently contains a duplicate reconciliation implementation; it
-  must be reduced to composition by Stage 7. This report does not edit it.
+  concerns), so the daemon stays free of YAML and adapter imports. The controller
+  must set `ReloadResult.Applied` truthfully and `MembershipChanged` only for a
+  real pool change; `RestartRequired` lists settings that cannot be applied live.
+- `internal/app` is a thin composition root that constructs `daemon.Service` and
+  adapts types; it does not own reconciliation. The daemon contract documents the
+  reload semantics the app adapter must honor.
+
+## Review remediation (docs/reports/stage-4-review.md)
+
+All blocking P0/P1 findings were fixed, with regression tests authored to fail
+before the fix where practical.
+
+| ID | Fix | Regression test |
+|---|---|---|
+| P0-1 retry livelock | `shouldRetry` returns false while a round is active/pending; retry never cancels the round it is retrying. | `TestRetryDoesNotCancelActiveSlowRound` |
+| P0-2 deadline misclassification | `runRound` checks `outcome.DeadlineExceeded` before fault classification; a deadline is `NO_AVAILABLE_NODES`, never `CORE_ERROR`, and never stops the core. | `TestSelectionDeadlineIsNotCoreFault` |
+| P0-3 unsynchronized desired state | `Connect`/`Disconnect`/`Reconnect` persist, set desired and transition state inside the serialized control-loop command; commands are durable (run to completion even if the caller cancels). | `TestConnectThenDisconnectLinearizes`, `TestConcurrentConnectDisconnectStayConsistent` |
+| P1-1 invalid manual reconnect | Node is validated before any state change; unknown/disabled leaves the previous coherent state and returns an error. | `TestInvalidManualReconnectKeepsCoherentState` |
+| P1-2 snapshot inconsistency | Snapshot captures the cursor before reading data; `Status.Selection` and `NodeView.Active` share one selection snapshot. | `TestSnapshotCursorDoesNotSkipConcurrentChange`, `TestSnapshotSelectionAndActiveMarkerAgree`, `TestSnapshotDuringSlowReconnectIsCoherent` |
+| P1-3 replay overflow | Replay queue is sized `len(pending)+queueSize` so a replaying subscriber keeps live slots. | `TestHubReplayBacklogAtOrAboveQueueSizeStillReceivesLive` |
+| P1-4 reload failure fail-closed | `ensureCore` fails closed (detached `Invalidate`, stop on failure) on any reload error; membership reload is skipped when the eligible set is unchanged. | `TestReloadFailureFailsClosed` |
+| P1-5 disconnect cancellation | Fail-closed cleanup runs on a detached bounded context; `CORE_ERROR` is never overwritten by `IDLE`. | `TestDisconnectCleanupSurvivesCallerCancellation` |
+| P1-6 logs not wired | Dedicated core-log pump into a log hub; finite `follow=false` replay honoring `buffer`; `follow=true` live; truthful `MonitorCapabilities.Logs` and `ErrUnsupported`. | `TestCoreLogsArePumpedAndFiniteReplayHonorsBuffer` |
+| P2-1 CONNECTED without selection | Active-node removal publishes `FAILOVER` before the replacement round. | `TestSnapshotDuringSlowReconnectIsCoherent` |
+| P2-2 SnapshotID unenforced | `WatchEvents`/`WatchLogs` reject a mismatched `SnapshotID` with `ErrResyncRequired`. | `TestWatchEventsEnforcesSnapshotID` |
+| P2-3 order-dependent DEGRADED | Persisted health reconstructed by explicit precedence, not map order; deterministic. | `TestPersistedDegradedHealthIsDeterministic` |
+| P2-6 refresh blocks loop | Scheduled refresh runs off-loop with a single-flight guard; results apply via a membership signal. | `TestScheduledRefreshDoesNotBlockControlLoop` |
+| P2-7 dropped signals | Lifecycle events use a reliable channel; faults/membership coalesce into pending slots drained via `wakeCh`. | covered by crash/recovery and concurrency tests |
+| P2-8 stale publication | `setState` publishes on state or `lastError` change. | covered by lifecycle/fault tests |
+| P2-11 API robustness | `startRound` guards a nil run context; entry points return `ErrNotRunning`/`ErrStopped`. | `TestOperationsBeforeStartAndAfterStopAreSafe` |
+| P2-12 partial defaults | `withDefaults` fills health/selector fields individually, preserving partial overrides. | `TestConfigPreservesPartialOverrides` |
+| P2-5 reload API | `ReloadResult` gains `RestartRequired` and `MembershipChanged`; reload never signals a spurious pool change. | documented in `daemon-contract.md` |
+
+Additional hardening: `Status` avoids a per-node `ListHealth`/`core.Supports`
+call after the first cycle by caching checks and warnings; health exposes an
+independent `InProgress` flag. `TestNodes` rejects an empty request instead of
+probing every node. `WatchTraffic` documents that its interval is advisory.
+
+### Re-verification after the fixes
+
+The fixes were re-verified against the committed tree exported with
+`git archive HEAD` (so concurrent uncommitted WIP could not mask failures), Go
+`go1.27.4-X:nodwarf5 linux/amd64`:
+
+```text
+$ go test -count=3 -timeout 150s ./internal/daemon ./internal/events
+ok   github.com/Technik12345/kurcl/internal/daemon
+ok   github.com/Technik12345/kurcl/internal/events
+
+$ go test -race -count=1 -timeout 180s ./internal/daemon ./internal/events
+ok   github.com/Technik12345/kurcl/internal/daemon
+ok   github.com/Technik12345/kurcl/internal/events
+
+$ go vet ./internal/daemon ./internal/events
+exit 0 (no output)
+
+$ go build ./...
+exit 0
+
+$ go test -count=1 -timeout 150s ./...
+# all packages ok, including tests/integration
+```
+
+The reviewer's `docs/reports/stage-4-review.md` is preserved (untracked, owned
+by the reviewer). No temporary repro files were present in the tree.
+
+### Residual (non-blocking) limitations after review
+
+- `Status`/`publishStatus` still performs a live `core.Status` call, which for a
+  real adapter is a bounded controller request; it is not under the state lock,
+  but it does run on the control loop. A future improvement is to cache core
+  status from lifecycle events.
+- `contract.Health` has no in-progress field, so although the daemon exposes
+  `Health.InProgress`, the RPC adapter cannot surface it without a contract
+  change. This is a Stage 5/7 contract concern.
+- Config reload of core type / selector policy / listener address cannot be
+  applied live; the daemon reports it via `ReloadResult.RestartRequired` and the
+  composition controller must set `Applied=false` in that case.
 
 ## Known limitations
 

@@ -62,25 +62,30 @@ type Service struct {
 	configCtl ConfigController
 
 	hub      *events.Hub[Event]
+	logHub   *events.Hub[LogRecord]
 	snapshot string
 
 	// mu guards all fields below. It is never held during I/O.
-	mu           sync.Mutex
-	state        State
-	desired      storage.DesiredConnectivity
-	selection    *Selection
-	lastError    string
-	eligible     []node.Node
-	excluded     map[node.ID]string
-	coreGen      uint64
-	revision     uint64
-	nodeRevision uint64
-	subRevision  uint64
-	startedAt    time.Time
-	lastHealth   map[node.ID]healthcheck.NodeHealth
-	logSeq       uint64
-	closing      bool
-	retryAttempt int
+	mu                sync.Mutex
+	state             State
+	desired           storage.DesiredConnectivity
+	selection         *Selection
+	lastError         string
+	eligible          []node.Node
+	excluded          map[node.ID]string
+	warnings          map[node.ID][]string
+	membershipSig     string
+	coreGen           uint64
+	revision          uint64
+	nodeRevision      uint64
+	subRevision       uint64
+	startedAt         time.Time
+	lastHealth        map[node.ID]healthcheck.NodeHealth
+	lastChecks        map[node.ID][]HealthResult
+	closing           bool
+	retryAttempt      int
+	pendingFault      *healthcheck.Fault
+	pendingMembership bool
 
 	// roundCancel cancels the currently running selection round. It is set and
 	// cleared by the control loop while mu is held, and invoked from any
@@ -98,6 +103,8 @@ type Service struct {
 	commands     chan *request
 	signals      chan signal
 	observations chan healthcheck.CycleResult
+	wakeCh       chan struct{}
+	refreshCh    chan struct{}
 	started      bool
 	stopped      bool
 	wg           sync.WaitGroup
@@ -122,7 +129,6 @@ type signal struct {
 }
 
 type request struct {
-	ctx  context.Context
 	run  func(context.Context)
 	done chan struct{}
 }
@@ -176,17 +182,23 @@ func New(cfg Config, deps Deps) (*Service, error) {
 		checker:      checker,
 		sel:          sel,
 		hub:          events.NewHubWithQueue[Event](cfg.EventCapacity, cfg.EventQueue),
+		logHub:       events.NewHubWithQueue[LogRecord](cfg.EventCapacity, cfg.EventQueue),
 		snapshot:     randomSnapshotID(),
 		state:        StateStarting,
 		desired:      storage.DesiredDisconnected,
 		excluded:     make(map[node.ID]string),
+		warnings:     make(map[node.ID][]string),
 		lastHealth:   make(map[node.ID]healthcheck.NodeHealth),
+		lastChecks:   make(map[node.ID][]HealthResult),
 		commands:     make(chan *request),
-		signals:      make(chan signal, 16),
+		signals:      make(chan signal, 64),
 		observations: make(chan healthcheck.CycleResult, 64),
+		wakeCh:       make(chan struct{}, 1),
+		refreshCh:    make(chan struct{}, 1),
 		roundResults: make(chan roundResult, 4),
 	}
 	s.hub.SetSnapshotID(s.snapshot)
+	s.logHub.SetSnapshotID(s.snapshot)
 
 	s.sched, err = healthcheck.NewScheduler(cfg.Health, checker, healthcheck.ObserverFunc(s.observeCycle), clock)
 	if err != nil {
@@ -240,6 +252,10 @@ func (s *Service) Start(ctx context.Context) error {
 	go s.loop()
 	s.wg.Add(1)
 	go s.coreLifecycleLoop()
+	s.wg.Add(1)
+	go s.coreLogLoop()
+	s.wg.Add(1)
+	go s.refreshLoop()
 
 	s.publishStatus()
 	if desired == storage.DesiredConnected {
@@ -309,6 +325,7 @@ func (s *Service) stop(ctx context.Context) error {
 	cancelStop()
 
 	s.hub.Close()
+	s.logHub.Close()
 	if coreErr != nil {
 		return coreErr
 	}
@@ -332,14 +349,16 @@ func (s *Service) loop() {
 		case <-runCtx.Done():
 			return
 		case req := <-s.commands:
-			opCtx, cancel := context.WithCancel(runCtx)
-			stop := context.AfterFunc(req.ctx, cancel)
-			req.run(opCtx)
-			stop()
-			cancel()
+			// Commands are durable once accepted: the closure runs to completion
+			// with its own bounded contexts even if the caller cancels. This
+			// preserves desired-state linearization (explicit disconnect wins by
+			// arrival order) and prevents a canceled RPC from skipping cleanup.
+			req.run(runCtx)
 			close(req.done)
 		case sig := <-s.signals:
 			s.handleSignal(runCtx, sig)
+		case <-s.wakeCh:
+			s.drainPending(runCtx)
 		case result := <-s.observations:
 			s.handleHealthObservation(runCtx, result)
 		case res := <-s.roundResults:
@@ -350,12 +369,14 @@ func (s *Service) loop() {
 			subTimer = s.clock.NewTimer(s.cfg.SubscriptionTick)
 		case <-retryC:
 			retryC = nil
+			// Never retry while a round is active/pending: doing so would cancel
+			// the very round the retry is trying to complete (livelock).
 			if s.shouldRetry() {
 				s.startRound("")
 			}
 		}
-		// Arm a retry timer when desired connectivity is enabled but not
-		// connected, and no retry timer is currently armed.
+		// Arm a retry timer only when desired connectivity is enabled, a retry is
+		// warranted, and no selection round is in flight.
 		if retryC == nil && s.shouldRetry() {
 			if retryTimer != nil {
 				retryTimer.Stop()
@@ -381,9 +402,27 @@ func (s *Service) handleSignal(ctx context.Context, sig signal) {
 	}
 }
 
-// submit enqueues a command and waits for it to complete or for ctx/stop. The
-// command's closure runs on the loop goroutine and receives a context bounded by
-// the caller's ctx and the service lifetime.
+// drainPending handles signals that could not be delivered on the bounded
+// channel. Critical changes (faults, membership) are coalesced rather than lost.
+func (s *Service) drainPending(ctx context.Context) {
+	s.mu.Lock()
+	fault := s.pendingFault
+	membership := s.pendingMembership
+	s.pendingFault = nil
+	s.pendingMembership = false
+	s.mu.Unlock()
+
+	if fault != nil {
+		s.handleFault(ctx, fault)
+	}
+	if membership {
+		s.handleMembershipChanged(ctx)
+	}
+}
+
+// submit enqueues a command and waits for it to complete or for shutdown. Once
+// accepted, the command runs to completion even if ctx is canceled: state
+// transitions must not be partially skipped by a canceled RPC.
 func (s *Service) submit(ctx context.Context, run func(context.Context)) error {
 	s.mu.Lock()
 	if !s.started {
@@ -397,7 +436,7 @@ func (s *Service) submit(ctx context.Context, run func(context.Context)) error {
 	runCtx := s.runCtx
 	s.mu.Unlock()
 
-	req := &request{ctx: ctx, run: run, done: make(chan struct{})}
+	req := &request{run: run, done: make(chan struct{})}
 	select {
 	case s.commands <- req:
 	case <-ctx.Done():
@@ -413,24 +452,48 @@ func (s *Service) submit(ctx context.Context, run func(context.Context)) error {
 	}
 }
 
-// signal delivers a coalesced background trigger to the loop. A full buffer
-// drops the signal; the loop will still observe current state on its next pass,
-// and explicit user commands are never dropped.
+// signal delivers a background trigger to the loop. The bounded channel is tried
+// first; on overflow the signal is coalesced into a pending slot so a critical
+// change (fault or membership) is never silently lost.
 func (s *Service) signal(sig signal) {
 	select {
 	case s.signals <- sig:
+		return
+	default:
+	}
+	s.mu.Lock()
+	switch sig.kind {
+	case signalFault:
+		s.pendingFault = sig.fault
+	case signalMembershipChanged, signalReconnect:
+		s.pendingMembership = true
+	}
+	s.mu.Unlock()
+	select {
+	case s.wakeCh <- struct{}{}:
 	default:
 	}
 }
 
-// cancelRound cancels any in-flight selection round so obsolete work stops
-// promptly. It is safe to call from any goroutine. (Implementation lives in
-// reconcile.go; the control-loop view is the authoritative one.)
+// signalLifecycle delivers a lifecycle transition reliably. It is called from the
+// dedicated lifecycle goroutine, so a blocking send is safe and guarantees exit/
+// error events are not dropped.
+func (s *Service) signalLifecycle(event core.LifecycleEvent) {
+	sig := signal{kind: signalCoreLifecycle, event: event}
+	select {
+	case s.signals <- sig:
+	case <-s.runCtx.Done():
+	}
+}
 
 func (s *Service) shouldRetry() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.desired != storage.DesiredConnected {
+		return false
+	}
+	// A retry must never cancel an in-flight or pending round.
+	if s.roundActive || s.pendingRound {
 		return false
 	}
 	switch s.state {

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 
@@ -20,6 +19,7 @@ type roundResult struct {
 	canceled     bool
 	connected    bool
 	backendFault bool
+	deadline     bool
 	nodeID       node.ID
 	generation   uint64
 	state        State
@@ -34,7 +34,7 @@ type roundResult struct {
 // responsive to newer commands.
 func (s *Service) startRound(preferred node.ID) {
 	s.mu.Lock()
-	if s.closing || s.desired != storage.DesiredConnected {
+	if s.runCtx == nil || s.closing || s.desired != storage.DesiredConnected {
 		s.mu.Unlock()
 		return
 	}
@@ -129,7 +129,22 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 
 	outcome, err := s.sel.Connect(ctx, candidates)
 	if err != nil {
-		if ctx.Err() != nil || errors.Is(err, context.Canceled) || selector.ClassifyProbeError(err) == selector.ProbeFailureCanceled {
+		if ctx.Err() != nil {
+			res.canceled = true
+			return
+		}
+		// A selection-round deadline is an ordinary "no usable candidate this
+		// round" outcome, never a backend fault: it must not stop or restart the
+		// core. Check it before the typed-error classification, which maps a
+		// timeout kind to a backend fault.
+		if outcome.DeadlineExceeded {
+			res.state = StateNoAvailableNodes
+			res.deadline = true
+			res.errMsg = "selection round deadline exceeded"
+			res.bumpRetry = true
+			return
+		}
+		if selector.ClassifyProbeError(err) == selector.ProbeFailureCanceled {
 			res.canceled = true
 			return
 		}
@@ -168,6 +183,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		res.bumpRetry = true
 	case selector.OutcomeNoAvailableNodes:
 		res.state = StateNoAvailableNodes
+		res.deadline = outcome.DeadlineExceeded
 		if outcome.DeadlineExceeded {
 			res.errMsg = "selection round deadline exceeded"
 		} else {
@@ -203,13 +219,11 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 
 	if !stale && !res.canceled {
 		if res.backendFault {
-			// Reconcile a backend fault with a bounded core restart instead of
-			// treating it as all-nodes-down.
+			// A genuine backend fault is reconciled with a bounded core restart.
 			s.stopCoreQuietly()
 		}
 		if res.connected {
-			s.setSelection(res.nodeID, res.generation)
-			_ = s.store.SetLastSelectedNode(ctx, res.nodeID)
+			s.setSelection(ctx, res.nodeID, res.generation)
 			s.setState(StateConnected, "")
 			s.resetRetry()
 			s.updateSchedulerActive(res.nodeID)
@@ -230,15 +244,20 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 
 // ensureCore starts or reloads the core with the eligible node set. Incompatible
 // and over-capacity nodes are excluded with visible reasons; they never fail the
-// whole pool. An absent binary or unreachable network is a core error.
+// whole pool. An absent binary or unreachable network is a core error. A reload
+// failure is failed closed so a rolled-back config can never route traffic to a
+// removed or disabled node.
 func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node, error) {
-	eligible, excluded, err := s.filterSupported(ctx, pool)
+	eligible, excluded, warnings, err := s.filterSupported(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
+	signature := membershipSignature(eligible)
 	s.mu.Lock()
 	s.eligible = cloneNodes(eligible)
 	s.excluded = excluded
+	s.warnings = warnings
+	previousSignature := s.membershipSig
 	s.mu.Unlock()
 
 	if len(eligible) == 0 {
@@ -254,9 +273,18 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 	cfg := s.nextRuntimeConfig(eligible)
 	status, statusErr := s.core.Status(ctx)
 	if statusErr == nil && status.State.Ready() {
+		if previousSignature == signature {
+			// Membership is unchanged and already applied: skip a disruptive
+			// reload and preserve scheduler state.
+			return eligible, nil
+		}
 		if err := s.core.Reload(ctx, cfg); err != nil {
+			s.failClosedDetached()
 			return nil, err
 		}
+		// Commit the signature only after a successful apply so a failed reload is
+		// retried rather than silently skipped.
+		s.setMembershipSignature(signature)
 		s.updateScheduler(eligible)
 		return eligible, nil
 	}
@@ -271,18 +299,41 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 	if err != nil {
 		return nil, err
 	}
+	s.setMembershipSignature(signature)
 	s.updateScheduler(eligible)
 	return eligible, nil
 }
 
+func (s *Service) setMembershipSignature(signature string) {
+	s.mu.Lock()
+	s.membershipSig = signature
+	s.mu.Unlock()
+}
+
+// failClosedDetached rejects production traffic on a detached bounded context
+// and stops the core if rejection cannot be verified. It is used after a reload
+// failure where the adapter may have restored a removed/disabled selection.
+func (s *Service) failClosedDetached() {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	err := s.sel.Invalidate(ctx)
+	cancel()
+	if err != nil {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+		_ = s.core.Stop(stopCtx)
+		stopCancel()
+	}
+}
+
 // filterSupported returns the nodes the core can load, deterministically limited
-// by its advertised capacity and the configured maximum.
-func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node.Node, map[node.ID]string, error) {
+// by its advertised capacity and the configured maximum. It also caches per-node
+// warnings so status paths avoid a core.Supports call per node.
+func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node.Node, map[node.ID]string, map[node.ID][]string, error) {
 	capabilities, err := s.core.Capabilities(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	excluded := make(map[node.ID]string)
+	warnings := make(map[node.ID][]string, len(pool))
 	eligible := make([]node.Node, 0, len(pool))
 	for _, n := range pool {
 		result := s.core.Supports(n)
@@ -292,7 +343,11 @@ func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node
 				reason = "incompatible with the configured core"
 			}
 			excluded[n.ID] = reason
+			warnings[n.ID] = append([]string(nil), result.Warnings...)
 			continue
+		}
+		if len(result.Warnings) > 0 {
+			warnings[n.ID] = append([]string(nil), result.Warnings...)
 		}
 		eligible = append(eligible, n)
 	}
@@ -308,7 +363,7 @@ func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node
 		}
 		eligible = eligible[:limit]
 	}
-	return eligible, excluded, nil
+	return eligible, excluded, warnings, nil
 }
 
 func (s *Service) nextRuntimeConfig(nodes []node.Node) core.RuntimeConfig {
@@ -338,8 +393,7 @@ func (s *Service) updateSchedulerActive(active node.ID) {
 // handleMembershipChanged reconciles the pool after subscription or node
 // membership changes. The core is reloaded with the new membership, but a
 // healthy active node that is still eligible stays sticky; only an invalidated
-// active node triggers a new selection. This is why adding a subscription never
-// preempts a healthy active node.
+// active node triggers a new selection.
 func (s *Service) handleMembershipChanged(ctx context.Context) {
 	s.publishSubscriptionsChanged(nil, true)
 	s.publishNodesChanged(nil, true)
@@ -382,12 +436,15 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 		return
 	}
 	if ok {
-		// The active node left the pool or became disabled/incompatible.
+		// The active node left the pool or became disabled/incompatible. Publish
+		// FAILOVER before starting the replacement round so status never reports
+		// CONNECTED with no selection.
 		if err := s.sel.Invalidate(ctx); err != nil {
 			s.stopCoreFailClosed(err)
 			return
 		}
 		s.clearSelection(ctx)
+		s.setState(StateFailover, "active node left the pool; selecting a replacement")
 	}
 	s.startRound("")
 }
@@ -426,6 +483,11 @@ func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
 // handleHealthObservation feeds a completed active-node cycle to the selector and
 // persists the completed health for every node. Standby results never preempt the
 // active node.
+//
+// The selector generation is the confirmed active generation, not the scheduler
+// revision carried in CycleResult.Generation: the scheduler revision is unrelated
+// to selection identity. The selector additionally ignores observations older than
+// the current active selection via its activeSince guard.
 func (s *Service) handleHealthObservation(ctx context.Context, result healthcheck.CycleResult) {
 	if result.Completed {
 		s.persistHealth(ctx, result)
@@ -458,9 +520,9 @@ func (s *Service) handleHealthObservation(ctx context.Context, result healthchec
 	}
 }
 
-// handleCoreLifecycle reacts to supervised core lifecycle transitions. A crash
-// or restart always fails production closed and triggers recovery of desired
-// state.
+// handleCoreLifecycle reacts to supervised core lifecycle transitions. A crash,
+// restart or degraded transition fails production closed and triggers recovery of
+// desired state. It keys only on neutral event types, never adapter messages.
 func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleEvent) {
 	s.publishCoreLifecycle(event)
 	s.appendLog(core.LogInfo, "core", string(event.Type)+": "+event.Message, map[string]string{
@@ -473,14 +535,16 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.setError(StateCoreError, "core process exited; awaiting supervised restart")
 		s.bumpRetry()
 	case core.LifecycleDegraded:
-		if event.Message == "core restarted; production fail-closed" || event.Message == "restarting" {
-			s.cancelRound()
-			s.clearSelection(ctx)
-			s.setError(StateFailover, "core restarted; production is fail-closed")
-			s.bumpRetry()
-			s.startRound("")
-		}
+		// A degraded core is not safe to route through until production has been
+		// re-verified. Fail closed and run a fresh round.
+		s.cancelRound()
+		s.clearSelection(ctx)
+		s.setError(StateFailover, "core degraded; production is fail-closed")
+		s.bumpRetry()
+		s.startRound("")
 	case core.LifecycleError:
+		s.cancelRound()
+		s.clearSelection(ctx)
 		s.setError(StateCoreError, event.Message)
 		s.bumpRetry()
 	case core.LifecycleStopped:
@@ -493,21 +557,56 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 	}
 }
 
-// handleSubscriptionTick refreshes due enabled sources and reconciles membership.
-// Refresh never triggers latency-only reselection: a healthy active node is
-// preserved unless it left the pool.
+// handleSubscriptionTick requests an off-loop refresh of due enabled sources. A
+// dedicated refresh goroutine (started in Start) performs the bounded network
+// work, so the control loop stays responsive to commands, observations and
+// retries. Refresh never triggers latency-only reselection.
 func (s *Service) handleSubscriptionTick(ctx context.Context) {
 	if s.isClosing() || ctx.Err() != nil {
 		return
 	}
+	select {
+	case s.refreshCh <- struct{}{}:
+	default:
+	}
+}
+
+// refreshLoop runs scheduled subscription refreshes off the control loop. It
+// exits on shutdown.
+func (s *Service) refreshLoop() {
+	defer s.wg.Done()
+	for {
+		select {
+		case <-s.runCtx.Done():
+			return
+		case <-s.refreshCh:
+			if s.isClosing() {
+				continue
+			}
+			if s.refreshDueSubscriptions() {
+				s.signal(signal{kind: signalMembershipChanged})
+			}
+		}
+	}
+}
+
+// refreshDueSubscriptions refreshes sources whose interval elapsed. It returns
+// true when at least one source refreshed successfully.
+func (s *Service) refreshDueSubscriptions() bool {
+	base := s.backgroundCtx()
+	ctx, cancel := context.WithTimeout(base, s.cfg.SubscriptionFetchTimeout*4)
+	defer cancel()
 	views, err := s.subs.ListSubscriptions(ctx)
 	if err != nil {
 		s.log.Warn("list subscriptions for scheduled refresh", "error", err)
-		return
+		return false
 	}
 	now := s.clock.Now()
 	refreshed := false
 	for _, view := range views {
+		if ctx.Err() != nil {
+			break
+		}
 		if !view.Enabled {
 			continue
 		}
@@ -518,9 +617,9 @@ func (s *Service) handleSubscriptionTick(ctx context.Context) {
 		if !view.LastRefresh.IsZero() && now.Before(view.LastRefresh.Add(interval)) {
 			continue
 		}
-		fetchCtx, cancel := context.WithTimeout(ctx, s.cfg.SubscriptionFetchTimeout*3)
+		fetchCtx, fetchCancel := context.WithTimeout(ctx, s.cfg.SubscriptionFetchTimeout*3)
 		_, refreshErr := s.subs.Refresh(fetchCtx, view.ID)
-		cancel()
+		fetchCancel()
 		if refreshErr != nil {
 			s.appendLog(core.LogWarn, "subscription", "scheduled refresh failed", map[string]string{
 				"subscription_id": view.ID,
@@ -530,9 +629,7 @@ func (s *Service) handleSubscriptionTick(ctx context.Context) {
 		}
 		refreshed = true
 	}
-	if refreshed && !s.isClosing() {
-		s.handleMembershipChanged(ctx)
-	}
+	return refreshed
 }
 
 // observeCycle is invoked by the health scheduler on its own goroutines. It must
@@ -579,7 +676,10 @@ func (s *Service) signalObservation(result healthcheck.CycleResult) {
 // failClosedEmpty rejects production traffic and enters NO_AVAILABLE_NODES.
 func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
 	if status, err := s.core.Status(ctx); err == nil && status.State.Ready() {
-		if rejectErr := s.sel.Invalidate(ctx); rejectErr != nil {
+		cleanupCtx, cancel := s.detachedOp()
+		rejectErr := s.sel.Invalidate(cleanupCtx)
+		cancel()
+		if rejectErr != nil {
 			s.stopCoreFailClosed(rejectErr)
 			return
 		}
@@ -617,21 +717,37 @@ func (s *Service) stopCoreQuietly() {
 	cancel()
 }
 
+// clearSelection clears the confirmed selection and persists the cleared value on
+// a bounded detached context so a canceled caller cannot skip it.
 func (s *Service) clearSelection(ctx context.Context) {
 	s.mu.Lock()
 	s.selection = nil
 	s.mu.Unlock()
 	s.publishSelection("", 0)
-	_ = s.store.SetLastSelectedNode(ctx, "")
+	writeCtx, cancel := s.persistCtx(ctx)
+	_ = s.store.SetLastSelectedNode(writeCtx, "")
+	cancel()
 }
 
-// setSelection records the confirmed active node and publishes the change.
-func (s *Service) setSelection(id node.ID, generation uint64) {
+// setSelection records the confirmed active node, publishes the change and
+// persists the last selection.
+func (s *Service) setSelection(ctx context.Context, id node.ID, generation uint64) {
 	selection := &Selection{NodeID: id, Generation: generation, SelectedAt: s.clock.Now()}
 	s.mu.Lock()
 	s.selection = selection
 	s.mu.Unlock()
 	s.publishSelection(string(id), generation)
+	writeCtx, cancel := s.persistCtx(ctx)
+	_ = s.store.SetLastSelectedNode(writeCtx, id)
+	cancel()
+}
+
+// currentSelection returns a copy of the daemon's confirmed selection. It is the
+// single source of truth for both Status.Selection and NodeView.Active.
+func (s *Service) currentSelection() *Selection {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cloneSelection(s.selection)
 }
 
 func (s *Service) desiredConnected() bool {

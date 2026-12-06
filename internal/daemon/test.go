@@ -2,10 +2,11 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/healthcheck"
+	"github.com/Technik12345/kurcl/internal/events"
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/selector"
 )
@@ -15,16 +16,22 @@ import (
 // a standby node can never preempt a healthy active node. Checks default to all
 // three logical checks. The callback runs on the caller's goroutine and a
 // callback error stops work promptly.
+//
+// A request must name nodes or set All; an empty request is rejected instead of
+// silently probing every node (including disabled ones).
 func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(TestEvent) error) error {
 	if emit == nil {
 		emit = func(TestEvent) error { return nil }
+	}
+	if !req.All && len(req.NodeIDs) == 0 {
+		return errors.New("daemon: test request requires node ids or All")
 	}
 	records, err := s.store.ListNodes(ctx, true)
 	if err != nil {
 		return err
 	}
 	selected := make([]node.Node, 0, len(records))
-	if req.All || (len(req.NodeIDs) == 0 && !req.All) {
+	if req.All {
 		for _, record := range records {
 			selected = append(selected, record.Node)
 		}
@@ -179,7 +186,8 @@ func (s *Service) GetCoreCapabilities(ctx context.Context) (string, string, core
 	return s.core.ID(), version, capabilities, nil
 }
 
-// MonitorCapabilities reports which optional streams are available.
+// MonitorCapabilities reports which optional streams are available. Logs are
+// advertised only because the daemon runs a real core-log pump.
 func (s *Service) MonitorCapabilities(ctx context.Context) (MonitorCapabilities, error) {
 	caps, err := s.core.Capabilities(ctx)
 	if err != nil {
@@ -193,9 +201,12 @@ func (s *Service) MonitorCapabilities(ctx context.Context) (MonitorCapabilities,
 }
 
 // WatchEvents subscribes to the sequenced event stream, replaying after the
-// given cursor when possible. ErrResyncRequired (from the hub) tells the caller
-// to fetch a Snapshot and resume from its cursor.
+// given cursor when possible. A cursor from a different snapshot (for example
+// before a daemon restart) requires resync even if sequence numbers overlap.
 func (s *Service) WatchEvents(ctx context.Context, after EventCursor, maxReplay uint32) (<-chan Event, error) {
+	if after.SnapshotID != "" && after.SnapshotID != s.hub.SnapshotID() {
+		return nil, events.ErrResyncRequired
+	}
 	sub, err := s.hub.SubscribeLimit(after.Sequence, maxReplay)
 	if err != nil {
 		return nil, err
@@ -227,35 +238,67 @@ func (s *Service) WatchEvents(ctx context.Context, after EventCursor, maxReplay 
 	return out, nil
 }
 
-// WatchLogs streams log records with a monotonic sequence, optionally filtered
-// by level and source. It shares the sequenced event stream.
+// WatchLogs streams sanitized log records with a monotonic per-log sequence,
+// optionally filtered by level and source.
+//
+//   - follow=true streams live records after replaying the backlog after the
+//     cursor; buffer bounds the delivery channel (0 uses a default).
+//   - follow=false performs a finite replay of at most buffer records after the
+//     cursor and then closes the stream. A buffer of 0 replays the retained
+//     window.
+//
+// It returns core.ErrUnsupported when the backend does not support logs.
 func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.LogLevel, source string, follow bool, buffer uint32) (<-chan LogRecord, error) {
-	eventsCh, err := s.WatchEvents(ctx, after, 0)
+	caps, err := s.core.Capabilities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !caps.Streams.Logs {
+		return nil, core.NewError(core.ErrorKindUnsupported, "daemon.WatchLogs", nil, "core does not support logs")
+	}
+	if after.SnapshotID != "" && after.SnapshotID != s.logHub.SnapshotID() {
+		return nil, events.ErrResyncRequired
+	}
+
+	if !follow {
+		records, err := s.logHub.RecordsAfter(after.Sequence, int(buffer))
+		if err != nil {
+			return nil, err
+		}
+		out := make(chan LogRecord, len(records))
+		for _, record := range records {
+			if !logMatches(record.Value, min, source) {
+				continue
+			}
+			out <- record.Value
+		}
+		close(out)
+		return out, nil
+	}
+
+	sub, err := s.logHub.SubscribeLimit(after.Sequence, 0)
 	if err != nil {
 		return nil, err
 	}
 	out := make(chan LogRecord, bufferOrDefault(buffer))
 	go func() {
 		defer close(out)
+		defer sub.Close()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case event, ok := <-eventsCh:
+			case record, ok := <-sub.C:
 				if !ok {
 					return
 				}
-				if event.Kind != EventLog || event.Log == nil {
-					continue
-				}
-				if !logAtLeast(event.Log.Level, min) {
-					continue
-				}
-				if source != "" && event.Log.Source != source {
+				value := record.Value
+				value.Sequence = record.Sequence
+				if !logMatches(value, min, source) {
 					continue
 				}
 				select {
-				case out <- *event.Log:
+				case out <- value:
 				case <-ctx.Done():
 					return
 				}
@@ -265,9 +308,12 @@ func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.Log
 	return out, nil
 }
 
-// WatchTraffic forwards core traffic samples. It returns core.ErrUnsupported when
-// the backend does not support traffic streams, never fabricated data.
+// WatchTraffic forwards core traffic samples. The adapter controls the sample
+// cadence; interval is advisory and not enforced by the daemon. It returns
+// core.ErrUnsupported when the backend does not support traffic streams, never
+// fabricated data.
 func (s *Service) WatchTraffic(ctx context.Context, interval time.Duration) (<-chan core.TrafficSample, error) {
+	_ = interval
 	return s.core.WatchTraffic(ctx)
 }
 
@@ -276,6 +322,16 @@ func bufferOrDefault(buffer uint32) int {
 		return 256
 	}
 	return int(buffer)
+}
+
+func logMatches(record LogRecord, min core.LogLevel, source string) bool {
+	if !logAtLeast(record.Level, min) {
+		return false
+	}
+	if source != "" && record.Source != source {
+		return false
+	}
+	return true
 }
 
 func logAtLeast(level, min core.LogLevel) bool {
@@ -297,5 +353,3 @@ func logAtLeast(level, min core.LogLevel) bool {
 	}
 	return rank(level) >= rank(min)
 }
-
-var _ = healthcheck.CycleResult{}

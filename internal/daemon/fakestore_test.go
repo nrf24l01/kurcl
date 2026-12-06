@@ -20,6 +20,11 @@ type fakeStore struct {
 	order       []node.ID
 	subs        map[string]storage.Subscription
 	health      map[node.ID]map[string]storage.HealthRecord
+
+	// Optional hooks for deterministic concurrency tests. They run without the
+	// store lock held.
+	beforeListNodes  func()
+	beforeSetDesired func(storage.DesiredConnectivity)
 }
 
 func newFakeStore() *fakeStore {
@@ -58,6 +63,12 @@ func (s *fakeStore) DesiredConnectivity(context.Context) (storage.DesiredConnect
 }
 
 func (s *fakeStore) SetDesiredConnectivity(_ context.Context, d storage.DesiredConnectivity) error {
+	s.mu.Lock()
+	hook := s.beforeSetDesired
+	s.mu.Unlock()
+	if hook != nil {
+		hook(d)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.desired = d
@@ -180,6 +191,12 @@ func (s *fakeStore) AddManualNode(_ context.Context, n node.Node) (bool, error) 
 }
 
 func (s *fakeStore) ListNodes(_ context.Context, includeDisabled bool) ([]storage.NodeRecord, error) {
+	s.mu.Lock()
+	hook := s.beforeListNodes
+	s.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]storage.NodeRecord, 0, len(s.order))

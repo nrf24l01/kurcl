@@ -186,6 +186,38 @@ func TestHubCloseClosesSubscribers(t *testing.T) {
 	}
 }
 
+func TestHubReplayBacklogAtOrAboveQueueSizeStillReceivesLive(t *testing.T) {
+	// Regression for the replay-overflow bug: a subscriber replaying at least
+	// queueSize events must not be disconnected by the first live publish.
+	hub := NewHubWithQueue[testValue](100, 2)
+	for i := 1; i <= 10; i++ {
+		hub.Publish(time.Unix(7000, 0), testValue{ID: i})
+	}
+	sub, err := hub.Subscribe(0)
+	if err != nil {
+		t.Fatalf("Subscribe(0) error = %v", err)
+	}
+	defer sub.Close()
+
+	// A live publish must not disconnect the subscriber before replay drains.
+	hub.Publish(time.Unix(7001, 0), testValue{ID: 11})
+	if hub.SubscriberCount() != 1 {
+		t.Fatalf("SubscriberCount() = %d, want 1 (replaying subscriber was disconnected)", hub.SubscriberCount())
+	}
+	got := []uint64{}
+	for i := 0; i < 11; i++ {
+		select {
+		case rec := <-sub.C:
+			got = append(got, rec.Sequence)
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for replayed/live event %d", i)
+		}
+	}
+	if len(got) != 11 || got[0] != 1 || got[10] != 11 {
+		t.Fatalf("received sequences = %v, want 1..11", got)
+	}
+}
+
 func TestHubConcurrentPublishAndSubscribe(t *testing.T) {
 	hub := NewHub[testValue](64)
 	var wg sync.WaitGroup

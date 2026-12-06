@@ -36,9 +36,15 @@ func (s *Service) GetConfig(ctx context.Context) (ConfigView, error) {
 	return controller.View(ctx)
 }
 
-// ReloadConfig validates and applies a configuration reload. When yaml is empty
-// the on-disk file is reloaded. A successful reload also reconciles the pool so
-// changed core/selector settings take effect without a latency-only reselection.
+// ReloadConfig validates and applies a configuration reload through the injected
+// controller. When yaml is empty the on-disk file is reloaded.
+//
+// The daemon does not assume a reload changed the node pool: a reload that only
+// changes logging or that is rejected must never trigger a membership
+// reconciliation. The controller reports MembershipChanged explicitly, and only
+// then does the daemon reconcile. The controller is also responsible for setting
+// Applied truthfully (never true unless runtime settings were actually applied)
+// and for reporting RestartRequired for changes that cannot be applied live.
 func (s *Service) ReloadConfig(ctx context.Context, yaml string) (ReloadResult, error) {
 	s.mu.Lock()
 	controller := s.configCtl
@@ -50,7 +56,7 @@ func (s *Service) ReloadConfig(ctx context.Context, yaml string) (ReloadResult, 
 	if err != nil {
 		return ReloadResult{}, err
 	}
-	if result.Applied {
+	if result.Applied && result.MembershipChanged {
 		s.signal(signal{kind: signalMembershipChanged})
 	}
 	return result, nil

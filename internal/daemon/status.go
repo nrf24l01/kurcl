@@ -12,6 +12,13 @@ import (
 // Status returns the current redacted daemon status. Desired connectivity, the
 // actual core state and the confirmed selection are kept distinct.
 func (s *Service) Status(ctx context.Context) (Status, error) {
+	sequence, _ := s.hub.Latest()
+	return s.statusWithSequence(ctx, sequence)
+}
+
+// statusWithSequence builds a status stamped with an already-captured event
+// sequence, so Snapshot can keep its cursor and data coherent.
+func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Status, error) {
 	s.mu.Lock()
 	state := s.state
 	desired := s.desired
@@ -20,9 +27,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	startedAt := s.startedAt
 	s.mu.Unlock()
 
-	status := CoreStatus{ID: s.core.ID(), State: core.StateError}
+	coreStatus := CoreStatus{ID: s.core.ID(), State: core.StateError}
 	if live, err := s.core.Status(ctx); err == nil {
-		status = CoreStatus{
+		coreStatus = CoreStatus{
 			ID:        live.CoreID,
 			Version:   live.Version,
 			State:     live.State,
@@ -31,18 +38,17 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 			Since:     live.Since,
 			LastError: live.LastError,
 		}
-		if status.ID == "" {
-			status.ID = s.core.ID()
+		if coreStatus.ID == "" {
+			coreStatus.ID = s.core.ID()
 		}
 	} else {
-		status.LastError = err.Error()
+		coreStatus.LastError = err.Error()
 	}
-	sequence, _ := s.hub.Latest()
 
 	out := Status{
 		State:         state,
 		Desired:       desired,
-		Core:          status,
+		Core:          coreStatus,
 		Selection:     selection,
 		SOCKS5Address: s.cfg.SOCKS5Address,
 		EventSequence: sequence,
@@ -57,8 +63,14 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 }
 
 // Snapshot returns an internally consistent view plus a replay cursor.
+//
+// The cursor is captured before any data is read, so every change that happens
+// while the snapshot is being built is published at a sequence strictly greater
+// than the cursor and will be replayed to a client resuming from it. Status and
+// NodeView.Active share one selection snapshot so they can never disagree.
 func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
-	status, err := s.Status(ctx)
+	sequence, snapshotID := s.hub.Latest()
+	status, err := s.statusWithSequence(ctx, sequence)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -66,17 +78,16 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	selection := status.Selection
 	nodes := make([]NodeView, 0, len(records))
 	for _, record := range records {
-		nodes = append(nodes, s.buildNode(ctx, record))
+		nodes = append(nodes, s.buildNodeWithSelection(ctx, record, selection))
 	}
 	subs, err := s.subs.ListSubscriptions(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	capabilities, _ := s.core.Capabilities(ctx)
-	sequence, snapshotID := s.hub.Latest()
-	status.EventSequence = sequence
 	return Snapshot{
 		Status:           status,
 		Nodes:            nodes,
@@ -86,34 +97,35 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	}, nil
 }
 
-func (s *Service) buildNode(ctx context.Context, record storage.NodeRecord) NodeView {
-	activeID, _ := s.sel.Active()
+// buildNodeWithSelection builds a node view using the caller-supplied selection
+// snapshot as the single source of truth for the active marker.
+func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.NodeRecord, selection *Selection) NodeView {
+	active := selection != nil && selection.NodeID == record.Node.ID
 	return NodeView{
 		Node:      record.Node,
 		Manual:    record.Manual,
 		SourceIDs: append([]string(nil), record.Node.Metadata.SubscriptionIDs...),
-		Active:    activeID != "" && record.Node.ID == activeID,
+		Active:    active,
 		Health:    s.healthFor(ctx, record.Node),
 		Warnings:  s.nodeWarnings(record.Node),
 	}
 }
 
 // healthFor returns the last known health for a node, preferring the in-memory
-// scheduler snapshot and falling back to persisted records.
+// scheduler snapshot and cached checks and falling back to persisted records
+// (for example after a restart). This avoids a per-node ListHealth call once
+// checks have run.
 func (s *Service) healthFor(ctx context.Context, n node.Node) Health {
 	health := Health{State: selector.HealthUnknown}
 	if !n.Enabled {
 		health.State = selector.HealthDisabled
 		return health
 	}
+
 	s.mu.Lock()
 	snapshot, ok := s.lastHealth[n.ID]
-	activeID := ""
-	if s.selection != nil {
-		activeID = string(s.selection.NodeID)
-	}
+	checks := append([]HealthResult(nil), s.lastChecks[n.ID]...)
 	s.mu.Unlock()
-	_ = activeID
 
 	if ok {
 		health.State = snapshot.Status
@@ -123,11 +135,26 @@ func (s *Service) healthFor(ctx context.Context, n node.Node) Health {
 			latency := snapshot.Ping.Latency
 			health.Latency = &latency
 		}
+		health.Checks = checks
+	} else {
+		records, err := s.store.ListHealth(ctx, n.ID)
+		if err != nil {
+			return health
+		}
+		s.applyPersistedHealth(&health, records)
 	}
-	records, err := s.store.ListHealth(ctx, n.ID)
-	if err != nil {
-		return health
+
+	// In-progress state is independent of the last completed health.
+	if live, ok := s.checker.Snapshot(n.ID); ok && live.InProgress {
+		health.InProgress = true
 	}
+	return health
+}
+
+// applyPersistedHealth reconstructs health from persisted records with explicit
+// precedence (never map iteration order) so DEGRADED is stable across reads.
+func (s *Service) applyPersistedHealth(health *Health, records []storage.HealthRecord) {
+	var vpnHealthy, vpnUnhealthy, fallbackHealthy bool
 	for _, record := range records {
 		result := HealthResult{
 			NodeID:        record.NodeID,
@@ -146,35 +173,53 @@ func (s *Service) healthFor(ctx context.Context, n node.Node) Health {
 		if record.HasLatency && record.Latency > 0 {
 			latency := record.Latency
 			result.Latency = &latency
+			if record.CheckType == string(core.ProbePing) {
+				health.Latency = &latency
+			}
 		}
 		health.Checks = append(health.Checks, result)
 		if record.At.After(health.LastChecked) {
 			health.LastChecked = record.At
 		}
-	}
-	if health.State == selector.HealthUnknown {
-		for _, record := range records {
-			switch {
-			case record.CheckType == string(core.ProbeVPNConnect) && record.State == string(selector.HealthHealthy):
-				health.State = selector.HealthHealthy
-			case record.CheckType == string(core.ProbeFallbackConnect) && record.State == string(selector.HealthHealthy) && health.State != selector.HealthHealthy:
-				health.State = selector.HealthDegraded
-			case record.CheckType == string(core.ProbeVPNConnect) && record.State == string(selector.HealthUnhealthy):
-				health.State = selector.HealthUnhealthy
-				health.Reason = record.FailureReason
+		switch record.CheckType {
+		case string(core.ProbeVPNConnect):
+			switch record.State {
+			case string(selector.HealthHealthy):
+				vpnHealthy = true
+			case string(selector.HealthUnhealthy):
+				vpnUnhealthy = true
+				if health.Reason == "" {
+					health.Reason = record.FailureReason
+				}
+			}
+		case string(core.ProbeFallbackConnect):
+			if record.State == string(selector.HealthHealthy) {
+				fallbackHealthy = true
 			}
 		}
 	}
-	return health
+	switch {
+	case vpnHealthy:
+		health.State = selector.HealthHealthy
+	case fallbackHealthy:
+		health.State = selector.HealthDegraded
+	case vpnUnhealthy:
+		health.State = selector.HealthUnhealthy
+	}
 }
 
-// nodeWarnings reports actionable incompatibility reasons for a node.
+// nodeWarnings reports actionable incompatibility reasons for a node, preferring
+// the cached result computed during filtering.
 func (s *Service) nodeWarnings(n node.Node) []string {
 	s.mu.Lock()
 	reason, excluded := s.excluded[n.ID]
+	cached := append([]string(nil), s.warnings[n.ID]...)
 	s.mu.Unlock()
 	if excluded {
-		return []string{reason}
+		return append([]string{reason}, cached...)
+	}
+	if cached != nil {
+		return cached
 	}
 	result := s.core.Supports(n)
 	if result.Supported {

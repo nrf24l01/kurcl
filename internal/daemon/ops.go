@@ -12,73 +12,126 @@ import (
 )
 
 // Connect enables desired connectivity, persists it and starts an automatic
-// selection round. It does not require an immediate successful selection:
-// CONNECTING/FAILOVER/NO_AVAILABLE_NODES are valid results.
+// selection round. Persistence, the in-memory desired value and the state
+// transition all happen on the serialized control loop, so concurrent
+// connect/disconnect commands linearize by arrival order. It does not require an
+// immediate successful selection: CONNECTING/FAILOVER/NO_AVAILABLE_NODES are
+// valid results.
 func (s *Service) Connect(ctx context.Context) (Status, error) {
-	if err := s.store.SetDesiredConnectivity(ctx, storage.DesiredConnected); err != nil {
-		return Status{}, err
+	var opErr error
+	err := s.submit(ctx, func(opCtx context.Context) {
+		if s.isClosing() {
+			return
+		}
+		writeCtx, cancel := s.persistCtx(opCtx)
+		defer cancel()
+		if persistErr := s.store.SetDesiredConnectivity(writeCtx, storage.DesiredConnected); persistErr != nil {
+			opErr = persistErr
+			s.setError(StateCoreError, "could not persist desired connectivity")
+			return
+		}
+		s.setDesired(storage.DesiredConnected)
+		s.setState(StateConnecting, "")
+		s.startRound("")
+	})
+	if err == nil && opErr != nil {
+		err = opErr
 	}
-	s.mu.Lock()
-	s.desired = storage.DesiredConnected
-	s.mu.Unlock()
-	s.setState(StateConnecting, "")
-	s.startRound("")
-	return s.Status(ctx)
+	status, _ := s.Status(ctx)
+	return status, err
 }
 
 // Disconnect persists explicit disconnect and fails production traffic closed.
-// It leaves the control plane and the core process available for a later
-// connect, unless fail-closed cleanup itself cannot be verified.
+// It leaves the control plane and the core process available for a later connect,
+// unless fail-closed cleanup itself cannot be verified. Cleanup uses a detached
+// bounded context so a canceled RPC cannot skip it, and a fail-closed failure is
+// reported as CORE_ERROR rather than being masked as IDLE.
 func (s *Service) Disconnect(ctx context.Context) (Status, error) {
-	s.cancelRound()
-	if err := s.store.SetDesiredConnectivity(ctx, storage.DesiredDisconnected); err != nil {
-		return Status{}, err
-	}
-	s.mu.Lock()
-	s.desired = storage.DesiredDisconnected
-	s.mu.Unlock()
-	s.setState(StateStopping, "")
+	var opErr error
 	err := s.submit(ctx, func(opCtx context.Context) {
-		defer s.setState(StateIdle, "")
-		if status, statusErr := s.core.Status(opCtx); statusErr == nil && status.State.Ready() {
-			if rejectErr := s.sel.Invalidate(opCtx); rejectErr != nil {
-				s.stopCoreFailClosed(rejectErr)
-				return
+		if s.isClosing() {
+			return
+		}
+		writeCtx, cancel := s.persistCtx(opCtx)
+		if persistErr := s.store.SetDesiredConnectivity(writeCtx, storage.DesiredDisconnected); persistErr != nil {
+			cancel()
+			opErr = persistErr
+			s.setError(StateCoreError, "could not persist desired connectivity")
+			return
+		}
+		cancel()
+		s.setDesired(storage.DesiredDisconnected)
+		s.cancelRound()
+
+		// Fail closed on a detached bounded context: caller cancellation must not
+		// leave the core routing traffic after an explicit disconnect.
+		cleanupCtx, cancelCleanup := s.detachedOp()
+		rejectFailed := false
+		if status, statusErr := s.core.Status(cleanupCtx); statusErr == nil && status.State.Ready() {
+			if rejectErr := s.sel.Invalidate(cleanupCtx); rejectErr != nil {
+				rejectFailed = true
 			}
 		}
+		cancelCleanup()
+		if rejectFailed {
+			s.stopCoreFailClosed(errors.New("disconnect could not verify fail-closed state"))
+			return
+		}
+
 		s.clearSelection(opCtx)
 		s.sched.Update(healthcheck.Update{})
 		s.publishNodesChanged(nil, true)
+		s.setState(StateIdle, "")
 	})
-	if err != nil {
-		return s.Status(ctx)
+	if err == nil && opErr != nil {
+		err = opErr
 	}
-	return s.Status(ctx)
+	status, _ := s.Status(ctx)
+	return status, err
 }
 
-// Reconnect starts a fresh selection round. A non-empty nodeID is a validated
-// manual preference; it becomes sticky only after a successful probe, select,
-// confirmation and production-path verification.
+// Reconnect starts a fresh selection round. A non-empty nodeID is validated
+// before any state transition: an unknown or disabled node leaves the daemon in
+// its previous coherent state and returns an error instead of wedging CONNECTING.
 func (s *Service) Reconnect(ctx context.Context, nodeID string) (Status, error) {
-	s.cancelRound()
-	if err := s.store.SetDesiredConnectivity(ctx, storage.DesiredConnected); err != nil {
-		return Status{}, err
-	}
-	s.mu.Lock()
-	s.desired = storage.DesiredConnected
-	s.mu.Unlock()
-	s.setState(StateConnecting, "")
-	if nodeID != "" {
-		record, err := s.store.GetNode(ctx, node.ID(nodeID))
-		if err != nil {
-			return Status{}, err
+	var opErr error
+	err := s.submit(ctx, func(opCtx context.Context) {
+		if s.isClosing() {
+			return
 		}
-		if !record.Node.Enabled {
-			return Status{}, fmt.Errorf("node %s is disabled", nodeID)
+		var preferred node.ID
+		if nodeID != "" {
+			readCtx, cancelRead := s.persistCtx(opCtx)
+			record, getErr := s.store.GetNode(readCtx, node.ID(nodeID))
+			cancelRead()
+			if getErr != nil {
+				opErr = getErr
+				return
+			}
+			if !record.Node.Enabled {
+				opErr = fmt.Errorf("node %s is disabled", nodeID)
+				return
+			}
+			preferred = node.ID(nodeID)
 		}
+
+		writeCtx, cancel := s.persistCtx(opCtx)
+		if persistErr := s.store.SetDesiredConnectivity(writeCtx, storage.DesiredConnected); persistErr != nil {
+			cancel()
+			opErr = persistErr
+			s.setError(StateCoreError, "could not persist desired connectivity")
+			return
+		}
+		cancel()
+		s.setDesired(storage.DesiredConnected)
+		s.setState(StateConnecting, "")
+		s.startRound(preferred)
+	})
+	if err == nil && opErr != nil {
+		err = opErr
 	}
-	s.startRound(node.ID(nodeID))
-	return s.Status(ctx)
+	status, _ := s.Status(ctx)
+	return status, err
 }
 
 // SelectNode validates a manual node preference and starts a fresh selection
@@ -91,31 +144,39 @@ func (s *Service) SelectNode(ctx context.Context, id string) (Status, error) {
 // desired connectivity is enabled, a fresh selection round runs afterwards;
 // otherwise the core is left stopped and desired connectivity is unchanged.
 func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, Status, error) {
-	s.cancelRound()
 	var opErr error
 	err := s.submit(ctx, func(opCtx context.Context) {
+		s.cancelRound()
 		s.clearSelection(opCtx)
-		_ = s.sel.Invalidate(opCtx)
-		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+
+		cleanupCtx, cancelCleanup := s.detachedOp()
+		invalidateErr := s.sel.Invalidate(cleanupCtx)
+		cancelCleanup()
+		if invalidateErr != nil {
+			s.setError(StateCoreError, "fail-closed state could not be verified; stopping core: "+invalidateErr.Error())
+		}
+
+		stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
 		stopErr := s.core.Stop(stopCtx)
-		cancel()
+		cancelStop()
 		if stopErr != nil {
-			s.setError(StateCoreError, stopErr.Error())
 			opErr = stopErr
+			s.setError(StateCoreError, stopErr.Error())
 			return
 		}
 		if restore && s.desiredConnected() {
 			s.setState(StateConnecting, "")
-		} else {
-			s.setState(StateIdle, "")
+			s.startRound("")
+			return
 		}
+		s.setState(StateIdle, "")
 	})
-	if err == nil && restore && s.desiredConnected() {
-		s.startRound("")
+	if err == nil && opErr != nil {
+		err = opErr
 	}
 	coreStatus, _ := s.core.Status(ctx)
 	daemonStatus, _ := s.Status(ctx)
-	return coreStatus, daemonStatus, errors.Join(err, opErr)
+	return coreStatus, daemonStatus, err
 }
 
 // ListNodes returns node views filtered by the request.
@@ -124,6 +185,7 @@ func (s *Service) ListNodes(ctx context.Context, opts ListNodesOptions) ([]NodeV
 	if err != nil {
 		return nil, err
 	}
+	selection := s.currentSelection()
 	out := make([]NodeView, 0, len(records))
 	for _, record := range records {
 		if opts.SubscriptionID != "" && !hasSource(record.Node, opts.SubscriptionID) {
@@ -132,7 +194,7 @@ func (s *Service) ListNodes(ctx context.Context, opts ListNodesOptions) ([]NodeV
 		if opts.Search != "" && !matchesSearch(record.Node, opts.Search) {
 			continue
 		}
-		out = append(out, s.buildNode(ctx, record))
+		out = append(out, s.buildNodeWithSelection(ctx, record, selection))
 	}
 	return out, nil
 }
@@ -143,7 +205,7 @@ func (s *Service) GetNode(ctx context.Context, id string) (NodeView, error) {
 	if err != nil {
 		return NodeView{}, err
 	}
-	return s.buildNode(ctx, record), nil
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), nil
 }
 
 // AddNode imports a manual node URI, persists it and notifies reconciliation.
@@ -153,7 +215,7 @@ func (s *Service) AddNode(ctx context.Context, uri string) (NodeView, bool, erro
 		return NodeView{}, false, err
 	}
 	s.signal(signal{kind: signalMembershipChanged})
-	return s.buildNode(ctx, record), created, nil
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), created, nil
 }
 
 // NotifyPoolChanged tells the daemon that subscription or node membership
@@ -183,7 +245,7 @@ func (s *Service) setNodeEnabled(ctx context.Context, id string, enabled bool) (
 		return NodeView{}, err
 	}
 	s.signal(signal{kind: signalMembershipChanged})
-	return s.buildNode(ctx, record), nil
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), nil
 }
 
 func hasSource(n node.Node, subscriptionID string) bool {

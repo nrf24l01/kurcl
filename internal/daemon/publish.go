@@ -5,13 +5,17 @@ import (
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/Technik12345/kurcl/internal/storage"
 )
 
-// setState updates the daemon state and publishes a status event when it
-// changes. A non-empty lastError is recorded; reaching CONNECTED clears it.
+// setState updates the daemon state and publishes a status event when the state
+// or the recorded error changes. A non-empty lastError is recorded; reaching
+// CONNECTED clears it. Publishing on lastError changes keeps event consumers from
+// seeing a stale error under an unchanged state.
 func (s *Service) setState(state State, lastError string) {
 	s.mu.Lock()
 	changed := s.state != state
+	previousError := s.lastError
 	s.state = state
 	if lastError != "" {
 		s.lastError = lastError
@@ -19,8 +23,9 @@ func (s *Service) setState(state State, lastError string) {
 	if state == StateConnected {
 		s.lastError = ""
 	}
+	errorChanged := s.lastError != previousError
 	s.mu.Unlock()
-	if changed {
+	if changed || errorChanged {
 		s.publishStatus()
 	}
 }
@@ -28,6 +33,14 @@ func (s *Service) setState(state State, lastError string) {
 // setError records a state and a sanitized error message.
 func (s *Service) setError(state State, lastError string) {
 	s.setState(state, lastError)
+}
+
+// setDesired records the in-memory desired connectivity. It is only called from
+// the serialized control loop, after the persisted value has been written.
+func (s *Service) setDesired(desired storage.DesiredConnectivity) {
+	s.mu.Lock()
+	s.desired = desired
+	s.mu.Unlock()
 }
 
 // publishStatus publishes the current redacted status.
@@ -90,21 +103,18 @@ func (s *Service) publishCoreLifecycle(event core.LifecycleEvent) {
 	})
 }
 
-// appendLog publishes a sanitized log record with a monotonic sequence.
+// appendLog publishes a sanitized log record to the dedicated log hub, which has
+// its own monotonic sequence and replay window so log volume cannot evict state
+// events from the event hub.
 func (s *Service) appendLog(level core.LogLevel, source, message string, fields map[string]string) {
-	s.mu.Lock()
-	s.logSeq++
-	sequence := s.logSeq
-	s.mu.Unlock()
-	record := &LogRecord{
-		At:       s.clock.Now(),
-		Level:    level,
-		Source:   source,
-		Message:  message,
-		Fields:   fields,
-		Sequence: sequence,
+	record := LogRecord{
+		At:      s.clock.Now(),
+		Level:   level,
+		Source:  source,
+		Message: message,
+		Fields:  fields,
 	}
-	s.hub.Publish(record.At, Event{Kind: EventLog, Log: record})
+	s.logHub.Publish(record.At, record)
 }
 
 func (s *Service) backgroundCtx() context.Context {
