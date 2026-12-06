@@ -942,3 +942,89 @@ func TestMultilinePasteIsRejectedNotConcatenated(t *testing.T) {
 	}
 	assertBlock(t, out, 72, 20)
 }
+
+// TestTabAndEnterNavigateWithoutHostMessageRouting proves the modal is usable
+// even when the host does not feed Huh's widget-internal messages back: Tab
+// advances focus and Enter on the last field completes the form.
+func TestTabAndEnterNavigateWithoutHostMessageRouting(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
+	m.Resize(72, 20)
+	_ = m.Init()
+
+	if got := focusedKey(m.form); got != "name" {
+		t.Fatalf("initial focus = %q, want name", got)
+	}
+	send(t, m, tea.KeyPressMsg{Code: 'N', Text: "N"})
+	// Tab (no command execution) must move to URL, then fetch, interval, enabled.
+	out, _ := m.Update(key("tab"))
+	m = out.(*SubscriptionModal)
+	if got := focusedKey(m.form); got != "url" {
+		t.Fatalf("after Tab focus = %q, want url", got)
+	}
+	send(t, m, tea.PasteMsg{Content: "https://provider.example/sub"})
+	for _, want := range []string{"fetch", "interval", "enabled"} {
+		out, _ := m.Update(key("tab"))
+		m = out.(*SubscriptionModal)
+		if got := focusedKey(m.form); got != want {
+			t.Fatalf("after Tab focus = %q, want %q", got, want)
+		}
+	}
+	// Enter on the last field completes and emits exactly the add action.
+	out, cmd := m.Update(key("enter"))
+	m = out.(*SubscriptionModal)
+	if !m.pending || !m.submitted {
+		t.Fatalf("Enter on last field did not start the mutation: pending=%v submitted=%v state=%v", m.pending, m.submitted, m.form.State)
+	}
+	action, ok := cmd().(pages.AddSubscription)
+	if !ok || action.URL != "https://provider.example/sub" || action.Name != "N" {
+		t.Fatalf("completion action = %T %+v", cmd(), cmd())
+	}
+}
+
+// TestInvalidFieldBlocksTabAndShowsError proves interception preserves Huh
+// validation: an invalid URL keeps focus and renders the field error.
+func TestInvalidFieldBlocksTabAndShowsError(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.Resize(72, 20)
+	_ = m.Init()
+	focusURL(t, m)
+	send(t, m, tea.PasteMsg{Content: "not-a-url"})
+	out, _ := m.Update(key("tab"))
+	m = out.(*SubscriptionModal)
+	if got := focusedKey(m.form); got != "url" {
+		t.Fatalf("invalid URL advanced focus to %q", got)
+	}
+	if !strings.Contains(m.View(72, 20), "http(s) URL") {
+		t.Fatalf("validation error not rendered:\n%s", m.View(72, 20))
+	}
+}
+
+// TestServerErrorRedactsSchemeLessURLCredentials guards the form-side second
+// line of defence: a daemon message that omits the scheme must still not leak a
+// path, query or token.
+func TestServerErrorRedactsSchemeLessURLCredentials(t *testing.T) {
+	for _, in := range []string{
+		"failed provider.example/private?token=abc",
+		"failed https://user:pass@provider.example/private?token=abc",
+		"provider.example/a/b?x=1",
+	} {
+		out := redactText(in)
+		for _, secret := range []string{"private", "token=abc", "pass@", "/a/b", "?x=1"} {
+			if strings.Contains(out, secret) {
+				t.Fatalf("redactText(%q) leaked %q: %q", in, secret, out)
+			}
+		}
+	}
+	if got := redactText("provider.example/private?token=abc"); !strings.Contains(got, "origin unavailable") {
+		t.Fatalf("scheme-less URL not replaced with a marker: %q", got)
+	}
+}
+
+func TestSchemeLessErrorWithCredentialsIsRedacted(t *testing.T) {
+	out := redactText("user:pass@provider.example/private?token=abc")
+	for _, secret := range []string{"pass@", "private", "token=abc"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("redactText leaked %q: %q", secret, out)
+		}
+	}
+}

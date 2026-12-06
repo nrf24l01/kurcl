@@ -472,20 +472,32 @@ func TestServerErrorTextCannotLeakFullSubscriptionURL(t *testing.T) {
 	s := sub("s1", "Personal", true)
 	s.LastError = "refresh failed for https://user:pass@provider.example/private?token=abc (401)"
 	s.LastSuccess = timePtr(testNow.Add(-time.Hour))
+	// Assert on the detail pane's semantic text, with whitespace collapsed, so
+	// the check is independent of wrapping at any pane width or theme.
 	p := newPage(t, baseClient{}, snapshot(s), 150, 40)
+	detail := collapseSpace(plainBlock(p.detailText(layout.Rect{W: 44, H: 24})))
+	for _, secret := range []string{"pass@", "private", "token=abc", "user:"} {
+		if strings.Contains(detail, secret) {
+			t.Fatalf("detail leaked %q: %q", secret, detail)
+		}
+	}
+	if !strings.Contains(detail, "provider.example") {
+		t.Fatalf("safe origin missing from redacted error: %q", detail)
+	}
+	if !strings.Contains(detail, "Refresh failed — using last valid snapshot") {
+		t.Fatalf("failed refresh did not explain snapshot retention: %q", detail)
+	}
 	out := p.View(layout.Rect{W: 150, H: 40})
 	for _, secret := range []string{"pass@", "private", "token=abc"} {
 		if strings.Contains(out, secret) {
-			t.Fatalf("detail leaked %q:\n%s", secret, out)
+			t.Fatalf("rendered page leaked %q", secret)
 		}
 	}
-	if !strings.Contains(out, "provider.example") {
-		t.Fatalf("safe origin missing from redacted error:\n%s", out)
-	}
-	flat := plainBlock(out)
-	if !strings.Contains(flat, "Refresh failed") || !strings.Contains(flat, "using last valid") || !strings.Contains(flat, "snapshot") {
-		t.Fatalf("failed refresh did not explain snapshot retention:\n%s", flat)
-	}
+	assertBlock(t, out, 150, 40)
+}
+
+func collapseSpace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func TestForeignMutationResultsDoNotProduceSubscriptionNotices(t *testing.T) {
@@ -782,4 +794,19 @@ func plainBlock(s string) string {
 		lines[i] = components.SanitizeLine(lines[i])
 	}
 	return strings.Join(lines, "\n")
+}
+
+func TestSchemeLessErrorWithCredentialsIsRedacted(t *testing.T) {
+	for _, in := range []string{
+		"user:pass@provider.example/private?token=abc",
+		"provider.example/private?token=abc",
+		"provider.example/a/b?x=1",
+	} {
+		out := redactText(in)
+		for _, secret := range []string{"pass@", "private", "token=abc", "/a/b", "?x=1"} {
+			if strings.Contains(out, secret) {
+				t.Fatalf("redactText(%q) leaked %q: %q", in, secret, out)
+			}
+		}
+	}
 }

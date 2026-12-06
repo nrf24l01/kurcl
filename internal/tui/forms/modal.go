@@ -266,6 +266,7 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 		// Continue into the embedded form with the sanitized paste.
 	case tea.KeyPressMsg:
 		key := msg.Keystroke()
+
 		if m.confirmReload {
 			switch key {
 			case "y", "Y":
@@ -299,6 +300,14 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 			// the accepted daemon operation was canceled.
 			return m, nil
 		}
+		switch key {
+		case "tab":
+			return m.navigateField(1)
+		case "shift+tab":
+			return m.navigateField(-1)
+		case "enter":
+			return m.navigateField(1)
+		}
 	}
 
 	if m.form == nil {
@@ -318,7 +327,78 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 		m.reveal = false
 	}
 	m.syncFormSize()
+	return m.finishIfDone(cmd)
+}
 
+// navigateField validates the focused field and advances Huh's own focus. Huh
+// normally does this through widget-internal messages returned as commands; a
+// host that does not route those messages back to the modal would otherwise
+// leave Tab/Enter inert. Focus and validation state are set synchronously here,
+// so the workflow works in every host with identical semantics: an invalid
+// field keeps focus and shows its error.
+func (m *SubscriptionModal) navigateField(delta int) (pages.Modal, tea.Cmd) {
+	if m.form == nil {
+		return m, nil
+	}
+	if field := m.form.GetFocusedField(); field != nil {
+		field.Blur()
+		if err := field.Error(); err != nil {
+			field.Focus()
+			m.syncFormSize()
+			return m, nil
+		}
+		field.Focus()
+	}
+	var cmd tea.Cmd
+	if delta < 0 {
+		cmd = m.form.PrevField()
+	} else {
+		cmd = m.form.NextField()
+	}
+	m.applyNavigation(cmd)
+	m.syncFormSize()
+	return m.finishIfDone(nil)
+}
+
+// applyNavigation applies Huh's immediate navigation result (group change,
+// form completion, field focus) without depending on the modal host routing
+// widget-internal messages back. It is strictly one level deep and never
+// replays user input or animation commands, so it cannot loop or hang and does
+// not change Huh's validation/completion semantics.
+func (m *SubscriptionModal) applyNavigation(cmd tea.Cmd) {
+	if cmd == nil || m.form == nil {
+		return
+	}
+	msg := cmd()
+	if msg == nil {
+		return
+	}
+	switch v := msg.(type) {
+	case tea.BatchMsg:
+		for _, child := range v {
+			m.applyNavigation(child)
+		}
+	case tea.KeyPressMsg, tea.PasteMsg:
+		return
+	default:
+		if isAnimationMessage(msg) {
+			return
+		}
+		next, _ := m.form.Update(msg)
+		if f, ok := next.(*huh.Form); ok {
+			m.form = f
+		}
+	}
+}
+
+// isAnimationMessage reports cursor blink / spinner ticks, which must not be
+// fed back through the form while driving navigation synchronously.
+func isAnimationMessage(msg tea.Msg) bool {
+	name := fmt.Sprintf("%T", msg)
+	return strings.Contains(name, "BlinkMsg") || strings.Contains(name, "TickMsg")
+}
+
+func (m *SubscriptionModal) finishIfDone(cmd tea.Cmd) (pages.Modal, tea.Cmd) {
 	switch m.form.State {
 	case huh.StateCompleted:
 		if m.pending || m.submitted {
@@ -1042,17 +1122,28 @@ func errorText(err error) string {
 	return redactText(components.SanitizeLine(err.Error()))
 }
 
-var urlPattern = regexp.MustCompile(`(?i)https?://[^\s"\']+`)
+var (
+	urlPattern           = regexp.MustCompile(`(?i)https?://[^\s"\']+`)
+	schemeLessURLPattern = regexp.MustCompile(`(?i)\b(?:[^\s/"'@]+@)?(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}[/?][^\s"']*`)
+)
 
+// redactText removes full URLs (credentials, path, query, token) from
+// server-supplied error text. Scheme-less host/path tokens are removed too so a
+// daemon message such as "provider.example/private?token=abc" cannot leak.
 func redactText(text string) string {
-	return urlPattern.ReplaceAllStringFunc(text, func(match string) string {
+	text = urlPattern.ReplaceAllStringFunc(text, func(match string) string {
 		trimmed := strings.TrimRight(match, "),.;:")
 		suffix := match[len(trimmed):]
 		origin := safeOrigin(trimmed)
 		if origin == "" {
-			origin = "https://…"
+			origin = "origin unavailable"
 		}
 		return origin + suffix
+	})
+	return schemeLessURLPattern.ReplaceAllStringFunc(text, func(match string) string {
+		trimmed := strings.TrimRight(match, "),.;:")
+		suffix := match[len(trimmed):]
+		return "origin unavailable" + suffix
 	})
 }
 

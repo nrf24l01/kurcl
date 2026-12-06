@@ -652,7 +652,7 @@ func mutationError(err error) string {
 
 var (
 	urlPattern           = regexp.MustCompile(`(?i)https?://[^\s"\']+`)
-	schemeLessURLPattern = regexp.MustCompile(`(?i)\b(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}[/?][^\s"\']*`)
+	schemeLessURLPattern = regexp.MustCompile(`(?i)\b(?:[^\s/"'@]+@)?(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}[/?][^\s"']*`)
 )
 
 // redactText removes full subscription URLs (credentials, path, query, token)

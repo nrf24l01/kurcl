@@ -139,73 +139,110 @@ Test coverage highlights:
   focus styling (ANSI + ASCII/no-color).
 - 5,000 subscriptions: `SetSnapshot` + full `View` in ~5.6 ms/op on this host.
 
-## 3. Review fixes (independent subscriptions review)
+## 3. Functional closure of the independent review
 
-- **P1-1 interval no-op:** add form now emits the validated
-  `pages.AddSubscription.RefreshInterval` (`time.Duration`); root's command maps
-  it to `refresh_interval`. A test sets `1h30m` and asserts the typed action.
-- **P1-2 conflict overwrite:** edit diffs run against an immutable baseline
-  (name/enabled/fetch/interval/revision). A newer snapshot while dirty never
-  moves `ExpectedRevision` or the baseline. Conflict keeps the draft and old
-  revision, blocks submit, and requires an explicit `Ctrl+L` confirmation that
-  discards the draft, clears the URL, and reloads latest values. Tests prove a
-  newer server `Name/Enabled/FetchMode` is not overwritten by untouched draft
-  fields.
-- **P1-3 form initialization:** edit now returns `m.Init()` with `OpenModal`;
-  rebuilds call `form.Init()` and restore focus synchronously, so typing works
-  immediately after opening and after a recoverable error. Tests type real
-  `tea.KeyPressMsg` values without a Tab workaround.
-- **P1-4 minimal sanitization:** all minimal-view lines (selected name included)
-  are sanitized before `FitBlock`; an ESC/BEL probe at 40×12 is clean.
-- **P2-1 foreign mutations:** only `subscription.*` results with a matching
-  entity reach page notices. `node.add`/`node.disable` no longer produce false
-  subscription success/failure copy.
-- **P2-2 add focus:** add success selects the new ID when it appears and does not
-  emit a false "selected source disappeared" warning.
-- **P2-3 counts:** `Unique nodes` now shows `node_count`; `Shared nodes` the
-  shared subset; `Exclusive` the derived difference.
-- **P2-4 no-op edit:** untouched edit returns nil, emits no `EditSubscription`
-  RPC, shows `No changes to save.` and stays editable; no fake success notice.
-- **P3-1 Tick:** `pages.Tick` refreshes the page clock so age/next-refresh text
-  redraws from the deterministic `deps.Clock`.
-- **P3-2 confirm:** removed undiscoverable `y/h/l` shortcuts, advertised
-  `Tab/←→ select · Enter run · Esc cancel`, and pinned the irreversible warning
-  above a scrollable body so it remains visible at 40×12.
-- **P3-3 origins:** scheme-less values return no origin (`origin unavailable`);
-  error redaction also removes scheme-less host/path tokens.
-- **P3-4 offline:** offline form submission is blocked in `Submit` and on Huh
-  completion; offline Hints only advertise Back when it actually returns from a
-  detail view.
-- **Visual acceptance (capture F01):** standard widths now guarantee full
-  metadata labels. At 100×30 the page splits 65/34 (detail minimum 34, main
-  minimum 48, one-cell gap); at 96 the detail is 34. Wide ≥120 uses a 36–44
-  detail. If the minimum detail + main do not fit, the page does not split and
-  `Enter` opens the full-width scrollable detail.
-  Detail rows use a 12-cell label column and wrap values; a value that cannot
-  fit the inline value column is stacked under its complete label instead of
-  clipping. Table metadata columns reserve real minimums
-  (`STATE` 8, `NODES` 5, `LAST REFRESH` 12, `ERROR` 6) before the flexible name
-  grows; the `LAST REFRESH` header and compact age are never truncated.
-  The table shows only compact ages (`4m ago`); detail shows
-  `4m ago · 11:56:00` plus a full `Next at` timestamp, never a clipped clock.
-  The safe source origin (scheme/host) wraps in the scrollable detail and is
-  fully reachable after `Enter`; path/query/token text is still removed.
-  At `<60` columns the minimal view clips with an ellipsis.
-  Tests assert literal full labels (not fragments), table headers, cell bounds,
-  exact 100/96/72/60 renders, and the full origin in detail without secrets.
+Reviewed commit: `6c9ea6c`. Functional closures landed in `4eac3a9`; visual
+acceptance additions landed in `c6865be`; multiline-paste proof in `7e61c6c`;
+host-independent navigation plus scheme-less credential redaction in the
+"current hardening" commit described in §3.2. Every row below is backed by a
+production path in this worker's scope and a named regression test; none is
+claimed from a render/screenshot alone.
 
-- **Dialog geometry (capture F15):** `DesiredSize` is now capped at
-  `min(72, W-4) x min(20, H-4)` instead of 24/25 rows. At 120×40 the dialog is
-  exactly 72×20 centered. The title and Cancel/Submit footer are fixed; the Huh
-  group scrolls each focused field and keeps its validation error visible. The
-  previous multi-line body copy was replaced by a one-line URL field
-  description, so the default add form no longer consumes 3 rows before the
-  fields. Tests iterate real Huh focus across every field at exact 72×20 and
-  resize while editing (72×20, 56×14, 44×12) without losing the focused URL or
-  footer. Target capture `F15-add-form-120x40-dark` should now show a centered
-  72×20 dialog at rect (24,10) (150×70 → 72×20 at (39,25); 72×24 → 68×20 at
-  (2,2)), with title, all reachable fields, Cancel and Add visible and no 23rd
-  line.
+| Finding | Sev | Status | Fix commit | Production path | Regression test(s) |
+|---|---|---|---|---|---|
+| P1-1 add refresh interval was rendered/validated but discarded | P1 | **Closed** | `4eac3a9` | `forms/modal.go` `addAction()` sets `pages.AddSubscription.RefreshInterval` from the parsed/validated field. Shared field + root RPC bridge are root-owned (`internal/tui/pages/actions.go`, `internal/tui/commands.go`, committed in `3e14268`; this worker does not claim them). | `TestAddActionCarriesRefreshInterval`, `TestInvalidURLDoesNotSubmit` |
+| P1-2 conflict auto-adopted new revision, then stale draft overwrote newer fields | P1 | **Closed** | `4eac3a9` | Immutable edit baseline (`baseRevision/baseName/baseEnabled/baseFetch/baseInterval`). Snapshot drift while dirty only sets `serverChanged`; conflicts keep the old revision and block `Submit`. Baseline advances only in `applyLatest`, reached only after `Ctrl+L` + visible `y` confirmation (discards draft, clears URL/reveal). | `TestRevisionConflictKeepsOldBaselineAndBlocksOverwrite`, `TestSnapshotDriftWhileDirtyNeverRebases`, `TestExplicitReloadFromSnapshotRebuildsFocusForTyping` |
+| P1-3 edit form never Huh-initialized; rebuilt form typing dead | P1 | **Closed** | `4eac3a9` + hardening commit | Page edit batches `m.Init()` with `pages.OpenModal`; `rebuildForm` returns `form.Init()` plus focus restoration and is batched from error/conflict/no-op paths. Tab/Shift+Tab/Enter are resolved synchronously by the modal (`navigateField`/`applyNavigation`, one level, animation messages ignored), so field navigation and final-field completion work even if the host does not route Huh's widget-internal messages. Root also routes modal commands (`83f3ced`, root-owned). | `TestEditFormInitializesFirstFieldImmediately`, `TestEditModalReturnedByPageIsHuhInitialized`, `TestRebuiltFormTypingWorksWithoutTabWorkaround`, `TestRebuiltFormPreservesURLFocusAfterError`, `TestTabAndEnterNavigateWithoutHostMessageRouting`, `TestInvalidFieldBlocksTabAndShowsError` |
+| P1-4 minimal 40x12 view leaked raw ESC/BEL | P1 | **Closed** | `4eac3a9` | Every minimal-view line is sanitized and clipped with the theme ellipsis before `FitBlock`. | `TestMinimalViewSanitizesUntrustedNames`, `TestMinimalViewSanitizesAllBranches` |
+| P2-1 foreign mutation results produced subscription notices | P2 | **Closed** | `4eac3a9` | `onMutation` gates on `subscription.*` kind and matching entity; node/global results never touch page notices. | `TestForeignMutationResultsDoNotProduceSubscriptionNotices` |
+| P2-2 add success emitted false "source disappeared" | P2 | **Closed** | `4eac3a9` | Disappearance warning only when no add-focus move occurred and the old ID is actually absent. | `TestAddSuccessFocusesNewSourceWithoutFalseDisappearance`, `TestAddMutationFocusesNewSubscriptionAfterReload` |
+| P2-3 "Unique nodes" showed exclusive count | P2 | **Closed** | `4eac3a9` (labels fixed `c6865be`) | Detail uses `node_count` for Unique, shared subset for Shared, and a separate Exclusive row. | `TestDetailUniqueAndSharedCountsAreAccurate`, `TestMetadataLabelsAreNeverTruncated` |
+| P2-4 no-op edit ran an RPC and faked "updated" | P2 | **Closed** | `4eac3a9` | `dirty()` compares to the baseline; unchanged edit returns nil, no action/RPC, notifies `No changes to save.` and stays editable. | `TestNoOpEditDoesNotEmitOrSubmit`, `TestEditKeepsServerSecretUnlessReplaced` |
+| P2-multiline paste | P2 | **Closed** | `c6865be` (regression test) | Huh paste is sanitized to single-line; line breaks become spaces and the result fails URL validation instead of concatenating. | `TestMultilinePasteIsRejectedNotConcatenated`, `TestBracketedPastePreservesPercentAndPlus` |
+| P3-1 age labels ignored Tick | P3 | **Closed** | `4eac3a9` | `Update` handles `pages.Tick` by reading `deps.Clock.Now()`; View stays pure. | `TestTickRefreshesAgeContext` |
+| P3-2 hidden confirm keys / clipped irreversible warning | P3 | **Closed** | `4eac3a9` | Undiscoverable `y/h/l` shortcuts removed; footer advertises Tab/arrows/Enter/Esc; warning is pinned above a scrollable body and visible at 40x12. | `TestConfirmDestructiveDefaultsToCancelAndShowsIrreversibleWarning`, `TestConfirmRenderFitsEverySizeAndTheme`, `TestConfirmDesiredSizeRespectsDialogCap` |
+| P3-3 scheme-less origin could expose path/query/token | P3 | **Closed** | `4eac3a9`, `c6865be`, hardening commit | `safeOrigin` returns only absolute http(s) scheme+host, else empty -> `origin unavailable`. Page **and** form error redaction strip scheme-less host/path tokens including `user:pass@host/path?query` (previous gap existed in the form's second line of defence). | `TestSchemeLessOriginNeverLeaksPathQueryToken`, `TestFullSafeOriginReachableViaInspectWithoutSecrets`, `TestServerErrorTextCannotLeakFullSubscriptionURL`, `TestSchemeLessErrorWithCredentialsIsRedacted` (page + forms), `TestServerErrorRedactsSchemeLessURLCredentials` |
+| P3-4 offline form could submit; offline Hints advertised no-op Back | P3 | **Closed** | `4eac3a9` | `Submit` and Huh completion both block when `opts.Offline`; `Hints()` emits Back only when `canGoBack()` (detail/full-screen detail). | `TestOfflineFormCannotSubmit`, `TestOfflineHintsDoNotAdvertiseNoOpBack` |
+
+Additional functional guarantees from the same scope (not review findings but
+required for a complete workflow):
+
+| Behavior | Proof |
+|---|---|
+| Local Huh completion never closes before the daemon result | `TestAddSubmitReturnsTypedActionAndDoesNotCloseLocally`, `TestFormRetainsUntilMatchingMutationResult` |
+| Recoverable server error keeps draft + focus and retries | `TestServerErrorKeepsDraftAndCanRetry`, `TestRebuiltFormPreservesURLFocusAfterError` |
+| Stored URL never round-trips; empty keeps secret | `TestEditKeepsServerSecretUnlessReplaced`, `TestEditFormNeverContainsStoredURLAndStartsWithEmptyField` |
+| Masked URL, focused reveal, hide on blur, cleared on success/cancel | `TestAddFormMasksAndRevealsURLThroughCurrentFocusedField`, `TestRevealHidesWhenLeavingURLField`, `TestSuccessAndResetDestroyRenderedSecretBuffers`, `TestCancelClearsSecretBuffers` |
+| Typing q/c/R/1 in a field never fires global actions | `TestTypingGlobalLettersStaysInTheForm`, `TestNoConnectDisconnectOrQuitFromPage` |
+| Refresh targets selected/all; no-op navigation never disconnects | `TestRefreshActionsTargetSelectedAndAll`, `TestNoConnectDisconnectOrQuitFromPage` |
+| Real refresh progress only | `TestRefreshOperationUsesRealProgressAndAggregate` |
+| Cursor by stable ID; removal nearest survivor | `TestCursorPreservedByIDAndNearestSurvivor` |
+| Edit unavailable without ExtendedAPI is visibly refused, never faked | `TestAddOpensRealFormAndEditRequiresExtendedAPI`, `TestPageHintsNeverAdvertiseUnsupportedEdit` |
+
+### 3.1 Gate status at consolidation (current source)
+
+Run from the working tree with all own changes applied:
+
+```sh
+go test ./internal/tui/forms ./internal/tui/pages/subscriptions -count=1   # ok
+go test -race ./internal/tui/forms ./internal/tui/pages/subscriptions -count=1 # ok
+go vet ./internal/tui/forms ./internal/tui/pages/subscriptions             # clean
+go test ./internal/tui/... -count=1                                         # ok (~24s root, no hang)
+```
+
+`TestServerErrorTextCannotLeakFullSubscriptionURL` reported by the API owner as
+failing under their full run is **green here and root cause is identified**: the
+assertion matched a contiguous phrase in the wrapped page render, so it was
+wrap-sensitive rather than privacy-sensitive. The actual redaction was correct.
+The assertion now runs on the detail pane text with whitespace collapsed
+(`collapseSpace`), keeps every secret-absence check, and additionally asserts
+the full rendered page at 150x40 plus exact bounds. No privacy assertion was
+deleted or weakened, and the production redaction was strengthened rather than
+relaxed (`redactText` now covers scheme-less `user:pass@host/path?query`).
+
+Probe-file provenance: the untracked `zz_probe*_test.go` files listed by root
+were **not** created by this worker (they referenced root fixtures/model
+internals outside this worker's scope) and are not present in the working tree;
+this worker's temporary probes were all named `*_tmp_test.go` and were removed
+after use. Real bugs from probing were converted to the bounded named
+regressions listed in §3, not deleted.
+
+### 3.2 Current hardening commit (own scope)
+
+- `navigateField`/`applyNavigation`: synchronous, single-level, animation-free
+  application of Huh's navigation/completion result, so Tab/Enter work
+  regardless of host routing. Completion still emits the typed action only
+  after validation (`TestTabAndEnterNavigateWithoutHostMessageRouting`,
+  `TestInvalidFieldBlocksTabAndShowsError`).
+- Form-side `redactText` now also removes scheme-less host/path tokens and
+  userinfo (`TestServerErrorRedactsSchemeLessURLCredentials`).
+- Page-side redaction pattern extended for optional userinfo
+  (`TestSchemeLessErrorWithCredentialsIsRedacted`).
+- Wrap-independent privacy assertion (§3.1).
+
+### 3.3 Visual acceptance additions
+
+- **F01 subscriptions metadata:** standard widths split 65/34 at 100 (detail
+  min 34, main min 48) and 34 at 96; wide >=120 uses 36-44 detail; otherwise no
+  split and `Enter` opens the full-width scrollable detail. Detail rows reserve
+  a 12-cell label column and stack/wrap values rather than clipping labels;
+  table metadata minimums protect `STATE/NODES/LAST REFRESH/ERROR` before the
+  flexible name grows. Table shows compact ages; detail shows
+  `age · full-time` plus full `Next at`. Safe origin (scheme/host only) wraps
+  and is fully reachable via Enter; path/query/token remains removed.
+  Proof: `TestMetadataLabelsAreNeverTruncated`,
+  `TestTableHeadersAndMetadataColumnsAtStandardAndCompact`,
+  `TestFullSafeOriginReachableViaInspectWithoutSecrets`,
+  `TestTimestampFullValueInDetailNotClipped`.
+- **F15 form dialog height:** `DesiredSize` is `min(72,W-4) x min(20,H-4)`
+  (full-screen below 60x18), never 23 rows at 120x40. Title/footer stay fixed;
+  Huh scrolls every field; validation errors remain visible. URL privacy
+  guidance is a one-line field description. Proof:
+  `TestDesiredSizeRespectsDesignCaps`,
+  `TestExactHeight20KeepsEveryFocusedFieldAndFooterVisible`,
+  `TestExactHeight20EditFieldsResizeAndFooter`,
+  `TestResizeWhileEditingKeepsFocusedURLAndMaskedDraft`,
+  `TestValidationErrorVisibleAtExactHeight20`.
 
 ## 4. Known limits and integration notes
 
@@ -231,6 +268,10 @@ Test coverage highlights:
   stay untouched). Root does not need a second error widget for this dialog.
 - No clipboard integration or traffic chart was added; both are outside this
   page's contract.
+- Interval bridge: `pages.AddSubscription.RefreshInterval` and the root command
+  mapping are root/shared-owned (`3e14268` and the root's later wiring). This
+  worker only emits the parsed field and tests it; root must keep that mapping
+  when the shared action changes. Not claimed as this worker's implementation.
 - Fixture F15's input script (`a;type:not-a-url`) is root/fixture-owned. With
   the field order unchanged (name first), the parent fixture must send
   Tab/Enter to the URL field before typing invalid text, then Enter to show
