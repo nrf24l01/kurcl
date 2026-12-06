@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Executable entry point for the Kurcl TUI capture toolchain.
+
+Run with the isolated venv interpreter documented in
+docs/redesign/SCREENSHOTS.md, for example:
+
+    /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture capture ...
+
+The wrapper deliberately refuses to run under an interpreter that lacks the
+verified Python dependencies rather than silently falling back to a mock
+renderer.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+try:
+    from tui_capture.cli import main
+except ImportError as exc:  # pragma: no cover - environment guard
+    sys.stderr.write(
+        "tui-capture: missing Python dependency: %s\n"
+        "Create the isolated environment with scripts/tui-capture-setup and run:\n"
+        "  /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture ...\n"
+        % exc
+    )
+    raise SystemExit(3)
+
+if __name__ == "__main__":
+    raise SystemExit(main())

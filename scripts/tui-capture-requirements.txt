@@ -1,0 +1,11 @@
+# Verified Python dependencies for scripts/tui-capture.
+#
+# These are tooling-only dependencies; they are not Go module requirements and
+# are not used by kurcld or kurctctl.  Install into an isolated venv with
+# scripts/tui-capture-setup.  Observed wheel SHA-256 values on CPython 3.14
+# Linux x86_64 (2026-12-06) are recorded in docs/redesign/SCREENSHOTS.md.
+pyte==0.8.2
+Pillow==13.0.0
+wcwidth==0.9.6
+fonttools==4.59.2
+pytest==9.2.0

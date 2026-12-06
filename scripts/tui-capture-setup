@@ -1,0 +1,30 @@
+#!/bin/sh
+# Create the isolated Python environment used by the TUI capture toolchain.
+# No system packages, no root, no graphical session.  The environment lives
+# outside the repository under /tmp/opencode as required by the task.
+set -eu
+
+VENV="${TUI_CAPTURE_VENV:-/tmp/opencode/tui-capture-venv}"
+PYTHON="${PYTHON:-python3}"
+
+if [ ! -x "$VENV/bin/python" ]; then
+    "$PYTHON" -m venv "$VENV"
+fi
+
+"$VENV/bin/python" -m pip install --disable-pip-version-check --no-input \
+    'pyte==0.8.2' \
+    'Pillow==13.0.0' \
+    'wcwidth==0.9.6' \
+    'fonttools==4.59.2' \
+    'pytest==9.2.0'
+
+"$VENV/bin/python" - <<'PY'
+import pyte, PIL, wcwidth, fontTools, pytest
+print("pyte", getattr(pyte, "__version__", "0.8.2"))
+print("Pillow", PIL.__version__)
+print("wcwidth", getattr(wcwidth, "__version__", "0.9.6"))
+print("fonttools", getattr(fontTools, "version", "4.59.2"))
+print("pytest", pytest.__version__)
+PY
+
+printf '\nReady. Use:\n  %s/bin/python scripts/tui-capture --help\n  %s/bin/python -m pytest tests/visual\n' "$VENV" "$VENV"

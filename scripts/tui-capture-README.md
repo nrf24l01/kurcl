@@ -1,0 +1,90 @@
+# scripts/tui-capture
+
+Real-PTY screenshot tooling for Kurcl's Bubble Tea TUI. It is **tooling only**:
+it does not import product packages, does not synthesize screenshots, and is not
+used by `kurcld` or `kurctctl` at runtime.
+
+## What it does
+
+1. Opens a real Linux PTY, sets its cell dimensions, and spawns a command with
+   the PTY as stdin/stdout/stderr and controlling terminal.
+2. Reads raw bytes into an ANSI transcript and feeds them to a pyte terminal
+   emulator.
+3. Waits for a quiet terminal and repeated equal grids, optionally sends keys,
+   resizes the PTY, and takes multiple named frames.
+4. Sanitizes the transcript and cell text before writing anything. UUIDs,
+   proxy URIs, real subscription URLs, tokens, private keys and unsafe OSC
+   sequences abort the capture.
+5. Renders the exact cell grid to PNG/SVG with a real monospace font (Pillow),
+   validates every row's display-cell width, and writes a machine manifest with
+   hashes, styles, font provenance and terminal lifecycle.
+
+No shell is used. No `generate_image`, HTML mockup, browser, VHS or asciinema is
+involved.
+
+## Setup
+
+```sh
+scripts/tui-capture-setup
+```
+
+Creates `/tmp/opencode/tui-capture-venv` with pinned `pyte`, `Pillow`,
+`wcwidth`, `fonttools` and `pytest`. No root or display server is required.
+
+## Commands
+
+```sh
+TOOL=/tmp/opencode/tui-capture-venv/bin/python
+$TOOL scripts/tui-capture capture --out OUT --label LABEL \
+  --width 120 --height 40 --theme dark \
+  --fixture-id F01 --screen overview \
+  --deterministic --require-text 'TEST FIXTURE' \
+  -- ./kurctctl tui
+
+$TOOL scripts/tui-capture render --cells frame.cells.json --out frame.png --svg frame.svg
+$TOOL scripts/tui-capture validate --cells frame.cells.json
+$TOOL scripts/tui-capture validate --manifest OUT/manifest.json --check-files
+$TOOL scripts/tui-capture matrix --out OUT --dry-run -- ./kurctctl tui
+```
+
+Use `--script script.json` for keys, resizes, waits and multiple frames. See
+`docs/redesign/capture-contract.md` for the schema and fixture environment.
+
+## Tests
+
+```sh
+$TOOL -m pytest tests/visual -q
+```
+
+44 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
+sanitization, manifest validation, and an end-to-end real Bubble Tea v2 capture.
+
+## Files
+
+```text
+scripts/tui-capture                     executable CLI
+scripts/tui-capture-setup               isolated venv setup
+scripts/tui-capture-requirements.txt    pinned Python tooling deps
+scripts/tui_capture/pty_session.py      real PTY driver
+scripts/tui_capture/terminal.py         pyte wrapper, cell grid, validation
+scripts/tui_capture/render.py           Pillow/SVG renderer, font provenance
+scripts/tui_capture/sanitize.py         secret/OSC scanner
+scripts/tui_capture/manifest.py         manifest schema, merge, validate
+scripts/tui_capture/script.py           capture script schema
+scripts/tui_capture/cli.py              CLI, matrix planner/runner
+tests/visual/                           unit, PTY, render, manifest, E2E tests
+```
+
+## Known limits
+
+- pyte 0.8.2 is the emulator. The wrapper implements 47/1047/1049 alternate
+  screen save/restore and filters xterm `CSI > …` modifyOtherKeys sequences
+  that pyte would misread as underline.
+- Sixel/Kitty graphics, mouse and terminal-specific glyph shaping are out of
+  scope.
+- CJK/emoji glyph coverage depends on the host font. Missing glyphs are
+  recorded; use `--font` with coverage or `--require-glyph-coverage`.
+- PNG bytes depend on the font file; the manifest records its SHA-256.
+- A valid screenshot does not prove the Bubble Tea `View` is unclipped. The
+  grid clips naturally at terminal bounds; UI tests must validate `View` too.
