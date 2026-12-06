@@ -15,6 +15,8 @@
     {"action": "resize", "width": 72, "height": 20},
     {"action": "wait_stable", "timeout_ms": 10000},
     {"action": "screenshot", "name": "add-form-72x20", "require_text": ["http(s) URL"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait_stable", "timeout_ms": 10000},
     {"action": "quit"},
     {"action": "wait_exit", "timeout_ms": 10000}
   ]

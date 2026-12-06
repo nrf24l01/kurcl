@@ -8,6 +8,8 @@
     {"action": "type", "text": "not-a-url"},
     {"action": "wait_stable", "timeout_ms": 10000},
     {"action": "screenshot", "name": "add-form"},
+    {"action": "key", "key": "esc"},
+    {"action": "wait_stable", "timeout_ms": 10000},
     {"action": "quit"},
     {"action": "wait_exit", "timeout_ms": 10000}
   ]

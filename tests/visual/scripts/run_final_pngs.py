@@ -46,7 +46,14 @@ GROUPS = [
     ("P-F06-logs", "F06", "logs", ["Logs"], None, False),
     ("P-F07-settings-diagnostics", "F07", "settings-diagnostics", ["Diagnostics"], DIAG_SCRIPT, False),
     ("P-F05-overview", "F05", "overview", ["NO AVAILABLE NODES"], None, False),
-    ("P-F15-add-form", "F15", "add-form", ["http(s) URL"], None, False),
+    (
+        "P-F15-add-form",
+        "F15",
+        "add-form",
+        ["http(s) URL"],
+        REPO / "tests" / "visual" / "scripts" / "F15-add-form-close.json",
+        False,
+    ),
     ("P-F06-settings-diagnostics", "F06", "settings-diagnostics", ["Diagnostics"], DIAG_SCRIPT, False),
     ("P-F11-nodes", "F11", "nodes", ["Nodes (18)"], None, True),
 ]
