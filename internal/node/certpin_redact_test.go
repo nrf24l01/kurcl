@@ -14,7 +14,8 @@ const (
 func TestRedactedHidesNestedOpaqueCertificatePin(t *testing.T) {
 	downloadSettings := `{"path":"/dl","host":"dl.example.net","mode":"stream-up",` +
 		`"fingerprint":"` + redactPinA + `","client-fingerprint":"chrome",` +
-		`"headers":{"X-Test":"ok"}}`
+		`"reality-opts":{"public-key":"PUBLIC-KEY-VALUE","short-id":"abcd"},` +
+		`"headers":{"X-Test":"ok","Authorization":"Bearer nested-secret"}}`
 	c := baseConnection()
 	c.ProtocolOptions.Extra = map[string]string{
 		"xhttp.download-settings": downloadSettings,
@@ -38,10 +39,13 @@ func TestRedactedHidesNestedOpaqueCertificatePin(t *testing.T) {
 
 	// Useful non-secret nested fields must survive.
 	value := redacted.ProtocolOptions.Extra["xhttp.download-settings"]
-	for _, want := range []string{`"path":"/dl"`, `"host":"dl.example.net"`, `"mode":"stream-up"`, `"X-Test":"ok"`, `"client-fingerprint":"chrome"`} {
+	for _, want := range []string{`"path":"/dl"`, `"host":"dl.example.net"`, `"mode":"stream-up"`, `"X-Test":"ok"`, `"client-fingerprint":"chrome"`, `"public-key":"PUBLIC-KEY-VALUE"`} {
 		if !strings.Contains(value, want) {
 			t.Fatalf("redacted nested options dropped %s: %s", want, value)
 		}
+	}
+	if strings.Contains(value, "nested-secret") {
+		t.Fatalf("redacted nested options leaked an authorization header: %s", value)
 	}
 }
 

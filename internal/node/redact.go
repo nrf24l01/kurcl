@@ -157,7 +157,7 @@ func redactOpaqueJSONValue(value any) (any, bool) {
 	case map[string]any:
 		changed := false
 		for key, item := range typed {
-			if isPinKey(key) || sensitiveKey(key) {
+			if isPinKey(key) || sensitiveOpaqueKey(key) {
 				typed[key] = redactedValue
 				changed = true
 				continue
@@ -170,6 +170,25 @@ func redactOpaqueJSONValue(value any) (any, bool) {
 	default:
 		return value, false
 	}
+}
+
+// sensitiveOpaqueKey reports whether a nested opaque JSON key names a
+// credential. It is deliberately narrower than sensitiveKey: it must not treat
+// every "*key" as secret, because non-secret advanced fields such as
+// REALITY `public-key` or padding `x-padding-key` are useful to display.
+func sensitiveOpaqueKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	for _, token := range []string{
+		"password", "passwd", "passphrase", "secret", "token", "uuid",
+		"authorization", "cookie", "credential", "private-key", "private_key",
+		"privatekey", "api-key", "api_key", "apikey", "obfs-password", "psk",
+		"pre-shared", "session", "bearer", "auth",
+	} {
+		if strings.Contains(normalized, token) {
+			return true
+		}
+	}
+	return false
 }
 
 // redactNode returns a display-only copy. Opaque extensions are omitted entirely
