@@ -148,6 +148,9 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     binary.parent.mkdir(parents=True, exist_ok=True)
     tmp_root.mkdir(parents=True, exist_ok=True)
+    revision_path = out / "revision.json"
+    if revision_path.exists():
+        revision_path.unlink()
     env = hermetic_build_env()
     isolation: dict[str, object] | None = None
     go_version = "not run"
@@ -244,7 +247,6 @@ def main(argv: list[str] | None = None) -> int:
         "go_version": go_version,
         "source_date_epoch": env.get("SOURCE_DATE_EPOCH"),
     }
-    revision_path = out / "revision.json"
     revision_path.write_text(
         json.dumps(record_out, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",

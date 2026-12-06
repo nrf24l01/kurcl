@@ -133,6 +133,13 @@ def run_provenance(runs: list[dict]) -> dict:
             if run.get("binary", {}).get("sha256")
         }
     )
+    missing_provenance = [
+        str(run.get("id"))
+        for run in runs
+        if not (run.get("code_revision") or {}).get("head")
+        or not (run.get("code_revision") or {}).get("tree")
+        or not (run.get("binary") or {}).get("sha256")
+    ]
     return {
         "heads": heads,
         "trees": trees,
@@ -140,9 +147,11 @@ def run_provenance(runs: list[dict]) -> dict:
         "real_daemon_binary_sha256": real_daemon_binary_hashes,
         "fixture_runs": len(fixture_runs),
         "real_daemon_runs": len(real_daemon_runs),
+        "missing_provenance": missing_provenance,
         "consistent": len(heads) <= 1
         and len(trees) <= 1
-        and len(binary_hashes) <= 1,
+        and len(binary_hashes) <= 1
+        and not missing_provenance,
     }
 
 
@@ -171,6 +180,11 @@ def provenance_issues(
     prov = run_provenance(runs)
     if not prov["heads"]:
         issues.append("no run recorded code_revision.head")
+    if prov["missing_provenance"]:
+        issues.append(
+            "runs missing HEAD/tree/binary provenance: "
+            + ", ".join(prov["missing_provenance"])
+        )
     if len(prov["heads"]) > 1:
         issues.append("mixed code_revision.head across runs: " + ", ".join(prov["heads"]))
     if len(prov["trees"]) > 1:

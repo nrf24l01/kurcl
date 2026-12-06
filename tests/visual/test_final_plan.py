@@ -88,6 +88,17 @@ def test_provenance_crosscheck_detects_mixed_runs() -> None:
     assert any("do not match build-record head" in issue for issue in issues)
 
 
+def test_provenance_crosscheck_flags_runs_without_revision() -> None:
+    issues, prov = aggregate_final.provenance_issues(
+        [{"id": "old-run", "binary": {"sha256": "c" * 64}}],
+        expected_head="a" * 40,
+        expected_tree="b" * 40,
+        expected_binary_sha="c" * 64,
+    )
+    assert prov["missing_provenance"] == ["old-run"]
+    assert any("missing HEAD/tree/binary provenance" in issue for issue in issues)
+
+
 def test_real_daemon_binary_is_not_confused_with_fixture_binary() -> None:
     runs = [
         {
