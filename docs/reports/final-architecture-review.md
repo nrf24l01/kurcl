@@ -400,3 +400,152 @@ traffic; the ledger Stage 6 row is `IMPLEMENTED (review approved)` and still
 correctly notes that whole-project acceptance depends on the final audit's
 remaining B-1/I-1/I-2 items. Both files are parent-owned; no README or ledger
 edit was made by this Stage 6 closure.
+
+---
+
+## Scoped closure re-review — final audit findings (post-fix)
+
+Date: 2026-12-06
+Snapshot: committed HEAD `4d7a463` (`fix(stage4): honor RestartCore --no-restore
+and managed stops (I-1)`). Worktree clean except untracked review artifacts.
+Scope: independent verification of the fixes for this report's findings
+(B-1, I-1, I-2, M-1, M-2) and the assigned daemon residuals (R-1..R-5). No
+implementation edits and no subagents. This section supersedes the earlier
+"Acceptance" status; the earlier text is kept as the historical audit record.
+
+Method: read each fix commit and diff, read the changed files at HEAD, ran the
+scoped package tests/race/vet, and ran targeted repros through temporary
+`-overlay` test files (no repository test files were added or modified). Broad
+global gates are intentionally left to the independent verification worker that
+is running them next.
+
+### Closure status
+
+| Finding | Fix commit | Independent verdict | Evidence / residual |
+|---|---|---|---|
+| **B-1** CLI terminal injection | `a613250` | **FIXED** | `internal/cli/sanitize.go` applies the TUI-equivalent policy at every human sink; `--json` is untouched. Scoped tests pass for 15 payloads across 7 commands plus an error path, and the JSON test proves valid, ESC-free, unmutated values. A scan of `internal/cli` found no remaining raw untrusted `Fprint*` sink. |
+| **I-2** startup cached selection | `9d56a78` | **FIXED in code; pinned evidence opt-in** | `render.go:130` sets `profile.store-selected: false`; `lifecycle.go:68-75` removes a stale `cache.db` before spawn; `TestRenderDisablesPersistentCoreSelection` passes. Independent real-core check with the local `v1.19.3` binary: a legacy `cache.db` written by a `store-selected: true` run is ignored and the group's first response is `now=REJECT`. The commit's pinned `v1.19.34` tests skip here (`MIHOMO_BINARY` unset), so the pinned run is not independently reproduced; the local evidence and source gating are consistent. |
+| **M-1** TUI log resync | `e5a5bdc`, `e567495` | **FIXED (M-1b closed)** | Cursor reset, one bounded marker, bounded retries and a persistent-resync stop are implemented (`e5a5bdc`). M-1b replay duplication is closed in `e567495`: a bounded generation-scoped seen set (`maxLogEntries + 64`, FIFO-pruned) suppresses already-buffered sequences while advancing `lastLogSeq` to consume the backlog; a new `snapshot_id` clears the set; sequence-0 markers are untracked. Tests: `TestFinalAuditLogResyncReplayNotDuplicated` (pre-buffered 10 replayed after reset stays single, 11 accepted), `TestFinalAuditLogSeenResetsOnNewGeneration` (new generation 10 accepted), `TestFinalAuditLogSeenBounded`, `TestFinalAuditLogGapMarkersSeqZeroDoNotCollide`, `TestFinalAuditLogRecoveryPreservesStateAndResetsOnSnapshot`, plus the five `e5a5bdc` resync tests. |
+| **M-2** stale docs | `3556012`, `1423698` | **FIXED** | README names `kurctctl`/`kurcld` without the outdated rename note; Stage 6 ledger row is `IMPLEMENTED (review approved)`; Stage 7 report no longer claims final gates. |
+| **R-3** disconnect fail-closed | `4209a73`, `802832b` | **FIXED (R-3b closed)** | The reported path is fixed in `4209a73`: a `core.Status` error now attempts `Invalidate`, and an unverifiable reject stops the core and keeps `CORE_ERROR`. The R-3b fail-open edge (treating `StateError` as proof nothing routes) is fixed in `802832b`: `definitelyStopped` now requires `core.StateStopped`; `Starting`/`Error`/`Stopping` attempt `Invalidate`/reject. `internal/daemon/disconnect_states_test.go` covers the states; `go test ./internal/daemon` passes at `802832b`. Verified by the daemon owner, not re-audited here beyond that scoped run. |
+| **R-1** stale selection after reload failure | `4209a73` | **FIXED** | `TestReloadFailureClearsStatusSelection` passes; selection and `NodeView.Active` clear. |
+| **R-2** stale selection during reconnect | `4209a73` | **FIXED** | `TestReconnectStartClearsStatusSelection` passes; status matches `sel.Active()`/`core.Selected()`. |
+| **R-4** finite log sequence | `4209a73` | **FIXED** | `TestFiniteLogReplayPreservesSequence` passes with non-zero monotonic sequences. |
+| **R-5** unbounded reload | `4209a73` | **FIXED** | `CoreReloadTimeout` (default 30s) bounds membership reload; `TestUnresponsiveReloadIsBounded` passes. Additive config field; composition uses the default. |
+| **I-1** `restart --no-restore` | `4d7a463` | **FIXED** | Independent repro: after `RestartCore(false)` the daemon reports `IDLE`, core `stopped`, `desired=connected`, `selection=nil`; it stays `IDLE`/stopped across 10 retry advances and a membership change; explicit `Connect` restores `CONNECTED`. Committed tests cover restore, no-restore, disconnected desired, unexpected stop (`CORE_ERROR`) and crash recovery. Docs (`daemon-contract.md`, `stage-4.md`) match: desired is unchanged, suppression is in-memory, a daemon restart re-honors persisted desired. |
+
+### I-1 lifecycle observation (non-blocking)
+
+The managed-stop credit (`managed.go`, `reconcile.go:584`) is exercised only by
+the test fake: the Mihomo adapter emits no `LifecycleStopped` (only
+`LifecycleExited`/`Error`/`Degraded`), so in production the credit accumulates
+and is never consumed. Production I-1 correctness therefore comes from the
+absence of that event plus `restartSuppressed`; the credit mechanism is harmless
+but not load-bearing for the real backend. A no-op `core.Stop()` (already
+stopped) also leaves a credit behind, which could mask a later unexpected
+`LifecycleStopped` in a backend that emits one. Neither affects the current
+Mihomo adapter; noted for future adapters.
+
+### Exact scoped verification run here
+
+```text
+$ go build ./...                                             exit 0
+$ go vet ./internal/daemon ./internal/cli ./internal/tui ./internal/core/mihomo  exit 0
+$ go test -count=1 ./internal/daemon ./internal/cli ./internal/tui
+ok  internal/daemon 2.180s / internal/cli 0.042s / internal/tui 3.967s
+$ go test -race -count=1 ./internal/daemon ./internal/cli ./internal/tui
+ok  internal/daemon 3.171s / internal/cli 1.049s / internal/tui 11.877s
+$ go test -count=1 ./tests/integration ./internal/app ./internal/rpc ./pkg/client
+ok  all four packages
+$ go test -count=1 ./internal/core/mihomo
+ok  internal/core/mihomo 2.132s
+    (TestStartupIgnoresLegacyCachedSelection and the negative control SKIP:
+     MIHOMO_BINARY is not set in this environment)
+```
+
+Targeted verbose runs: all new daemon restart/rereview tests pass; all five TUI
+resync tests pass; the CLI injection/JSON tests pass. Independent repros:
+`RestartCore(false)` hold (IDLE/stopped/no implicit restart), `StateError`
+disconnect fail-open (R-3b), replay duplicate after log resync (M-1b), and the
+local `v1.19.3` `store-selected: false` REJECT check.
+
+### M-1b fix verification (`e567495`)
+
+Scope: `internal/tui` only (`format.go`, `model.go`, `update.go`, new
+`final_audit_test.go`). No daemon/RPC/CLI/storage/app edits and no subagents.
+
+What changed: replay dedupe no longer relies on the reset cursor. `appendLog`
+records each non-zero sequence in a bounded per-generation seen set
+(`maxLogEntries + 64`, FIFO-pruned). A replayed buffered sequence advances
+`lastLogSeq` to consume the backlog but is not appended; a genuinely new
+sequence is accepted. A new daemon `snapshot_id` clears the set, and locally
+generated gap markers use sequence `0` and are never tracked.
+
+Observed RED before the fix (pre-buffered seq 10 duplicated after reset+replay),
+then GREEN:
+
+```text
+$ go test ./internal/tui -run TestFinalAudit -count=1 -v
+--- PASS: TestFinalAuditLogResyncReplayNotDuplicated
+--- PASS: TestFinalAuditLogSeenResetsOnNewGeneration
+--- PASS: TestFinalAuditLogSeenBounded
+--- PASS: TestFinalAuditLogGapMarkersSeqZeroDoNotCollide
+--- PASS: TestFinalAuditLogRecoveryPreservesStateAndResetsOnSnapshot
+$ go test ./internal/tui -count=1 -timeout 120s          # ok, 87 tests
+$ go test -race ./internal/tui -count=1 -timeout 180s    # ok
+$ go vet ./internal/tui                                  # pass
+$ gofmt -l internal/tui                                  # clean
+$ go build ./...                                         # exit 0
+```
+
+Global gates were rerun on the final tree (`e567495`) with a short TMPDIR:
+
+```text
+$ TMPDIR=/tmp/kr go test ./... -count=1 -timeout 120s        # all packages ok
+$ TMPDIR=/tmp/kr go test -race ./... -count=1 -timeout 120s  # all packages ok
+$ TMPDIR=/tmp/kr go vet ./...                                # exit 0
+$ TMPDIR=/tmp/kr go build ./cmd/kurcld ./cmd/kurctctl        # ok
+```
+
+A long `TMPDIR` (e.g. under `~/.cache/...`) exceeds the 108-byte Unix socket
+path limit and makes `internal/rpc` socket tests fail with `bind: invalid
+argument`; that is environmental, not a code defect. With a short TMPDIR every
+package passes, including `internal/rpc`, `internal/daemon` and
+`tests/integration`.
+
+### Remaining items and verdict
+
+- **R-3b: FIXED in `802832b`** (daemon owner). `Disconnect` now treats only
+  `core.StateStopped` as definitively stopped and attempts `Invalidate`/reject
+  for `Starting`/`Error`/`Stopping`; `internal/daemon/disconnect_states_test.go`
+  covers the state matrix and the scoped daemon suite passes. Not re-audited
+  beyond that run in this Stage 6 pass.
+- **M-1b (Minor): FIXED in `e567495`.** Replay after a resync cursor reset is
+  now deduped with a bounded generation-scoped seen set (`maxLogEntries + 64`,
+  FIFO-pruned). The earlier addendum wording is superseded by this section; the
+  implementation now actually does not re-append already-buffered entries, still
+  advances `lastLogSeq` to consume the backlog, accepts genuinely new entries,
+  clears the set on a new `snapshot_id`, and never tracks sequence-0 gap
+  markers. Covered by the five `TestFinalAuditLog*` tests above.
+- **Pinned protocol evidence:** the opt-in `v1.19.34` startup/crash tests and the
+  remote VLESS XHTTP/Hysteria2/VMess/Trojan/TUIC endpoints remain unverified in
+  this environment (no pinned binary, no remote credentials). The README and
+  Stage 2 report state this truthfully. Local Shadowsocks and the local
+  `v1.19.3` cache check support, but do not replace, the pinned run.
+- **Global Go gates** (`go test ./...`, `go test -race ./...`, `go vet ./...`,
+  both binaries) were rerun and pass on `e567495` (short TMPDIR; see above).
+  The fresh-home `systemd-run --user` check and `make install` into a real prefix
+  remain operator/Stage 7 deployment checks and were not run in this container.
+
+**Final verdict: PASS for the scoped findings, with deployment/pinned evidence
+still operator-owned.**
+
+- Architecture: **PASS** (unchanged; adapter boundary, neutrality, fake
+  interchangeability and import enforcement remain correct).
+- Code quality: **PASS**; M-1b is closed in `e567495` and R-3b in `802832b`.
+- Spec compliance: **PASS for this finding set.** B-1, I-1, I-2, M-1/M-1b, M-2,
+  R-1/R-2/R-3/R-4/R-5 are closed. Global Go gates pass on the final tree.
+  Remaining non-code evidence is explicitly opt-in/operator-owned: pinned
+  `v1.19.34` and remote protocol interoperability, fresh-home `systemd-run
+  --user`, and `make install` into a real prefix. `kurctctl` is the correct
+  client name; config reload remains restart-only/validate-only as documented.

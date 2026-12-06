@@ -122,12 +122,18 @@ type Stream[T any] interface {
   `client.RPCError`/gRPC status whose message contains `resync`. On that error
   the TUI resets its log cursor to `0`, appends one bounded `source=tui` WARN gap
   marker, and resubscribes once to the real stream from the retained window. It
-  does not touch the event cursor, pause/follow state or the bounded buffer, and
-  it dedupes replayed sequences. Reconnects remain exponentially bounded; a
-  persistent resync at cursor 0 stops after three attempts and leaves a visible
-  "logs unavailable until the next snapshot refresh" reason. `Unimplemented`
-  still permanently marks logs unsupported. Stage 7 should consider exporting a
-  typed resync sentinel from `pkg/client`; the TUI will prefer it when present.
+  does not touch the event cursor, pause/follow state or the bounded buffer.
+  Replay dedupe is scoped to the current snapshot generation: a bounded
+  seen-sequence set (`maxLogEntries + 64`, FIFO-pruned) suppresses sequences
+  already buffered, while still advancing `lastLogSeq` to consume the backlog so
+  genuinely new entries are accepted. A new daemon `snapshot_id` clears the set,
+  so reused numeric sequences are treated as new. Locally generated gap markers
+  use sequence `0` and are never tracked. Reconnects remain exponentially
+  bounded; a persistent resync at cursor 0 stops after three attempts and
+  leaves a visible "logs unavailable until the next snapshot refresh" reason.
+  `Unimplemented` still permanently marks logs unsupported. Stage 7 should
+  consider exporting a typed resync sentinel from `pkg/client`; the TUI will
+  prefer it when present.
 - If `CoreCapabilities.streams.logs` or `.traffic` is false, the TUI shows
   `unsupported` and does not start that stream or fabricate samples. If traffic
   capability is true, `WatchTrafficRequest.interval` is one second.
