@@ -112,6 +112,11 @@ Logs/Settings workers can start from the frozen contract without editing root.
 - `go build ./internal/tui/... ./cmd/kurctctl`, `go test ./internal/tui/...`,
   `go test -race` (tui/overview/nodes/fixtures/viewmodel), `go vet` pass.
 
+Visual-review fixes (hero facts, 100×30 two-pane, bounded activity, Nodes
+compact/list columns, full pool categories, Overview header/footer, check
+semantics, right-aligned latency) are recorded in
+`docs/redesign/root-pages-report.md` §10.
+
 Not done here: whole-tree `go build ./...` is blocked by `internal/daemon/ops.go`
 (API worker WIP); `pages/subscriptions` should drop its duplicate
 `MutationResult` forwarding; PTY screenshots belong to the screenshot worker.

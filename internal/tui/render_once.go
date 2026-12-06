@@ -3,9 +3,10 @@ package tui
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -25,23 +26,96 @@ func RenderOnce(ctx context.Context, client Client, opts Options, width, height 
 	opts.DisableLiveTicks = true
 	m := NewWithOptions(rpcCtx, cancel, client, opts)
 	m.Update(tea.WindowSizeMsg{Width: max(1, width), Height: max(1, height)})
+	var snapCmd tea.Cmd
 	resp, err := client.Snapshot(rpcCtx)
 	if err != nil {
 		// Render the offline state rather than fabricating data.
-		m.Update(snapshotMsg{gen: m.snapshotGen, err: err})
+		_, snapCmd = m.Update(snapshotMsg{gen: m.snapshotGen, err: err})
 	} else {
-		m.Update(snapshotMsg{gen: m.snapshotGen, resp: resp})
+		_, snapCmd = m.Update(snapshotMsg{gen: m.snapshotGen, resp: resp})
+	}
+	if snapCmd != nil {
+		drain(m, []tea.Cmd{snapCmd}, 64)
+	}
+	// A fixture client can seed the stream-derived state deterministically
+	// without executing blocking stream commands.
+	if seeder, ok := client.(pages.FrameSeed); ok {
+		m.applyFrameSeed(seeder.SeedFrame())
 	}
 	// Follow-up page commands (node detail, config) are executed once so the
 	// frame includes the same data a live session shows after settling.
 	if cmd := m.pushPages(); cmd != nil {
-		if msg := cmd(); msg != nil {
-			m.Update(msg)
-		}
+		drain(m, []tea.Cmd{cmd}, 32)
 	}
 	view := m.View().Content
-	if ansi.StringWidth(strings.Repeat("x", 1)) != 1 {
+	if ansi.StringWidth("x") != 1 {
 		return "", fmt.Errorf("tui: unexpected cell measurement")
 	}
 	return view, nil
+}
+
+// applyFrameSeed merges fixture-only stream state so a headless frame matches a
+// settled live session. It never runs in production (no production client
+// implements FrameSeed).
+func maxFloat(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func (m *Model) applyFrameSeed(seed pages.FrameSeedData) {
+	if len(seed.Logs) > 0 {
+		m.logRing = append([]viewmodel.LogEntryView(nil), seed.Logs...)
+		if len(m.logRing) > maxLogEntries {
+			m.logRing = m.logRing[len(m.logRing)-maxLogEntries:]
+		}
+	}
+	if len(seed.Traffic) > 0 {
+		m.trafficSamples = append([]viewmodel.TrafficSampleView(nil), seed.Traffic...)
+		last := m.trafficSamples[len(m.trafficSamples)-1]
+		m.upRate = float64(last.Up) / maxFloat(last.Interval.Seconds(), 0.001)
+		m.downRate = float64(last.Down) / maxFloat(last.Interval.Seconds(), 0.001)
+		m.sessionUp = seed.SessionUp
+		m.sessionDown = seed.SessionDown
+	}
+	if len(seed.Activity) > 0 {
+		m.activity = append([]viewmodel.ActivityView(nil), seed.Activity...)
+	}
+	for id, d := range seed.Details {
+		m.details[id] = d
+	}
+	m.mergeRootState()
+}
+
+// drain executes commands and delivers their messages back into the model,
+// expanding batches. It is bounded so a non-terminating stream cannot hang the
+// single-frame renderer.
+func drain(m *Model, cmds []tea.Cmd, budget int) {
+	queue := append([]tea.Cmd(nil), cmds...)
+	for steps := 0; len(queue) > 0 && steps < budget; steps++ {
+		cmd := queue[0]
+		queue = queue[1:]
+		if cmd == nil {
+			continue
+		}
+		msg := cmd()
+		switch v := msg.(type) {
+		case nil:
+			continue
+		case tea.BatchMsg:
+			for _, c := range v {
+				if c != nil {
+					queue = append(queue, c)
+				}
+			}
+			continue
+		case tea.QuitMsg:
+			return
+		}
+		_, next := m.Update(msg)
+		if next != nil {
+			queue = append(queue, next)
+		}
+	}
 }

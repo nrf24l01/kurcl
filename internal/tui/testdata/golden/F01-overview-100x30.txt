@@ -1,30 +1,30 @@
 KURCL                                                                      RPC ● online   PROXY ● ok
 [ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                 x Disconnect   R Reconnect   y Copy SOCKS  
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮  
+│ Connection                                                 │ │ Proxy pool                      │  
+│ ● CONNECTED                                                │ │ 18 imported · 16 eligible       │  
+│ Finland 3 · main                                     24 ms │ │ 16 loaded · 16 tested           │  
+│ SOCKS5 127.0.0.1:1080                                      │ │ 14 healthy  1 degraded  1 faile │  
+│ up 18m 42s · mihomo 1.19.34 · VLESS/XHTTP · TLS            │ │ 1 incompat · 1 disabled         │  
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯  
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮  
+│ Live traffic                                               │ │ Active node checks              │  
+│ ↓ 253.9 KiB/s    ↑ 4.1 KiB/s                               │ │ VPN connect         PASS  24 ms │  
+│                   ▅▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │ │ Fallback             NOT NEEDED │  
+│ Session ↓ 8.0 MiB   ↑ 1.1 MiB                              │ │ Ping (median)       PASS  24 ms │  
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯  
 ╭────────────────────────────────────────────────────────────────────────────────────────────────╮  
-│ Connection                                                                                     │  
-│ ● CONNECTED                                                                                    │  
-│ Finland 3 · main   24 ms                                                                       │  
-│ VLESS/XHTTP · TLS                                                                              │  
-│ x Disconnect   R Reconnect   y Copy SOCKS                                                      │  
+│ Recent activity                                                                                │  
+│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                │  
+│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                   │  
 ╰────────────────────────────────────────────────────────────────────────────────────────────────╯  
                                                                                                     
-╭────────────────────────────────────────────────────────────────────────────────────────────────╮  
-│ Proxy pool                                                                                     │  
-│ Imported                                    18 Eligible                                     16 │  
-│ Loaded                                      16 Tested                                       16 │  
-╰────────────────────────────────────────────────────────────────────────────────────────────────╯  
-╭────────────────────────────────────────────────────────────────────────────────────────────────╮  
-│ Active node checks                                                                             │  
-│ VPN connect                                                                        PASS  24 ms │  
-│ Fallback                                                                            NOT NEEDED │  
-│ Ping (median)                                                                      PASS  24 ms │  
-╰────────────────────────────────────────────────────────────────────────────────────────────────╯  
-╭────────────────────────────────────────────────────────────────────────────────────────────────╮  
-│ Live traffic                                                                                   │  
-│ ↓ 253.9 KiB/s    ↑ 4.1 KiB/s                                                                   │  
-│                                                       ▅▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │  
-│ Session ↓ 8.0 MiB   ↑ 1.1 MiB                                                                  │  
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Connected · automatic failover enabled                                                              
-? help  q quit UI  c connect  x disconnect  R reconnect  a add  y copy S… CONNECTED · v0.1.0-fixture
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspec… CONNECTED · v0.1.0-fixture

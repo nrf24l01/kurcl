@@ -804,7 +804,25 @@ func (m *Model) pushHelp() {
 
 // handleActionMsg processes page/root action messages. It returns handled=true
 // when the message was a known action.
+// liveAction reports whether a page action requires a live RPC connection.
+// When the daemon is unreachable these are refused with a visible reason
+// instead of firing an RPC that can only fail.
+func liveAction(msg tea.Msg) bool {
+	switch msg.(type) {
+	case pages.Connect, pages.Disconnect, pages.Reconnect, pages.SelectNode,
+		pages.TestNodes, pages.SetNodeEnabled, pages.AddNode,
+		pages.AddSubscription, pages.EditSubscription, pages.RemoveSubscription,
+		pages.SetSubscriptionEnabled, pages.RefreshSubscriptions,
+		pages.RestartCore, pages.ReloadConfig:
+		return true
+	}
+	return false
+}
+
 func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
+	if m.snap.RPCOffline && liveAction(msg) {
+		return true, m.notify("Daemon unreachable", "live actions are disabled until RPC reconnects", theme.StatusWarning)
+	}
 	switch a := msg.(type) {
 	case notifyRequest:
 		if a.seq != 0 {

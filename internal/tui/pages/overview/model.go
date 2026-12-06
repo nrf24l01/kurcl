@@ -30,6 +30,7 @@ type Model struct {
 
 	spinner   spinner.Model
 	spinnerOn bool
+	heroW     int
 	confirm   pages.Modal
 }
 
@@ -59,10 +60,22 @@ func (m *Model) Resize(r layout.Rect)             { m.rect = r }
 func (m *Model) SetLayout(layout.Layout) {}
 
 func (m *Model) Hints() []keymap.Action {
-	out := []keymap.Action{
-		keymap.ActionConnect, keymap.ActionDisconnect, keymap.ActionReconnect,
-		keymap.ActionAdd, keymap.ActionCopy, keymap.ActionRefresh,
-		keymap.ActionTestAll, keymap.ActionRestartCore,
+	out := []keymap.Action{}
+	st := m.snap.Status
+	connected := st.State == viewmodel.StateConnected || st.State == viewmodel.StateFailover || st.State == viewmodel.StateConnecting
+	if connected {
+		out = append(out, keymap.ActionDisconnect, keymap.ActionReconnect)
+	} else if st.Desired != viewmodel.DesiredDisconnected {
+		out = append(out, keymap.ActionConnect)
+	}
+	if st.Desired == viewmodel.DesiredDisconnected || st.State == viewmodel.StateNoAvailable || st.State == viewmodel.StateCoreError {
+		out = append(out, keymap.ActionConnect)
+	}
+	if len(m.snap.Subs) == 0 || m.snap.Pool.Eligible == 0 {
+		out = append(out, keymap.ActionAdd)
+	}
+	if st.SOCKS5.ConfiguredAddress != "" || st.SOCKS5Address != "" {
+		out = append(out, keymap.ActionCopy)
 	}
 	if m.snap.ActiveNodeID() != "" {
 		out = append(out, keymap.ActionInspect)
@@ -185,68 +198,149 @@ func (m *Model) View(r layout.Rect) string {
 	if r.Empty() {
 		return ""
 	}
-	if r.W >= 100 && r.H >= 20 {
-		return m.viewWide(r)
+	header := ""
+	content := r
+	if r.H >= 4 {
+		header = m.header(r.W) + "\n"
+		content = layout.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
 	}
-	return m.viewStacked(r)
+	var body string
+	switch {
+	case content.W >= 96 && content.H >= 18:
+		body = m.viewWide(content)
+	case content.W < 60 || content.H < 14:
+		body = m.viewPlain(content)
+	default:
+		body = m.viewStacked(content)
+	}
+	return components.FitBlock(header+body, r.W, r.H)
+}
+
+// header is the page title strip with state-aware actions, matching the shell
+// wireframe. Actions are display hints; the central keymap remains the source
+// of truth.
+func (m *Model) header(width int) string {
+	right := ""
+	switch {
+	case m.snap.RPCOffline:
+		right = "R Retry"
+	case len(m.snap.Nodes) == 0 && len(m.snap.Subs) == 0:
+		right = "a Add subscription"
+	case m.snap.Status.Desired == viewmodel.DesiredDisconnected:
+		right = "c Connect"
+	case m.snap.Status.State == viewmodel.StateConnected:
+		right = "x Disconnect   R Reconnect   y Copy SOCKS"
+	case m.snap.Pool.Eligible == 0:
+		right = "2 Inspect nodes   5 Diagnostics"
+	default:
+		right = "c Connect   R Reconnect"
+	}
+	return components.SectionHeader(m.th, components.SectionHeaderSpec{
+		Width: width, Title: "Overview", Right: right, Focused: m.focus == keymap.FocusPrimary,
+	})
 }
 
 func (m *Model) viewWide(r layout.Rect) string {
 	gap := 1
-	leftW := (r.W - gap) * 2 / 3
+	leftW := (r.W - gap) * 64 / 100
+	if leftW < 48 {
+		leftW = 48
+	}
 	if leftW > r.W-gap-30 {
 		leftW = r.W - gap - 30
 	}
 	rightW := r.W - gap - leftW
-	heroH := clamp(r.H*24/100, 6, 8)
-	row2H := clamp(r.H*24/100, 6, 8)
-	activityH := r.H - heroH - row2H - 2*gap
+	if rightW < 1 || leftW < 1 {
+		return m.viewStacked(r)
+	}
+	heroH := clamp(r.H*30/100, 7, 10)
+	row2H := clamp(r.H*26/100, 6, 9)
+	remaining := r.H - heroH - row2H - 2*gap
+	activityH := min(activityPanelCap(m.snap.Activity), max(0, remaining))
+	used := heroH + row2H + 2*gap
+	if activityH > 0 {
+		used += activityH
+	}
 	left := layout.Rect{X: r.X, Y: r.Y, W: leftW, H: heroH}
 	right := layout.Rect{X: r.X + leftW + gap, Y: r.Y, W: rightW, H: heroH}
 	traffic := layout.Rect{X: r.X, Y: r.Y + heroH + gap, W: leftW, H: row2H}
 	checks := layout.Rect{X: r.X + leftW + gap, Y: r.Y + heroH + gap, W: rightW, H: row2H}
-	var b strings.Builder
-	b.WriteString(components.SplitPane(components.SplitPaneSpec{
-		Rect:     layout.Rect{X: r.X, Y: r.Y, W: r.W, H: heroH},
-		MainRect: left, DetailRect: right, Gap: gap,
-		Main: m.heroPanel(left), Detail: m.poolPanel(right),
-	}))
-	b.WriteString("\n")
-	b.WriteString(components.SplitPane(components.SplitPaneSpec{
-		Rect:     layout.Rect{X: r.X, Y: r.Y + heroH + gap, W: r.W, H: row2H},
-		MainRect: traffic, DetailRect: checks, Gap: gap,
-		Main: m.trafficPanel(traffic), Detail: m.checksPanel(checks),
-	}))
-	if activityH >= 4 {
-		b.WriteString("\n")
-		act := layout.Rect{X: r.X, Y: r.Y + heroH + row2H + 2*gap, W: r.W, H: activityH}
-		b.WriteString(m.activityPanel(act))
+	lines := []string{
+		components.SplitPane(components.SplitPaneSpec{
+			Rect:     layout.Rect{X: r.X, Y: r.Y, W: r.W, H: heroH},
+			MainRect: left, DetailRect: right, Gap: gap,
+			Main: m.heroPanel(left), Detail: m.poolPanel(right),
+		}),
+		components.SplitPane(components.SplitPaneSpec{
+			Rect:     layout.Rect{X: r.X, Y: r.Y + heroH + gap, W: r.W, H: row2H},
+			MainRect: traffic, DetailRect: checks, Gap: gap,
+			Main: m.trafficPanel(traffic), Detail: m.checksPanel(checks),
+		}),
 	}
-	return components.FitBlock(b.String(), r.W, r.H)
+	if activityH > 0 {
+		act := layout.Rect{X: r.X, Y: r.Y + heroH + row2H + 2*gap, W: r.W, H: activityH}
+		lines = append(lines, m.activityPanel(act))
+	}
+	// Never stretch a card to fill the terminal: intentional blank space below
+	// bounded sections, then exact height for the shell.
+	for len(lines) < used {
+		lines = append(lines, "")
+	}
+	return components.FitBlock(strings.Join(lines, "\n"), r.W, r.H)
+}
+
+func activityPanelCap(items []viewmodel.ActivityView) int {
+	n := len(items)
+	if n == 0 {
+		return 3
+	}
+	return min(10, max(3, n+2))
 }
 
 func (m *Model) viewStacked(r layout.Rect) string {
-	if r.W < 60 || r.H < 15 {
+	if r.W < 60 || r.H < 14 {
 		return m.viewPlain(r)
 	}
-	heroH := min(7, max(5, r.H/3))
-	poolH := min(5, max(3, r.H/4))
-	lines := []string{
-		m.heroPanel(layout.Rect{W: r.W, H: heroH}),
-		"",
-		m.poolPanel(layout.Rect{W: r.W, H: poolH}),
-	}
-	body := strings.Join(lines, "\n")
+	type section struct{ h int }
+	plan := []section{{7}, {4}} // hero, pool
 	if r.W >= 72 {
-		body += "\n" + m.checksPanel(layout.Rect{W: r.W, H: min(6, max(4, r.H/3))})
-		body += "\n" + m.trafficPanel(layout.Rect{W: r.W, H: min(6, max(4, r.H/3))})
+		plan = append(plan, section{6}, section{4}) // checks, traffic rates
 	}
-	if len(m.snap.Activity) > 0 && r.H >= 16 {
-		body += "\n" + m.activityPanel(layout.Rect{W: r.W, H: min(5, max(3, r.H/4))})
+	plan = append(plan, section{activityPanelCap(m.snap.Activity)})
+	remaining := r.H
+	var blocks []string
+	for i, sec := range plan {
+		need := sec.h
+		if i > 0 {
+			need++ // gap
+		}
+		if remaining < need {
+			break
+		}
+		if i > 0 {
+			blocks = append(blocks, "")
+			remaining--
+		}
+		rect := layout.Rect{W: r.W, H: sec.h}
+		switch i {
+		case 0:
+			blocks = append(blocks, m.heroPanel(rect))
+		case 1:
+			blocks = append(blocks, m.poolPanel(rect))
+		case 2:
+			blocks = append(blocks, m.checksPanel(rect))
+		case 3:
+			blocks = append(blocks, m.trafficPanel(rect))
+		default:
+			blocks = append(blocks, m.activityPanel(rect))
+		}
+		remaining -= sec.h
 	}
-	linesAll := strings.Split(body, "\n")
-	m.scroll = layout.ClampScroll(m.scroll, len(linesAll), r.H)
-	return components.ScrollBlock(body, r.W, r.H, m.scroll)
+	for remaining > 0 {
+		blocks = append(blocks, "")
+		remaining--
+	}
+	return components.FitBlock(strings.Join(blocks, "\n"), r.W, r.H)
 }
 
 // viewPlain is the safe compact body: essential status and a resize notice,
@@ -288,32 +382,70 @@ func heroStatus(s viewmodel.State) theme.Status {
 }
 
 func (m *Model) heroPanel(r layout.Rect) string {
+	inner := components.PanelInner(r, 1, 0, false)
+	m.heroW = inner.W
 	h := m.hero()
-	body := make([]string, 0, len(h.lines))
-	body = append(body, h.lines...)
-	footer := strings.Join(h.footer, "   ")
-	status := h.status
+	cap := max(0, inner.H-1) // panel title
+	lines := m.fitHeroLines(h, cap)
 	return components.BoundedPanel(m.th, components.PanelSpec{
 		Rect:     r,
 		Title:    h.title,
-		Body:     strings.Join(body, "\n"),
-		Footer:   footer,
+		Body:     strings.Join(lines, "\n"),
 		Focused:  m.focus == keymap.FocusPrimary,
-		Status:   status,
+		Status:   h.status,
 		PaddingH: 1,
 	})
+}
+
+// fitHeroLines prioritizes facts when the hero is short. The SOCKS endpoint and
+// connection duration/version are essential; the protocol line is dropped first.
+func (m *Model) fitHeroLines(h heroView, cap int) []string {
+	if cap <= 0 {
+		return nil
+	}
+	// h.lines already starts with the state line; facts follow.
+	out := append([]string(nil), h.lines...)
+	if len(out) <= cap {
+		return out
+	}
+	// Merge the tail facts into one line rather than dropping the endpoint.
+	head := out[:cap-1]
+	tail := strings.Join(stripStylesPlain(out[cap-1:]), " · ")
+	return append(head, m.th.Styles.Muted.Render(tail))
+}
+
+func stripStylesPlain(lines []string) []string {
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, components.SanitizeLine(l))
+	}
+	return out
 }
 
 func (m *Model) poolPanel(r layout.Rect) string {
 	p := m.snap.Pool
 	innerW := max(1, components.PanelInner(r, 1, 0, false).W)
-	lines := []string{
-		poolRow(m.th, innerW, "Imported", fmtCount(p.Imported), "Eligible", fmtCount(p.Eligible)),
-		poolRow(m.th, innerW, "Loaded", fmtCount(p.Loaded), "Tested", fmtCount(p.Tested)),
-		poolRow(m.th, innerW, "Healthy", fmtCount(p.Healthy), "Degraded", fmtCount(p.Degraded)),
-		poolRow(m.th, innerW, "Failed", fmtCount(p.Failed), "Untested", fmtCount(p.Untested)),
-		poolRow(m.th, innerW, "Incompat", fmtCount(p.Incompatible), "Disabled", fmtCount(p.Disabled)),
-		components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions · sticky", Width: innerW, LabelWidth: 9}),
+	var lines []string
+	if innerW < 38 {
+		// Narrow pane: a compact summary that still shows every relevant
+		// category with denominators, instead of a wide grid cropped away.
+		lines = []string{
+			m.th.Styles.Value.Render(fmtCount(p.Imported) + " imported · " + fmtCount(p.Eligible) + " eligible"),
+			m.th.Styles.Muted.Render(fmtCount(p.Loaded) + " loaded · " + fmtCount(p.Tested) + " tested"),
+			m.th.Styles.Success.Render(fmtCount(p.Healthy)+" healthy") + "  " +
+				m.th.Styles.Warning.Render(fmtCount(p.Degraded)+" degraded") + "  " +
+				m.th.Styles.Danger.Render(fmtCount(p.Failed)+" failed"),
+			m.th.Styles.Muted.Render(fmtCount(p.Incompatible) + " incompat · " + fmtCount(p.Disabled) + " disabled"),
+		}
+	} else {
+		lines = []string{
+			poolRow(m.th, innerW, "Imported", fmtCount(p.Imported), "Eligible", fmtCount(p.Eligible)),
+			poolRow(m.th, innerW, "Loaded", fmtCount(p.Loaded), "Tested", fmtCount(p.Tested)),
+			poolRow(m.th, innerW, "Healthy", fmtCount(p.Healthy), "Degraded", fmtCount(p.Degraded)),
+			poolRow(m.th, innerW, "Failed", fmtCount(p.Failed), "Untested", fmtCount(p.Untested)),
+			poolRow(m.th, innerW, "Incompat", fmtCount(p.Incompatible), "Disabled", fmtCount(p.Disabled)),
+			components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions · sticky", Width: innerW, LabelWidth: 9}),
+		}
 	}
 	return components.BoundedPanel(m.th, components.PanelSpec{
 		Rect: r, Title: "Proxy pool", Body: strings.Join(lines, "\n"), PaddingH: 1,
@@ -346,10 +478,12 @@ func (m *Model) checksPanel(r layout.Rect) string {
 func (m *Model) checkRow(label string, c viewmodel.CheckView, width int) string {
 	status := checkStatus(c.Outcome)
 	value := format.CheckOutcomeLabel(c.Outcome)
-	if c.Outcome != viewmodel.CheckOutcomePass && c.Outcome != viewmodel.CheckOutcomeNotNeeded {
-		// Keep the typed word; append latency only on PASS.
-	} else if c.LatencyMS != nil {
+	if c.Outcome == viewmodel.CheckOutcomePass && c.LatencyMS != nil {
 		value += "  " + format.Latency(c.LatencyMS)
+	}
+	if c.Outcome == viewmodel.CheckOutcomeFail && c.Failure.Code != "" && c.Failure.Code != viewmodel.ReasonNone {
+		// Keep the row compact; the full redacted reason is in Node details.
+		status = theme.StatusDanger
 	}
 	return components.Metric(m.th, components.MetricSpec{Label: label, Value: value, Status: status, Width: width})
 }
@@ -396,19 +530,25 @@ func (m *Model) sparkline(width int) string {
 }
 
 func (m *Model) activityPanel(r layout.Rect) string {
-	lines := make([]string, 0, len(m.snap.Activity))
+	inner := components.PanelInner(r, 1, 0, false)
+	bodyCap := max(0, inner.H-1)
+	lines := make([]string, 0, min(len(m.snap.Activity), bodyCap))
 	if len(m.snap.Activity) == 0 {
-		lines = append(lines, m.th.Styles.Muted.Render("No recent state changes."))
-	}
-	for _, a := range m.snap.Activity {
-		level := a.Level
-		if format.LogLevelRank(level) == 0 {
-			level = viewmodel.LogLevelInfo
+		lines = append(lines, m.th.Styles.Muted.Render("No meaningful state changes yet."))
+	} else {
+		for _, a := range m.snap.Activity {
+			if len(lines) >= bodyCap {
+				break
+			}
+			level := a.Level
+			if format.LogLevelRank(level) == 0 {
+				level = viewmodel.LogLevelInfo
+			}
+			line := m.th.Styles.Muted.Render(format.Clock(&a.At)) + " " +
+				m.th.StatusStyle(levelStatus(level)).Render(format.LogLevelLabel(level)) + " " +
+				components.SanitizeLine(a.Message)
+			lines = append(lines, line)
 		}
-		line := m.th.Styles.Muted.Render(format.Clock(&a.At)) + " " +
-			m.th.StatusStyle(levelStatus(level)).Render(format.LogLevelLabel(level)) + " " +
-			components.SanitizeLine(a.Message)
-		lines = append(lines, line)
 	}
 	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Recent activity", Body: strings.Join(lines, "\n"), PaddingH: 1})
 }
@@ -441,22 +581,22 @@ func (m *Model) hero() heroView {
 			lines: []string{
 				"No subscriptions yet. Add a provider URL to import nodes.",
 				"Adding the first subscription starts auto-connect automatically.",
-			},
-			footer: []string{"a Add subscription"}}
+				m.heroActions("a Add subscription"),
+			}}
 	case len(s.Nodes) == 0 && len(s.Subs) > 0:
 		return heroView{title: "NO NODES YET", status: theme.StatusWarning,
 			lines: []string{
 				"Subscriptions exist but no nodes are imported yet.",
 				"Refresh a source or inspect its last error.",
-			},
-			footer: []string{"r Refresh", "3 Subscriptions"}}
+				m.heroActions("3 Subscriptions"),
+			}}
 	case status.Desired == viewmodel.DesiredDisconnected:
 		return heroView{title: "DISCONNECTED (manual)", status: theme.StatusMuted,
 			lines: []string{
 				"Desired connectivity is manual-off. The proxy is not routing traffic.",
 				"Auto-connect will not run until you connect explicitly.",
-			},
-			footer: []string{"c Connect"}}
+				m.heroActions("c Connect"),
+			}}
 	case d.VersionCheck.Reason.Code == viewmodel.ReasonVersionMismatch ||
 		d.VersionCheck.Reason.Code == viewmodel.ReasonVersionUnverified ||
 		d.VersionCheck.Reason.Code == viewmodel.ReasonVersionDetectionFailed ||
@@ -471,17 +611,16 @@ func (m *Model) hero() heroView {
 			m.th.Styles.Muted.Render(fmtPool(m.snap.Pool.Imported, m.snap.Pool.Eligible, m.snap.Pool.Loaded, m.snap.Pool.Tested)),
 			m.field("Installed", dash(d.InstalledVersion), "required "+dash(d.RequiredVersion)),
 			m.th.Styles.Warning.Render(components.SanitizeLine(format.ReasonText(d.VersionCheck.Reason))),
+			m.heroActions("5 Core diagnostics", "R Retry"),
 		}
-		return heroView{title: title, status: theme.StatusDanger,
-			lines:  lines,
-			footer: []string{"5 Core diagnostics", "R Retry"}}
+		return heroView{title: title, status: theme.StatusDanger, lines: lines}
 	case d.ProcessState == viewmodel.CoreStateStopped:
 		return heroView{title: "CORE STOPPED", status: theme.StatusWarning,
 			lines: []string{
 				"The daemon is alive, but the proxy core is not running.",
 				"Daemon logs remain available. Proxy routing is fail-closed.",
-			},
-			footer: []string{"C Restart core", "4 Logs"}}
+				m.heroActions("4 Logs"),
+			}}
 	case s.Pool.Imported > 0 && s.Pool.Eligible == 0:
 		return heroView{title: "NO USABLE NODES", status: theme.StatusDanger,
 			lines: []string{
@@ -495,13 +634,6 @@ func (m *Model) hero() heroView {
 
 	switch status.State {
 	case viewmodel.StateConnected:
-		lines := []string{m.th.Styles.Success.Render(m.th.Symbols.Active + " CONNECTED")}
-		if hasActive {
-			lines = append(lines, m.th.Styles.Value.Render(components.SanitizeLine(active.Name))+"   "+format.Latency(active.LatencyMS))
-			lines = append(lines, m.th.Styles.Muted.Render(format.ProtocolTransport(active.Protocol, active.Transport)+" · "+format.SecurityLabel(active.Security)))
-		} else {
-			lines = append(lines, m.th.Styles.Muted.Render("Selection details pending"))
-		}
 		addr := status.SOCKS5.ConfiguredAddress
 		if addr == "" {
 			addr = status.SOCKS5Address
@@ -510,7 +642,6 @@ func (m *Model) hero() heroView {
 		if !m.proxyVerified() {
 			socks = "Configured SOCKS5 " + dash(addr) + " (not verified)"
 		}
-		lines = append(lines, m.th.Styles.Value.Render(socks))
 		core := status.Core.ID
 		if core == "" {
 			core = d.CoreID
@@ -519,9 +650,23 @@ func (m *Model) hero() heroView {
 		if version == "" {
 			version = d.InstalledVersion
 		}
-		lines = append(lines, m.th.Styles.Muted.Render("Connected "+format.Uptime(status.Uptime)+" · "+dash(core)+" "+dash(version)))
-		return heroView{title: "Connection", status: theme.StatusSuccess, lines: lines,
-			footer: []string{"x Disconnect", "R Reconnect", "y Copy SOCKS"}}
+		// Priority: state, selected node (+right-aligned latency), endpoint,
+		// duration/version, protocol (dropped first when height is tight).
+		lines := []string{m.th.Styles.Success.Render(m.th.Symbols.Active + " CONNECTED")}
+		if hasActive {
+			lines = append(lines, m.metricLine(components.SanitizeLine(active.Name), format.Latency(active.LatencyMS)))
+			if active.Health == viewmodel.HealthDegraded {
+				lines = append(lines, m.th.Styles.Warning.Render("DEGRADED — fallback path active"))
+			}
+		} else {
+			lines = append(lines, m.th.Styles.Muted.Render("Selection details pending"))
+		}
+		lines = append(lines, m.th.Styles.Value.Render(socks))
+		lines = append(lines, m.th.Styles.Muted.Render("up "+format.Uptime(status.Uptime)+" · "+dash(core)+" "+dash(version)))
+		if hasActive {
+			lines = append(lines, m.th.Styles.Muted.Render(format.ProtocolTransport(active.Protocol, active.Transport)+" · "+format.SecurityLabel(active.Security)))
+		}
+		return heroView{title: "Connection", status: theme.StatusSuccess, lines: lines}
 	case viewmodel.StateFailover:
 		return heroView{title: "FAILOVER", status: theme.StatusWarning,
 			lines: append([]string{
@@ -617,6 +762,27 @@ func (m *Model) now() time.Time {
 		return m.snap.CapturedAt
 	}
 	return m.deps.Clock.Now()
+}
+
+// heroActions renders visible action affordances inside the hero for empty and
+// failure states. Connected actions live in the generated footer, so they are
+// not repeated here.
+func (m *Model) heroActions(actions ...string) string {
+	parts := make([]string, 0, len(actions))
+	for _, a := range actions {
+		parts = append(parts, m.th.Styles.Accent.Render("[ "+a+" ]"))
+	}
+	return strings.Join(parts, "  ")
+}
+
+// metricLine left-aligns the label and right-aligns the value within the hero
+// panel, so latency never floats mid-row.
+func (m *Model) metricLine(label, value string) string {
+	w := m.heroW
+	if w <= 0 {
+		w = max(20, m.rect.W*2/3)
+	}
+	return components.Metric(m.th, components.MetricSpec{Label: label, Value: value, Status: theme.StatusNeutral, Width: w})
 }
 
 func (m *Model) field(label, value, detail string) string {

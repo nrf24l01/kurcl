@@ -403,3 +403,38 @@ func pump(t *testing.T, m *Model, msg tea.Msg) {
 		}
 	}
 }
+
+func TestOfflineRefusesLiveActions(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	clock := testClock()
+	fake := fixtures.NewClient(fixtures.MustLookup(fixtures.F01), clock)
+	m := NewWithOptions(ctx, cancel, fake, Options{
+		Theme:         theme.Options{Mode: theme.ModeDark, Profile: theme.ProfileTrueColor},
+		ThemeExplicit: true, Clock: clock, DisableLiveTicks: true,
+	})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m.Update(snapshotMsg{gen: m.snapshotGen, err: context.DeadlineExceeded})
+	before := len(fake.Calls())
+	_, cmd := m.Update(pages.Connect{})
+	if cmd == nil {
+		t.Fatal("offline connect produced no explanation")
+	}
+	if got := len(fake.Calls()); got != before {
+		t.Fatalf("offline action reached the client: %d -> %d calls", before, got)
+	}
+}
+
+func TestOverviewFooterIsContextual(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	lines := renderLines(m)
+	footer := ansi.Strip(lines[len(lines)-1])
+	for _, unwanted := range []string{"r refresh", "T test"} {
+		if strings.Contains(footer, unwanted) {
+			t.Fatalf("overview footer advertises %q: %q", unwanted, footer)
+		}
+	}
+	if !strings.Contains(footer, "disconnect") || !strings.Contains(footer, "help") || !strings.Contains(footer, "quit") {
+		t.Fatalf("footer missing overview/global actions: %q", footer)
+	}
+}

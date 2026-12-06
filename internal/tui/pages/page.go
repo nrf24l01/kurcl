@@ -248,3 +248,21 @@ type SnapshotCommands interface {
 // Compile-time integration check: the shared client satisfies the page
 // contract without an adapter.
 var _ Client = (*client.Client)(nil)
+
+// FrameSeed is implemented by the deterministic fixture client so a headless
+// single-frame render can include the stream-derived state a settled live
+// session would show, without executing blocking stream commands.
+type FrameSeed interface {
+	SeedFrame() FrameSeedData
+}
+
+// FrameSeedData is fixture-only projection data. Production never implements
+// this interface.
+type FrameSeedData struct {
+	Logs        []viewmodel.LogEntryView
+	Traffic     []viewmodel.TrafficSampleView
+	Activity    []viewmodel.ActivityView
+	Details     map[string]viewmodel.NodeDetailView
+	SessionUp   uint64
+	SessionDown uint64
+}

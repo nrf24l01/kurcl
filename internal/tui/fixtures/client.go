@@ -206,7 +206,43 @@ func (c *Client) WatchEvents(ctx context.Context, _ *kurclv1.WatchEventsRequest)
 		// exercises reconnect/resync for F10.
 		return newStream[*kurclv1.Event](ctx, nil, io.EOF), nil
 	}
-	return newStream[*kurclv1.Event](ctx, nil, nil), nil
+	return newStream(ctx, c.events(), nil), nil
+}
+
+// events returns deterministic, typed state-change events (core lifecycle
+// messages) so the Overview activity panel shows meaningful history. They are
+// fixture-only data derived from the fixed clock; production derives activity
+// from real daemon events.
+func (c *Client) events() []*kurclv1.Event {
+	if len(c.snaps) == 0 {
+		return nil
+	}
+	cursor := c.snaps[0].GetCursor()
+	base := cursor.GetSequence()
+	now := c.clock.Now()
+	var msgs []string
+	switch {
+	case c.stale:
+		return nil
+	default:
+		msgs = []string{
+			"proxy core ready",
+			"initial probe completed: 12 healthy / 18 nodes",
+			"selected Finland 3 · main (24 ms)",
+		}
+	}
+	out := make([]*kurclv1.Event, 0, len(msgs))
+	for i, msg := range msgs {
+		out = append(out, &kurclv1.Event{
+			Sequence:   base + uint64(i) + 1,
+			At:         timestamppb.New(now.Add(-time.Duration(len(msgs)-i) * 2 * time.Second)),
+			SnapshotId: cursor.GetSnapshotId(),
+			Payload: &kurclv1.Event_CoreLifecycle{CoreLifecycle: &kurclv1.CoreLifecycleEvent{
+				At: timestamppb.New(now), CoreId: "mihomo", Event: "fixture", Message: msg, Generation: 1,
+			}},
+		})
+	}
+	return out
 }
 
 func (c *Client) WatchLogs(ctx context.Context, req *kurclv1.WatchLogsRequest) (client.Stream[*kurclv1.LogEntry], error) {
@@ -945,5 +981,36 @@ func ActivityViews(clock pages.Clock) []viewmodel.ActivityView {
 		{At: now.Add(-2 * time.Second), Level: viewmodel.LogLevelInfo, Source: "selector", Message: "Selected Finland 3 · main (24 ms)"},
 		{At: now.Add(-4 * time.Second), Level: viewmodel.LogLevelInfo, Source: "health", Message: "Initial probe completed: 12 healthy / 18 nodes"},
 		{At: now.Add(-15 * time.Second), Level: viewmodel.LogLevelInfo, Source: "subscription", Message: "Refreshed Personal"},
+	}
+}
+
+// SeedFrame implements pages.FrameSeed. It returns deterministic stream-derived
+// state (logs, traffic, activity, details) so a headless frame matches a settled
+// live session. It is fixture-only and never used by production.
+func (c *Client) SeedFrame() pages.FrameSeedData {
+	samples := make([]viewmodel.TrafficSampleView, 0, len(c.traffic))
+	var up, down uint64
+	for _, e := range c.traffic {
+		up = e.GetSessionUpBytes()
+		down = e.GetSessionDownBytes()
+		samples = append(samples, viewmodel.ProjectTrafficSample(e))
+	}
+	logs := make([]viewmodel.LogEntryView, 0, len(c.logs))
+	for _, e := range c.logs {
+		logs = append(logs, viewmodel.ProjectLogEntry(e))
+	}
+	details := make(map[string]viewmodel.NodeDetailView, len(c.details))
+	now := c.clock.Now()
+	active := ""
+	if len(c.snaps) > 0 {
+		active = c.snaps[0].GetStatus().GetSelection().GetNodeId()
+	}
+	for id, d := range c.details {
+		details[id] = viewmodel.ProjectNodeDetail(d, active, now)
+	}
+	activity := ActivityViews(c.clock)
+	return pages.FrameSeedData{
+		Logs: logs, Traffic: samples, Activity: activity, Details: details,
+		SessionUp: up, SessionDown: down,
 	}
 }

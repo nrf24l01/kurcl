@@ -267,3 +267,61 @@ func TestStyledFocusAndActiveMarkers(t *testing.T) {
 		t.Fatal("fixture has no active node")
 	}
 }
+
+func TestCompactColumnsMatchRowCells(t *testing.T) {
+	m, _, _ := newTestPage(t, fixtures.F01)
+	m.Resize(layout.Rect{W: 80, H: 24})
+	if !m.compact {
+		t.Fatal("80 columns should use the compact policy")
+	}
+	head := m.table.Columns()
+	if len(head) != 3 || head[0].Title != "NAME" || head[1].Title != "STATE" || head[2].Title != "PING" {
+		t.Fatalf("compact header = %+v", head)
+	}
+	rows := m.table.Rows()
+	if len(rows) == 0 {
+		t.Fatal("no rows")
+	}
+	for _, r := range rows {
+		if len(r.Cells) != 3 {
+			t.Fatalf("row has %d cells for 3 compact columns", len(r.Cells))
+		}
+	}
+	// Restore wide and confirm the wider policy returns with the same cursor.
+	id := m.table.SelectedID()
+	m.Resize(layout.Rect{W: 120, H: 40})
+	if m.compact {
+		t.Fatal("120 columns should use the wide policy")
+	}
+	if len(m.table.Columns()) != 6 {
+		t.Fatalf("wide header = %+v", m.table.Columns())
+	}
+	if got := m.table.SelectedID(); got != id {
+		t.Fatalf("cursor lost across column policy change: %q -> %q", id, got)
+	}
+	for _, r := range m.table.Rows() {
+		if len(r.Cells) != 6 {
+			t.Fatalf("wide row has %d cells", len(r.Cells))
+		}
+	}
+}
+
+func TestNarrowNodesUseListEssentials(t *testing.T) {
+	m, _, _ := newTestPage(t, fixtures.F01)
+	m.Resize(layout.Rect{W: 60, H: 13})
+	if len(m.table.Columns()) != 3 {
+		t.Fatalf("narrow columns = %+v, want name/state/ping", m.table.Columns())
+	}
+	for _, c := range m.table.Columns() {
+		if c.Title == "PROTOCOL" || c.Title == "AGE" || c.Title == "SOURCE" {
+			t.Fatalf("narrow list still shows %s", c.Title)
+		}
+	}
+	out := m.View(layout.Rect{W: 60, H: 13})
+	if !strings.Contains(out, "NAME") || !strings.Contains(out, "STATE") || !strings.Contains(out, "PING") {
+		t.Fatalf("narrow list missing essentials:\n%s", out)
+	}
+	if strings.Contains(out, "PROTOCOL") || strings.Contains(out, "AGE") {
+		t.Fatalf("narrow list shows wide metadata:\n%s", out)
+	}
+}

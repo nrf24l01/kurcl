@@ -196,3 +196,41 @@ expectations are re-encoded in the new tests above.
   forwarding per `PAGE-CONTRACT.md` §7.1.
 - Fixture screenshots are not captured here (screenshot worker owns the PTY
   pipeline). The launcher, scenarios and `--render-once` are ready.
+
+## 10. Visual review fixes (2026-12-06)
+
+Applied after inspecting the actual preview frames at 120×40, 100×30 and 60×18:
+
+1. **Hero facts prioritized.** Removed the redundant hero action row (the footer
+   already carries keys). The connected hero now always keeps state, selected
+   node, right-aligned latency, SOCKS5 endpoint, uptime and core version;
+   protocol is the first line merged/dropped when height is tight. Verified at
+   100×30 and 120×40.
+2. **100×30 layout is two-pane.** The wide threshold now uses the content width
+   (≥96) at sufficient height, so 100×30 no longer stacks panels into a cropped
+   column. Region heights are budgeted before composition; panels are never
+   clipped by the final fit. Traffic keeps rates+session when short.
+3. **Activity is bounded.** The activity card is capped (3 lines empty, min(10,
+   events+2) otherwise) and followed by intentional blank space instead of being
+   stretched to the footer. Fixtures seed typed event history (test-only);
+   production activity still comes only from real daemon events.
+4. **Nodes list breakpoints.** <96 columns uses the compact name/state/ping
+   policy (`layout.NodeColumnsCompact()` is used below 96; rows are rebuilt to
+   match the active column set so header/row fields cannot mismatch). 60×18
+   shows the list essentials; help remains reachable.
+5. **Pool summary.** When the pool pane is narrower than 38 cells it renders a
+   compact 4-line summary that still includes imported/eligible/loaded/tested/
+   healthy/degraded/failed/incompatible/disabled.
+6. **Page header strip.** Overview now renders a page title/action strip when
+   height allows, with state-aware actions.
+7. **Contextual Overview footer.** Overview advertises only connect/disconnect/
+   reconnect/copy/add/inspect (plus global help/quit/tabs); refresh/test/restart
+   shortcuts no longer leak into it.
+8. **Check semantics.** NOT_NEEDED/SKIPPED/NOT_RUN are muted informational
+   states; only real FAIL is danger. The node detail no longer renders
+   `PRIMARY_SUCCEEDED` as a red failure reason.
+9. **Alignment.** Hero latency uses the shared right-aligned `Metric`.
+
+Headless fixtures now use `pages.FrameSeed` for a deterministic settled frame
+(logs/traffic/activity/details) without executing blocking stream commands;
+production clients never implement it.

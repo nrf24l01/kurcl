@@ -113,6 +113,7 @@ type Model struct {
 	filter      filterKind
 	sort        sortKind
 	showDetail  bool
+	compact     bool
 	detail      viewport.Model
 	detailID    string
 	requestedID string
@@ -193,6 +194,26 @@ func (m *Model) Hints() []keymap.Action {
 func (m *Model) Resize(r layout.Rect) {
 	m.rect = r
 	m.applyRects()
+	wantCompact := r.W > 0 && r.W < layout.BreakpointStandard
+	if wantCompact != m.compact {
+		id := m.table.SelectedID()
+		cols := nodeColumnSpecs()
+		if wantCompact {
+			cols = layout.NodeColumnsCompact()
+		}
+		m.table = components.NewDataTable(cols, components.WithTableEmpty("No nodes match the current search or filter"))
+		m.compact = wantCompact
+		m.cacheKey, m.rowsKey = 0, 0
+		m.sync()
+		if id != "" {
+			for i := range m.filtered {
+				if m.filtered[i].ID == id {
+					m.table.SetCursor(i)
+					break
+				}
+			}
+		}
+	}
 	m.table = m.table.WithRect(m.tableRect())
 	m.detail.SetWidth(m.detailInner().W)
 	m.detail.SetHeight(m.detailInner().H)
@@ -698,13 +719,23 @@ func (m *Model) row(n viewmodel.NodeView) components.TableRow {
 		name = components.TruncateMiddle(n.ID, 16)
 	}
 	now := m.now()
-	cells := []components.TableCell{
-		{Text: name},
-		{Text: format.ProtocolTransport(n.Protocol, n.Transport), Muted: true},
-		{Text: state, Status: status},
-		{Text: format.Latency(n.LatencyMS), Align: layout.AlignRight, Muted: n.LatencyMS == nil},
-		{Text: format.Age(n.LastChecked, now), Align: layout.AlignRight, Muted: true},
-		{Text: sourceNames(n.SourceIDs, m.snap.Subs), Muted: true},
+	var cells []components.TableCell
+	if m.compact {
+		// Must match layout.NodeColumnsCompact: name, state, ping.
+		cells = []components.TableCell{
+			{Text: name},
+			{Text: state, Status: status},
+			{Text: format.Latency(n.LatencyMS), Align: layout.AlignRight, Muted: n.LatencyMS == nil},
+		}
+	} else {
+		cells = []components.TableCell{
+			{Text: name},
+			{Text: format.ProtocolTransport(n.Protocol, n.Transport), Muted: true},
+			{Text: state, Status: status},
+			{Text: format.Latency(n.LatencyMS), Align: layout.AlignRight, Muted: n.LatencyMS == nil},
+			{Text: format.Age(n.LastChecked, now), Align: layout.AlignRight, Muted: true},
+			{Text: sourceNames(n.SourceIDs, m.snap.Subs), Muted: true},
+		}
 	}
 	return components.TableRow{ID: n.ID, Cells: cells, Active: n.Active, Disabled: !n.Enabled || n.Eligibility == viewmodel.EligibilityDisabled}
 }

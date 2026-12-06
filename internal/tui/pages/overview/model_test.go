@@ -149,3 +149,116 @@ func TestConnectActionAndDisconnectConfirmDefaultsCancel(t *testing.T) {
 		}
 	}
 }
+
+func TestHeroKeepsEssentialFactsAt100x30(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	out := view(m, 100, 30)
+	for _, want := range []string{"Overview", "CONNECTED", "Finland 3 · main", "24 ms", "SOCKS5 127.0.0.1:1080", "18m 42s", "1.19.34", "VLESS/XHTTP"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("100x30 hero missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPageHeaderActionsPresent(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	out := view(m, 120, 40)
+	first := strings.Split(out, "\n")[0]
+	if !strings.Contains(first, "Overview") || !strings.Contains(first, "Disconnect") {
+		t.Fatalf("page header/actions missing: %q", first)
+	}
+}
+
+func TestPoolShowsAllCategoriesWhenNarrowPane(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	out := view(m, 100, 30)
+	for _, want := range []string{"18 imported", "16 eligible", "16 loaded", "16 tested", "healthy", "degraded", "failed", "incompat", "disabled"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("100x30 pool summary missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestTrafficPanelIsNotCroppedAt100x30(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	out := view(m, 100, 30)
+	lines := strings.Split(out, "\n")
+	idx := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Live traffic") {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("traffic panel missing:\n%s", out)
+	}
+	// The panel must have a closing border line after its content, inside the
+	// body, not a footer/body crop.
+	closed := false
+	for _, l := range lines[idx+1:] {
+		if strings.HasPrefix(l, "╰") || strings.HasPrefix(l, "+") {
+			closed = true
+			break
+		}
+		if strings.Contains(l, "Connected · automatic") {
+			break
+		}
+	}
+	if !closed {
+		t.Fatalf("traffic panel bottom border cropped:\n%s", out)
+	}
+	// Session rates must be visible (compact form) rather than dropped.
+	if !strings.Contains(out, "Session") {
+		t.Fatalf("traffic session line missing:\n%s", out)
+	}
+}
+
+func TestActivityIsBoundedNotStretched(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	m.SetSnapshot(func() viewmodel.Snapshot {
+		s := m.snap
+		s.Activity = fixtures.ActivityViews(fixtures.FixedClock{At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)})
+		return s
+	}())
+	out := view(m, 120, 40)
+	lines := strings.Split(out, "\n")
+	title := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Recent activity") {
+			title = i
+			break
+		}
+	}
+	if title < 1 {
+		t.Fatalf("activity panel missing:\n%s", out)
+	}
+	top := title - 1
+	bottom := -1
+	for i := title + 1; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "╰") || strings.HasPrefix(lines[i], "+") {
+			bottom = i
+			break
+		}
+	}
+	if bottom < 0 {
+		t.Fatalf("activity panel has no closing border:\n%s", out)
+	}
+	if h := bottom - top + 1; h > 10 {
+		t.Fatalf("activity panel height %d exceeds the 10-line cap:\n%s", h, out)
+	}
+	for _, l := range lines[bottom+1:] {
+		if strings.TrimSpace(l) != "" && !strings.Contains(l, "─") && !strings.Contains(l, "Connected") && !strings.Contains(l, "help") {
+			t.Fatalf("unexpected content below activity card: %q", l)
+		}
+	}
+}
+
+func TestFallbackNotNeededIsMutedNotDanger(t *testing.T) {
+	if got := checkStatus(viewmodel.CheckOutcomeNotNeeded); got != theme.StatusMuted {
+		t.Fatalf("NOT_NEEDED status = %v, want muted", got)
+	}
+	if got := checkStatus(viewmodel.CheckOutcomeFail); got != theme.StatusDanger {
+		t.Fatalf("FAIL status = %v, want danger", got)
+	}
+}
