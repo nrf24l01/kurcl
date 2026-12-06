@@ -9,8 +9,8 @@ Search: / filter messages
   23:59:48.000 WARN daemon       node compatibility check rejected 1 node
   23:59:50.000 INFO subscription refreshed Personal
   23:59:52.000 INFO core         listener started on 127.0.0.1:1080
-> 23:59:54.000 INFO health       fallback not needed; primary succeeded[16B-----------------------------------------------------------------------------------------------------------------------
+  23:59:54.000 INFO health       fallback not needed; primary succeeded
+  23:59:56.000 INFO daemon       SOCKS5 production path verified[?7l
+[K> 23:59:58.000 ERROR core         upstream error: 界界界 repeated long message that must wrap safely without[?7h[14;109H[15;35Hsplitting graphemes[13B-----------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  / search  f source  l level  space pause  end follow  enter inspect  1... CONNECTED · v0.1.0-fixtur[?7le[?7h[18A  
-23:59:56.000 INFO daemon       SOCKS5 production path verified[?7l
-[K> 23:59:58.000 ERROR core         upstream error: 界界界 repeated long message that must wrap safely without[?7h[14;109H[15;35Hsplitting graphemes[?7lM[K> 23:59:58.000 ERROR core         upstream error: 界界界 repeated long message that must wrap safely without[?7h[14;109H[>4m[<1u[16B[?1049l[?25h[?2004l[c
+? help  q quit UI  / search  f source  l level  space pause  end follow  enter inspect  1... CONNECTED · v0.1.0-fixtur[?7le[?7h[?7l[16A[K> 23:59:58.000 ERROR core         upstream error: 界界界 repeated long message that must wrap safely without[?7h[14;109H[>4m[<1u[16B[?1049l[?25h[?2004l[c

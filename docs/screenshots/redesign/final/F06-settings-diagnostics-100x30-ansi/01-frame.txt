@@ -12,15 +12,15 @@ Settings  General                                                               
 │   Subscriptions      │ │ App version             v0.1.0-fixture                                │
 │   Logging            │ │ Config path             /home/user/.config/kurcl/config.yaml          │
 │   Diagnostics        │ │ Last error              core is not running                           │
-│   Raw config         │ │ App version             Not reported                                  │
-│                      │ │ Config path             the configuration file                        │
-│                      │ │                                                                       │
+│   Raw config         │ │                                                                       │
 │                      │ │ Configuration                                                         │
 │                      │ │ Config projection       Not loaded yet                                │
 │                      │ │ Auto connect (configured)                                             │
 │                      │ │ Not reported by daemon                                                │
-│                      │ │                         4                                             │
-│                      │ │ Pool                    4                                             │
+│                      │ │                                                                       │
+│                      │ │ Pool                                                                  │
+│                      │ │ Imported                4                                             │
+│                      │ │ Eligible                4                                             │
 │                      │ │ Loaded                  4                                             │
 │                      │ │ Tested                  4                                             │
 │                      │ │ Read-only · L reload · C restart                                      │

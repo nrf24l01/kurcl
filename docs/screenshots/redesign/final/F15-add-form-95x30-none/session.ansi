@@ -27,10 +27,7 @@
 +-------------------------------------------------------------------------------------------+
 -----------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-esc back/cancel  ? help                                              CONNECTED · v0.1.0-fixtur[?7le[?7h[8;14H  
-  > Personal                                                        [10;14H┃ 
-┃ 
-┃ > https://provider.example/subscription                           [H[2JKURCL  TEST FIXTURE                                                   RPC * online   PROXY * ok
+esc back/cancel  ? help                                              CONNECTED · v0.1.0-fixtur[?7le[?7h[H[2JKURCL  TEST FIXTURE                                                   RPC * online   PROXY * ok
 1 Over  2 Nodes  [ 3 Subs ]  4 Logs  5 Set
 -----------------------------------------------------------------------------------------------
 > Subscriptions (2)  2 sources · 18 unique nodes            a Add   r Refresh   R Refresh all

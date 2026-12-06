@@ -4,12 +4,12 @@
 > Logs  Source [All]   Level [INFO+]   FOLLOW                                                             128 retained
 Search: / filter messages
   23:59:44.000 INFO daemon       daemon started
-> 23:59:46.000 INFO health       initial probe completed: 12 healthy / 18 nodes[31B------------------------------------------------------------------------------------------------------------------------
-Connected · automatic failover enabled
-? help  q quit UI  / search  f source  l level  space pause  end follow  enter inspect  1–... CONNECTED · v0.1.0-fixtur[?7le[?7h[7;1H  
-23:59:48.000 INFO selector     selected Finland 3 · main
+  23:59:46.000 INFO health       initial probe completed: 12 healthy / 18 nodes
+  23:59:48.000 INFO selector     selected Finland 3 · main
   23:59:50.000 WARN daemon       node compatibility check rejected 1 node
   23:59:52.000 INFO subscription refreshed Personal
   23:59:54.000 INFO core         listener started on 127.0.0.1:1080
   23:59:56.000 INFO health       fallback not needed; primary succeeded
-> 23:59:58.000 INFO daemon       SOCKS5 production path verified[>4m[<1u[27B[?1049l[?25h[?2004l[c
+> 23:59:58.000 INFO daemon       SOCKS5 production path verified[25B------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  / search  f source  l level  space pause  end follow  enter inspect  1–... CONNECTED · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

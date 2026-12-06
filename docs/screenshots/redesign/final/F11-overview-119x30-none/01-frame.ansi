@@ -12,20 +12,19 @@
 +------------------------------------------------------------------------+ +----------------------------------------+
 +------------------------------------------------------------------------+ +----------------------------------------+
 | Live traffic                                                           | | Active node checks                     |
-| Measuring traffic… (first sample)                                      | | VPN connect                PASS  24 ms |
-|                                                                        | | Fallback                    NOT NEEDED |
-| Session v 0 B   ^ 0 B                                                  | | Ping (median)              PASS  24 ms |
+| v 23.4 KiB/s    ^ 1.2 KiB/s                                            | | VPN connect                PASS  24 ms |
+|                                                                      @ | | Fallback                    NOT NEEDED |
+| Session v 23.4 KiB   ^ 1.2 KiB                                         | | Ping (median)              PASS  24 ms |
 |                                                                        | | Checked 3s ago                         |
 +------------------------------------------------------------------------+ +----------------------------------------+
 +-------------------------------------------------------------------------------------------------------------------+
 | Recent activity                                                                                                   |
 | 00:00:00 INFO proxy core ready                                                                                    |
-|                                                                                                                   |
+| 00:00:00 INFO initial probe completed: 12 healthy / 18 nodes                                                      |
 |                                                                                                                   |
 +-------------------------------------------------------------------------------------------------------------------+
 
 
 -----------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs          CONNECTED · v0.1.0-fixtur[?7le[?7h[15;3Hv 26.4 KiB/s    ^ 1.4 KiB/s      [16;67H#%% +@[17;13H128.9 KiB   ^ 7.0 KiB[23;3H00:00:00 INFO initial probe completed: 12 healthy / 18 nodes
-| 00:00:00 INFO selected Finland 3 · main (24 ms)[15;6H2.5 KiB/s    ^ 1.2[16;63H#%% +@ =##[17;14H83.6 KiB   ^ 10.2 KiB  (counter reset)
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs          CONNECTED · v0.1.0-fixtur[?7le[?7h[15;6H6.4 KiB/s    ^ 1.4[16;67H#%% +[17;13H128.9 KiB   ^ 7.0 KiB[24;3H00:00:00 INFO selected Finland 3 · main (24 ms)[15;6H2.5 KiB/s    ^ 1.2[16;63H#%% +@ =##[17;14H83.6 KiB   ^ 10.2 KiB  (counter reset)

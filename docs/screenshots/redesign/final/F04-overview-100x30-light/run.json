@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "$TMP/opencode/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "captures": [
     "F04-overview-100x30-light/01-frame"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -22,24 +23,26 @@
       "docs/redesign/reviews/acceptance-closure-review.md",
       "docs/redesign/reviews/api-review.md",
       "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
       "docs/redesign/reviews/hysteria-review.md",
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/opencode/c4-final/kurcl-fixture-c4"
+    "$TMP/opencode/c4-corrected/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "ae6df30f26d0e241a8473fceb177e295dcc69ace6f88657bd2e423a5fadd1232"
+      "6da9256b6b618e0db6197d779202f7b1c8c97bd8b6d9faaa03b6f51cc5c57e0d"
     ],
     "quiet_ms": 300,
-    "sha256": "e6cec24cfcc7eccef187268e4e8693304f6d994e88fecc65bc3b1dc51434caa3",
+    "sha256": "4665b3c1101fc11af603ee4528dc4cd51f28168c4a5cad76c9bbb70f23075a88",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -147,9 +150,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 6073,
+    "bytes": 6091,
     "path": "F04-overview-100x30-light/session.ansi",
-    "sha256": "8b022dab6c8d6a5d83a109360be6bfc8a54391e336389b00a21c312453680114"
+    "sha256": "dd4c91b0cb498f8c34d0935e769b46446e2dbca7e5784a9473678c3c95d31710"
   },
   "started_at": null,
   "status": "pass",

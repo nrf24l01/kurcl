@@ -13,7 +13,7 @@ Overview                                                                        
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ Live traffic                                                           │ │ Active node checks                      │
-│ Traffic metrics not supported by this core                             │ │ No check results for the active node ye │
+│ Traffic unavailable — mihomo.VersionCheck: unavailable: mihomo -v fail │ │ No check results for the active node ye │
 │                                                                        │ │ Press 2 to inspect the pool and run a t │
 │                                                                        │ │                                         │
 │                                                                        │ │                                         │

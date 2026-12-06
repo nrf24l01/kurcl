@@ -1,11 +1,11 @@
 {
   "build_record": {
-    "binary_sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c",
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "binary_sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "method": "git-archive",
     "path": "revision.json",
     "source_worktree_used": false,
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421"
+    "tree": "812dae584163768eba7070b5c6beac759e65605f"
   },
   "counts": {
     "captures": 1460,
@@ -174,20 +174,20 @@
   },
   "run_provenance": {
     "binary_sha256": [
-      "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+      "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
     ],
     "consistent": true,
     "fixture_runs": 1442,
     "heads": [
-      "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4"
+      "306019341a8a2cb276b1adf026f8d792402ff8b8"
     ],
     "missing_provenance": [],
     "real_daemon_binary_sha256": [
-      "2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b"
+      "605be152169539533436b578c952d30a158fa320cb51e768b9bf2d3cb9206bd6"
     ],
     "real_daemon_runs": 3,
     "trees": [
-      "9ce24685ac90c646b7bc8379cb92843772a90421"
+      "812dae584163768eba7070b5c6beac759e65605f"
     ]
   },
   "schema": "tui-capture/final-index/v1",

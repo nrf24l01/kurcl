@@ -1,7 +1,7 @@
 {
   "binary": {
-    "path": "/tmp/opencode/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "/tmp/opencode/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "build_command": [
     "go",
@@ -9,12 +9,12 @@
     "-trimpath",
     "-buildvcs=false",
     "-o",
-    "/tmp/opencode/c4-final/kurcl-fixture-c4",
+    "/tmp/opencode/c4-corrected/kurcl-fixture-c4",
     "./internal/tui/cmd/fixture"
   ],
   "build_isolation": {
-    "archive_bytes": 47544320,
-    "archive_sha256": "eec11fa470232a07e2522eef7e7d746e5751021a0abef1782a4a3c2f8ae59545",
+    "archive_bytes": 84049920,
+    "archive_sha256": "d6a5f54c5fa2d251d72cae147fa81b96df3d54156e5d1a16e3ab5fccc4c69b3d",
     "build_cwd": "private git-archive export",
     "cleanup": "private TemporaryDirectory removed",
     "go_env": {
@@ -25,17 +25,17 @@
       "GOWORK": "off",
       "SOURCE_DATE_EPOCH": "0"
     },
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
-    "members": 3045,
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
+    "members": 8202,
     "method": "git-archive",
     "source_worktree_used": false,
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "version_cwd": "private git-archive export"
   },
-  "built_at": "2026-12-06T20:26:15Z",
+  "built_at": "2026-12-06T21:20:10Z",
   "clean_source": true,
   "go_version": "go version go1.27.4-X:nodwarf5 linux/amd64",
-  "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+  "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
   "schema": "tui-capture/build-revision/v1",
   "source_date_epoch": "0",
   "status": "pass",
@@ -43,21 +43,8 @@
     "docs/redesign/progress.md"
   ],
   "tracked_dirty_source": [],
-  "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
-  "untracked_generated": [
-    "scripts/tui_capture/__pycache__/__init__.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/cli.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/fixture_contract.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/fonts.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/manifest.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/palette.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/pty_session.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/render.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/revision.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/sanitize.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/script.cpython-314.pyc",
-    "scripts/tui_capture/__pycache__/terminal.cpython-314.pyc"
-  ],
+  "tree": "812dae584163768eba7070b5c6beac759e65605f",
+  "untracked_generated": [],
   "untracked_other": [],
   "untracked_source": [],
   "untracked_user": [
@@ -65,6 +52,7 @@
     "docs/redesign/reviews/acceptance-closure-review.md",
     "docs/redesign/reviews/api-review.md",
     "docs/redesign/reviews/foundation-review.md",
+    "docs/redesign/reviews/health-clock-test-review.md",
     "docs/redesign/reviews/hysteria-review.md",
     "docs/redesign/reviews/logs-settings-review.md",
     "docs/redesign/reviews/root-review.md",

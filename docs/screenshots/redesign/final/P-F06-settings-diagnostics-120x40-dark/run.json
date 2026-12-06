@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "$TMP/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "captures": [
     "P-F06-settings-diagnostics-120x40-dark/01-diagnostics"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -27,20 +28,21 @@
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/opencode/c4-final/kurcl-fixture-c4"
+    "$TMP/c4-corrected/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "6498fb383d843249cfa6edb3306f254d7482955e1bdd76ba47376de223a51d89"
+      "6a08daf29f75e79bb5adb32ce2a760f3cd87fc576f861ceed7fae7b297108bc6"
     ],
     "quiet_ms": 300,
-    "sha256": "3f41a9e969c374528d9014e92a5039a373a081a2c0fb1e3106a9312c0811a9d9",
+    "sha256": "db8f38d40308e08398cf970118024fb76b95c3641f8e148cb956004b8bc450bc",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -149,9 +151,9 @@
     "source": "$HOME/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json"
   },
   "session_ansi": {
-    "bytes": 11513,
+    "bytes": 11002,
     "path": "P-F06-settings-diagnostics-120x40-dark/session.ansi",
-    "sha256": "535606fea58e5a1211ad00d67a9a55d06b37a3325bb018f1b29ad4d09465a411"
+    "sha256": "9620d9f94dcb0aa4db9fe44d47db099091fedce75dcb431831ec5c504b604b77"
   },
   "started_at": null,
   "status": "pass",

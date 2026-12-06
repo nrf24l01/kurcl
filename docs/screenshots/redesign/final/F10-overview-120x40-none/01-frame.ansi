@@ -21,12 +21,14 @@
 +------------------------------------------------------------------------+ +-----------------------------------------+
 +--------------------------------------------------------------------------------------------------------------------+
 | Recent activity                                                                                                    |
-| 00:00:00 INFO proxy core ready                                                                                     |
-| 00:00:00 INFO selection verified                                                                                   |
+| No meaningful state changes yet.                                                                                   |
+|                                                                                                                    |
 |                                                                                                                    |
 |                                                                                                                    |
 |                                                                                                                    |
 |                                                                                                                    |
 +--------------------------------------------------------------------------------------------------------------------+[8B------------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs           CONNECTED · v0.1.0-fixtur[?7le[?7h[16;3Hv 0 B/s    ^ 0 B/s               [17;69H%@% [18;13H73.2 KiB   ^ 3.9 KiB[26;3H00:00:00 INFO SOCKS5 path verified[16;5H22.5 KiB/s    ^ 1.2 KiB/s[17;63H#%% +@ =##[18;13H183.6 KiB   ^ 10.2 KiB  (counter reset)
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs           CONNECTED · v0.1.0-fixtur[?7le[?7h[16;3Hv 0 B/s    ^ 0 B/s               [17;69H%@% [18;13H73.2 KiB   ^ 3.9 KiB[24;3H00:00:00 INFO proxy core ready  
+| 00:00:00 INFO selection verified
+| 00:00:00 INFO SOCKS5 path verified[16;5H22.5 KiB/s    ^ 1.2 KiB/s[17;63H#%% +@ =##[18;13H183.6 KiB   ^ 10.2 KiB  (counter reset)

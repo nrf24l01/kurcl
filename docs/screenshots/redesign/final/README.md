@@ -1,4 +1,4 @@
-# FINAL VISUAL MATRIX — C4 regeneration (development fixture + real daemon)
+# FINAL VISUAL MATRIX — C4 recapture on `3060193` (development fixture + real daemon)
 
 **Verdict: `PASS`** for the automated capture contract: **868/868 required
 cells**, **1364/1364** matrix cells (required + boundary), **78/78**
@@ -10,8 +10,10 @@ This is **not** human visual acceptance. Passing cell bounds, provenance and
 metadata is not the same as a person approving the rendered images. The parent
 must open the PNGs listed in §4 before sign-off.
 
-The previous 507-capture artifacts were removed and replaced by this single C4
-run; no old frame is cropped, relabelled or reused.
+This recapture replaces the previous `c8cf4128` matrix with a single run built
+from the corrected source `306019341a8a2cb276b1adf026f8d792402ff8b8`, which fixes
+the C7 real-daemon traffic-capability truthfulness. No old frame is cropped,
+relabelled or reused, and no mixed-revision manifest is published.
 
 ## 1. Provenance
 
@@ -19,12 +21,12 @@ See `PROVENANCE.json`, `index.json` and `revision.json`. Summary:
 
 | Item | Value |
 |---|---|
-| Source HEAD | `c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4` |
-| Tracked tree | `9ce24685ac90c646b7bc8379cb92843772a90421` |
-| Fixture binary | `/tmp/opencode/c4-final/kurcl-fixture-c4` |
-| Fixture binary SHA-256 | `2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c` |
+| Source HEAD | `306019341a8a2cb276b1adf026f8d792402ff8b8` |
+| Tracked tree | `812dae584163768eba7070b5c6beac759e65605f` |
+| Fixture binary | `/tmp/opencode/c4-corrected/kurcl-fixture-c4` |
+| Fixture binary SHA-256 | `f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80` |
 | Fixture build | `go build -trimpath -buildvcs=false -o <path> ./internal/tui/cmd/fixture` |
-| Build isolation | `git-archive`, archive SHA-256 `eec11fa470232a07e2522eef7e7d746e5751021a0abef1782a4a3c2f8ae59545`, 3045 members, `source_worktree_used=false` |
+| Build isolation | `git-archive`, archive SHA-256 `d6a5f54c5fa2d251d72cae147fa81b96df3d54156e5d1a16e3ab5fccc4c69b3d`, 8202 members, `source_worktree_used=false` |
 | Build env | `GOWORK=off`, `GOENV=off`, `GO111MODULE=on`, `CGO_ENABLED=0`, `SOURCE_DATE_EPOCH=0`, `GOFLAGS=-mod=readonly` |
 | Worktree at build | `tracked_dirty_source=[]`, `untracked_source=[]`; allowed `tracked_dirty_other=[docs/redesign/progress.md]`, `untracked_user=[TUI_SPEC.md, docs/redesign/reviews/**, fixture]` |
 | Smoke | 31/31 frozen scenario/screen pairs at 80×24 |
@@ -32,22 +34,25 @@ See `PROVENANCE.json`, `index.json` and `revision.json`. Summary:
 | Concurrency | 3 bounded workers for fixture captures and PNG plan, 1 for the real daemon |
 
 The fixture binary was built once, before any capture, from a private
-`git archive` export of `c8cf4128…`; the live worktree was never the build cwd.
+`git archive` export of `3060193`; the live worktree was never the build cwd.
 Every fixture run in `manifest.json` records the same HEAD, tree and binary
 SHA-256, cross-checked by `aggregate_final.py --build-record revision.json`.
 
 ### Real-daemon build (truthful, separate from the fixture archive)
 
 `run_real_daemon.py` builds the **actual** `kurcld` and `kurctctl` from the live
-clean worktree (`GOWORK=off`, `GOENV=off`, `GOFLAGS=-mod=readonly`,
+clean `3060193` worktree (`GOWORK=off`, `GOENV=off`, `GOFLAGS=-mod=readonly`,
 `CGO_ENABLED` default), not from the fixture archive. The archive isolation
 statement applies only to the fixture binary. The worktree compiled here is the
-same committed source `c8cf4128…` (tree `9ce24685…`); there were no ignored or
+same committed source `3060193` (tree `812dae58…`); there were no ignored or
 untracked `*.go` files and no `go.work`, verified with `git status --ignored`
 and `git status --porcelain` before the run. Binaries:
 
-- `kurcld` SHA-256 `e1e1b114d0a3c7d723f3a4ab970abc27c003882ee6e04c49dbecf42292eaffd7`
-- `kurctctl` SHA-256 `2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b`
+- `kurcld` SHA-256 `4a98306c70b4c35d15e56dbc6e9a8d4541510c1bae29e6e067d31845d3de7571`
+- `kurctctl` SHA-256 `605be152169539533436b578c952d30a158fa320cb51e768b9bf2d3cb9206bd6`
+
+The real-daemon runs record `code_revision.head=3060193…`, `tree=812dae58…`
+and the `kurctctl` binary hash above.
 
 ## 2. Exact matrix counts
 
@@ -97,14 +102,14 @@ P-F01-overview-{60x18,72x24,80x24,100x30,120x40,150x70,40x12}-dark/01-frame.png
 P-F01-nodes-{...same 7...}-dark/01-frame.png
 P-F01-subscriptions-{...same 7...}-dark/01-frame.png
 P-F06-logs-{...same 7...}-dark/01-frame.png
-P-F07-settings-diagnostics-{...same 7...}-dark/01-*.png
+P-F07-settings-diagnostics-{...same 7...}-dark/01-diagnostics.png
 ```
 
 Variants, themes and transitions:
 
 ```text
 P-F05-overview-{7 sizes}-dark/01-frame.png
-P-F06-settings-diagnostics-{7 sizes}-dark/01-*.png
+P-F06-settings-diagnostics-{7 sizes}-dark/01-diagnostics.png
 P-F11-nodes-{7 sizes}-dark/01-frame.png
 P-F15-add-form-{7 sizes incl 40x12}-dark/01-add-form.png      # tiny-banner guard
 P-F01-overview-120x40-{light,ansi,none}/01-frame.png
@@ -117,9 +122,9 @@ P-F14-nodes-transition-{72x24,120x40,150x70}-dark/0{1,2}-{before,after}.png
 Real daemon (actual `kurcld`/`kurctctl`, no fixture banner):
 
 ```text
-D-REAL-overview-120x40/01-*.png
-D-REAL-logs-120x40/01-*.png
-D-REAL-settings-diagnostics-120x40/01-*.png
+D-REAL-overview-120x40/01-frame.png
+D-REAL-logs-120x40/01-logs.png
+D-REAL-settings-diagnostics-120x40/01-settings.png
 ```
 
 Each PNG has sibling `.txt` (plain grid) and `.ansi` (terminal transcript);
@@ -127,6 +132,13 @@ rich groups also carry `.svg` and `.cells.json` as listed in `manifest.json`.
 
 ## 5. Semantic evidence (metadata-level; images still need human review)
 
+- **Real-daemon traffic (C7 fix, this recapture's reason)** — Overview now shows
+  `Traffic unavailable — mihomo.VersionCheck: unavailable: mihomo -v fail…`
+  (the reason is truncated by the panel width), and the forbidden string
+  `Traffic metrics not supported by this core` is **absent**. Diagnostics, from
+  the same process, shows `traffic  SUPPORTED  UNKNOWN  VERSION_DETECTION_FAILED`.
+  The missing-core case is therefore reported as supported-but-unknown/
+  unavailable, not as an unsupported stream.
 - **F10 reconnect** — one PTY child, two `SIGUSR1` advances, phases
   `initial → offline → recovered`. Overview: `CONNECTED` → `DAEMON UNREACHABLE`
   (last known snapshot preserved) → `CONNECTED`. Logs: no `RPC reconnecting` →
@@ -145,9 +157,13 @@ rich groups also carry `.svg` and `.cells.json` as listed in `manifest.json`.
   malicious OSC/CSI node name render; the control payload is neutralised to
   `Evil node`.
 
+The fixture matrix is deterministic fake data (separate label, `TEST FIXTURE`
+banner); no real-daemon state is injected into it. The fixture F13 traffic
+branch is unchanged by C7 (no fixture uses `SUPPORTED/UNKNOWN`).
+
 ## 6. Real daemon capture
 
-Actual `kurcld` + `kurctctl` from the clean `c8cf4128…` worktree, private `0700`
+Actual `kurcld` + `kurctctl` from the clean `3060193` worktree, private `0700`
 XDG paths, socket `0600`, loopback port **18081**, configured core binary
 `/opt/kurcl/bin/mihomo` deliberately missing, no subscriptions, no credentials,
 no systemd, no network.
@@ -157,8 +173,9 @@ Observed from `status --json` and the frames:
 - state `DAEMON_STATE_IDLE`, desired `DESIRED_CONNECTIVITY_DISCONNECTED`
 - core `mihomo` / `CORE_LIFECYCLE_STATE_STOPPED`, version detection failed
 - SOCKS5 configured `127.0.0.1:18081`, listener stopped, 0 nodes
-- Overview shows `FIRST RUN`; Logs shows a real daemon log line; Diagnostics
-  leads with `Runtime` and reports `VERSION_DETECTION_FAILED`
+- Overview shows `FIRST RUN` and `Traffic unavailable — mihomo.VersionCheck: …`
+- Logs shows a real daemon log line; Diagnostics leads with `Runtime` and shows
+  `VERSION_DETECTION_FAILED` with `traffic SUPPORTED UNKNOWN`
 - concurrent `kurctctl status --json` on the same socket while the TUI was open
 - `q` exited the TUI; the daemon PID stayed alive; `SIGTERM` exited 0 and
   removed the socket
@@ -174,35 +191,35 @@ TOOL=/tmp/opencode/tui-capture-venv/bin/python
 export TMPDIR=/tmp/opencode/k PYTHONDONTWRITEBYTECODE=1
 
 $TOOL tests/visual/scripts/build_fixture_revision.py \
-  --repo . --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
-  --out /tmp/opencode/c4-final/record --tmp-root /tmp/opencode
+  --repo . --binary /tmp/opencode/c4-corrected/kurcl-fixture-c4 \
+  --out /tmp/opencode/c4-corrected/record --tmp-root /tmp/opencode
 
-$TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/c4-final/smoke \
-  --size 80x24 -- /tmp/opencode/c4-final/kurcl-fixture-c4
+$TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/c4-corrected/smoke \
+  --size 80x24 -- /tmp/opencode/c4-corrected/kurcl-fixture-c4
 
-$TOOL scripts/tui-capture matrix --out /tmp/opencode/c4-final/out --boundary \
+$TOOL scripts/tui-capture matrix --out /tmp/opencode/c4-corrected/out --boundary \
   --themes dark,light,ansi,none --jobs 3 --cell-formats text,ansi \
-  --png-formats text --evidence fixture -- /tmp/opencode/c4-final/kurcl-fixture-c4
+  --png-formats text --evidence fixture -- /tmp/opencode/c4-corrected/kurcl-fixture-c4
 
 $TOOL tests/visual/scripts/run_final_pngs.py \
-  --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
-  --out /tmp/opencode/c4-final/out --jobs 3
+  --binary /tmp/opencode/c4-corrected/kurcl-fixture-c4 \
+  --out /tmp/opencode/c4-corrected/out --jobs 3
 
 GOWORK=off GOENV=off $TOOL tests/visual/scripts/run_real_daemon.py \
-  --out /tmp/opencode/c4-final/out --base /tmp/opencode/c4-final/daemon
+  --out /tmp/opencode/c4-corrected/out --base /tmp/opencode/c4-corrected/daemon
 
-$TOOL tests/visual/scripts/aggregate_final.py --out /tmp/opencode/c4-final/out \
-  --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
-  --build-record /tmp/opencode/c4-final/record/revision.json
+$TOOL tests/visual/scripts/aggregate_final.py --out /tmp/opencode/c4-corrected/out \
+  --binary /tmp/opencode/c4-corrected/kurcl-fixture-c4 \
+  --build-record /tmp/opencode/c4-corrected/record/revision.json
 
 $TOOL scripts/tui-capture validate \
-  --manifest /tmp/opencode/c4-final/out/manifest.json --check-files
+  --manifest /tmp/opencode/c4-corrected/out/manifest.json --check-files
 ```
 
 ## 8. Artifact budget
 
-The intermediate `.runs/` directory (48 MB of per-capture manifests) is **not**
-committed; the aggregated `manifest.json` (11 MB) and `index.json` are the
-machine index. Total published artifact payload is about 66 MB. PNG/SVG are
-limited to the representative and transition set to avoid duplicating large
-assets for all 1364 text cells.
+The intermediate `.runs/` directory (per-capture manifests) is **not**
+committed; the aggregated `manifest.json` and `index.json` are the machine
+index. Total published artifact payload is about 67 MB. PNG/SVG are limited to
+the representative and transition set to avoid duplicating large assets for all
+1364 text cells.

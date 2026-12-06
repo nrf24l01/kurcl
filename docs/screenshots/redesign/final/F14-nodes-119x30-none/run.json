@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "$TMP/opencode/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "captures": [
     "F14-nodes-119x30-none/01-frame"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -27,20 +28,21 @@
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/c4-final/kurcl-fixture-c4"
+    "$TMP/opencode/c4-corrected/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "cb45c652e75967996109085a7d91c7c90c24a36c4683d6896ce16c7b944f085f"
+      "4d1e5a180e7d8e8eebfb322edda8373ba0fa4a5137a6cff3d5582a505812ae7e"
     ],
     "quiet_ms": 300,
-    "sha256": "5b6f23a76e9180e76ccc9586a0c307153197a4d5566b0104204c26f5ff7b6c0c",
+    "sha256": "3a0c1524f990ee69b952d085b5e14b55f7011e0f8b69672faa43bb15b4032be5",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -147,9 +149,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 3522,
+    "bytes": 3814,
     "path": "F14-nodes-119x30-none/session.ansi",
-    "sha256": "12b88348771a86062b2598a9d2c3b8c4b2c85042f28237fb244e5684c47fefad"
+    "sha256": "0d599f3671db395da71294cae7f689ca32dce2a506f26fa82c828a66b2dc4e76"
   },
   "started_at": null,
   "status": "pass",

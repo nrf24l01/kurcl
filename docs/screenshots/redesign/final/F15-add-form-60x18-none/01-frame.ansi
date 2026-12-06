@@ -15,7 +15,11 @@ a | ┃ > Personal                                         |
   |  [ Cancel ]   [ Add subscription ]                   |
   +------------------------------------------------------+
 ------------------------------------------------------------
-esc back/cancel  ? help           CONNECTED · v0.1.0-fixtur[?7le[?7h[H[2JKURCL  TEST FIXTURE                RPC * online   PROXY * ok
+esc back/cancel  ? help           CONNECTED · v0.1.0-fixtur[?7le[?7h[9;13r[13;1H
+
+[1;18r[5;7HSource URL             [6;7HFull URL; credentials stay private and are never[7;5H┃ shown.    [8;5H┃ > https://provider.example/subscription         [11;7H> Direct
+  |     Through active proxy                             |
+  |                                                      |[H[2JKURCL  TEST FIXTURE                RPC * online   PROXY * ok
 1 Over  2 Nodes  [ 3 Subs ]  4 Logs  5 Set
 --+------------------------------------------------------+--
 Su| > Add subscription                                   |

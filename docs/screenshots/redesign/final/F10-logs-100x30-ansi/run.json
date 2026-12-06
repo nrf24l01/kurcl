@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "$TMP/opencode/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "captures": [
     "F10-logs-100x30-ansi/01-frame"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -27,20 +28,21 @@
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/opencode/c4-final/kurcl-fixture-c4"
+    "$TMP/opencode/c4-corrected/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "d334ebbbb4868908c8cce68ed0fe7f3cdd422020fc24bbd64e456c599441a61a"
+      "1539e3fa3a5d1a743cfb0e720de6a4ff705d3eb705a70b773fa0cc103778a514"
     ],
     "quiet_ms": 300,
-    "sha256": "6770ec379f23e892688e707abeba5d8fea978ca5c9a77913c2e77f7a4224e233",
+    "sha256": "96d0a2746bc5ddeb2c154ee16bce61150b1aa2a79229697930c47dd1d6fc7b68",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -147,9 +149,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 2497,
+    "bytes": 2512,
     "path": "F10-logs-100x30-ansi/session.ansi",
-    "sha256": "47c593d576f2d4d6edb9bfbc3636037dcdae951abc18a4372f7756e59625076d"
+    "sha256": "8f11abfe9b7c8b31a315bc839bd3f3ebc2522f6b274a8edad67afcb206ce4a73"
   },
   "started_at": null,
   "status": "pass",

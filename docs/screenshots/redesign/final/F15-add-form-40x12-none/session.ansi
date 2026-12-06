@@ -5,13 +5,11 @@
 | ┃ > Personal                         |
 |   Source URL                         |
 |   Full URL; credentials stay private |
-|   > https://provider.example/subscri |
+|   and are never shown.               |
 |                                      |
 | Esc cancel · Ctrl+R reveal/hide U... |
 |  [ Cancel ]   [ Add subscription ]   |
-+--------------------------------------[?7l+[?7h[4;5HSource URL             [5;5HFull URL; credentials stay private
-| ┃ and are never shown.
-| ┃ > https://provider.example/subscri[8;5HFetch mode                        [H[2JTEST FIXTURE
++--------------------------------------[?7l+[?7h[H[2JTEST FIXTURE
 +--------------------------------------+
 | > Add subscription                   |
 | ┃ Source URL                         |

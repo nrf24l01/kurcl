@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
-    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    "path": "$TMP/c4-corrected/kurcl-fixture-c4",
+    "sha256": "f73247875ef4bef2aae205be113f531e4ee1f5d246c866abe5c7f6feb540de80"
   },
   "captures": [
     "F11-logs-150x70-ansi/01-frame"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -27,11 +28,12 @@
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/opencode/c4-final/kurcl-fixture-c4"
+    "$TMP/c4-corrected/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
@@ -148,9 +150,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 3396,
+    "bytes": 3611,
     "path": "F11-logs-150x70-ansi/session.ansi",
-    "sha256": "46691b0f47b9bc9f1bc12e1e34f7fc1e91252fcb38176f31378dcc5a7a4635e9"
+    "sha256": "3e1561b28a2e4fdd5c77d1620e44229d36c4eb4ac00f6e1526868f39c58fdc8c"
   },
   "started_at": null,
   "status": "pass",

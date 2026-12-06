@@ -2,29 +2,32 @@
 1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
 ------------------------------------------------------------------------------------------------------------------------
 Nodes (18)  Filter: all · Sort: latency ↑ · / Search
-+------------------------------------------------------------------------------+ +-----------------------------------+
-| > Node pool                                                                  | | Node details · Finland 3 · alt    |
-|    NAME                         PROTOCOL     STATE      PING    AGE SOURCE   | | Finland 3 · alt                   |
-| >  Finland 3 · alt              VLESS/XHTTP  HEALTHY   31 ms 3s ago Personal | | HEALTHY                           |
-|    Netherlands 1                HY2/QUIC     HEALTHY   41 ms 3s ago Personal | |                                   |
-|    Sweden 3                     VLESS/XHTTP  HEALTHY   68 ms 3s ago Backup   | | Stable ID   n-fi-3-alt            |
-|    Germany 1                    HY2/QUIC     DEGRADED  88 ms 3s ago Backup   | | Issuer      Personal              |
-|    Denmark 1                    VLESS/XHTTP  HEALTHY   90 ms 3s ago Personal | | Endpoint    198.51.100.11:443     |
-|    Norway 2                     HY2/QUIC     HEALTHY  103 ms 3s ago Backup   | | Protocol    VLESS/XHTTP           |
-|    France 3                     VMESS/WS     HEALTHY  116 ms 3s ago Personal | | Security    TLS                   |
-|    Spain 4                      VLESS/XHTTP  HEALTHY  129 ms 3s ago Backup   | | Admin       enabled               |
-|    Italy 5                      HY2/QUIC     HEALTHY  142 ms 3s ago Personal | | Eligibility ELIGIBLE              |
-|    Japan 6                      VMESS/WS     HEALTHY  155 ms 3s ago Backup   | | Load state  LOADED                |
-|    Canada 7                     VLESS/XHTTP  HEALTHY  168 ms 3s ago Personal | | Compat      SUPPORTED             |
-|    Brazil 8                     HY2/QUIC     HEALTHY  181 ms 3s ago Backup   | | Health      HEALTHY               |
-|    India 9                      VMESS/WS     HEALTHY  194 ms 3s ago Personal | | Latency     31 ms                 |
-|    Australia 10                 VLESS/XHTTP  HEALTHY  207 ms 3s ago Backup   | | Checked     3s ago                |
-|    Austria 2                    TROJAN/TCP   FAILED        — 3s ago Backup   | |                                   |
-|  * Finland 3 · main             VLESS/XHTTP  FAILED        — 3s ago Personal | | Checks                            |
-|    Poland 1                     VLESS/XHTTP  INCOMPAT      —      — Backup   | | VPN connect  PASS  31 ms  3s ago  |
-|    Switzerland 2                SS/TCP       DISABLED      —      — Backup   | |   expected HTTP 204               |
-| 18 matching / 18 total                                                       | | Fallback  NOT NEEDED  3s ago      |
-+------------------------------------------------------------------------------+ +-----------------------------------+
++------------------------------------------------------------------------------+ Node details
+| > Node pool                                                                  |
+|    NAME                         PROTOCOL     STATE      PING    AGE SOURCE   | This node's detail is loading. Select
+| >  Finland 3 · alt              VLESS/XHTTP  HEALTHY   31 ms 3s ago Personal | a node to inspect its redacted
+|    Netherlands 1                HY2/QUIC     HEALTHY   41 ms 3s ago Personal | connection details, eligibility and
+|    Sweden 3                     VLESS/XHTTP  HEALTHY   68 ms 3s ago Backup   | check results.
+|    Germany 1                    HY2/QUIC     DEGRADED  88 ms 3s ago Backup   |
+|    Denmark 1                    VLESS/XHTTP  HEALTHY   90 ms 3s ago Personal |
+|    Norway 2                     HY2/QUIC     HEALTHY  103 ms 3s ago Backup   |
+|    France 3                     VMESS/WS     HEALTHY  116 ms 3s ago Personal |
+|    Spain 4                      VLESS/XHTTP  HEALTHY  129 ms 3s ago Backup   |
+|    Italy 5                      HY2/QUIC     HEALTHY  142 ms 3s ago Personal |
+|    Japan 6                      VMESS/WS     HEALTHY  155 ms 3s ago Backup   |
+|    Canada 7                     VLESS/XHTTP  HEALTHY  168 ms 3s ago Personal |
+|    Brazil 8                     HY2/QUIC     HEALTHY  181 ms 3s ago Backup   |
+|    India 9                      VMESS/WS     HEALTHY  194 ms 3s ago Personal |
+|    Australia 10                 VLESS/XHTTP  HEALTHY  207 ms 3s ago Backup   |
+|    Austria 2                    TROJAN/TCP   FAILED        — 3s ago Backup   |
+|  * Finland 3 · main             VLESS/XHTTP  FAILED        — 3s ago Personal |
+|    Poland 1                     VLESS/XHTTP  INCOMPAT      —      — Backup   |
+|    Switzerland 2                SS/TCP       DISABLED      —      — Backup   |
+| 18 matching / 18 total                                                       |
++------------------------------------------------------------------------------+
 ------------------------------------------------------------------------------------------------------------------------
 Failover in progress — sticky lowest latency
-? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o ... FAILOVER · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c
+? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o ... FAILOVER · v0.1.0-fixtur[?7le[?7h[5;82H+-----------------------------------+[6;82H| Node details · Finland 3 · alt    |[7;82H| Finland 3 · alt                   |[8;82H| HEALTHY                           |[9;82H|                                   |[10;82H| Stable ID   n-fi-3-alt            |[11;82H| Issuer      Personal              |[12;82H| Endpoint    198.51.100.11:443     |[13;82H| Protocol    VLESS/XHTTP           |[14;82H| Security    TLS                   |[15;82H| Admin       enabled               |[16;82H| Eligibility ELIGIBLE              |[17;82H| Load state  LOADED                |[18;82H| Compat      SUPPORTED             |[19;82H| Health      HEALTHY               |[20;82H| Latency     31 ms                 |[21;82H| Checked     3s ago                |[22;82H|                                   |[23;82H| Checks                            |[24;82H| VPN connect  PASS  31 ms  3s ago  |[25;82H|   expected HTTP 204               |[26;82H| Fallback  NOT NEEDED  3s ago      |[27;82H+-----------------------------------+[>4m[<1u
+
+
+[?1049l[?25h[?2004l[c

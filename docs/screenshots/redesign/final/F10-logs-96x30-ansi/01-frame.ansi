@@ -8,8 +8,8 @@
   [38;5;241m23:59:48[m [38;5;111mINFO[m [38;5;241mselector[m [38;5;252mselected Finland 3 · main[m
   [38;5;241m23:59:50[m [38;5;214mWARN[m [38;5;241mdaemon  [m [38;5;252mnode compatibility check rejected 1 node[m
   [38;5;241m23:59:52[m [38;5;111mINFO[m [38;5;241msubscrip[m [38;5;252mrefreshed Personal[m
-› [38;5;241m23:59:54[m [38;5;111mINFO[m [38;5;241mcore    [m [38;5;252mlistener started on 127.0.0.1:1080[m[28d[38;5;241m────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;241m23:59:54[m [38;5;111mINFO[m [38;5;241mcore    [m [38;5;252mlistener started on 127.0.0.1:1080[m
+  [38;5;241m23:59:56[m [38;5;111mINFO[m [38;5;241mhealth  [m [38;5;252mfallback not needed; primary succeeded[m
+› [38;5;241m23:59:58[m [38;5;111mINFO[m [38;5;241mdaemon  [m [38;5;252mSOCKS5 production path verified[m[28d[38;5;241m────────────────────────────────────────────────────────────────────────────────────────────────[m
 [38;5;42mConnected · automatic failover enabled[m
-[38;5;252;1m?[m [38;5;241mhelp[m  [38;5;252;1mq[m [38;5;241mquit UI[m  [38;5;252;1m/[m [38;5;241msearch[m  [38;5;252;1mf[m [38;5;241msource[m  [38;5;252;1ml[m [38;5;241mlevel[m  [38;5;252;1mspace[m [38;5;241mpause[m  [38;5;252;1mend[m [38;5;241mfol…[m [38;5;241mCONNECTED · v0.1.0-fixtur[?7le[?7h[m[11d  
-[38;5;241m23:59:56[m [38;5;111mINFO[m [38;5;241mhealth  [m [38;5;252mfallback not needed; primary succeeded[m
-› [38;5;241m23:59:58[m [38;5;111mINFO[m [38;5;241mdaemon  [m [38;5;252mSOCKS5 production path verified[m
+[38;5;252;1m?[m [38;5;241mhelp[m  [38;5;252;1mq[m [38;5;241mquit UI[m  [38;5;252;1m/[m [38;5;241msearch[m  [38;5;252;1mf[m [38;5;241msource[m  [38;5;252;1ml[m [38;5;241mlevel[m  [38;5;252;1mspace[m [38;5;241mpause[m  [38;5;252;1mend[m [38;5;241mfol…[m [38;5;241mCONNECTED · v0.1.0-fixtur[?7le[?7h[m

@@ -17,10 +17,10 @@
 +--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
 +--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
 | Live traffic                                                                               | | Active node checks                                |
-| Traffic metrics not supported by this core                                                 | | No check results for the active node yet.         |
-|                                                                                            | | Press 2 to inspect the pool and run a test.       |
-|                                                                                            | |                                                   |
-|                                                                                            | |                                                   |
+| Traffic metrics not supported by this core                                                 | | VPN connect                           PASS  24 ms |
+|                                                                                            | | Fallback                               NOT NEEDED |
+|                                                                                            | | Ping (median)                         PASS  24 ms |
+|                                                                                            | | Checked 3s ago                                    |
 |                                                                                            | |                                                   |
 |                                                                                            | |                                                   |
 |                                                                                            | |                                                   |
@@ -37,4 +37,4 @@
 |                                                                                                                                                  |
 +--------------------------------------------------------------------------------------------------------------------------------------------------+[30B------------------------------------------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs                                         CONNECTED · v0.1.0-fixtur[?7le[?7h[20;98HVPN connect                           PASS  24 ms[21;98HFallback                               NOT NEEDED[22;98HPing (median)                         PASS  24 ms[23;98HChecked 3s ago
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs                                         CONNECTED · v0.1.0-fixtur[?7le[?7h

@@ -1,19 +1,20 @@
 {
   "binary": {
-    "path": "$TMP/c4-final/daemon/bin/kurctctl",
-    "sha256": "2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b"
+    "path": "$TMP/opencode/c4-corrected/daemon/bin/kurctctl",
+    "sha256": "605be152169539533436b578c952d30a158fa320cb51e768b9bf2d3cb9206bd6"
   },
   "captures": [
     "D-REAL-logs-120x40/01-logs"
   ],
   "code_revision": {
     "clean_source": true,
-    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "head": "306019341a8a2cb276b1adf026f8d792402ff8b8",
     "tracked_dirty_other": [
+      "STATUS.md",
       "docs/redesign/progress.md"
     ],
     "tracked_dirty_source": [],
-    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "tree": "812dae584163768eba7070b5c6beac759e65605f",
     "untracked_generated": [],
     "untracked_other": [],
     "untracked_source": [],
@@ -27,27 +28,28 @@
       "docs/redesign/reviews/logs-settings-review.md",
       "docs/redesign/reviews/root-review.md",
       "docs/redesign/reviews/subscriptions-review.md",
+      "docs/redesign/reviews/traffic-capability-review.md",
       "fixture"
     ]
   },
   "command": [
-    "$TMP/c4-final/daemon/bin/kurctctl",
+    "$TMP/opencode/c4-corrected/daemon/bin/kurctctl",
     "--socket",
-    "$TMP/c4-final/daemon/run/kurcl/daemon.sock",
+    "$TMP/opencode/c4-corrected/daemon/run/kurcl/daemon.sock",
     "tui"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": false,
     "frame_hashes": [
-      "b630c247c7b55a757a592037254b9915a9705bb8e867536fc2249646424690cd"
+      "6bcae344be34357f1e1996e888603eb17b7b020105239fd9234eee088d578c0e"
     ],
     "quiet_ms": 300,
-    "sha256": "8b63b359d4f403fe83b1d9d9bffe972900499d60f3cd2d36ff1fc45ea4c5cca9",
+    "sha256": "e9e44b3b1ce83362f1e331bab93c0385cdb04555fdbda74bf3020ade1788c547",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
-  "duration_ms": 2820,
+  "duration_ms": 2675,
   "env": {
     "COLORTERM": "truecolor",
     "KURCL_THEME": "dark",
@@ -55,10 +57,10 @@
     "LC_ALL": "C.UTF-8",
     "TERM": "xterm-256color",
     "TZ": "UTC",
-    "XDG_CONFIG_HOME": "$TMP/c4-final/daemon/xdg/config",
-    "XDG_DATA_HOME": "$TMP/c4-final/daemon/xdg/data",
-    "XDG_RUNTIME_DIR": "$TMP/c4-final/daemon/run",
-    "XDG_STATE_HOME": "$TMP/c4-final/daemon/xdg/state"
+    "XDG_CONFIG_HOME": "$TMP/opencode/c4-corrected/daemon/xdg/config",
+    "XDG_DATA_HOME": "$TMP/opencode/c4-corrected/daemon/xdg/data",
+    "XDG_RUNTIME_DIR": "$TMP/opencode/c4-corrected/daemon/run",
+    "XDG_STATE_HOME": "$TMP/opencode/c4-corrected/daemon/xdg/state"
   },
   "env_mode": "minimal",
   "evidence_class": "real-daemon",
@@ -69,7 +71,7 @@
     "code": 0,
     "cursor_hidden_seen": true,
     "cursor_shown_seen": true,
-    "duration_ms": 1705,
+    "duration_ms": 1725,
     "feed_errors": [],
     "signal": null,
     "synchronized_output_seen": false,
@@ -100,7 +102,7 @@
     "termios_restored": true,
     "timed_out": false
   },
-  "finished_at": "2026-12-06T20:53:34Z",
+  "finished_at": "2026-12-06T21:42:50Z",
   "fixture_contract": null,
   "fixture_id": null,
   "id": "D-REAL-logs-120x40",
@@ -137,11 +139,11 @@
     "source": "$HOME/vscodeprojects/kurcl/tests/visual/scripts/real-logs.json"
   },
   "session_ansi": {
-    "bytes": 8364,
+    "bytes": 8382,
     "path": "D-REAL-logs-120x40/session.ansi",
-    "sha256": "c56a028be80b7400e34db5769491842e65587cc519c658381daf4358636b8dd9"
+    "sha256": "f9deab9c3b2603c9e97b074a22b57377d70dd81261d1798ab96148a28b32c940"
   },
-  "started_at": "2026-12-06T20:53:31Z",
+  "started_at": "2026-12-06T21:42:47Z",
   "status": "pass",
   "terminal": {
     "colorterm": "truecolor",

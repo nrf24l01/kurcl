@@ -12,19 +12,19 @@
 +------------------------------------------------------------------------+ +-----------------------------------------+
 +------------------------------------------------------------------------+ +-----------------------------------------+
 | Live traffic                                                           | | Active node checks                      |
-| v 23.4 KiB/s    ^ 1.2 KiB/s                                            | | VPN connect                 PASS  24 ms |
-|                                                                      @ | | Fallback                     NOT NEEDED |
-| Session v 23.4 KiB   ^ 1.2 KiB                                         | | Ping (median)               PASS  24 ms |
+| v 25.4 KiB/s    ^ 1.5 KiB/s                                            | | VPN connect                 PASS  24 ms |
+|                                                                     %@ | | Fallback                     NOT NEEDED |
+| Session v 48.8 KiB   ^ 2.6 KiB                                         | | Ping (median)               PASS  24 ms |
 |                                                                        | | Checked 3s ago                          |
 +------------------------------------------------------------------------+ +-----------------------------------------+
 +--------------------------------------------------------------------------------------------------------------------+
 | Recent activity                                                                                                    |
 | 00:00:00 INFO proxy core ready                                                                                     |
 | 00:00:00 INFO initial probe completed: 12 healthy / 18 nodes                                                       |
-|                                                                                                                    |
+| 00:00:00 INFO selected Finland 3 · main (24 ms)                                                                    |
 +--------------------------------------------------------------------------------------------------------------------+
 
 
 ------------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs           CONNECTED · v0.1.0-fixtur[?7le[?7h[15;6H6.4 KiB/s    ^ 1.4[16;67H#%% +[17;13H128.9 KiB   ^ 7.0 KiB[24;3H00:00:00 INFO selected Finland 3 · main (24 ms)[15;6H2.5 KiB/s    ^ 1.2[16;63H#%% +@ =##[17;14H83.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[13B[?1049l[?25h[?2004l[c
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs           CONNECTED · v0.1.0-fixtur[?7le[?7h[15;5H11.7 KiB/s    ^ 900 B/s  [16;65H#%% +@ =[17;13H140.6 KiB   ^ 7.9 KiB  (counter reset)[15;5H22.5 KiB/s    ^ 1.2 KiB/s[16;63H#%% +@ =##[17;14H83.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[13B[?1049l[?25h[?2004l[c

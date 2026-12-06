@@ -161,8 +161,8 @@
 <text x="1062" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
 <text x="0" y="331" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
 <text x="9" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
-<text x="18" y="331" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Traffic metrics not supported by this core</text>
-<text x="396" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                             </text>
+<text x="18" y="331" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Traffic unavailable — mihomo.VersionCheck: unavailable: mihomo -v fail</text>
+<text x="648" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
 <text x="657" y="331" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
 <text x="666" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
 <text x="675" y="331" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>

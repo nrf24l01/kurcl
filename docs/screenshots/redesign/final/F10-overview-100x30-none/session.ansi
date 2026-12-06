@@ -21,10 +21,10 @@
 | Recent activity                                                                                |
 | 00:00:00 INFO proxy core ready                                                                 |
 | 00:00:00 INFO selection verified                                                               |
-| 00:00:00 INFO SOCKS5 path verified                                                             |
+|                                                                                                |
 +------------------------------------------------------------------------------------------------+
 
 
 ----------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter insp... CONNECTED · v0.1.0-fixtur[?7le[?7h[15;6H2.5 KiB/s    ^ 1.2[16;51H#%% +@ =##[17;13H183.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[13B[?1049l[?25h[?2004l[c
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter insp... CONNECTED · v0.1.0-fixtur[?7le[?7h[15;6H2.5 KiB/s    ^ 1.2[16;51H#%% +@ =##[17;13H183.6 KiB   ^ 10.2 KiB  (counter reset)[24;3H00:00:00 INFO SOCKS5 path verified[>4m[<1u[6B[?1049l[?25h[?2004l[c

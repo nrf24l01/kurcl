@@ -3,31 +3,31 @@
 ------------------------------------------------------------------------------------------------
 > Subscriptions (2)  2 sources · 18 unique nodes             a Add   r Refresh   R Refresh all
 +--------------------------------------------------------------------------------------------+
-| > Sources +----------------------------------------------------------------------+         |
-|    NAME   | > Add subscription                                                   |         |
-| >  Persona| ┃ Display name (optional)                                            |         |
-|    Backup | ┃ > Personal                                                         |         |
-|           |   Source URL                                                         |         |
-|           |   Full URL; credentials stay private and are never shown.            |         |
-|           |   > https://provider.example/subscription                            |         |
-|           |   Fetch mode                                                         |         |
-|           |   Through proxy uses the verified SOCKS5 path.                       |         |
-|           |   > Direct                                                           |         |
-|           |     Through active proxy                                             |         |
-|           |   Refresh interval                                                   |         |
-|           |   > 6h                                                               |         |
-|           |   Enabled                                                            |         |
-|           |                                                                      |         |
-|           |    Yes  No                                                           |         |
-|           |                                                                      |         |
-|           | Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |         |
-|           |  [ Cancel ]   [ Add subscription ]                                   |         |
-|           +----------------------------------------------------------------------+         |
+| > Sources                                                                                  |
+|    NAME                                     STATE       NODES   LAST REFRESH ERROR         |
+| >  Personal                                 ENABLED        12         4m ago               |
+|    Backup                                   ENABLED         8         4m ago               |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
+|                                                                                            |
 |                                                                                            |
 +--------------------------------------------------------------------------------------------+
 ------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-esc back/cancel  ? help                                               CONNECTED · v0.1.0-fixtur[?7le[?7h[H[2JKURCL  TEST FIXTURE                                                    RPC * online   PROXY * ok
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all ... CONNECTED · v0.1.0-fixtur[?7le[?7h[6;13H+----------------------------------------------------------------------+[7;13H| > Add subscription                                                   |[8;13H| ┃ Display name (optional)                                            |[9;13H| ┃ > Personal                                                         |[10;13H|   Source URL                                                         |[11;13H|   Full URL; credentials stay private and are never shown.            |[12;13H|   > https://provider.example/subscription                            |[13;13H|   Fetch mode                                                         |[14;13H|   Through proxy uses the verified SOCKS5 path.                       |[15;13H|   > Direct                                                           |[16;13H|     Through active proxy                                             |[17;13H|   Refresh interval                                                   |[18;13H|   > 6h                                                               |[19;13H|   Enabled                                                            |[20;13H|                                                                      |[21;13H|    Yes  No                                                           |[22;13H|                                                                      |[23;13H| Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |[24;13H|  [ Cancel ]   [ Add subscription ]                                   |[25;13H+----------------------------------------------------------------------+[5Besc back/cancel  ? help                                              [H[2JKURCL  TEST FIXTURE                                                    RPC * online   PROXY * ok
 1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
 ------------------------------------------------------------------------------------------------
 > Subscriptions (2)  2 sources · 18 unique nodes             a Add   r Refresh   R Refresh all

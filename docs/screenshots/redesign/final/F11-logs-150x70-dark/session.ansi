@@ -10,7 +10,7 @@
   [38;2;148;163;184m23:59:46.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mselector    [m [38;2;226;232;240mselected Finland 3 · main[m
   [38;2;148;163;184m23:59:48.000[m [38;2;240;195;107mWARN[m [38;2;148;163;184mdaemon      [m [38;2;226;232;240mnode compatibility check rejected 1 node[m
   [38;2;148;163;184m23:59:50.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184msubscription[m [38;2;226;232;240mrefreshed Personal[m
-› [38;2;148;163;184m23:59:52.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mcore        [m [38;2;226;232;240mlistener started on 127.0.0.1:1080[m  
-[38;2;148;163;184m23:59:54.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mhealth      [m [38;2;226;232;240mfallback not needed; primary succeeded[m
-  [38;2;148;163;184m23:59:56.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mdaemon      [m [38;2;226;232;240mSOCKS5 production path verified[?7l[m
+  [38;2;148;163;184m23:59:52.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mcore        [m [38;2;226;232;240mlistener started on 127.0.0.1:1080[m
+› [38;2;148;163;184m23:59:54.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mhealth      [m [38;2;226;232;240mfallback not needed; primary succeeded[m  
+[38;2;148;163;184m23:59:56.000[m [38;2;165;180;252mINFO[m [38;2;148;163;184mdaemon      [m [38;2;226;232;240mSOCKS5 production path verified[?7l[m
 [K› [38;2;148;163;184m23:59:58.000[m [38;2;255;129;139mERROR[m [38;2;148;163;184mcore        [m [38;2;226;232;240mupstream error: 界界界 repeated long message that must wrap safely without splitting graphemes[?7h[14;129H[m[?7l[K› [38;2;148;163;184m23:59:58.000[m [38;2;255;129;139mERROR[m [38;2;148;163;184mcore        [m [38;2;226;232;240mupstream error: 界界界 repeated long message that must wrap safely without splitting graphemes[?7h[14;129H[m[>4m[<1u[70d[?1049l[?25h[?2004l[c

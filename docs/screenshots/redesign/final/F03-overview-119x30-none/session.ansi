@@ -21,10 +21,10 @@
 +-------------------------------------------------------------------------------------------------------------------+
 | Recent activity                                                                                                   |
 | 00:00:00 INFO proxy core ready                                                                                    |
-|                                                                                                                   |
+| 00:00:00 INFO initial probe completed: 12 healthy / 18 nodes                                                      |
 +-------------------------------------------------------------------------------------------------------------------+
 
 
 -----------------------------------------------------------------------------------------------------------------------
 Connected · automatic failover enabled
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs          CONNECTED · v0.1.0-fixtur[?7le[?7h[16;5H11.7 KiB/s    ^ 900 B/s  [17;65H#%% +@ =[18;13H140.6 KiB   ^ 7.9 KiB  (counter reset)[24;3H00:00:00 INFO initial probe completed: 12 healthy / 18 nodes[16;5H22.5 KiB/s    ^ 1.2 KiB/s[17;63H#%% +@ =##[18;14H83.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[12B[?1049l[?25h[?2004l[c
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs          CONNECTED · v0.1.0-fixtur[?7le[?7h[16;6H0.5 KiB/s    ^ 1.1[17;64H#%% +@ =#[18;13H161.1 KiB   ^ 9.0 KiB  (counter reset)[16;6H2.5 KiB/s    ^ 1.2[17;63H#%% +@ =#[18;14H83.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[12B[?1049l[?25h[?2004l[c
