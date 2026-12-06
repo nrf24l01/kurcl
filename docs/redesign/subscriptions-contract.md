@@ -58,11 +58,27 @@ the modal. No nested `tea.Program` exists. Root only sees `pages.Modal` /
 
 `DesiredSize` follows DESIGN.md §9.3 exactly: `min(72, W-4) x min(20, H-4)`,
 or a full-screen deterministic dialog below 60 columns / 18 rows. The dialog
-never exceeds 20 rows on a large terminal. The modal title and Cancel/Submit
+never exceeds 20 rows on a large terminal. Public results:
+
+| Terminal | DesiredSize | Centered rect with margin 1 |
+|---|---|---|
+| 120×40 | 72×20 | x=24, y=10 |
+| 150×70 | 72×20 | x=39, y=25 |
+| 100×30 | 72×20 | x=14, y=5 |
+| 80×24 | 72×20 | x=4, y=2 |
+| 72×24 | 68×20 | x=2, y=2 |
+| 60×18 | 56×14 | x=2, y=2 |
+| 40×12 | 40×12 full-screen | x=0, y=0 |
+
+Root's overlay placement must use `DesiredSize` as the authority (already the
+`pages.Modal` contract); no page-side concatenation below the screen. The modal title and Cancel/Submit
 footer are fixed; the embedded Huh group scrolls the focused field
 (`WithShowHelp(false)`), so every field stays reachable and the focused input
 or a validation error is never clipped. URL privacy guidance is a one-line
-field description on the URL input, not several rows above the form.
+field description on the URL input (`Full URL; credentials stay private and
+are never shown.`, or the keep/replace hint in edit), not several rows above
+the form. Only the offline warning, current-origin line and actionable
+conflict/reveal hints appear above the fields, and those wrap/scroll as needed.
 
 `NewAddSubscription`/`NewEditSubscription` are exported for tests and for a
 future root-owned "edit from anywhere" action. The page itself opens edit with

@@ -99,19 +99,19 @@ Executed in the repository:
 
 ```sh
 GOFLAGS=-mod=mod go test ./internal/tui/forms ./internal/tui/pages/subscriptions -count=1
-# ok .../forms         0.83s
-# ok .../subscriptions  0.21s
+# ok .../forms         1.56s
+# ok .../subscriptions  0.11s
 
 GOFLAGS=-mod=mod go test -race ./internal/tui/forms ./internal/tui/pages/subscriptions -count=1
-# ok .../forms         4.23s
-# ok .../subscriptions  2.13s
+# ok .../forms         5.03s
+# ok .../subscriptions  2.02s
 
 GOFLAGS=-mod=mod go vet ./internal/tui/forms ./internal/tui/pages/subscriptions
 # no output
 
 GOFLAGS=-mod=mod go test ./internal/tui/... -count=1
 # all internal/tui packages pass, including the root shell and other pages
-# (root package 23.8s; unaffected by this worker's packages)
+# (root package ~28s; unaffected by this worker's packages)
 
 GOFLAGS=-mod=mod go test ./internal/tui/pages/subscriptions -run '^$' \
   -bench BenchmarkSetSnapshot5000 -benchtime=3x
