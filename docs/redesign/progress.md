@@ -23,7 +23,7 @@ state why).
 | P0 | Audit, design, API contract, plan, ledger | audit/design lead | DONE | this commit; `AUDIT.md`, `DESIGN.md`, `API-CONTRACT.md`, plan |
 | P1 | Foundation: theme/layout/shell/components/keymap | foundation worker | WIP | `internal/tui/{theme,layout,components,keymap}`, `foundation-contract.md`; phase gate not verified here |
 | P2 | API projection/diagnostics/log independence/subscription edit | API worker | WIP | proto/domain/daemon diagnostics+operations, migration 0004, `API-IMPLEMENTATION-CONTRACT.md`; RPC/client edit wiring still pending |
-| P3 | Overview + Nodes | page worker | BLOCKED (P1,P2) | — |
+| P3 | Overview + Nodes | page worker | WIP (page contract frozen) | `docs/redesign/PAGE-CONTRACT.md`, `FIXTURE-CONTRACT.md`, `internal/tui/{viewmodel,pages}`; root/pages implementation in progress |
 | P4 | Subscriptions | page worker | BLOCKED (P2) | — |
 | P5 | Logs + Settings/Diagnostics | page worker | BLOCKED (P2) | — |
 | P6 | Verification, perf, screenshots, docs | screenshot/verification worker | BLOCKED (P3–P5) | — |
@@ -59,6 +59,34 @@ scripts/, tests/visual/                       P6 harness start
 This ledger marks those as `WIP`, not `DONE`: their own phase gates and the
 full acceptance matrix were not verified by this audit task. Do not claim a
 phase complete from file presence alone.
+
+### P3 page contract checkpoint (2026-12-06)
+
+`DONE` (contract only; pages not implemented yet):
+
+- `docs/redesign/PAGE-CONTRACT.md` is frozen for parallel page work: exact
+  `pages.Page`/`Deps`/`Modal`/`FormAdapter`/action types, root ownership,
+  key-routing order, modal stack, Huh v2.0.3 form adapter decision, and the
+  fixture boundary.
+- `docs/redesign/FIXTURE-CONTRACT.md` is frozen: env/flags, F01–F15 screen/
+  theme/dimension/input matrix, fixture package API, separate
+  `internal/tui/cmd/fixture` launcher, no production import.
+- `internal/tui/viewmodel` compiles: immutable `Snapshot` plus `Project`,
+  `ProjectNodeDetail`, `ProjectConfig`, `ProjectLogEntry`,
+  `ProjectTrafficSample`, `ChecksFor`. Tests: `go test
+  ./internal/tui/viewmodel/...`.
+- `internal/tui/pages` compiles: `Page`, `Deps`, `Clock`, `Client`,
+  `ExtendedAPI`, `Modal`, `FormAdapter`, `FormModal`, `OpMessage`, and every
+  root action message. Tests: `go test ./internal/tui/pages/...`.
+- `internal/tui.Client` is now a type alias for `pages.Client`; the public
+  `tui.Run(ctx, Client) error` entry point is unchanged and `cmd/kurctctl`
+  still builds.
+- Evidence: `go build ./internal/tui/... ./cmd/kurctctl`; `go test
+  ./internal/tui/viewmodel/... ./internal/tui/pages/... ./internal/tui`.
+
+Next: replace the root presentation (shell, session, modal host, commands) and
+implement Overview + Nodes against this contract. Subscriptions and
+Logs/Settings workers can start from the frozen contract without editing root.
 
 ---
 
