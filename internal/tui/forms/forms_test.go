@@ -923,3 +923,22 @@ func TestConfirmDesiredSizeRespectsDialogCap(t *testing.T) {
 		}
 	}
 }
+
+func TestMultilinePasteIsRejectedNotConcatenated(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.Resize(72, 20)
+	_ = m.Init()
+	focusURL(t, m)
+	send(t, m, tea.PasteMsg{Content: "https://a.example/one\nhttps://b.example/two"})
+	if strings.ContainsAny(m.url, "\r\n\x00") {
+		t.Fatalf("multiline paste left line breaks in the URL: %q", m.url)
+	}
+	if got := m.Submit(); got != nil {
+		t.Fatalf("multiline paste produced a submittable action: %T", got)
+	}
+	out := m.View(72, 20)
+	if strings.Contains(out, "a.example/one https://b.example/two\n") {
+		t.Fatal("multiline paste rendered as a second line")
+	}
+	assertBlock(t, out, 72, 20)
+}
