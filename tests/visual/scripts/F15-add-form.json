@@ -1,0 +1,14 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "a"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "type", "text": "not-a-url"},
+    {"action": "wait_stable", "timeout_ms": 10000},
+    {"action": "screenshot", "name": "add-form"},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

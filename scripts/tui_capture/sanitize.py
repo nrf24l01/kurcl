@@ -32,6 +32,9 @@ DEFAULT_ALLOWED_HOSTS = {
     "example.com",
     "example.net",
     "example.org",
+    # Canonical fixture subscription origin (FIXTURE-CONTRACT.md §8).
+    "provider.example",
+    "backup.example",
 }
 DEFAULT_ALLOWED_SUFFIXES = (
     ".example",
@@ -108,6 +111,20 @@ def _host_allowed(host: str, allowed_hosts: Iterable[str], suffixes: Iterable[st
     return any(host.endswith(suffix.lower()) for suffix in suffixes)
 
 
+_RESERVED_HOSTS = {"example.com", "example.net", "example.org", "example.edu"}
+
+
+def _reserved_host(host: str) -> bool:
+    """True for documentation/reserved hosts that are safe to partially reveal."""
+    host = host.lower().strip(".")
+    if host in _RESERVED_HOSTS:
+        return True
+    return any(
+        host.endswith(suffix)
+        for suffix in (".example", ".test", ".invalid", ".localhost")
+    )
+
+
 def _url_violation(url: str, allowed_hosts: Iterable[str], suffixes: Iterable[str]) -> Optional[str]:
     try:
         parsed = urlsplit(url)
@@ -119,8 +136,27 @@ def _url_violation(url: str, allowed_hosts: Iterable[str], suffixes: Iterable[st
     if not host:
         return "url_without_host"
     if not _host_allowed(host, allowed_hosts, suffixes):
-        # Any real provider host is not safe to publish, regardless of path.
-        return "non_allowlisted_url"
+        # A narrow layout may truncate a safe origin mid-string, e.g.
+        # "https://provider" or "https://provider.exa" for
+        # "https://provider.example/…".  Accept only a strict prefix of a
+        # reserved/documentation host, and only when nothing after the host
+        # could carry a token.  Real provider hosts are never truncated-safe.
+        truncated = (
+            not parsed.username
+            and not parsed.password
+            and not parsed.query
+            and parsed.path in ("", "/")
+            and len(host) >= 4
+            and any(
+                allowed.lower().startswith(host)
+                and _reserved_host(allowed)
+                for allowed in allowed_hosts
+                if "." in allowed
+            )
+        )
+        if not truncated:
+            # Any real provider host is not safe to publish, regardless of path.
+            return "non_allowlisted_url"
     # Allowlisted fixture/public hosts may show a harmless path such as
     # /sub or /generate_204, but never credentials or token query keys.
     for key, _value in parse_qsl(parsed.query, keep_blank_values=True):

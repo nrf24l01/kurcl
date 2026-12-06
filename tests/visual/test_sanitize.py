@@ -41,6 +41,17 @@ def test_sensitive_query_and_userinfo_are_forbidden() -> None:
     assert "sensitive_query" in rules("https://example.com/sub?token=abc")
 
 
+def test_truncated_safe_origin_is_allowed() -> None:
+    # A narrow panel may render only the start of a safe .example origin.
+    assert not rules("https://provider")
+    assert not rules("https://provider.exa")
+    assert not rules("https://provider.example/sub")
+    # Truncation tolerance must not open the door to real hosts or tokens.
+    assert "non_allowlisted_url" in rules("https://realprovider")
+    assert "non_allowlisted_url" in rules("https://provider.io")
+    assert "sensitive_query" in rules("https://provider.example/?token=x")
+
+
 def test_bearer_jwt_private_key_and_base64_are_forbidden() -> None:
     assert "bearer_token" in rules("Authorization: Bearer abcdefghijklmnopqrstuvwxyz")
     assert "jwt" in rules("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature12345")
