@@ -103,13 +103,47 @@ func Parse(body []byte, opts Options) (Result, error) {
 	if isClashDocument(trimmed) {
 		return ParseClash(trimmed, opts)
 	}
-	if decoded, ok := decodeBase64Payload(trimmed); ok {
-		return parseURIList(decoded, opts, FormatBase64)
-	}
 	if looksLikeURIList(trimmed) {
 		return parseURIList(trimmed, opts, FormatURIList)
 	}
+	if decoded, ok := decodeBase64Payload(trimmed); ok {
+		return parseEncodedPayload(decoded, opts, 1)
+	}
+	// A nested base64 wrapper decodes to another base64 string, which the
+	// content-gated detector above rejects. Try a bounded raw decode chain.
+	if result, err := parseEncodedPayload(trimmed, opts, 0); err == nil {
+		return result, nil
+	}
 	return Result{}, fmt.Errorf("%w: expected URI list, base64 URI list or Clash proxies YAML", ErrUnsupportedFormat)
+}
+
+// maxBase64DecodeDepth bounds nested base64 wrappers. A payload is decoded at
+// most twice; there is no unbounded decode loop.
+const maxBase64DecodeDepth = 2
+
+// parseEncodedPayload routes a decoded payload to the Clash or URI parser. The
+// outer format is reported as base64 because that is how the source encoded it.
+func parseEncodedPayload(body []byte, opts Options, depth int) (Result, error) {
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf}))
+	if len(trimmed) == 0 {
+		return Result{}, ErrEmptyPayload
+	}
+	if isClashDocument(trimmed) {
+		result, err := ParseClash(trimmed, opts)
+		result.Format = FormatBase64
+		return result, err
+	}
+	if looksLikeURIList(trimmed) {
+		return parseURIList(trimmed, opts, FormatBase64)
+	}
+	if depth >= maxBase64DecodeDepth {
+		return Result{}, fmt.Errorf("%w: base64 payload does not contain a URI list or Clash proxies document", ErrUnsupportedFormat)
+	}
+	decoded, ok := decodeBase64Raw(trimmed)
+	if !ok {
+		return Result{}, fmt.Errorf("%w: base64 payload does not contain a URI list or Clash proxies document", ErrUnsupportedFormat)
+	}
+	return parseEncodedPayload(decoded, opts, depth+1)
 }
 
 // ParseURI parses one proxy URI into a validated node.
@@ -245,6 +279,20 @@ func looksLikeURIList(body []byte) bool {
 }
 
 func decodeBase64Payload(body []byte) ([]byte, bool) {
+	decoded, ok := decodeBase64Raw(body)
+	if !ok {
+		return nil, false
+	}
+	trimmed := bytes.TrimSpace(decoded)
+	if bytes.Contains(trimmed, []byte("://")) || isClashDocument(trimmed) {
+		return trimmed, true
+	}
+	return nil, false
+}
+
+// decodeBase64Raw decodes base64 (standard/URL-safe, padded/raw) after removing
+// ASCII whitespace. It does not inspect the content.
+func decodeBase64Raw(body []byte) ([]byte, bool) {
 	compact := make([]byte, 0, len(body))
 	for _, b := range body {
 		switch b {
@@ -268,10 +316,7 @@ func decodeBase64Payload(body []byte) ([]byte, bool) {
 		if err != nil || !utf8.Valid(decoded) {
 			continue
 		}
-		trimmed := bytes.TrimSpace(decoded)
-		if bytes.Contains(trimmed, []byte("://")) || isClashDocument(trimmed) {
-			return trimmed, true
-		}
+		return decoded, true
 	}
 	return nil, false
 }

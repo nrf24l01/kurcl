@@ -107,9 +107,11 @@ type DeleteSubscriptionResult struct {
 	RemovedNodes int
 }
 
-// HealthRecord is the latest persisted result for one logical check type on one
-// node. It is intentionally independent of internal/core so storage remains a
-// low-level package.
+// HealthRecord is one persisted health observation. A completed result and the
+// latest in-progress marker for the same check type are stored separately;
+// ListHealth may return both, distinguished by InProgress. Consumers must not
+// treat the in-progress marker as a completed health state. It is intentionally
+// independent of internal/core so storage remains a low-level package.
 type HealthRecord struct {
 	NodeID        node.ID
 	CheckType     string

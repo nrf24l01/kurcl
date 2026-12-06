@@ -62,6 +62,9 @@ func parseVLESS(parsed *url.URL) (node.Connection, error) {
 		}
 	}
 	if flow := strings.TrimSpace(query["flow"]); flow != "" {
+		if flow != "xtls-rprx-vision" {
+			return node.Connection{}, fmt.Errorf("unsupported VLESS flow %q", flow)
+		}
 		conn.ProtocolOptions.Flow = flow
 	}
 	if err := applyTransport(query, &conn); err != nil {
@@ -69,6 +72,13 @@ func parseVLESS(parsed *url.URL) (node.Connection, error) {
 	}
 	if err := applySecurity(query, &conn, "none"); err != nil {
 		return node.Connection{}, err
+	}
+	if conn.ProtocolOptions.Flow == "xtls-rprx-vision" &&
+		conn.Security.Mode != node.SecurityTLS && conn.Security.Mode != node.SecurityReality {
+		return node.Connection{}, fmt.Errorf("xtls-rprx-vision requires TLS or REALITY")
+	}
+	if hasALPNValue(conn.Security.ALPN, "h3") && conn.Security.Mode == node.SecurityReality {
+		return node.Connection{}, fmt.Errorf("h3 ALPN is incompatible with REALITY")
 	}
 	if udp, ok := query["udp"]; ok {
 		value, err := parseBool("udp", udp)
@@ -183,14 +193,20 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 		return node.Connection{}, fmt.Errorf("pinSHA256 certificate pinning is not supported by the pinned backend; refusing to drop a security pin")
 	}
 	for _, key := range []string{
-		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd",
-		"bbr-profile", "udp-mtu", "handshake-timeout", "initial-stream-receive-window",
+		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu",
+		"handshake-timeout", "initial-stream-receive-window",
 		"max-stream-receive-window", "initial-connection-receive-window",
 		"max-connection-receive-window",
 	} {
 		if value, ok := query[key]; ok {
+			if err := validateNonNegativeInt(key, value); err != nil {
+				return node.Connection{}, err
+			}
 			setExtra(&conn, key, value)
 		}
+	}
+	if value := strings.TrimSpace(query["bbr-profile"]); value != "" {
+		setExtra(&conn, "bbr-profile", value)
 	}
 	return conn, nil
 }
@@ -235,6 +251,9 @@ func parseTrojan(parsed *url.URL) (node.Connection, error) {
 	}
 	if err := applySecurity(query, &conn, "tls"); err != nil {
 		return node.Connection{}, err
+	}
+	if conn.Security.Mode != node.SecurityTLS {
+		return node.Connection{}, fmt.Errorf("trojan requires TLS security")
 	}
 	if udp, ok := query["udp"]; ok {
 		value, err := parseBool("udp", udp)
@@ -405,18 +424,40 @@ func parseTUIC(parsed *url.URL) (node.Connection, error) {
 	if value, _, err := alias(query, "congestion_control", "congestion-controller"); err != nil {
 		return node.Connection{}, err
 	} else if value != "" {
+		switch value {
+		case "bbr", "cubic", "new_reno":
+		default:
+			return node.Connection{}, fmt.Errorf("unsupported congestion controller %q", value)
+		}
 		setExtra(&conn, "congestion-controller", value)
 	}
 	if value, _, err := alias(query, "udp_relay_mode", "udp-relay-mode"); err != nil {
 		return node.Connection{}, err
 	} else if value != "" {
+		switch value {
+		case "native", "quic":
+		default:
+			return node.Connection{}, fmt.Errorf("unsupported UDP relay mode %q", value)
+		}
 		setExtra(&conn, "udp-relay-mode", value)
 	}
 	for _, key := range []string{
-		"disable_sni", "reduce_rtt", "request_timeout", "max_udp_relay_packet_size",
-		"fast_open", "max_open_streams", "heartbeat_interval", "disable_mtu_discovery",
+		"disable_sni", "reduce_rtt", "fast_open", "disable_mtu_discovery",
 	} {
 		if value, ok := query[key]; ok {
+			if _, err := parseBool(key, value); err != nil {
+				return node.Connection{}, err
+			}
+			setExtra(&conn, strings.ReplaceAll(key, "_", "-"), value)
+		}
+	}
+	for _, key := range []string{
+		"request_timeout", "max_udp_relay_packet_size", "max_open_streams", "heartbeat_interval",
+	} {
+		if value, ok := query[key]; ok {
+			if err := validateNonNegativeInt(key, value); err != nil {
+				return node.Connection{}, err
+			}
 			setExtra(&conn, strings.ReplaceAll(key, "_", "-"), value)
 		}
 	}
@@ -513,21 +554,39 @@ func parseVMess(raw string, _ Options) (node.Node, error) {
 		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
 			return node.Node{}, fmt.Errorf("vmess URI: unsupported tcp header type %q", header)
 		}
+		if host != "" || path != "" {
+			return node.Node{}, fmt.Errorf("vmess URI: host/path are not applicable to tcp transport")
+		}
 	case "ws":
 		conn.Transport.Type = node.TransportWebSocket
 		conn.Transport.Host = host
 		conn.Transport.Path = path
+		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
+			return node.Node{}, fmt.Errorf("vmess URI: header type %q is not applicable to ws transport", header)
+		}
 	case "grpc":
 		conn.Transport.Type = node.TransportGRPC
 		conn.Transport.ServiceName = path
+		if host != "" {
+			return node.Node{}, fmt.Errorf("vmess URI: host is not applicable to grpc transport")
+		}
+		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
+			return node.Node{}, fmt.Errorf("vmess URI: header type %q is not applicable to grpc transport", header)
+		}
 	case "h2":
 		conn.Transport.Type = node.TransportH2
 		conn.Transport.Host = host
 		conn.Transport.Path = path
+		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
+			return node.Node{}, fmt.Errorf("vmess URI: header type %q is not applicable to h2 transport", header)
+		}
 	case "http":
 		conn.Transport.Type = node.TransportHTTP
 		conn.Transport.Host = host
 		conn.Transport.Path = path
+		if header := strings.TrimSpace(get("type")); header != "" && header != "none" {
+			return node.Node{}, fmt.Errorf("vmess URI: header type %q is not applicable to http transport", header)
+		}
 	case "quic":
 		conn.Transport.Type = node.TransportQUIC
 		setExtra(&conn, "quic.security", strings.TrimSpace(get("host")))
@@ -535,6 +594,9 @@ func parseVMess(raw string, _ Options) (node.Node, error) {
 		setExtra(&conn, "quic.header", strings.TrimSpace(get("type")))
 	case "kcp":
 		conn.Transport.Type = node.TransportKCP
+		if host != "" {
+			return node.Node{}, fmt.Errorf("vmess URI: host is not applicable to kcp transport")
+		}
 		setExtra(&conn, "kcp.seed", path)
 		setExtra(&conn, "kcp.header", strings.TrimSpace(get("type")))
 	default:
@@ -717,6 +779,14 @@ var transportAllowedOptions = map[string]map[string]bool{
 	},
 }
 
+func validateNonNegativeInt(field, value string) error {
+	number, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil || number < 0 {
+		return fmt.Errorf("%s must be a non-negative integer", field)
+	}
+	return nil
+}
+
 func validateTransportText(field, value string) error {
 	if containsControl(value) {
 		return fmt.Errorf("%s must not contain control characters", field)
@@ -794,6 +864,15 @@ func applySecurity(query map[string]string, conn *node.Connection, defaultMode s
 		}
 	}
 	return nil
+}
+
+func hasALPNValue(values []string, want string) bool {
+	for _, value := range values {
+		if strings.EqualFold(value, want) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasAny(query map[string]string, keys ...string) bool {

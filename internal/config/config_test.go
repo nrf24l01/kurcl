@@ -72,7 +72,11 @@ func TestLoadSampleConfigStrictly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile(sample) error = %v", err)
 	}
-	path := filepath.Join(t.TempDir(), "config.yaml")
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}

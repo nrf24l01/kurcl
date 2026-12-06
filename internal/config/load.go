@@ -197,29 +197,52 @@ func enforcePrivateConfig(path string) error {
 	return nil
 }
 
-// ensurePrivateDir creates dir if needed, resolves symlinks explicitly and
-// enforces 0700 on the resolved directory. Requiring an absolute path avoids
-// chmodding the process working directory.
+// ensurePrivateDir creates dir if it does not exist, resolves symlinks and
+// validates that an existing directory is already private. It never chmods an
+// existing directory: a path directly inside a shared directory such as /tmp or
+// $HOME must fail explicitly instead of silently changing that directory's
+// permissions.
 func ensurePrivateDir(dir string) (string, error) {
 	if !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("directory must be absolute")
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("create private directory: %w", err)
+	if filepath.Clean(dir) == string(filepath.Separator) {
+		return "", fmt.Errorf("directory must not be the filesystem root")
+	}
+	info, statErr := os.Stat(dir)
+	created := false
+	switch {
+	case statErr == nil:
+		if !info.IsDir() {
+			return "", fmt.Errorf("private path is not a directory")
+		}
+	case errors.Is(statErr, os.ErrNotExist):
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", fmt.Errorf("create private directory: %w", err)
+		}
+		created = true
+	default:
+		return "", fmt.Errorf("inspect private directory: %w", statErr)
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", fmt.Errorf("resolve private directory: %w", err)
 	}
-	info, err := os.Stat(resolved)
+	resolvedInfo, err := os.Stat(resolved)
 	if err != nil {
 		return "", fmt.Errorf("inspect private directory: %w", err)
 	}
-	if !info.IsDir() {
+	if !resolvedInfo.IsDir() {
 		return "", fmt.Errorf("private path is not a directory")
 	}
-	if err := os.Chmod(resolved, 0o700); err != nil {
-		return "", fmt.Errorf("enforce private directory permissions: %w", err)
+	if resolvedInfo.Mode().Perm()&0o077 != 0 {
+		if !created {
+			return "", fmt.Errorf("directory %s has mode %04o and is not private; use a dedicated 0700 directory or fix its permissions", dir, resolvedInfo.Mode().Perm())
+		}
+		// Only tighten a directory this call just created.
+		if err := os.Chmod(resolved, 0o700); err != nil {
+			return "", fmt.Errorf("enforce private directory permissions: %w", err)
+		}
 	}
 	return resolved, nil
 }

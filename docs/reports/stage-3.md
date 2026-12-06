@@ -10,8 +10,9 @@ Status: **Stage 3 complete** (TASK §17 item 3). The Kurcl MVP is **not** comple
 - `internal/storage/sqlite`: pure-Go SQLite implementation, private DB/WAL files,
   versioned embedded migrations, pool/source semantics, desired state, last
   selection and health persistence.
-- `migrations/`: versioned SQL (`0001_initial.sql`, `0002_health.sql`) embedded with
-  `go:embed` and recorded in `schema_migrations` (schema version 2).
+- `migrations/`: versioned SQL (`0001_initial.sql`, `0002_health.sql`,
+  `0003_health_in_progress.sql`) embedded with `go:embed` and recorded in
+  `schema_migrations` (schema version 3, derived from the embedded file set).
 - `internal/subscription/parser`: URI-list, base64 and allowlisted Clash/Mihomo YAML
   parsing into `internal/node` connections.
 - `internal/subscription`: bounded HTTP fetching, retry policy, transactional
@@ -149,9 +150,15 @@ Semantics:
 - Validation covers selector strategy/failback/timeouts, refresh/fetch bounds,
   exactly three health checks, expected statuses, sample counts, aggregation and
   logging.
-- `WriteFile` validates before writing, creates a `0700` directory, writes a
+- `WriteFile` validates before writing. It creates a missing directory with
+  `0700`, rejects an existing directory that is not private instead of chmodding
+  it (so `/tmp`, `$HOME` and other shared parents are never modified), writes a
   temporary `0600` file, fsyncs and renames atomically; invalid input leaves the
   working file untouched.
+- `core.max_nodes` (default 128, valid range 1–512 under the current
+  one-probe-listener resource contract) is separate from
+  `subscriptions.max_nodes`; a larger stored pool must be partitioned by the
+  daemon, never silently clamped or failed wholesale.
 - `RedactedYAML` removes the optional subscription proxy URL and is display-only.
 
 ## TDD evidence
@@ -307,14 +314,14 @@ Fixed in Stage 3-owned packages only; no adapter/app/daemon/TUI edits.
 | P0-2 | TUIC is represented as `TransportTCP` in both URI and Clash parsers, matching the adapter; `contract_test.go` asserts TUIC/Hysteria2 use TCP. |
 | P0-3 | Stage 3 side: parser no longer emits options the adapter does not accept. `Supports`-implies-render is enforced by the Stage 2 adapter tests (out of Stage 3 scope). |
 | P0-4 | `applyTransport` is now a strict per-transport allowlist (`transportAllowedOptions`). `quicSecurity`, `key`, `seed`, `headerType`, `serviceName`, `mode`, `extra` and XHTTP direct keys are rejected on transports where they do not apply. Tests: `TestApplyTransportRejectsInapplicableParameters`, `TestApplyTransportAcceptsApplicableParameters`. |
-| P0-5 | Added `core.max_nodes` (default 128, validated 1–100000) to config and `configs/config.sample.yaml`; documented that the stored pool may exceed the runtime cap and must be partitioned by the daemon. Adapter wiring via `FactoryConfig`/`Capabilities.MaxNodes` is Stage 2/app-owned. |
+| P0-5 | Added `core.max_nodes` (default 128, validated 1–512 under the current probe-listener resource contract) to config and `configs/config.sample.yaml`; documented that the stored pool may exceed the runtime cap and must be partitioned by the daemon. Adapter wiring via `FactoryConfig`/`Capabilities.MaxNodes` is Stage 2/app-owned. |
 | P1-1 | Hysteria2 `user:pass` userinfo is rejected as not representable; single-password form remains supported. Tests: `TestParseHysteria2RejectsUserPassUserinfo`, `TestParserAdapterContractFixtures`. |
 | P1-2 | YAML decoder errors are converted to a safe category plus optional line number; offending backtick scalars are redacted. Manager errors and logs no longer carry YAML scalars. Tests: `TestParseClashDoesNotEchoSecretScalars`, `TestParseClashYAMLTypeErrorHasSafeCategory`, `TestParseClashDoesNotEchoSecretInSyntaxError`, `TestRefreshYAMLErrorDoesNotLeakSecretScalars`. |
 | P1-3 | `socks5.listen` parsing now requires a bare literal or exactly one matched bracket pair around IPv6; malformed/nested brackets are rejected and `Address` preserves explicit brackets. Tests: `TestSocksListenRejectsMalformedBrackets`, `TestSocksListenAcceptsBracketedIPv6`. |
-| P1-4 | SQLite requires an absolute path, resolves and enforces the parent directory `0700`, creates/chmods the DB file `0600` before opening, and tightens DB/WAL/SHM before and after migrations. Symlinked DB paths are rejected. Tests: `TestOpenRequiresAbsolutePath`, `TestOpenRejectsSymlinkDatabase`, `TestOpenTightensExistingDatabaseBeforeSchemaChecks`, `TestOpenCreatesPrivateWALFiles`. |
+| P1-4 | SQLite requires an absolute path, creates a missing parent `0700`, validates (never chmods) an existing parent, creates/chmods the DB file `0600` before opening, and tightens DB/WAL/SHM before and after migrations. Symlinked DB paths are rejected. Tests: `TestOpenRequiresAbsolutePath`, `TestOpenRejectsSymlinkDatabase`, `TestOpenTightensExistingDatabaseBeforeSchemaChecks`, `TestOpenCreatesPrivateWALFiles`, `TestOpenRejectsSharedParentWithoutChmod`. |
 | P1-5 | Redirect policy rejects HTTPS→HTTP downgrade, non-HTTP(S) schemes and >5 hops before the target is contacted. Tests: `TestHTTPFetcherRejectsHTTPSDowngradeRedirect`, `TestHTTPFetcherRejectsUnsupportedRedirectScheme`. |
 | P1-6 | `NewHTTPFetcherChecked` validates a configured SOCKS5 proxy; invalid proxy configuration fails every fetch and never falls back to direct. `NewHTTPFetcher` retains its signature but returns a fail-closed fetcher. Test: `TestHTTPFetcherRejectsInvalidProxyConfiguration`. |
-| P1-7 | `Load` requires an absolute, non-symlink regular file, enforces `0600` on it and `0700` on the resolved parent before reading; oversized files are rejected by stat before reading. `WriteFile` rejects symlinks and relative paths. Tests: `TestLoadEnforcesPrivateExistingConfigAndParent`, `TestLoadRejectsSymlinkConfig`, `TestLoadAndWriteRequireAbsolutePaths`, `TestWriteFileRejectsSymlinkTarget`, `TestLoadRejectsOversizedFileBeforeReading`. |
+| P1-7 | `Load` requires an absolute, non-symlink regular file and enforces `0600` on it before reading. A missing parent is created `0700`; an existing parent is validated private and rejected rather than chmodded. Oversized files are rejected by stat before reading. `WriteFile` rejects symlinks and relative paths with the same parent policy. Tests: `TestLoadEnforcesPrivateExistingConfigAndParent`, `TestLoadRejectsSymlinkConfig`, `TestLoadAndWriteRequireAbsolutePaths`, `TestWriteFileRejectsSymlinkTarget`, `TestLoadRejectsOversizedFileBeforeReading`, `TestLoadAndWriteRejectSharedParentWithoutChmod`, `TestLoadCreatesMissingPrivateParent`. |
 | P1-8 | Migration `0003_health_in_progress.sql` adds a separate in-progress table. A completed result never overwrites the in-progress marker; an in-progress record never overwrites the last completed state; a later completed result clears the marker. `ListHealth` returns both with `InProgress` set. Test: `TestHealthInProgressIsIndependentOfLastCompleted`. |
 | P1-9 | Refresh now fails closed when any entry is rejected; the last known good membership is retained. Test: `TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood`. |
 | P1-10 | Out of Stage 3 scope (`internal/node` is Stage 1-owned). Recorded as a cross-stage residual. |
@@ -352,10 +359,74 @@ Repository-wide `go build ./...` is still blocked by concurrent WIP
 - Adapter-side P0-1/P0-3 (allowlist/render agreement) and P0-5 factory wiring are
   Stage 2/app-owned; the contract document and parser tests define the required
   behavior.
-- `Node.Redacted` path/header retention (P1-10) is `internal/node`, Stage 1-owned.
+- `Node.Redacted` path/header retention (P1-10) was fixed in `cf2a19f`
+  (Stage 1-owned); not part of this commit.
 - `url.ParseQuery` still decodes `+` as space in URI query values; providers must
   percent-encode `+` in credentials. Documented, not changed, because raw `+` is
   ambiguous in query syntax.
+
+## Re-review remediation (2026-12-06)
+
+Independent re-review: `docs/reports/stage-3-rereview.md` (reviewing `cc2bb37`).
+Fixed Stage 3-owned findings only; Stage 2 adapter and app files were not
+modified.
+
+| Re-review ID | Disposition |
+|---|---|
+| F1 Clash Hysteria2 `hop-interval` silent drop | **Fixed.** Clash `hop-interval` is now rejected with an actionable port-hopping reason. Test: `TestParseClashRejectsHysteriaHopInterval`. |
+| F2 VMess URI inapplicable fields | **Fixed.** VMess `type` is rejected for ws/grpc/h2/http, `host` for grpc/kcp, and `host`/`path` for tcp. Test: `TestParseVMessRejectsInapplicableFields`. |
+| F3 contract gaps (`quic.*`, `kcp.*`, `name-cert-verify`, ws early data) | **Fixed.** Contract documents and `contract_test.go` allows all keys the parser emits; `TestContractCoversEveryTransportAndExtraFamily` parses quic/kcp/http/h2/SS plus Clash name-cert-verify, ws early data, `spx` and XHTTP download-settings. Clash `reality-opts.spx` is now mapped. |
+| F4 parser accepts adapter-unsupported transports | **Documented as backend-neutral.** `parser-adapter-contract.md` now distinguishes parser normalization from current Mihomo support; http/h2/quic/kcp remain valid neutral nodes and must be surfaced as `INCOMPATIBLE` through `Core.Supports`. Test: `TestNeutralNodeMayBeAdapterUnsupported`. |
+| F5 adapter-rejected semantic combinations | **Fixed for intrinsically invalid cases.** Unknown VLESS flow, vision without TLS/REALITY, h3 ALPN with REALITY, and Trojan without TLS are rejected at parse time. Valid-but-adapter-unsupported combinations (for example XHTTP without TLS) remain neutral and visible as `INCOMPATIBLE`. Test: `TestParseNeutralSecurityValidation`. |
+| F8 arbitrary parent chmod | **Fixed.** `config.Load`/`WriteFile` and `sqlite.Open` never chmod an existing directory: a missing parent is created `0700`; an existing non-private parent is rejected with an actionable error, so `/tmp`, `$HOME` and other shared parents are unchanged. Tests: `TestLoadAndWriteRejectSharedParentWithoutChmod`, `TestOpenRejectsSharedParentWithoutChmod`, `TestLoadCreatesMissingPrivateParent`, `TestOpenCreatesMissingPrivateParent`. |
+| F12 base64 Clash misrouting | **Fixed.** Base64 content is routed to Clash or URI parsing by detected format; nested wrappers are bounded to two decode levels. Fixture: `testdata/base64_clash.txt`; tests: `TestParseBase64ClashDispatch`, `TestParseNestedBase64IsBounded`. |
+| F13 Clash `servername`/`sni` precedence | **Fixed.** Conflicting values are rejected instead of silently preferring `servername`. Test: `TestParseClashRejectsConflictingServernameAndSNI`. |
+| F14 advanced option types | **Fixed.** Hysteria2/TUIC numeric options require non-negative integers, TUIC booleans require valid booleans, TUIC enums are validated, and bbr-profile must be non-empty at parse time. Test: `TestParseRejectsInvalidAdvancedOptionTypes`. |
+| F10 HealthRecord/ListHealth contract | **Documented.** `storage.HealthRecord` now states that completed and in-progress rows are separate and `ListHealth` may return both, distinguished by `InProgress`. |
+| F16 stale docs | **Fixed.** Scope lists migration `0003` and schema version 3. |
+| P0-5 node limit | **Aligned.** `core.max_nodes` validation is capped at 512 to match the current one-probe-listener resource contract; the adapter rejects values above 512 with an actionable error. The stored subscription pool remains separate. |
+
+### Remaining cross-stage / documented residuals
+
+- Adapter-side support agreement for every contract family (Stage 2-owned; the
+  current adapter intentionally reports http/h2/quic/kcp as incompatible).
+- `core.max_nodes` wiring through `FactoryConfig`/`App` (Stage 2/app-owned).
+- F9 DB first-open Lstat/OpenFile/Chmod race: same-user, low probability; not
+  changed. Prefer `O_NOFOLLOW`/`fchmod` in a follow-up.
+- F11 fail-closed mixed-subscription policy: retained deliberately to prevent
+  silent shrink; documented. Consumers see the rejected-entry count in the
+  refresh error.
+- F17 remaining prior P2s: `core.type` registry allowlist at the composition
+  root, migration checksums, and display-name control characters are Stage 1/2 or
+  future work; `url.ParseQuery` `+` behavior remains documented.
+
+### Re-review verification (exact output)
+
+```text
+$ go build ./internal/config ./internal/storage/... ./internal/subscription/...
+exit 0
+
+$ go test -count=1 -timeout 120s ./internal/config ./internal/storage/... ./internal/subscription/...
+?   	github.com/Technik12345/kurcl/internal/storage	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/storage/sqlite	0.122s
+ok  	github.com/Technik12345/kurcl/internal/subscription	0.361s
+ok  	github.com/Technik12345/kurcl/internal/subscription/parser	0.018s
+ok  	github.com/Technik12345/kurcl/internal/config	0.050s
+
+$ go vet ./internal/config ./internal/storage/... ./internal/subscription/...
+exit 0 (no output)
+
+$ go test -race -count=1 -timeout 120s ./internal/config ./internal/storage/... ./internal/subscription/...
+ok  	github.com/Technik12345/kurcl/internal/config	1.090s
+?   	github.com/Technik12345/kurcl/internal/storage	[no test files]
+ok  	github.com/Technik12345/kurcl/internal/storage/sqlite	2.594s
+ok  	github.com/Technik12345/kurcl/internal/subscription	2.159s
+ok  	github.com/Technik12345/kurcl/internal/subscription/parser	1.114s
+```
+
+Repository-wide `go build ./...` is still blocked by concurrent daemon WIP
+(`internal/daemon/ops.go` `setDesired` and an unused import), not by Stage 3
+packages.
 
 ## Commit
 

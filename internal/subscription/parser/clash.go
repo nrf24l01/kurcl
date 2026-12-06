@@ -118,7 +118,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		conn.Protocol = node.ProtocolVLESS
 		conn.ProtocolOptions.Encryption = "none"
 		if err := rejectUnknownKeys(object, append(common,
-			"uuid", "flow", "network", "tls", "servername", "client-fingerprint", "fingerprint",
+			"uuid", "flow", "network", "tls", "servername", "sni", "client-fingerprint", "fingerprint",
 			"skip-cert-verify", "name-cert-verify", "alpn", "reality-opts", "xhttp-opts",
 			"ws-opts", "grpc-opts", "http-opts", "h2-opts", "packet-encoding", "encryption")...); err != nil {
 			return node.Node{}, err
@@ -144,6 +144,17 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		if err := applyClashVLESSecurity(object, &conn); err != nil {
 			return node.Node{}, err
 		}
+		if conn.ProtocolOptions.Flow != "" {
+			if conn.ProtocolOptions.Flow != "xtls-rprx-vision" {
+				return node.Node{}, fmt.Errorf("unsupported VLESS flow %q", conn.ProtocolOptions.Flow)
+			}
+			if conn.Security.Mode != node.SecurityTLS && conn.Security.Mode != node.SecurityReality {
+				return node.Node{}, fmt.Errorf("xtls-rprx-vision requires TLS or REALITY")
+			}
+		}
+		if hasALPNValue(conn.Security.ALPN, "h3") && conn.Security.Mode == node.SecurityReality {
+			return node.Node{}, fmt.Errorf("h3 ALPN is incompatible with REALITY")
+		}
 		if packetEncoding, ok, err := clashString(object, "packet-encoding"); err != nil {
 			return node.Node{}, err
 		} else if ok {
@@ -152,7 +163,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 	case "vmess":
 		conn.Protocol = node.ProtocolVMess
 		if err := rejectUnknownKeys(object, append(common,
-			"uuid", "alterId", "cipher", "network", "tls", "servername", "skip-cert-verify",
+			"uuid", "alterId", "cipher", "network", "tls", "servername", "sni", "skip-cert-verify",
 			"alpn", "client-fingerprint", "fingerprint", "ws-opts", "grpc-opts",
 			"http-opts", "h2-opts", "packet-encoding", "type")...); err != nil {
 			return node.Node{}, err
@@ -237,6 +248,9 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		}
 		if _, ok := object["ports"]; ok {
 			return node.Node{}, fmt.Errorf("ports (port hopping) is not representable by this node model")
+		}
+		if _, ok := object["hop-interval"]; ok {
+			return node.Node{}, fmt.Errorf("hop-interval is only meaningful with ports; port hopping is not representable by this node model")
 		}
 		password, ok, err := clashString(object, "password")
 		if err != nil || !ok || password == "" {
@@ -537,7 +551,7 @@ func applyClashVLESSecurity(object map[string]any, conn *node.Connection) error 
 		return err
 	}
 	if hasReality {
-		if err := rejectUnknownKeys(realityRaw, "public-key", "short-id"); err != nil {
+		if err := rejectUnknownKeys(realityRaw, "public-key", "short-id", "spx"); err != nil {
 			return err
 		}
 		publicKey, _, err := clashString(realityRaw, "public-key")
@@ -550,6 +564,11 @@ func applyClashVLESSecurity(object map[string]any, conn *node.Connection) error 
 		}
 		conn.Security.Mode = node.SecurityReality
 		conn.Security.Reality = &node.RealityOptions{PublicKey: publicKey, ShortID: shortID}
+		if spx, ok, err := clashString(realityRaw, "spx"); err != nil {
+			return err
+		} else if ok && strings.TrimSpace(spx) != "" {
+			setExtra(conn, "spx", strings.TrimSpace(spx))
+		}
 	} else {
 		tlsEnabled, ok, err := clashBool(object, "tls")
 		if err != nil {
@@ -587,19 +606,22 @@ func applyClashTLS(object map[string]any, conn *node.Connection, defaultTLS bool
 }
 
 func applyClashTLSSecurityFields(object map[string]any, conn *node.Connection) error {
-	servername, ok, err := clashString(object, "servername")
+	servername, hasServerName, err := clashString(object, "servername")
 	if err != nil {
 		return err
 	}
-	if !ok {
-		if sni, sniOK, err := clashString(object, "sni"); err != nil {
-			return err
-		} else if sniOK {
-			servername = sni
-			ok = true
-		}
+	sni, hasSNI, err := clashString(object, "sni")
+	if err != nil {
+		return err
 	}
-	if ok {
+	if hasServerName && hasSNI && servername != sni {
+		return fmt.Errorf("servername and sni conflict; refusing to silently prefer one")
+	}
+	if !hasServerName && hasSNI {
+		servername = sni
+		hasServerName = true
+	}
+	if hasServerName {
 		if conn.Security.Mode == node.SecurityNone {
 			return fmt.Errorf("servername/sni requires TLS or REALITY")
 		}
@@ -703,24 +725,66 @@ func applyClashHysteriaOptions(object map[string]any, conn *node.Connection) err
 		}
 	}
 	for _, key := range []string{
-		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "bbr-profile", "udp-mtu",
+		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu",
 		"handshake-timeout", "initial-stream-receive-window", "max-stream-receive-window",
 		"initial-connection-receive-window", "max-connection-receive-window",
 	} {
 		if value, ok, err := clashScalar(object, key); err != nil {
 			return err
 		} else if ok {
+			if err := validateNonNegativeInt(key, value); err != nil {
+				return err
+			}
 			setExtra(conn, key, value)
 		}
+	}
+	if value, ok, err := clashScalar(object, "bbr-profile"); err != nil {
+		return err
+	} else if ok {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("bbr-profile must not be empty")
+		}
+		setExtra(conn, "bbr-profile", value)
 	}
 	return nil
 }
 
 func applyClashCommonExtras(object map[string]any, conn *node.Connection) error {
-	for _, key := range []string{"udp", "tfo", "mptcp", "ip-version", "interface-name", "routing-mark", "dialer-proxy"} {
+	for _, key := range []string{"udp", "tfo", "mptcp"} {
 		if value, ok, err := clashScalar(object, key); err != nil {
 			return err
 		} else if ok {
+			if _, err := parseBool(key, value); err != nil {
+				return err
+			}
+			setExtra(conn, key, value)
+		}
+	}
+	if value, ok, err := clashScalar(object, "ip-version"); err != nil {
+		return err
+	} else if ok {
+		switch value {
+		case "dual", "ipv4", "ipv6", "ipv4-prefer", "ipv6-prefer":
+		default:
+			return fmt.Errorf("unsupported ip-version %q", value)
+		}
+		setExtra(conn, "ip-version", value)
+	}
+	if value, ok, err := clashScalar(object, "routing-mark"); err != nil {
+		return err
+	} else if ok {
+		if err := validateNonNegativeInt("routing-mark", value); err != nil {
+			return err
+		}
+		setExtra(conn, "routing-mark", value)
+	}
+	for _, key := range []string{"interface-name", "dialer-proxy"} {
+		if value, ok, err := clashScalar(object, key); err != nil {
+			return err
+		} else if ok {
+			if strings.TrimSpace(value) == "" {
+				return fmt.Errorf("%s must not be empty", key)
+			}
 			setExtra(conn, key, value)
 		}
 	}

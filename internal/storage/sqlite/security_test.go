@@ -11,6 +11,39 @@ import (
 	"github.com/Technik12345/kurcl/internal/storage"
 )
 
+func TestOpenRejectsSharedParentWithoutChmod(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(parent, 0o755); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+	if _, err := Open(context.Background(), filepath.Join(parent, "state.db"), Options{}); err == nil {
+		t.Fatalf("Open(shared parent) error = nil, want rejection")
+	}
+	info, err := os.Stat(parent)
+	if err != nil {
+		t.Fatalf("Stat(parent) error = %v", err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("shared parent mode = %o, want unchanged 755", info.Mode().Perm())
+	}
+}
+
+func TestOpenCreatesMissingPrivateParent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new", "kurcl", "state.db")
+	db, err := Open(context.Background(), path, Options{})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer db.Close()
+	info, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("Stat(dir) error = %v", err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("created dir mode = %o, want 700", info.Mode().Perm())
+	}
+}
+
 func TestOpenRequiresAbsolutePath(t *testing.T) {
 	if _, err := Open(context.Background(), "state.db", Options{}); err == nil {
 		t.Fatalf("Open(relative) error = nil, want rejection")
@@ -19,6 +52,9 @@ func TestOpenRequiresAbsolutePath(t *testing.T) {
 
 func TestOpenRejectsSymlinkDatabase(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	target := filepath.Join(dir, "real.db")
 	file, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -36,6 +72,9 @@ func TestOpenRejectsSymlinkDatabase(t *testing.T) {
 
 func TestOpenTightensExistingDatabaseBeforeSchemaChecks(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	path := filepath.Join(dir, "state.db")
 	db, err := Open(context.Background(), path, Options{})
 	if err != nil {

@@ -17,6 +17,9 @@ import (
 func openTestDB(t *testing.T) (*DB, string) {
 	t.Helper()
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	path := filepath.Join(dir, "state.db")
 	db, err := Open(context.Background(), path, Options{})
 	if err != nil {
@@ -99,6 +102,9 @@ func TestSchemaContainsDocumentedTables(t *testing.T) {
 
 func TestOpenRejectsNewerSchemaVersion(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	path := filepath.Join(dir, "state.db")
 	db, err := Open(context.Background(), path, Options{})
 	if err != nil {

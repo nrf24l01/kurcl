@@ -11,7 +11,7 @@ core:
   binary: /usr/bin/mihomo
   # Runtime pool cap advertised by the core. The stored subscription pool may
   # be larger; the daemon must partition candidates instead of failing the
-  # whole pool when this cap is exceeded.
+  # whole pool when this cap is exceeded. Current resource contract: 1..512.
   max_nodes: 128
 
 socks5:

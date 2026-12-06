@@ -217,9 +217,12 @@ Updated: 2026-12-06
 - `internal/config` provides strict YAML parsing, XDG overrides, documented
   defaults, loopback-only SOCKS validation with strict bracket handling, duration
   strings, atomic `0600` writes, enforced private existing files and a redacted
-  view. `core.max_nodes` (default 128) is distinct from
+  view. `core.max_nodes` (default 128, valid 1–512 under the current
+  one-probe-listener resource contract) is distinct from
   `subscriptions.max_nodes` (default 5000); the daemon must partition a larger
-  stored pool instead of failing it. `configs/config.sample.yaml` matches defaults.
+  stored pool instead of failing it. Existing config/DB parents are validated
+  private, never chmodded; missing parents are created `0700`.
+  `configs/config.sample.yaml` matches defaults.
 - Subscription fetching is context-aware, bounded by timeout, response size,
   attempts, node count, line size and bounded concurrency. HTTPS→HTTP redirects
   and invalid configured proxies fail closed; errors and logs use subscription IDs
@@ -238,10 +241,11 @@ Updated: 2026-12-06
   failed refreshes and retain the last known good membership; disable/remove the
   source instead.
 - SQLite migrations currently have no downgrade path; forward-only is intentional.
-- Stage 3 review remediation (P0-1/P0-2/P0-4/P1-1..P1-9 + tractable P2) is in
-  `docs/reports/stage-3.md`. Adapter-side allowlist/render agreement (P0-1/P0-3),
-  `core.max_nodes` factory wiring (P0-5) and `Node.Redacted` path/header retention
-  (P1-10, `internal/node`) remain cross-stage residuals.
+- Stage 3 review remediation (P0-1/P0-2/P0-4/P1-1..P1-9 + tractable P2) and
+  re-review F1/F2/F3/F4/F5/F8/F10/F12/F13/F14/F16 are recorded in
+  `docs/reports/stage-3.md`. Adapter-side allowlist/render agreement (P0-1/P0-3)
+  and `core.max_nodes` factory wiring (P0-5) remain cross-stage residuals;
+  `Node.Redacted` P1-10 was fixed in `cf2a19f` (Stage 1-owned).
 - Full repository `go test ./...` remains dependent on concurrently owned
   Stage 4/5 work; Stage 3 packages were verified explicitly.
 

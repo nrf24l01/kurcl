@@ -31,7 +31,8 @@ type DaemonConfig struct {
 // CoreConfig selects a backend by ID and gives its executable path. Kurcl never
 // downloads or executes an unverified binary. MaxNodes is the maximum runtime
 // pool the core accepts; the subscription pool may be larger and must be
-// partitioned by the daemon rather than failing the whole pool.
+// partitioned by the daemon rather than failing the whole pool. The current
+// resource contract caps it at 512 (one private probe listener per node).
 type CoreConfig struct {
 	Type     string `yaml:"type"`
 	Binary   string `yaml:"binary"`

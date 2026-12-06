@@ -15,8 +15,8 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Core.Binary) == "" {
 		return fmt.Errorf("core.binary must not be empty")
 	}
-	if c.Core.MaxNodes < 1 || c.Core.MaxNodes > 100000 {
-		return fmt.Errorf("core.max_nodes must be between 1 and 100000")
+	if c.Core.MaxNodes < 1 || c.Core.MaxNodes > 512 {
+		return fmt.Errorf("core.max_nodes must be between 1 and 512 (current resource contract)")
 	}
 
 	ip, err := parseListenIP(c.SOCKS5.Listen)

@@ -9,7 +9,7 @@ import (
 
 func TestLoadEnforcesPrivateExistingConfigAndParent(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "kurcl")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 	path := filepath.Join(dir, "config.yaml")
@@ -32,6 +32,44 @@ func TestLoadEnforcesPrivateExistingConfigAndParent(t *testing.T) {
 	}
 	if dirInfo.Mode().Perm() != 0o700 {
 		t.Fatalf("config dir mode = %o, want 700", dirInfo.Mode().Perm())
+	}
+}
+
+func TestLoadAndWriteRejectSharedParentWithoutChmod(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(parent, 0o755); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+	path := filepath.Join(parent, "config.yaml")
+	if err := os.WriteFile(path, []byte("daemon:\n  auto_connect: true\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatalf("Load(shared parent) error = nil, want rejection")
+	}
+	if err := WriteFile(path, Default()); err == nil {
+		t.Fatalf("WriteFile(shared parent) error = nil, want rejection")
+	}
+	info, err := os.Stat(parent)
+	if err != nil {
+		t.Fatalf("Stat(parent) error = %v", err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("shared parent mode = %o, want unchanged 755", info.Mode().Perm())
+	}
+}
+
+func TestLoadCreatesMissingPrivateParent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new", "kurcl", "config.yaml")
+	if err := WriteFile(path, Default()); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	info, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("Stat(dir) error = %v", err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("created dir mode = %o, want 700", info.Mode().Perm())
 	}
 }
 
@@ -111,7 +149,7 @@ func TestCoreMaxNodesIsBounded(t *testing.T) {
 	if cfg.Core.MaxNodes <= 0 {
 		t.Fatalf("default core.max_nodes = %d, want positive", cfg.Core.MaxNodes)
 	}
-	for _, value := range []int{0, -1, 100001} {
+	for _, value := range []int{0, -1, 513, 100000} {
 		cfg := Default()
 		cfg.Core.MaxNodes = value
 		if err := cfg.Validate(); err == nil {
@@ -119,9 +157,9 @@ func TestCoreMaxNodesIsBounded(t *testing.T) {
 		}
 	}
 	cfg = Default()
-	cfg.Core.MaxNodes = 128
+	cfg.Core.MaxNodes = 512
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("Validate(max_nodes=128) error = %v", err)
+		t.Fatalf("Validate(max_nodes=512) error = %v", err)
 	}
 }
 

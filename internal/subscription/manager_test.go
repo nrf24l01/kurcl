@@ -72,6 +72,9 @@ func (f *fakeFetcher) stats() (calls, maxActive int) {
 func testManager(t *testing.T, fetcher Fetcher, opts Options) (*Manager, *sqlite.DB, string) {
 	t.Helper()
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	path := filepath.Join(dir, "state.db")
 	store, err := sqlite.Open(context.Background(), path, sqlite.Options{})
 	if err != nil {
