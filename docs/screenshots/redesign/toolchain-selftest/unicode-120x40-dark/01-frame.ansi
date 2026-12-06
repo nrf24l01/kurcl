@@ -1,0 +1,20 @@
+[?2026$p[?2027$p[>4m[?1049h[?25l[?5W[?2004h]2;Kurcl capture selftest[>4;2m[>1u[?u[H[2JTEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture SELFTEST  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;2;148;163;184m  1 Overview    2 Nodes    3 Logs    4 Form  [m  [38;2;105;217;165mRPC OK[m  [38;2;105;217;165mPROXY OK[m
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Renderer Unicode coverage probe (tooling only)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ASCII     ABC abc 0123 !?.,:;()[]{}
+Latin-1   é ł č ş   Greek  λ Ω π Σ   Cyrillic  д Я ж
+Box       ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼ ━
+Blocks    ▁ ▂ ▃ ▅ ▇ █ ░ ▒ ▓
+Arrows    ← → ↑ ↓ ↔     Geometric  ● ○ ◆ ◇ ■ □ ▪
+Math      ∑ √ ∞ ≈ ≠ ≤ ≥[?7l
+[KCJK       界 漢 字 日 本 語  （全角）[?7h[14;38H[?7l
+[KEmoji     😀 🚀 ✅ ❌ ⚠[?7h[15;24H
+Combining é ä ñ  (one cell each)
+
+A missing glyph is reported, not drawn as tofu.[38d────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  unicode  ·  focus 1/5
+r repaint  tab/j/k focus  q quit

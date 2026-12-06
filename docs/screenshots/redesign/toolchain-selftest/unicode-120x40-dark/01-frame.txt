@@ -1,0 +1,40 @@
+TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
+fixture SELFTEST  theme dark  clock 2026-01-01T00:00:00Z
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  1 Overview    2 Nodes    3 Logs    4 Form    RPC OK  PROXY OK
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Renderer Unicode coverage probe (tooling only)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ASCII     ABC abc 0123 !?.,:;()[]{}
+Latin-1   é ł č ş   Greek  λ Ω π Σ   Cyrillic  д Я ж
+Box       ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼ ━
+Blocks    ▁ ▂ ▃ ▅ ▇ █ ░ ▒ ▓
+Arrows    ← → ↑ ↓ ↔     Geometric  ● ○ ◆ ◇ ■ □ ▪
+Math      ∑ √ ∞ ≈ ≠ ≤ ≥
+CJK       界 漢 字 日 本 語  （全角）
+Emoji     😀 🚀 ✅ ❌ ⚠
+Combining é ä ñ  (one cell each)
+
+A missing glyph is reported, not drawn as tofu.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+TEST FIXTURE  ·  unicode  ·  focus 1/5
+r repaint  tab/j/k focus  q quit

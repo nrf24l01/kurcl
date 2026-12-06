@@ -3,7 +3,7 @@
     "nodes-80x24-light/01-frame"
   ],
   "command": [
-    "$TMP/opencode/tui-capture-build/bubbletea_selftest"
+    "$TMP/tui-capture-build/bubbletea_selftest"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
@@ -81,7 +81,260 @@
     "ascent": 16,
     "cell_height": 21,
     "cell_width": 9,
+    "coverage": {
+      "arrows": {
+        "category": "arrows",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "ascii": {
+        "category": "ascii",
+        "covered": 74,
+        "missing": [],
+        "ok": true,
+        "total": 74
+      },
+      "block-elements": {
+        "category": "block-elements",
+        "covered": 9,
+        "missing": [],
+        "ok": true,
+        "total": 9
+      },
+      "box-drawing": {
+        "category": "box-drawing",
+        "covered": 12,
+        "missing": [],
+        "ok": true,
+        "total": 12
+      },
+      "cjk": {
+        "category": "cjk",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "combining": {
+        "category": "combining",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "cyrillic": {
+        "category": "cyrillic",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "emoji": {
+        "category": "emoji",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "flags": {
+        "category": "flags",
+        "covered": 2,
+        "missing": [],
+        "ok": true,
+        "total": 2
+      },
+      "fullwidth": {
+        "category": "fullwidth",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "geometric": {
+        "category": "geometric",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "greek": {
+        "category": "greek",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "latin-ext": {
+        "category": "latin-ext",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "math": {
+        "category": "math",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      }
+    },
+    "coverage_missing_categories": [],
     "descent": 5,
+    "fallback_chain": [
+      {
+        "cmap_codepoints": 44810,
+        "family": "Noto Sans CJK SC",
+        "kind": "cjk",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "pinned": true,
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "emoji-color",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoColorEmoji.ttf",
+        "pinned": true,
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1363,
+        "family": "JetBrains Mono",
+        "kind": "primary",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 5918,
+        "family": "DejaVu Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2965,
+        "family": "Noto Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17666,
+        "family": "NanumGothic",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "48a28e97b34fc8e5b157657633670cd1b7de126cfc414da65ce9c3d5bc8be733",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17559,
+        "family": "NanumSquare",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "5a51deae5237435d9a0bc0cc6cc30619a914b29801f895698cfdacadcad06e94",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 840,
+        "family": "Noto Sans Symbols",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "d0e98e9a2c046594c5021437273943be7e79e0fd980fde125279e22302212595",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2641,
+        "family": "Noto Sans Symbols 2",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      }
+    ],
     "family": "JetBrains Mono",
     "files": {
       "bold": "[REDACTED:long_base64]-Bold.ttf",
@@ -90,10 +343,12 @@
       "regular": "[REDACTED:long_base64]-Regular.ttf"
     },
     "glyph_coverage": {
-      "cjk_sample": false,
+      "cjk_sample": true,
       "cmap_codepoints": 1363,
-      "emoji_sample": false
+      "emoji_sample": true
     },
+    "notes": [],
+    "prefer_color_emoji": true,
     "sha256": {
       "bold": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
       "bold_italic": "4039d5ce0ed225bf9c8b2c8c6436290ae2f356b7e90d70fa666227238324aa3b",
@@ -101,6 +356,262 @@
       "regular": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"
     },
     "size": 15
+  },
+  "fonts": {
+    "cache_metadata": {
+      "cache": "$TMP/tui-capture-fonts",
+      "data_only": true,
+      "fonts": {
+        "NotoColorEmoji.ttf": {
+          "data_only": true,
+          "expected_bytes": 10730124,
+          "expected_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+          "license": "SIL Open Font License 1.1",
+          "license_url": "[REDACTED:non_allowlisted_url]",
+          "present": true,
+          "revision": "v2026-09-24-unicode18_0",
+          "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+          "upstream": "[REDACTED:non_allowlisted_url]",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        },
+        "NotoSansCJKsc-Regular.otf": {
+          "data_only": true,
+          "expected_bytes": 16437364,
+          "expected_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+          "license": "SIL Open Font License 1.1",
+          "license_url": "[REDACTED:non_allowlisted_url]",
+          "present": true,
+          "revision": "Sans2.004",
+          "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+          "upstream": "[REDACTED:non_allowlisted_url]",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        }
+      },
+      "generated_at": "2026-12-06T14:20:16Z",
+      "installed_system_wide": false,
+      "licenses": {
+        "noto-cjk-LICENSE": {
+          "expected_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+          "present": true,
+          "revision": "Sans2.004",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        },
+        "noto-emoji-LICENSE": {
+          "expected_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+          "present": true,
+          "revision": "v2026-09-24-unicode18_0",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        }
+      },
+      "schema": "tui-capture/font-cache/v1",
+      "status": "pass"
+    },
+    "fallback_chain": [
+      {
+        "cmap_codepoints": 44810,
+        "family": "Noto Sans CJK SC",
+        "kind": "cjk",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "pinned": true,
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "emoji-color",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoColorEmoji.ttf",
+        "pinned": true,
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1363,
+        "family": "JetBrains Mono",
+        "kind": "primary",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 5918,
+        "family": "DejaVu Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2965,
+        "family": "Noto Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17666,
+        "family": "NanumGothic",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "48a28e97b34fc8e5b157657633670cd1b7de126cfc414da65ce9c3d5bc8be733",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17559,
+        "family": "NanumSquare",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64].ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "5a51deae5237435d9a0bc0cc6cc30619a914b29801f895698cfdacadcad06e94",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 840,
+        "family": "Noto Sans Symbols",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "d0e98e9a2c046594c5021437273943be7e79e0fd980fde125279e22302212595",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2641,
+        "family": "Noto Sans Symbols 2",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "[REDACTED:long_base64]-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      }
+    ],
+    "pinned_cache": {
+      "NotoColorEmoji.ttf": {
+        "actual_bytes": 10730124,
+        "actual_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "data_only": true,
+        "exists": true,
+        "expected_bytes": 10730124,
+        "expected_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoColorEmoji.ttf",
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256_ok": true,
+        "upstream": "[REDACTED:non_allowlisted_url]",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "NotoSansCJKsc-Regular.otf": {
+        "actual_bytes": 16437364,
+        "actual_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "data_only": true,
+        "exists": true,
+        "expected_bytes": 16437364,
+        "expected_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "revision": "Sans2.004",
+        "sha256_ok": true,
+        "upstream": "[REDACTED:non_allowlisted_url]",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "noto-cjk-LICENSE": {
+        "actual_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+        "exists": true,
+        "expected_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+        "path": "$TMP/tui-capture-fonts/licenses/noto-cjk-LICENSE",
+        "revision": "Sans2.004",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "noto-emoji-LICENSE": {
+        "actual_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+        "exists": true,
+        "expected_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+        "path": "$TMP/tui-capture-fonts/licenses/noto-emoji-LICENSE",
+        "revision": "v2026-09-24-unicode18_0",
+        "url": "[REDACTED:non_allowlisted_url]"
+      }
+    },
+    "prefer_color_emoji": true,
+    "primary": "JetBrains Mono"
   },
   "id": "nodes-80x24-light",
   "label": "nodes-80x24-light",
@@ -179,5 +690,113 @@
     "rows": 24,
     "term": "xterm-256color"
   },
-  "theme": "light"
+  "theme": "light",
+  "unicode": {
+    "categories": {
+      "arrows": {
+        "category": "arrows",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "ascii": {
+        "category": "ascii",
+        "covered": 74,
+        "missing": [],
+        "ok": true,
+        "total": 74
+      },
+      "block-elements": {
+        "category": "block-elements",
+        "covered": 9,
+        "missing": [],
+        "ok": true,
+        "total": 9
+      },
+      "box-drawing": {
+        "category": "box-drawing",
+        "covered": 12,
+        "missing": [],
+        "ok": true,
+        "total": 12
+      },
+      "cjk": {
+        "category": "cjk",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "combining": {
+        "category": "combining",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "cyrillic": {
+        "category": "cyrillic",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "emoji": {
+        "category": "emoji",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "flags": {
+        "category": "flags",
+        "covered": 2,
+        "missing": [],
+        "ok": true,
+        "total": 2
+      },
+      "fullwidth": {
+        "category": "fullwidth",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "geometric": {
+        "category": "geometric",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "greek": {
+        "category": "greek",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "latin-ext": {
+        "category": "latin-ext",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "math": {
+        "category": "math",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      }
+    },
+    "missing_categories": [],
+    "required": false,
+    "required_categories": [
+      "TEST FIXTURE"
+    ],
+    "status": "pass"
+  }
 }
