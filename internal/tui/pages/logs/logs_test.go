@@ -968,3 +968,93 @@ func TestFreeformCredentialReachesNoView(t *testing.T) {
 		}
 	}
 }
+
+// TestStructuredDottedDashedCredentialKeys covers N1: structured sensitiveKey
+// must normalize '.' and '-' separators and match case variants, so db.key,
+// my.app.token and signing-key are masked exactly like db_key.
+func TestStructuredDottedDashedCredentialKeys(t *testing.T) {
+	type tc struct {
+		key   string
+		value string
+	}
+	cases := []tc{
+		{"db.key", "rawDBsecret"},
+		{"my.app.token", "rawAppSecret"},
+		{"signing-key", "rawSigningSecret"},
+		{"DB.KEY", "rawUpperDB"},
+		{"Signing-Key", "rawUpperSigning"},
+	}
+	fields := make([]viewmodel.LogFieldView, 0, len(cases)+1)
+	for _, c := range cases {
+		fields = append(fields, viewmodel.LogFieldView{Key: c.key, Value: c.value})
+	}
+	fields = append(fields, viewmodel.LogFieldView{Key: "request_id", Value: "visible-abc"})
+
+	entries := []viewmodel.LogEntryView{{
+		At: testNow, Level: viewmodel.LogLevelInfo, Source: "daemon",
+		Message: "handled", Sequence: 1, Fields: fields,
+	}}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 120, 40)
+
+	e, ok := m.selectedEntry()
+	if !ok {
+		t.Fatal("no selected entry")
+	}
+	if len(e.fields) != len(cases)+1 {
+		t.Fatalf("fields = %d, want %d", len(e.fields), len(cases)+1)
+	}
+	for _, c := range cases {
+		for _, f := range e.fields {
+			if strings.EqualFold(f.key, c.key) && strings.Contains(f.value, c.value) {
+				t.Fatalf("structured field %q stored raw secret %q", f.key, c.value)
+			}
+		}
+	}
+	// The non-secret value must remain visible for legitimate use.
+	if e.fields[len(e.fields)-1].value != "visible-abc" {
+		t.Fatalf("non-secret value altered: %q", e.fields[len(e.fields)-1].value)
+	}
+
+	// Search must not match a raw secret value through the masked field.
+	search := func(text string) {
+		m.searchQuery = ""
+		m.search.SetValue("")
+		next, _ := m.Update(key('/'))
+		m = next.(*Model)
+		for _, r := range runeKey(text) {
+			next, _ = m.Update(r)
+			m = next.(*Model)
+		}
+		next, _ = m.Update(key(tea.KeyEnter))
+		m = next.(*Model)
+	}
+	for _, c := range cases {
+		search(c.value)
+		if len(m.filtered) != 0 {
+			t.Fatalf("search matched raw secret %q via field %q", c.value, c.key)
+		}
+	}
+	// A legitimate search still works.
+	search("visible-abc")
+	if len(m.filtered) != 1 {
+		t.Fatalf("non-secret search did not match: %#v", m.filtered)
+	}
+
+	// Detail must render the masked marker and the non-secret value, never raw.
+	e, _ = m.selectedEntry()
+	modal := newEntryModal(theme.DarkTheme(), keymap.Default(), e)
+	modal.Resize(96, 28)
+	detail := modal.content(92)
+	for _, c := range cases {
+		if strings.Contains(detail, c.value) {
+			t.Fatalf("detail leaked raw secret %q for key %q", c.value, c.key)
+		}
+	}
+	if !strings.Contains(detail, "visible-abc") {
+		t.Fatalf("non-secret detail value missing:\n%s", detail)
+	}
+	if !strings.Contains(detail, "[redacted]") {
+		t.Fatalf("masked marker missing:\n%s", detail)
+	}
+}

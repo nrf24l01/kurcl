@@ -406,10 +406,15 @@ Coverage in this package:
   scrollable redacted report, and a unique long reason suffix is reachable via
   that real `Update` path (not a raw build helper); report fits/scrolls at
   40×12, 60×18, 72×24 and 100×30; `Enter` hint present at every mode.
-- Freeform credential-key parity with structured `sensitiveKey`: generic
-  dotted/underscored/dashed suffixes, case-insensitive, quoted JSON and
-  multi-value lines are redacted; unrelated words (`monkey`, `supersecret`,
-  `keynote`) are not over-redacted.
+- Freeform credential-key parity with structured `sensitiveKey`: one shared
+  vocabulary; dots/dashes/spaces normalized to underscores before exact/suffix
+  matching, so `db.key`, `my.app.token` and `signing-key` are masked like the
+  underscore forms, case-insensitively, in quoted JSON and multi-value lines.
+  Matching stays whole-name/suffix; unrelated words (`monkey`, `supersecret`,
+  `keynote`, `security_key_note`) are not over-redacted.
+- Structured-field tests assert raw values are absent from stored entries,
+  search and detail for dotted/dashed/case variants, while non-secret fields
+  remain visible.
 
 Known limits / explicit non-goals:
 

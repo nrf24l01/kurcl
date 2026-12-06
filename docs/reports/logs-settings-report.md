@@ -99,7 +99,7 @@ docs/reports/logs-settings-report.md
 
 ```text
 $ go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1 -v
-logs:      28 tests PASS
+logs:      29 tests PASS
 settings: 30 tests PASS
 
 $ go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
@@ -184,12 +184,12 @@ integration items I1/I2 remain root-owned and are specified in
 
 ```text
 go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
-ok  logs      28 tests PASS
+ok  logs      29 tests PASS
 ok  settings  30 tests PASS
 
 go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
-ok  logs      5.985s
-ok  settings 17.185s
+ok  logs      6.319s
+ok  settings 18.756s
 
 go vet ./internal/tui/pages/logs ./internal/tui/pages/settings
 exit 0
@@ -222,12 +222,17 @@ the two docs. No backend, fixture, node or root changes.
   redacted category (all capability reasons and long errors). Tests drive the
   real `Update` path and assert a unique long reason suffix is reachable after
   scrolling, not merely present in a raw build helper.
-- **P2-R1 redaction parity:** the freeform credential grammar now matches the
-  structured `sensitiveKey` predicate, including generic dotted/underscored/
-  dashed suffixes (`db_key`, `signing_key`, `encryption_key`, `api.token`,
-  case-insensitive, quoted JSON and multi-value lines). A leading `\b` keeps
-  `monkey`, `supersecret`, `keynote` and `security_key_note` untouched.
-  Tests assert both redaction and non-over-redaction, plus end-to-end that no
-  suffix reaches stored entries, structured fields or the rendered view.
+- **P2-R1 redaction parity:** freeform and structured redaction now share one
+  credential vocabulary (`sensitiveWords` in `logs/cache.go`). `sensitiveKey`
+  normalizes `.`/`-`/space to `_` before exact/suffix matching, so `db.key`,
+  `my.app.token` and `signing-key` are masked exactly like `db_key`,
+  `my_app_token` and `signing_key`, including case variants.
+- **N1 defense-in-depth:** the structured predicate covers dotted, dashed and
+  mixed-case keys, while remaining whole-name/suffix based: `monkey`,
+  `supersecret`, `keynote` and `security_key_note` are not over-masked.
+  Structured-field tests assert the raw value is absent from stored entries,
+  search results and the entry detail, and that non-secret fields still render
+  (`visible-abc`). Freeform tests cover case variants, quoted JSON and
+  multi-value lines.
 
-Counts after this refinement: logs 28 tests, settings 30 tests (race+vet clean).
+Counts after this refinement: logs 29 tests, settings 30 tests (race+vet clean).

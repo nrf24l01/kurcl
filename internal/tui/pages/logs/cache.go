@@ -471,25 +471,62 @@ var (
 	// name, or any dotted/underscored/dashed key ending in a credential suffix
 	// (db_key, signing_key, encryption_key, my.app.token). A leading \b keeps
 	// unrelated words such as "monkey" or "supersecret" from matching.
-	secretKey    = `(?:access_?token|refresh_?token|token|secret|password|passwd|passphrase|api[_-]?key|apikey|authorization|bearer|cookie|set[_-]?cookie|private[_-]?key|uuid|[a-z0-9]+(?:[_.\-][a-z0-9]+)*[_.\-](?:key|token|secret|password|passwd|passphrase))`
+	secretKey    = `(?:` + sensitiveAlternation() + `|[a-z0-9]+(?:[_.\-][a-z0-9]+)*[_.\-](?:key|token|secret|password|passwd|passphrase))`
 	secretAssign = regexp.MustCompile(`(?i)(["']?)\b(` + secretKey + `)(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?i:bearer)\s+[^\s,;}]+|[^\s,;}]+)`)
 )
 
+// sensitiveExact and sensitiveSuffixes are the single credential-key
+// vocabulary. Dotted and dashed keys are normalized to underscores before
+// matching, so db.key, signing-key and my.app.token share the same predicate
+// as db_key / signing_key / my_app_token. Matching is by whole name or suffix,
+// never substring: monkey, supersecret and security_key_note stay visible.
+var sensitiveWords = []string{
+	"access_token", "refresh_token", "private_key", "set_cookie",
+	"api_key", "apikey", "authorization", "passphrase", "password",
+	"passwd", "cookie", "bearer", "secret", "token", "uuid",
+}
+
+var sensitiveExact = func() map[string]bool {
+	m := make(map[string]bool, len(sensitiveWords))
+	for _, w := range sensitiveWords {
+		m[w] = true
+	}
+	return m
+}()
+
+var sensitiveSuffixes = []string{"_token", "_secret", "_password", "_key"}
+
+// normalizeKeyName folds case and the '.', '-', ' ' separators that appear in
+// JSON, YAML and CLI-style field names onto one token.
+func normalizeKeyName(key string) string {
+	k := strings.ToLower(strings.TrimSpace(key))
+	return strings.NewReplacer(".", "_", "-", "_", " ", "_").Replace(k)
+}
+
 // sensitiveKey reports whether a structured field name denotes a credential.
 func sensitiveKey(key string) bool {
-	k := strings.ToLower(strings.TrimSpace(key))
-	switch k {
-	case "token", "access_token", "refresh_token", "secret", "password", "passwd",
-		"passphrase", "api_key", "apikey", "authorization", "bearer", "cookie",
-		"set-cookie", "private_key", "uuid":
+	k := normalizeKeyName(key)
+	if k == "" {
+		return false
+	}
+	if sensitiveExact[k] {
 		return true
 	}
-	for _, suffix := range []string{"_token", "_secret", "_password", "_key", "-token", "-secret"} {
+	for _, suffix := range sensitiveSuffixes {
 		if strings.HasSuffix(k, suffix) {
 			return true
 		}
 	}
 	return false
+}
+
+// sensitiveAlternation builds the regex alternation from the same vocabulary
+// sensitiveKey uses, so freeform and structured redaction cannot drift. The
+// vocabulary only contains [a-z_] words, so no regexp escaping is needed.
+func sensitiveAlternation() string {
+	words := append([]string(nil), sensitiveWords...)
+	sort.Slice(words, func(i, j int) bool { return len(words[i]) > len(words[j]) })
+	return strings.Join(words, "|")
 }
 
 func redactSecrets(s string) string {
