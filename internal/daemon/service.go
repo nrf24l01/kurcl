@@ -108,7 +108,6 @@ type Service struct {
 	trafficSessionUp     uint64
 	trafficSessionDown   uint64
 	trafficHaveTotals    bool
-	trafficEpoch         uint64
 	trafficLastUpTotal   uint64
 	trafficLastDownTotal uint64
 

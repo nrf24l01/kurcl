@@ -309,3 +309,124 @@ func TestTrafficTotalsAccountingHandlesDuplicateSkipAndReset(t *testing.T) {
 		t.Fatalf("repeated reset totals inflated session: %d/%d", repeated.SessionUpBytes, repeated.SessionDownBytes)
 	}
 }
+
+// Reviewer repro: an in-stream reset (epoch 1) followed by an adapter stream
+// reconnect that primes with stream-local epoch 0 must NOT re-add totals.
+// Session counters stay stable across the reconnect (no 15/25 -> 20/30 drift).
+func TestTrafficResetThenReconnectEpoch0DoesNotReAddTotals(t *testing.T) {
+	coreImpl := newScriptedTrafficCore()
+	svc, _ := newDisconnectedService(t, nil, coreImpl)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := svc.WatchTraffic(ctx, time.Second)
+	if err != nil {
+		t.Fatalf("WatchTraffic() error = %v", err)
+	}
+	base := time.Unix(1_700_000_000, 0)
+
+	// Prime (epoch 0), then two in-stream increments, then an in-stream reset
+	// that the adapter flags with CounterReset + epoch 1.
+	coreImpl.emit(core.TrafficSample{At: base, HasTotals: true, UpTotal: 100, DownTotal: 200, CounterEpoch: 0})
+	receiveSample(t, stream)
+	coreImpl.emit(core.TrafficSample{At: base.Add(time.Second), HasTotals: true, UpTotal: 105, DownTotal: 215,
+		UpBytes: 5, DownBytes: 15, Interval: time.Second, CounterEpoch: 0})
+	receiveSample(t, stream)
+	coreImpl.emit(core.TrafficSample{At: base.Add(2 * time.Second), HasTotals: true, UpTotal: 5, DownTotal: 5,
+		UpBytes: 5, DownBytes: 5, Interval: time.Second, CounterReset: true, CounterEpoch: 1})
+	reset := receiveSample(t, stream)
+	if reset.SessionUpBytes != 10 || reset.SessionDownBytes != 20 {
+		t.Fatalf("session after reset = %d/%d, want 10/20", reset.SessionUpBytes, reset.SessionDownBytes)
+	}
+
+	// Core stream ends; a new pump reconnects and primes with stream-local epoch 0
+	// and monotonic totals equal to the saved counter.
+	coreImpl.endCurrentStream()
+	waitTrafficClosed(t, stream)
+	cancel()
+	waitSubscriberCount(t, svc, 0)
+
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	stream2, err := svc.WatchTraffic(ctx2, time.Second)
+	if err != nil {
+		t.Fatalf("WatchTraffic(reconnect) error = %v", err)
+	}
+	coreImpl.emit(core.TrafficSample{At: base.Add(10 * time.Second), HasTotals: true, UpTotal: 5, DownTotal: 5,
+		UpBytes: 0, DownBytes: 0, Interval: 0, CounterEpoch: 0})
+	primed := receiveSample(t, stream2)
+	if primed.SessionUpBytes != 10 || primed.SessionDownBytes != 20 {
+		t.Fatalf("epoch-0 reconnect re-added totals: session = %d/%d, want 10/20",
+			primed.SessionUpBytes, primed.SessionDownBytes)
+	}
+	if primed.Interval != 0 {
+		t.Fatalf("reconnect priming interval = %s, want 0 (rate unknown)", primed.Interval)
+	}
+
+	// Duplicate priming at a different At must add nothing.
+	coreImpl.emit(core.TrafficSample{At: base.Add(11 * time.Second), HasTotals: true, UpTotal: 5, DownTotal: 5,
+		UpBytes: 0, DownBytes: 0, Interval: 0, CounterEpoch: 0})
+	duplicate := receiveSample(t, stream2)
+	if duplicate.SessionUpBytes != 10 || duplicate.SessionDownBytes != 20 {
+		t.Fatalf("duplicate priming incremented session: %d/%d", duplicate.SessionUpBytes, duplicate.SessionDownBytes)
+	}
+
+	// A real in-stream increment continues from the saved counter.
+	coreImpl.emit(core.TrafficSample{At: base.Add(12 * time.Second), HasTotals: true, UpTotal: 8, DownTotal: 9,
+		UpBytes: 3, DownBytes: 4, Interval: time.Second, CounterEpoch: 0})
+	next := receiveSample(t, stream2)
+	if next.SessionUpBytes != 13 || next.SessionDownBytes != 24 {
+		t.Fatalf("session after resume = %d/%d, want 13/24", next.SessionUpBytes, next.SessionDownBytes)
+	}
+	if next.Interval != time.Second {
+		t.Fatalf("resume interval = %s, want 1s", next.Interval)
+	}
+}
+
+// A genuine process reset across a pump restart (totals decreased) adds the new
+// native total exactly once, and repeated priming does not add again.
+func TestTrafficProcessResetAcrossPumpAddsNewTotalOnce(t *testing.T) {
+	coreImpl := newScriptedTrafficCore()
+	svc, _ := newDisconnectedService(t, nil, coreImpl)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := svc.WatchTraffic(ctx, time.Second)
+	if err != nil {
+		t.Fatalf("WatchTraffic() error = %v", err)
+	}
+	base := time.Unix(1_700_000_000, 0)
+	coreImpl.emit(core.TrafficSample{At: base, HasTotals: true, UpTotal: 100, DownTotal: 200})
+	receiveSample(t, stream)
+	coreImpl.emit(core.TrafficSample{At: base.Add(time.Second), HasTotals: true, UpTotal: 110, DownTotal: 220,
+		UpBytes: 10, DownBytes: 20, Interval: time.Second})
+	receiveSample(t, stream) // session 10/20
+
+	// Core process restarts: stream ends, new pump primes with smaller totals.
+	coreImpl.endCurrentStream()
+	waitTrafficClosed(t, stream)
+	cancel()
+	waitSubscriberCount(t, svc, 0)
+
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	stream2, err := svc.WatchTraffic(ctx2, time.Second)
+	if err != nil {
+		t.Fatalf("WatchTraffic(reset) error = %v", err)
+	}
+	coreImpl.emit(core.TrafficSample{At: base.Add(20 * time.Second), HasTotals: true, UpTotal: 2, DownTotal: 3,
+		UpBytes: 2, DownBytes: 3, Interval: 0})
+	rebased := receiveSample(t, stream2)
+	if rebased.SessionUpBytes != 12 || rebased.SessionDownBytes != 23 {
+		t.Fatalf("process reset session = %d/%d, want 12/23 (add new total once)",
+			rebased.SessionUpBytes, rebased.SessionDownBytes)
+	}
+	if rebased.Interval != 0 {
+		t.Fatalf("reset priming interval = %s, want 0", rebased.Interval)
+	}
+
+	coreImpl.emit(core.TrafficSample{At: base.Add(21 * time.Second), HasTotals: true, UpTotal: 2, DownTotal: 3,
+		UpBytes: 0, DownBytes: 0, Interval: 0})
+	repeated := receiveSample(t, stream2)
+	if repeated.SessionUpBytes != 12 || repeated.SessionDownBytes != 23 {
+		t.Fatalf("repeated reset priming added again: %d/%d", repeated.SessionUpBytes, repeated.SessionDownBytes)
+	}
+}

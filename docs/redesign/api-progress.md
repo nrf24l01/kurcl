@@ -24,11 +24,11 @@ Owner: API/backend worker. Scope is the additive backend/API support for
 ## API review fixes (P1/P2)
 
 All prior P1 findings from `docs/redesign/reviews/api-review.md` are closed in
-the owned proto/neutral-daemon/app/rpc/client/storage/subscription surface.
-P2-1 and P2-3..P2-7 are closed; P2-2 is partially closed with two new traffic
-residuals; P2-8 is partial. No field numbers changed; one additive migration was
-added. The re-review of the current tree (below) records the evidence and the
-two new traffic P2 findings.
+the owned proto/neutral-daemon/app/rpc/client/storage/subscription surface. All
+P2 findings, including P2-2/P2-A/P2-B and P2-8, are closed in the third
+re-review (see the final section). No field numbers changed; one additive
+migration was added. The re-review sections below record the evidence and the
+intermediate state.
 
 | ID | Fix | Regression test |
 |---|---|---|
@@ -37,16 +37,16 @@ two new traffic P2 findings.
 | P1-3 | Manual fallback after primary success is `NOT_NEEDED` + `PRIMARY_SUCCEEDED`; no synthetic failure. | `TestManualFallbackTestAfterPrimarySuccessIsNotNeeded` |
 | P1-4 | `0005_health_outcome_backfill.sql` backfills legacy outcome/failure-code from stored state/category/reason, never inventing `PASS` or an expected status; `failure_code` is persisted and reconstructed. | `TestLegacyHealthRowsAreBackfilledOnUpgrade`, `TestPersistedPrimarySuccessFallbackIsNotNeededInSnapshot` |
 | P2-1 | Eligible ID set built once per snapshot; per-node projection is map-lookup only. | `BenchmarkSnapshot5000Nodes` |
-| P2-2 | One daemon-owned traffic pump fans out samples. Session counters and interval are coherent across subscribers, survive one client cancelling, and reset only on daemon restart. The daemon does not derive a rate. **Re-review: partial — see P2-A/P2-B.** | `TestTrafficSessionCountersAreSharedAcrossSubscribers` |
+| P2-2 | One daemon-owned traffic pump fans out samples. Session counters and interval are coherent across subscribers, survive one client cancelling, and reset only on daemon restart. The daemon does not derive a rate. **Closed in the third re-review, including P2-A/P2-B.** | `TestTrafficSessionCountersAreSharedAcrossSubscribers`, `TestTrafficSubscribersCloseWhenCoreStreamEnds`, `TestTrafficTotalsAccountingHandlesDuplicateSkipAndReset` |
 | P2-3 | Operations never overwrite a client ID, never evict running entries, re-register evicted completions, stay bounded, and keep message-only errors. Generated IDs include the operation kind. | `TestOperationsAreBoundedAndNeverEvictRunning` |
 | P2-4 | Refresh-all emits progress events then exactly one terminal `Done` carrying `SUCCEEDED/FAILED/CANCELED`, real progress and error detail; cancellation is terminal too. | `TestRefreshAllEmitsTerminalOperationWithRealProgress`, `TestRefreshAllCancellationEmitsTerminalCanceled`, `TestTestNodesCancellationEmitsTerminalCanceled` |
 | P2-5 | Subscription edit is a SQL CAS `WHERE id = ? AND revision = ?`; `RowsAffected==0 -> ErrRevisionConflict -> ABORTED/REVISION_CONFLICT`; no-op edits do not bump revision; masked URL retention/replacement unchanged. | `TestConcurrentSubscriptionEditConflictsAreTyped`, `TestNoOpSubscriptionEditDoesNotBumpRevision` |
 | P2-6 | SOCKS verification is invalidated on selection clear, disconnect, stop, failover, reload failure and core faults. A daemon-verified path promotes `VERIFIED` even without adapter listener metadata. | `TestDisconnectInvalidatesSocksVerification` |
 | P2-7 | Compatibility reason for `UNKNOWN` support is the version/unknown reason, never `NODE_INCOMPATIBLE`. | `TestSnapshotVersionGateReasonIsVersionMismatch` |
-| P2-8 | Per-node `lastChecks`, `lastHealth` and `loaded` maps are pruned to the current pool each reconciliation. **Re-review: partial — disconnected/restart-suppressed changes do not reach `ensureCore`.** | `TestMembershipChangePrunesNodeState` |
+| P2-8 | Per-node `lastChecks`, `lastHealth` and `loaded` maps are pruned on every membership change, including disconnected/restart-suppressed. **Closed in the third re-review.** | `TestMembershipChangePrunesNodeState`, `TestMembershipChangePrunesNodeStateWhileDisconnected` |
 | node redaction | Narrow `internal/rpc` regression using the real `nodeDetailToProto` converter and protojson: synthetic typed + nested `xhttp.download-settings` pins absent, non-secret path/host/mode/header/REALITY public key preserved. No node/adapter edits; synthetic pins only. | `TestNodeDetailProtoJSONRedactsNestedPins` |
 
-### Re-review closure (current tree)
+### Second re-review closure (history; superseded by the third re-review)
 
 Re-reviewed after `b9375f2` + `7c8014f` + `ae07ebf`. `b9375f2` is labelled
 “docs” but its diff also carries the API code and migration; this ledger keys
@@ -170,10 +170,10 @@ pytest suite (no Go tests) and is outside `go test ./...`; it was not run here.
   are never evicted, so concurrent long-running streams can exceed 32 by design)
   and is not persisted across daemon restarts.
 - Session traffic counters reset on daemon restart and persist across subscriber
-  churn and core-stream restarts. Known residuals: they are currently derived
-  from Mihomo 1s statistic blips, not from `upTotal`/`downTotal` (P2-B), and
-  subscribers are not closed when the core stream ends (P2-A). These are
-  findings, not intended limits.
+  churn and core-stream restarts. They are derived from the adapter's true
+  deltas/totals (`upTotal`/`downTotal`), not 1s blips, and the pump closes every
+  subscriber on core-stream EOF (P2-A/P2-B closed; see the third re-review
+  section).
 - The concrete Mihomo adapter diagnostics implementation is committed
   (`internal/core/mihomo/diagnostics.go`, `b045691`) and compile-asserts
   `core.DiagnosticsProvider`. This worker defines/consumes the optional
@@ -232,3 +232,45 @@ The adapter-side change (parse `upTotal`/`downTotal`, emit true deltas, prime th
 first sample, set `CounterReset`/`CounterEpoch`) is owned by the Mihomo adapter
 worker. The neutral fields and exact semantics are frozen in
 `docs/redesign/TRAFFIC-CONTRACT.md`; no adapter file was edited here.
+
+## Third re-review closure (HEAD `a3909eb`)
+
+The independent re-review of `73b2e9d` + `2083287` + adapter `c902b1d` is in
+`docs/redesign/reviews/api-review.md`. Summary:
+
+- All prior P1 and P2 IDs are closed, including P2-A/P2-B/P2-8 and the two
+  mandatory TUI_SPEC behaviours (remove impact, test-all eligibility).
+- Real pinned evidence: `TestMihomoTrafficTotalsMatchRealBytes` under
+  `-race -count=2` measured `application_down=98304 raw_down_delta=106737
+  adapter_down=106737`; `TestMihomoHysteria2CertificatePinEndToEnd` also 2 PASS.
+- Committed archive HEAD `a3909eb` (`git archive HEAD`): full `go build ./...`,
+  `go test ./...`, `go test -race ./...` and `go vet ./...` exit 0 unpiped
+  (`/tmp/opencode/apireview3/archive-*.log`). The dirty worktree has unrelated
+  in-progress UI edits and was not used as the API gate.
+- Remaining items are P3 nice-to-have/cleanup, plus one latent P3: an in-stream
+  counter reset followed by an adapter-stream reconnect can re-add the
+  post-reset total because the daemon compares per-stream `CounterEpoch` across
+  streams. Pinned Mihomo totals are monotonic per process and the fetched route
+  handlers do not call `ResetStatistic`, so reachability is low; documented in
+  the review, not changed here.
+- The stale “Deliberate limits” bullets above that call P2-A/P2-B open are
+  superseded by this section.
+
+## Epoch semantics closure (P3, resets correctness)
+
+`CounterEpoch` is stream-local, not a process identity. The daemon no longer
+treats `epoch != last` as a reset (which re-added totals when an adapter stream
+reconnected and primed with epoch 0). Accounting now:
+
+- `CounterReset` is authoritative; an actual native counter **decrease** is also
+  a reset.
+- The last saved native totals persist across pumps. A reconnect with monotonic
+  totals accounts only `total - lastSavedTotal`, never the whole current total;
+  the first sample of the new pump keeps `Interval = 0` (rate unknown).
+- A true process reset re-bases and adds the new native total exactly once;
+  duplicate/repeated priming adds zero.
+- Session counters survive subscriber cancel and pump restart; they reset only
+  on daemon process restart.
+
+Tests: `TestTrafficResetThenReconnectEpoch0DoesNotReAddTotals` (reviewer repro:
+reset epoch 1 → EOF → reconnect epoch 0 keeps session stable), `TestTrafficProcessResetAcrossPumpAddsNewTotalOnce`, plus the existing duplicate/skip/reset and cancel/EOF tests. Scoped gates and `-count=100` on the traffic lifecycle tests pass on the worktree; exact exit codes recorded in the hand-off message. No adapter/root edits; contract clarified in `TRAFFIC-CONTRACT.md`.

@@ -129,22 +129,30 @@ func (s *Service) deliverTraffic(sample core.TrafficSample) {
 	s.trafficHasPrev = true
 
 	if sample.HasTotals {
+		// CounterReset is authoritative. A genuine process counter reset also
+		// shows as a decrease. CounterEpoch is stream-local ordering aid only:
+		// a new pump stream primes with a fresh epoch (often 0), which must NOT
+		// be treated as a reset.
+		reset := sample.CounterReset ||
+			(s.trafficHaveTotals && (sample.UpTotal < s.trafficLastUpTotal || sample.DownTotal < s.trafficLastDownTotal))
 		switch {
 		case !s.trafficHaveTotals:
-			// Prime: the source total covers its whole lifetime, not this session.
+			// First totals ever observed in this daemon: prime only. The source
+			// total covers the core's whole lifetime, not this daemon session.
 			s.trafficHaveTotals = true
-			s.trafficEpoch = sample.CounterEpoch
 			s.trafficLastUpTotal = sample.UpTotal
 			s.trafficLastDownTotal = sample.DownTotal
-		case sample.CounterReset || sample.CounterEpoch != s.trafficEpoch ||
-			sample.UpTotal < s.trafficLastUpTotal || sample.DownTotal < s.trafficLastDownTotal:
-			// Source counters restarted: the new total is bytes since reset.
+		case reset:
+			// True process counter reset: the new native total is bytes since the
+			// reset and is added exactly once.
 			s.trafficSessionUp += sample.UpTotal
 			s.trafficSessionDown += sample.DownTotal
-			s.trafficEpoch = sample.CounterEpoch
 			s.trafficLastUpTotal = sample.UpTotal
 			s.trafficLastDownTotal = sample.DownTotal
 		default:
+			// Monotonic totals, including the first sample of a new pump stream
+			// after an EOF/reconnect: account only the native diff from the last
+			// saved counter, never the whole current total.
 			s.trafficSessionUp += sample.UpTotal - s.trafficLastUpTotal
 			s.trafficSessionDown += sample.DownTotal - s.trafficLastDownTotal
 			s.trafficLastUpTotal = sample.UpTotal
@@ -181,6 +189,11 @@ func (s *Service) removeTrafficSubscriber(id uint64) {
 // context and closes every subscriber channel exactly once. Closing under the
 // pump lock makes this race-free with deliver/remove and guarantees clients see
 // EOF instead of a frozen live-looking stream.
+//
+// Session counters and the last saved native totals are intentionally preserved
+// across pumps: a reconnect with monotonic totals accounts only the diff from
+// the saved counter, so a stream-local CounterEpoch reset to 0 on the new pump
+// is not mistaken for a process counter reset.
 func (s *Service) stopTrafficPump() {
 	s.trafficMu.Lock()
 	if !s.trafficRunning {
