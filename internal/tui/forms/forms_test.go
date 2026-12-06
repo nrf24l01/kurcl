@@ -943,41 +943,159 @@ func TestMultilinePasteIsRejectedNotConcatenated(t *testing.T) {
 	assertBlock(t, out, 72, 20)
 }
 
-// TestTabAndEnterNavigateWithoutHostMessageRouting proves the modal is usable
-// even when the host does not feed Huh's widget-internal messages back: Tab
-// advances focus and Enter on the last field completes the form.
-func TestTabAndEnterNavigateWithoutHostMessageRouting(t *testing.T) {
+// runAsyncCommands is the test-side equivalent of the root runtime: it executes
+// commands returned by Update concurrently and feeds the resulting non-key
+// messages back to the modal, exactly like root's modal host. It is bounded and
+// never blocks on animation ticks (cursor.Blink is a 530 ms tea.Tick); such
+// commands are dropped after a short wait instead of freezing the loop.
+func runAsyncCommands(t *testing.T, m *SubscriptionModal, cmd tea.Cmd) *SubscriptionModal {
+	t.Helper()
+	_, out := runAsyncCollect(t, m, cmd)
+	return out
+}
+
+// runAsyncCollect is runAsyncCommands plus the typed root actions emitted along
+// the way. Root intercepts page/root actions before routing other messages to
+// the modal; this mirrors that order.
+func runAsyncCollect(t *testing.T, m *SubscriptionModal, cmd tea.Cmd) ([]tea.Msg, *SubscriptionModal) {
+	t.Helper()
+	var emitted []tea.Msg
+	queue := []tea.Cmd{cmd}
+	for steps := 0; steps < 32 && len(queue) > 0; steps++ {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
+		}
+		ch := make(chan tea.Msg, 1)
+		go func(c tea.Cmd) { ch <- c() }(c)
+		var msg tea.Msg
+		select {
+		case msg = <-ch:
+		case <-time.After(60 * time.Millisecond):
+			// Animation tick (e.g. cursor blink); the runtime handles it
+			// asynchronously and it must not gate navigation.
+			continue
+		}
+		switch v := msg.(type) {
+		case nil:
+		case tea.BatchMsg:
+			queue = append(queue, v...)
+		default:
+			switch v.(type) {
+			case pages.AddSubscription, pages.EditSubscription,
+				pages.RemoveSubscription, pages.SetSubscriptionEnabled,
+				pages.Notify, pages.ReloadSnapshot:
+				emitted = append(emitted, v)
+				continue
+			}
+			out, next := m.Update(v)
+			m = out.(*SubscriptionModal)
+			queue = append(queue, next)
+		}
+	}
+	return emitted, m
+}
+
+// TestUpdateNeverBlocksOnReturnedCommands is the latency regression: Update
+// must return immediately and hand every command to the runtime. Cursor blink
+// is 530 ms; a synchronous execution would freeze root's Update for that long.
+func TestUpdateNeverBlocksOnReturnedCommands(t *testing.T) {
 	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
 	m.Resize(72, 20)
 	_ = m.Init()
+	m.name = "Personal"
+	m.url = "https://provider.example/sub"
 
-	if got := focusedKey(m.form); got != "name" {
-		t.Fatalf("initial focus = %q, want name", got)
-	}
-	send(t, m, tea.KeyPressMsg{Code: 'N', Text: "N"})
-	// Tab (no command execution) must move to URL, then fetch, interval, enabled.
-	out, _ := m.Update(key("tab"))
+	start := time.Now()
+	out, cmd := m.Update(key("tab"))
+	elapsed := time.Since(start)
 	m = out.(*SubscriptionModal)
+	if elapsed > 50*time.Millisecond {
+		t.Fatalf("Update(Tab) blocked for %v; must return under 50ms regardless of blink ticks", elapsed)
+	}
+	if cmd == nil {
+		t.Fatal("Update(Tab) returned no command; navigation must be propagated to the runtime")
+	}
 	if got := focusedKey(m.form); got != "url" {
 		t.Fatalf("after Tab focus = %q, want url", got)
 	}
-	send(t, m, tea.PasteMsg{Content: "https://provider.example/sub"})
+
+	// The returned command must be honoured asynchronously; the runtime applies
+	// it and focus stays on URL.
+	m = runAsyncCommands(t, m, cmd)
+	if got := focusedKey(m.form); got != "url" {
+		t.Fatalf("async navigation moved focus to %q", got)
+	}
+
+	// Typing still reaches the URL field after async navigation.
+	start = time.Now()
+	out, cmd = m.Update(tea.PasteMsg{Content: "https://provider.example/sub"})
+	if d := time.Since(start); d > 50*time.Millisecond {
+		t.Fatalf("Update(Paste) blocked for %v", d)
+	}
+	m = out.(*SubscriptionModal)
+	m = runAsyncCommands(t, m, cmd)
+	if m.url != "https://provider.example/sub" {
+		t.Fatalf("typed URL = %q", m.url)
+	}
+}
+
+// TestTabAndEnterCompleteThroughReturnedCommands proves the full workflow is
+// driven by returned commands (never by executing them inside Update).
+func TestTabAndEnterCompleteThroughReturnedCommands(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
+	m.Resize(72, 20)
+	_ = m.Init()
+	send(t, m, tea.KeyPressMsg{Code: 'N', Text: "N"})
+
+	out, cmd := m.Update(key("tab"))
+	m = out.(*SubscriptionModal)
+	m = runAsyncCommands(t, m, cmd)
+	if got := focusedKey(m.form); got != "url" {
+		t.Fatalf("after async Tab focus = %q, want url", got)
+	}
+	out, cmd = m.Update(tea.PasteMsg{Content: "https://provider.example/sub"})
+	m = out.(*SubscriptionModal)
+	m = runAsyncCommands(t, m, cmd)
+
 	for _, want := range []string{"fetch", "interval", "enabled"} {
-		out, _ := m.Update(key("tab"))
+		out, cmd = m.Update(key("tab"))
 		m = out.(*SubscriptionModal)
+		m = runAsyncCommands(t, m, cmd)
 		if got := focusedKey(m.form); got != want {
-			t.Fatalf("after Tab focus = %q, want %q", got, want)
+			t.Fatalf("after async Tab focus = %q, want %q", got, want)
 		}
 	}
-	// Enter on the last field completes and emits exactly the add action.
-	out, cmd := m.Update(key("enter"))
+
+	// Enter on the last field: Update returns a completion command, the runtime
+	// applies it, and exactly one typed action is emitted.
+	out, cmd = m.Update(key("enter"))
 	m = out.(*SubscriptionModal)
-	if !m.pending || !m.submitted {
-		t.Fatalf("Enter on last field did not start the mutation: pending=%v submitted=%v state=%v", m.pending, m.submitted, m.form.State)
+	if m.pending || m.submitted {
+		t.Fatal("Update executed the completion command synchronously")
 	}
-	action, ok := cmd().(pages.AddSubscription)
-	if !ok || action.URL != "https://provider.example/sub" || action.Name != "N" {
-		t.Fatalf("completion action = %T %+v", cmd(), cmd())
+	if cmd == nil {
+		t.Fatal("Enter returned no command")
+	}
+	emitted, m := runAsyncCollect(t, m, cmd)
+	if !m.pending || !m.submitted {
+		t.Fatalf("completion not applied by runtime: pending=%v submitted=%v state=%v", m.pending, m.submitted, m.form.State)
+	}
+	adds := 0
+	for _, msg := range emitted {
+		if a, ok := msg.(pages.AddSubscription); ok {
+			adds++
+			if a.URL != "https://provider.example/sub" || a.Name != "N" {
+				t.Fatalf("action = %+v", a)
+			}
+		}
+	}
+	if adds != 1 {
+		t.Fatalf("emitted %d add actions, want exactly 1 (%v)", adds, emitted)
+	}
+	if m.Submit() != nil {
+		t.Fatal("completed form still emits a duplicate action")
 	}
 }
 
@@ -1026,5 +1144,42 @@ func TestSchemeLessErrorWithCredentialsIsRedacted(t *testing.T) {
 		if strings.Contains(out, secret) {
 			t.Fatalf("redactText leaked %q: %q", secret, out)
 		}
+	}
+}
+
+// TestUpdateReturnsFastAcrossNavigationAndCompletion bounds every Update path
+// (navigation, typing, completion, cancel, reveal) well under the 530 ms blink
+// delay, so root's event loop can never be frozen by a modal.
+func TestUpdateReturnsFastAcrossNavigationAndCompletion(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
+	m.Resize(72, 20)
+	_ = m.Init()
+	m.name = "Personal"
+	m.url = "https://provider.example/sub"
+
+	steps := []tea.Msg{
+		key("tab"), key("tab"), key("tab"), key("tab"),
+		key("shift+tab"), key("shift+tab"),
+		tea.PasteMsg{Content: "x"},
+		key("enter"),
+	}
+	for i, msg := range steps {
+		start := time.Now()
+		out, cmd := m.Update(msg)
+		if d := time.Since(start); d > 100*time.Millisecond {
+			t.Fatalf("step %d (%T) blocked for %v", i, msg, d)
+		}
+		m = out.(*SubscriptionModal)
+		m = runAsyncCommands(t, m, cmd)
+	}
+
+	// q/c/R/1 typed into a field must stay content, never global actions.
+	for _, r := range "qcR1" {
+		out, cmd := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = out.(*SubscriptionModal)
+		m = runAsyncCommands(t, m, cmd)
+	}
+	if !strings.Contains(m.url+m.name+m.interval, "qcR1") {
+		t.Fatalf("typed characters lost: name=%q url=%q interval=%q", m.name, m.url, m.interval)
 	}
 }

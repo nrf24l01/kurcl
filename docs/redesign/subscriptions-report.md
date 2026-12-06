@@ -143,8 +143,9 @@ Test coverage highlights:
 
 Reviewed commit: `6c9ea6c`. Functional closures landed in `4eac3a9`; visual
 acceptance additions landed in `c6865be`; multiline-paste proof in `7e61c6c`;
-host-independent navigation plus scheme-less credential redaction in the
-"current hardening" commit described in §3.2. Every row below is backed by a
+scheme-less credential redaction in the hardening commit; the blocking
+`applyNavigation` workaround was removed in the follow-up async-lifecycle commit
+described in §3.2. Every row below is backed by a
 production path in this worker's scope and a named regression test; none is
 claimed from a render/screenshot alone.
 
@@ -152,7 +153,7 @@ claimed from a render/screenshot alone.
 |---|---|---|---|---|---|
 | P1-1 add refresh interval was rendered/validated but discarded | P1 | **Closed** | `4eac3a9` | `forms/modal.go` `addAction()` sets `pages.AddSubscription.RefreshInterval` from the parsed/validated field. Shared field + root RPC bridge are root-owned (`internal/tui/pages/actions.go`, `internal/tui/commands.go`, committed in `3e14268`; this worker does not claim them). | `TestAddActionCarriesRefreshInterval`, `TestInvalidURLDoesNotSubmit` |
 | P1-2 conflict auto-adopted new revision, then stale draft overwrote newer fields | P1 | **Closed** | `4eac3a9` | Immutable edit baseline (`baseRevision/baseName/baseEnabled/baseFetch/baseInterval`). Snapshot drift while dirty only sets `serverChanged`; conflicts keep the old revision and block `Submit`. Baseline advances only in `applyLatest`, reached only after `Ctrl+L` + visible `y` confirmation (discards draft, clears URL/reveal). | `TestRevisionConflictKeepsOldBaselineAndBlocksOverwrite`, `TestSnapshotDriftWhileDirtyNeverRebases`, `TestExplicitReloadFromSnapshotRebuildsFocusForTyping` |
-| P1-3 edit form never Huh-initialized; rebuilt form typing dead | P1 | **Closed** | `4eac3a9` + hardening commit | Page edit batches `m.Init()` with `pages.OpenModal`; `rebuildForm` returns `form.Init()` plus focus restoration and is batched from error/conflict/no-op paths. Tab/Shift+Tab/Enter are resolved synchronously by the modal (`navigateField`/`applyNavigation`, one level, animation messages ignored), so field navigation and final-field completion work even if the host does not route Huh's widget-internal messages. Root also routes modal commands (`83f3ced`, root-owned). | `TestEditFormInitializesFirstFieldImmediately`, `TestEditModalReturnedByPageIsHuhInitialized`, `TestRebuiltFormTypingWorksWithoutTabWorkaround`, `TestRebuiltFormPreservesURLFocusAfterError`, `TestTabAndEnterNavigateWithoutHostMessageRouting`, `TestInvalidFieldBlocksTabAndShowsError` |
+| P1-3 edit form never Huh-initialized; rebuilt form typing dead | P1 | **Closed** | `4eac3a9`; async-lifecycle commit | Page edit batches `m.Init()` with `pages.OpenModal`; `rebuildForm` returns `form.Init()` plus state-only focus restoration and is batched from error/conflict/no-op paths. `navigateField` validates with state-only Huh calls and returns Huh's navigation command to the host; completion arrives later as a routed message. **Update never executes a `tea.Cmd`**, so cursor blink (530 ms) cannot block root. | `TestEditFormInitializesFirstFieldImmediately`, `TestEditModalReturnedByPageIsHuhInitialized`, `TestRebuiltFormTypingWorksWithoutTabWorkaround`, `TestRebuiltFormPreservesURLFocusAfterError`, `TestTabAndEnterCompleteThroughReturnedCommands`, `TestUpdateNeverBlocksOnReturnedCommands`, `TestInvalidFieldBlocksTabAndShowsError` |
 | P1-4 minimal 40x12 view leaked raw ESC/BEL | P1 | **Closed** | `4eac3a9` | Every minimal-view line is sanitized and clipped with the theme ellipsis before `FitBlock`. | `TestMinimalViewSanitizesUntrustedNames`, `TestMinimalViewSanitizesAllBranches` |
 | P2-1 foreign mutation results produced subscription notices | P2 | **Closed** | `4eac3a9` | `onMutation` gates on `subscription.*` kind and matching entity; node/global results never touch page notices. | `TestForeignMutationResultsDoNotProduceSubscriptionNotices` |
 | P2-2 add success emitted false "source disappeared" | P2 | **Closed** | `4eac3a9` | Disappearance warning only when no add-focus move occurred and the old ID is actually absent. | `TestAddSuccessFocusesNewSourceWithoutFalseDisappearance`, `TestAddMutationFocusesNewSubscriptionAfterReload` |
@@ -190,6 +191,10 @@ go vet ./internal/tui/forms ./internal/tui/pages/subscriptions             # cle
 go test ./internal/tui/... -count=1                                         # ok (~24s root, no hang)
 ```
 
+`TestUpdateNeverBlocksOnReturnedCommands` and
+`TestTabAndEnterCompleteThroughReturnedCommands` are the async-lifecycle gates;
+no test now depends on a command being executed inside `Update`.
+
 `TestServerErrorTextCannotLeakFullSubscriptionURL` reported by the API owner as
 failing under their full run is **green here and root cause is identified**: the
 assertion matched a contiguous phrase in the wrapped page render, so it was
@@ -207,18 +212,30 @@ this worker's temporary probes were all named `*_tmp_test.go` and were removed
 after use. Real bugs from probing were converted to the bounded named
 regressions listed in §3, not deleted.
 
-### 3.2 Current hardening commit (own scope)
+### 3.2 Async lifecycle fix (own scope, supersedes the earlier workaround)
 
-- `navigateField`/`applyNavigation`: synchronous, single-level, animation-free
-  application of Huh's navigation/completion result, so Tab/Enter work
-  regardless of host routing. Completion still emits the typed action only
-  after validation (`TestTabAndEnterNavigateWithoutHostMessageRouting`,
-  `TestInvalidFieldBlocksTabAndShowsError`).
-- Form-side `redactText` now also removes scheme-less host/path tokens and
-  userinfo (`TestServerErrorRedactsSchemeLessURLCredentials`).
-- Page-side redaction pattern extended for optional userinfo
-  (`TestSchemeLessErrorWithCredentialsIsRedacted`).
-- Wrap-independent privacy assertion (§3.1).
+**Blocker fixed:** an earlier hardening commit called `cmd()` inside
+`applyNavigation`, so a Tab/Enter executed `cursor.Blink` (530 ms `tea.Tick`)
+synchronously and froze root's `Update`. That violated TUI_SPEC §10.2/§11
+(no blocking work in `Update`). It is removed entirely:
+
+- `applyNavigation` and its recursive/animation filtering are deleted. No
+  production `Update` path in this scope executes a `tea.Cmd` (verified by
+  scanning non-test files for `cmd()`).
+- `navigateField` only calls state-only Huh methods (`Blur`, `Error`, `Focus`,
+  `NextField`, `PrevField`) and returns the command Huh produced. The runtime
+  executes it; root (`83f3ced`, root-owned) routes the resulting non-key
+  messages to the top modal, where `Form.Update` advances focus, changes group,
+  or completes the form and `finishIfDone` emits exactly one typed action.
+- Tests were corrected to the real Bubble Tea lifecycle: a bounded async runner
+  executes returned commands and routes messages, dropping slow animation ticks
+  instead of draining them. `TestUpdateNeverBlocksOnReturnedCommands` asserts a
+  direct `Update(Tab)` returns in <50 ms (CI budget 100 ms),
+  `TestTabAndEnterCompleteThroughReturnedCommands` proves async focus changes,
+  typing and exactly one action, and `TestUpdateReturnsFastAcrossNavigationAndCompletion`
+  bounds every path while confirming `q/c/R/1` stay field content.
+- Unchanged and still covered: edit Init, server-error rebuild focus, immutable
+  conflict baseline, and "modal closes only on the real mutation result".
 
 ### 3.3 Visual acceptance additions
 

@@ -213,6 +213,10 @@ func (m *SubscriptionModal) Submit() tea.Msg {
 	if m.form == nil || m.closed || m.opts.Offline {
 		return nil
 	}
+	if m.pending || m.submitted {
+		// Waiting for the daemon result; never emit a second action.
+		return nil
+	}
 	if m.edit && (m.conflict || m.serverChanged || m.serverGone) {
 		return nil
 	}
@@ -330,12 +334,11 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 	return m.finishIfDone(cmd)
 }
 
-// navigateField validates the focused field and advances Huh's own focus. Huh
-// normally does this through widget-internal messages returned as commands; a
-// host that does not route those messages back to the modal would otherwise
-// leave Tab/Enter inert. Focus and validation state are set synchronously here,
-// so the workflow works in every host with identical semantics: an invalid
-// field keeps focus and shows its error.
+// navigateField validates the focused field and advances Huh's own focus. The
+// Blur/Focus/Error calls are state-only Huh methods; the navigation command
+// returned by Huh is propagated to the host and executed asynchronously by the
+// runtime. Update never executes a tea.Cmd, so cursor.Blink (530 ms) or a
+// spinner tick can never block the event loop.
 func (m *SubscriptionModal) navigateField(delta int) (pages.Modal, tea.Cmd) {
 	if m.form == nil {
 		return m, nil
@@ -355,47 +358,14 @@ func (m *SubscriptionModal) navigateField(delta int) (pages.Modal, tea.Cmd) {
 	} else {
 		cmd = m.form.NextField()
 	}
-	m.applyNavigation(cmd)
 	m.syncFormSize()
-	return m.finishIfDone(nil)
-}
-
-// applyNavigation applies Huh's immediate navigation result (group change,
-// form completion, field focus) without depending on the modal host routing
-// widget-internal messages back. It is strictly one level deep and never
-// replays user input or animation commands, so it cannot loop or hang and does
-// not change Huh's validation/completion semantics.
-func (m *SubscriptionModal) applyNavigation(cmd tea.Cmd) {
-	if cmd == nil || m.form == nil {
-		return
+	// Completion and group changes arrive later as messages produced by this
+	// command; the host routes them back to this modal, which then calls
+	// finishIfDone. A completed form is not assumed synchronously here.
+	if m.form.State != huh.StateNormal {
+		return m.finishIfDone(cmd)
 	}
-	msg := cmd()
-	if msg == nil {
-		return
-	}
-	switch v := msg.(type) {
-	case tea.BatchMsg:
-		for _, child := range v {
-			m.applyNavigation(child)
-		}
-	case tea.KeyPressMsg, tea.PasteMsg:
-		return
-	default:
-		if isAnimationMessage(msg) {
-			return
-		}
-		next, _ := m.form.Update(msg)
-		if f, ok := next.(*huh.Form); ok {
-			m.form = f
-		}
-	}
-}
-
-// isAnimationMessage reports cursor blink / spinner ticks, which must not be
-// fed back through the form while driving navigation synchronously.
-func isAnimationMessage(msg tea.Msg) bool {
-	name := fmt.Sprintf("%T", msg)
-	return strings.Contains(name, "BlinkMsg") || strings.Contains(name, "TickMsg")
+	return m, cmd
 }
 
 func (m *SubscriptionModal) finishIfDone(cmd tea.Cmd) (pages.Modal, tea.Cmd) {
