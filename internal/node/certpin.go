@@ -88,17 +88,13 @@ func collectPinTokens(value string, add func(string)) {
 		walkPinTokens(decoded, add)
 		return
 	}
-	if IsCertificatePinShaped(trimmed) {
-		add(trimmed)
-	}
+	addPinVariants(add, trimmed)
 }
 
 func walkPinTokens(value any, add func(string)) {
 	switch typed := value.(type) {
 	case string:
-		if IsCertificatePinShaped(typed) {
-			add(typed)
-		}
+		addPinVariants(add, typed)
 	case []any:
 		for _, item := range typed {
 			walkPinTokens(item, add)
@@ -107,11 +103,23 @@ func walkPinTokens(value any, add func(string)) {
 		for key, item := range typed {
 			if isPinKey(key) {
 				if text, ok := item.(string); ok && strings.TrimSpace(text) != "" {
-					add(text)
+					addPinVariants(add, text)
 				}
 			}
 			walkPinTokens(item, add)
 		}
+	}
+}
+
+// addPinVariants registers both the raw and canonical forms of a pin-shaped
+// value so a log redactor catches the value regardless of case or colons.
+func addPinVariants(add func(string), value string) {
+	if !IsCertificatePinShaped(value) {
+		return
+	}
+	add(value)
+	if normalized, err := NormalizeCertificateSHA256(value); err == nil && normalized != "" {
+		add(normalized)
 	}
 }
 

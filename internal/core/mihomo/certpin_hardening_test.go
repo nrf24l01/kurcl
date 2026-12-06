@@ -88,15 +88,17 @@ func TestRedactorScrubsCertificatePins(t *testing.T) {
 	conn := typed.Connection
 	conn.Security.CertificateSHA256 = renderPinLower
 	nested := vlessWithXHTTPExtra(t, map[string]string{
-		"xhttp.download-settings": `{"path":"/dl","fingerprint":"` + renderPinOther + `"}`,
+		"xhttp.download-settings": `{"path":"/dl","fingerprint":"` + renderPinColon + `"}`,
 	})
 	nestedNode, err := node.New("nested", nested.Connection)
 	if err != nil {
 		t.Fatalf("node.New(nested) error = %v", err)
 	}
 	redact := newRedactor([]node.Node{typed, nestedNode})
-	for _, pin := range []string{renderPinLower, renderPinOther} {
-		if got := redact("line " + pin + " end"); strings.Contains(got, pin) {
+	// The nested pin is stored colon-separated/uppercase but rendered as the
+	// canonical lowercase form; both representations must be scrubbed.
+	for _, pin := range []string{renderPinLower, renderPinColon} {
+		if got := redact("line " + pin + " end"); strings.Contains(strings.ToLower(got), strings.ToLower(pin)) {
 			t.Fatalf("redactor did not scrub pin %q: %q", pin, got)
 		}
 	}
