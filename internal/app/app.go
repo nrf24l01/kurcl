@@ -64,7 +64,6 @@ type Options struct {
 // Runtime is the runnable daemon. It adapts the neutral daemon service to the
 // frozen RPC contract and owns the RPC server, storage and core lifecycle.
 type Runtime struct {
-	cfg      config.Config
 	paths    config.Paths
 	logger   *slog.Logger
 	registry *core.Registry
@@ -79,9 +78,14 @@ type Runtime struct {
 	mu     sync.Mutex
 	cfgNow config.Config
 
-	startOnce sync.Once
-	stopOnce  sync.Once
-	started   bool
+	// lifecycleMu serializes Start and Stop so the exported API is safe if a
+	// caller races them. startErr preserves the first failure across repeated
+	// Start calls (sync.Once alone would return nil on a second call).
+	lifecycleMu sync.Mutex
+	startOnce   sync.Once
+	stopOnce    sync.Once
+	started     bool
+	startErr    error
 }
 
 var (
@@ -197,7 +201,6 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	rt := &Runtime{
-		cfg:      opts.Config,
 		cfgNow:   opts.Config,
 		paths:    opts.Paths,
 		logger:   logger,
@@ -241,10 +244,11 @@ func (r *Runtime) dependencies() contract.Dependencies {
 // unreachable network or empty pool does not prevent the control plane from
 // starting.
 func (r *Runtime) Start(ctx context.Context) error {
-	var startErr error
+	r.lifecycleMu.Lock()
+	defer r.lifecycleMu.Unlock()
 	r.startOnce.Do(func() {
 		if err := r.rpc.Start(); err != nil {
-			startErr = fmt.Errorf("app: start rpc server: %w", err)
+			r.startErr = fmt.Errorf("app: start rpc server: %w", err)
 			r.closeStore()
 			return
 		}
@@ -253,7 +257,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 			_ = r.rpc.Stop(rpcCtx)
 			cancel()
 			r.closeStore()
-			startErr = fmt.Errorf("app: start daemon service: %w", err)
+			r.startErr = fmt.Errorf("app: start daemon service: %w", err)
 			return
 		}
 		r.mu.Lock()
@@ -261,7 +265,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 		r.mu.Unlock()
 		r.logger.Info("kurcl daemon started", "socket", r.paths.DaemonSocket, "config", r.paths.ConfigFile)
 	})
-	return startErr
+	return r.startErr
 }
 
 // Run starts the daemon and blocks until ctx is canceled.
@@ -279,6 +283,8 @@ func (r *Runtime) Run(ctx context.Context) error {
 // service stops prevents the database being closed while children still run.
 // It is idempotent.
 func (r *Runtime) Stop(ctx context.Context) error {
+	r.lifecycleMu.Lock()
+	defer r.lifecycleMu.Unlock()
 	var stopErr error
 	r.stopOnce.Do(func() {
 		if ctx == nil {
