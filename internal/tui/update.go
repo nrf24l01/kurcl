@@ -103,6 +103,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleLogReconnectTick(msg)
 	case trafficReconnectTickMsg:
 		return m.handleTrafficReconnectTick(msg)
+	case refreshTickMsg:
+		return m.handleRefreshTick()
 	}
 	return m, nil
 }
@@ -174,6 +176,13 @@ func (m *Model) switchView(v viewID) tea.Cmd {
 		m.nodeTable.Focus()
 	case viewSubscriptions:
 		m.subTable.Focus()
+	case viewLogs:
+		// Render everything buffered while another view was active.
+		m.rebuildLogs()
+		m.logsDirty = false
+		if m.logsFollow && !m.logsPaused {
+			m.logsViewport.GotoBottom()
+		}
 	case viewSettings:
 		if !m.configLoaded {
 			m.configLoaded = true
@@ -307,7 +316,7 @@ func (m Model) handleSubscriptionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 		m.confirm = &confirmState{
 			kind:    confirmRemoveSubscription,
 			title:   "Remove subscription",
-			message: "Remove " + sub.GetName() + "? Nodes still referenced by another source or imported manually are kept.",
+			message: "Remove " + sanitizeLine(sub.GetName()) + "? Nodes still referenced by another source or imported manually are kept.",
 			id:      sub.GetId(),
 		}
 		return m, nil
@@ -620,7 +629,7 @@ func (m *Model) startDisableSubscription(id string) tea.Cmd {
 func (m *Model) startTest(nodeID string, all bool) tea.Cmd {
 	if m.capabilities != nil {
 		if p := m.capabilities.GetProbe(); p != nil && !p.GetSupported() {
-			m.errorMsg = "probe unsupported by core: " + valueOr(p.GetReason(), "reason unavailable")
+			m.errorMsg = "probe unsupported by core: " + valueOr(sanitizeLine(p.GetReason()), "reason unavailable")
 			return nil
 		}
 	}
@@ -692,21 +701,38 @@ func (m Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 		m.errorMsg = m.eventErr
 		return m, nil
 	}
+	cursor := resp.GetCursor()
+	restarted := false
+	stale := false
+	if cursor != nil {
+		id := cursor.GetSnapshotId()
+		restarted = id != "" && m.snapshotID != "" && id != m.snapshotID
+		// Same generation, but the live event stream has already applied newer
+		// state. Applying this older response would silently roll the UI back;
+		// the cursor must not regress either. A changed snapshot id is a new
+		// generation (daemon restart) and is always applied.
+		stale = !restarted && m.lastEventSeq > 0 && cursor.GetSequence() < m.lastEventSeq
+	}
+
 	m.ready = true
 	m.connection = connConnected
 	m.reconnectAttempt = 0
 	m.reconnectScheduled = false
 	m.eventErr = ""
 	m.clearError()
-	m.status = resp.GetStatus()
-	m.capabilities = resp.GetCoreCapabilities()
-	m.nodes = resp.GetNodes()
-	m.subs = resp.GetSubscriptions()
-	m.pruneNodeDetails()
-	m.reconcileStreamCapabilities()
-	if cursor := resp.GetCursor(); cursor != nil {
-		id := cursor.GetSnapshotId()
-		restarted := id != "" && m.snapshotID != "" && id != m.snapshotID
+	if !stale {
+		m.status = resp.GetStatus()
+		m.capabilities = resp.GetCoreCapabilities()
+		m.nodes = resp.GetNodes()
+		m.subs = resp.GetSubscriptions()
+		// The snapshot is authoritative for current health; discard test
+		// results that predate it so a later ping cannot resurrect old
+		// connectivity state.
+		m.nodeConnectivity = make(map[string]*nodeConnectivityState)
+		m.pruneNodeDetails()
+		m.reconcileStreamCapabilities()
+	}
+	if cursor != nil {
 		switch {
 		case restarted:
 			// A different snapshot generation means the daemon restarted or
@@ -720,12 +746,15 @@ func (m Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 		}
 		if restarted {
 			m.resetStreamCursors()
+			m.nodeConnectivity = make(map[string]*nodeConnectivityState)
 		}
-		m.snapshotID = id
+		m.snapshotID = cursor.GetSnapshotId()
 	}
-	m.syncActiveFlags()
-	m.rebuildNodeRows()
-	m.rebuildSubRows()
+	if !stale {
+		m.syncActiveFlags()
+		m.rebuildNodeRows()
+		m.rebuildSubRows()
+	}
 
 	var cmds []tea.Cmd
 	if m.eventStream == nil && !m.eventConnecting {
@@ -784,6 +813,8 @@ func (m *Model) resetStreamCursors() {
 	m.trafficReconnectAttempt = 0
 	m.prevTraffic = nil
 	m.traffic = nil
+	m.trafficUpTotal = 0
+	m.trafficDownTotal = 0
 	m.trafficValid = false
 	m.upRate = 0
 	m.downRate = 0
@@ -905,14 +936,20 @@ func (m Model) handleNodeUpdated(msg nodeUpdatedMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleNodeDetail(msg nodeDetailMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
+		m.nodeDetailErr[msg.id] = "unavailable: " + rpcErrorText(msg.err)
 		if m.showDetail && msg.id == m.detailNodeID {
-			m.detailViewport.SetContent("Unable to load node detail: " + rpcErrorText(msg.err))
+			m.detailViewport.SetContent(sanitizeMultiline(m.nodeDetailErr[msg.id]))
 		}
 		return m, nil
 	}
 	if msg.detail == nil {
+		m.nodeDetailErr[msg.id] = "unavailable: empty node detail"
+		if m.showDetail && msg.id == m.detailNodeID {
+			m.detailViewport.SetContent(sanitizeMultiline(m.nodeDetailErr[msg.id]))
+		}
 		return m, nil
 	}
+	delete(m.nodeDetailErr, msg.id)
 	m.nodeDetails[msg.id] = msg.detail
 	if m.showDetail && msg.id == m.detailNodeID {
 		m.setDetailContent(msg.detail)
@@ -1002,9 +1039,9 @@ func (m Model) handleConfig(msg configMsg) (tea.Model, tea.Cmd) {
 	if msg.resp == nil {
 		return m, nil
 	}
-	m.configYAML = msg.resp.GetYaml()
-	m.configPath = msg.resp.GetPath()
-	m.configWarnings = msg.resp.GetWarnings()
+	m.configYAML = sanitizeMultiline(msg.resp.GetYaml())
+	m.configPath = sanitizeLine(msg.resp.GetPath())
+	m.configWarnings = sanitizeLines(msg.resp.GetWarnings())
 	m.configSummary = summarizeConfig(m.configYAML)
 	m.configViewport.SetContent(m.configYAML)
 	m.configViewport.GotoTop()
@@ -1036,7 +1073,7 @@ func (m Model) handleReloadConfigResult(msg reloadConfigResultMsg) (tea.Model, t
 		m.statusMsg = "config reload not applied"
 	}
 	if warnings != "" {
-		m.configWarnings = append(m.configWarnings, warnings)
+		m.configWarnings = append(m.configWarnings, sanitizeLine(warnings))
 	}
 	snapshotCmd := m.requestSnapshot()
 	return m, tea.Batch(getConfigCmd(m.ctx, m.client), snapshotCmd)
@@ -1115,7 +1152,7 @@ func (m Model) handleTestEvent(msg testEventMsg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.updateProgress(p.GetCompleted(), p.GetTotal()))
 	}
 	if ev.GetError() != "" {
-		m.errorMsg = "test: " + ev.GetError()
+		m.errorMsg = "test: " + sanitizeLine(ev.GetError())
 	}
 	if r := ev.GetResult(); r != nil {
 		m.applyHealthResult(r)
@@ -1181,7 +1218,7 @@ func (m Model) handleRefreshEvent(msg refreshEventMsg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.updateProgress(p.GetCompleted(), p.GetTotal()))
 	}
 	if ev.GetError() != "" {
-		m.errorMsg = "refresh: " + ev.GetError()
+		m.errorMsg = "refresh: " + sanitizeLine(ev.GetError())
 	}
 	if sub := ev.GetSubscription(); sub != nil {
 		for i, existing := range m.subs {
@@ -1265,6 +1302,14 @@ func (m *Model) handleEvent(ev *kurclv1.Event) (tea.Cmd, bool) {
 	if ev == nil {
 		return nil, true
 	}
+	// Generation changes and explicit resync requests take precedence over
+	// sequence dedupe: a restarted daemon may reuse lower sequence numbers.
+	if id := ev.GetSnapshotId(); id != "" && m.snapshotID != "" && id != m.snapshotID {
+		return m.beginResync("snapshot changed"), false
+	}
+	if ev.GetResyncRequired() != nil {
+		return m.beginResync(ev.GetResyncRequired().GetReason()), false
+	}
 	if ev.GetSequence() > 0 {
 		if m.lastEventSeq > 0 && ev.GetSequence() > m.lastEventSeq+1 {
 			return m.beginResync("event sequence gap"), false
@@ -1273,12 +1318,6 @@ func (m *Model) handleEvent(ev *kurclv1.Event) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.lastEventSeq = ev.GetSequence()
-	}
-	if id := ev.GetSnapshotId(); id != "" && m.snapshotID != "" && id != m.snapshotID {
-		return m.beginResync("snapshot changed"), false
-	}
-	if ev.GetResyncRequired() != nil {
-		return m.beginResync(ev.GetResyncRequired().GetReason()), false
 	}
 	var cmds []tea.Cmd
 	switch payload := ev.GetPayload().(type) {
@@ -1326,6 +1365,7 @@ func (m *Model) handleEvent(ev *kurclv1.Event) (tea.Cmd, bool) {
 }
 
 func (m *Model) beginResync(reason string) tea.Cmd {
+	reason = sanitizeLine(reason)
 	if reason == "" {
 		reason = "event stream gap"
 	}
@@ -1498,6 +1538,26 @@ func (m Model) handleTrafficReconnectTick(msg trafficReconnectTickMsg) (tea.Mode
 	return m, watchTrafficCmd(m.ctx, m.client, m.trafficGen)
 }
 
+// handleRefreshTick performs a bounded periodic snapshot/detail refresh so
+// background health does not remain stale when the daemon emits no health
+// event. It never blocks: work is returned as tea.Cmd and coalesced with any
+// in-flight snapshot.
+func (m Model) handleRefreshTick() (tea.Model, tea.Cmd) {
+	if m.ctx.Err() != nil {
+		return m, nil
+	}
+	cmds := []tea.Cmd{refreshTickCmd()}
+	if m.ready && m.connection != connOffline {
+		if cmd := m.requestSnapshot(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if id := m.activeNodeID(); id != "" {
+			cmds = append(cmds, getNodeDetailCmd(m.ctx, m.client, id))
+		}
+	}
+	return m, tea.Batch(cmds...)
+}
+
 func (m *Model) applyHealthResult(r *kurclv1.HealthCheckResult) {
 	if r == nil || r.GetInProgress() {
 		// In-progress probes must not overwrite the last completed health state.
@@ -1507,23 +1567,71 @@ func (m *Model) applyHealthResult(r *kurclv1.HealthCheckResult) {
 	if n == nil {
 		return
 	}
-	n.Health = r.GetState()
-	if r.GetAt() != nil {
-		n.LastChecked = r.GetAt()
+	if at := r.GetAt(); at != nil {
+		if n.GetLastChecked() == nil || at.AsTime().After(n.GetLastChecked().AsTime()) {
+			n.LastChecked = at
+		}
 	}
-	if r.GetCheck() == kurclv1.CheckType_CHECK_TYPE_PING {
-		// A failed ping has no latency; clearing the old value is honest.
+	switch r.GetCheck() {
+	case kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT:
+		st := m.connectivityFor(r.GetNodeId())
+		st.vpn = r.GetState()
+		st.vpnReason = sanitizeLine(r.GetFailureReason())
+		m.recomputeAggregateHealth(n, st)
+	case kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT:
+		st := m.connectivityFor(r.GetNodeId())
+		st.fallback = r.GetState()
+		m.recomputeAggregateHealth(n, st)
+	case kurclv1.CheckType_CHECK_TYPE_PING:
+		// Ping is a latency signal only. It never decides aggregate health.
 		n.LatencyMs = r.LatencyMs
-	} else if r.LatencyMs != nil {
-		n.LatencyMs = r.LatencyMs
+	default:
+		// Unknown check types are kept in detail only.
 	}
-	if r.GetFailureReason() != "" {
-		n.HealthReason = r.GetFailureReason()
-	} else if r.GetState() == kurclv1.HealthState_HEALTH_STATE_HEALTHY {
-		n.HealthReason = ""
+	if r.GetCheck() != kurclv1.CheckType_CHECK_TYPE_PING && r.LatencyMs != nil {
+		// Connectivity checks may carry their own measured latency; prefer the
+		// latest value without letting it influence aggregate health.
+		n.LatencyMs = r.LatencyMs
 	}
 	m.updateCachedDetailCheck(r)
 	m.rebuildNodeRows()
+}
+
+func (m *Model) connectivityFor(id string) *nodeConnectivityState {
+	if m.nodeConnectivity == nil {
+		m.nodeConnectivity = make(map[string]*nodeConnectivityState)
+	}
+	st := m.nodeConnectivity[id]
+	if st == nil {
+		st = &nodeConnectivityState{}
+		m.nodeConnectivity[id] = st
+	}
+	return st
+}
+
+// recomputeAggregateHealth mirrors the daemon's persisted-health precedence:
+// primary success -> HEALTHY, fallback-only success -> DEGRADED, primary
+// failure -> UNHEALTHY, otherwise UNKNOWN. Ping is deliberately not consulted.
+func (m *Model) recomputeAggregateHealth(n *kurclv1.NodeSummary, st *nodeConnectivityState) {
+	if st == nil {
+		return
+	}
+	switch {
+	case st.vpn == kurclv1.HealthState_HEALTH_STATE_HEALTHY:
+		n.Health = kurclv1.HealthState_HEALTH_STATE_HEALTHY
+		n.HealthReason = ""
+	case st.fallback == kurclv1.HealthState_HEALTH_STATE_HEALTHY:
+		n.Health = kurclv1.HealthState_HEALTH_STATE_DEGRADED
+		n.HealthReason = st.vpnReason
+	case st.vpn == kurclv1.HealthState_HEALTH_STATE_UNHEALTHY:
+		n.Health = kurclv1.HealthState_HEALTH_STATE_UNHEALTHY
+		n.HealthReason = st.vpnReason
+	case st.vpn == kurclv1.HealthState_HEALTH_STATE_UNKNOWN && st.fallback == kurclv1.HealthState_HEALTH_STATE_UNKNOWN:
+		// No completed connectivity result yet; keep the snapshot value.
+	default:
+		n.Health = kurclv1.HealthState_HEALTH_STATE_UNKNOWN
+		n.HealthReason = st.vpnReason
+	}
 }
 
 func (m *Model) updateCachedDetailCheck(r *kurclv1.HealthCheckResult) {
@@ -1544,7 +1652,7 @@ func (m *Model) updateCachedDetailCheck(r *kurclv1.HealthCheckResult) {
 	}
 	if m.showDetail && m.detailNodeID == r.GetNodeId() {
 		// Keep the scroll position; only refresh the content.
-		m.detailViewport.SetContent(clipDetail(renderNodeDetail(detail, m.subs)))
+		m.detailViewport.SetContent(clipDetail(sanitizeMultiline(renderNodeDetail(detail, m.subs))))
 	}
 }
 
@@ -1552,17 +1660,28 @@ func (m *Model) applyTraffic(sample *kurclv1.TrafficSample) {
 	if sample == nil {
 		return
 	}
+	// TrafficSample.UpBytes/DownBytes are deltas since the previous sample
+	// (internal/core.TrafficSample), not cumulative counters. Keep monotonic
+	// totals for display and derive the rate from the real sample interval.
+	deltaUp := sample.GetUpBytes()
+	deltaDown := sample.GetDownBytes()
+	m.trafficUpTotal += deltaUp
+	m.trafficDownTotal += deltaDown
 	if prev := m.prevTraffic; prev != nil && prev.GetAt() != nil && sample.GetAt() != nil {
 		dt := sample.GetAt().AsTime().Sub(prev.GetAt().AsTime()).Seconds()
-		if dt > 0 && sample.GetUpBytes() >= prev.GetUpBytes() && sample.GetDownBytes() >= prev.GetDownBytes() {
-			m.upRate = float64(sample.GetUpBytes()-prev.GetUpBytes()) / dt
-			m.downRate = float64(sample.GetDownBytes()-prev.GetDownBytes()) / dt
+		if dt > 0 {
+			m.upRate = float64(deltaUp) / dt
+			m.downRate = float64(deltaDown) / dt
 			m.trafficValid = true
 		} else {
 			m.upRate = 0
 			m.downRate = 0
 			m.trafficValid = false
 		}
+	} else {
+		m.upRate = 0
+		m.downRate = 0
+		m.trafficValid = false
 	}
 	m.prevTraffic = sample
 	m.traffic = sample
@@ -1656,6 +1775,6 @@ func (m *Model) setDetailContent(d *kurclv1.NodeDetail) {
 		m.detailViewport.SetContent("No detail available.")
 		return
 	}
-	m.detailViewport.SetContent(clipDetail(renderNodeDetail(d, m.subs)))
+	m.detailViewport.SetContent(clipDetail(sanitizeMultiline(renderNodeDetail(d, m.subs))))
 	m.detailViewport.GotoTop()
 }

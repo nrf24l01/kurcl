@@ -55,11 +55,11 @@ progress) are indirect entries.
 - Desired/actual daemon state, core id/version/lifecycle, SOCKS5 address,
   selected node, protocol/transport, security, latency, primary/fallback/ping
   results from `NodeDetail.checks`, uptime, app version and config path.
-- Live traffic: `up_bytes`/`down_bytes` are treated as cumulative counters.
-  Throughput is computed only while both counters are monotonic over sample
-  timestamps. On a counter reset the counters are still shown and labeled
-  `cumulative counters`; no rate is invented. If the core reports traffic
-  unsupported, the dashboard says so instead of simulating samples.
+- Live traffic: `up_bytes`/`down_bytes` are deltas since the previous sample,
+  matching `internal/core.TrafficSample`. The TUI sums them into monotonic
+  totals and computes throughput from the real sample interval; it never
+  differences the fields twice. If the core reports traffic unsupported, the
+  dashboard says so instead of simulating samples.
 
 ### Nodes
 - Searchable table (`/`) with source, protocol/transport, health, ping, last
@@ -149,7 +149,7 @@ progress) are indirect entries.
 
 ## Testing
 
-New tests in `internal/tui` (60 passing):
+New tests in `internal/tui` (74 passing):
 
 - Snapshot populates dashboard/nodes/subs and starts all supported streams.
 - Unsupported traffic/log streams are not started and are visibly reported.
@@ -164,24 +164,34 @@ New tests in `internal/tui` (60 passing):
   reload flows call the fake RPC client with the expected typed requests.
 - Refresh and test streams render real `completed/total` counters and finish on
   `done=true`; test results update node health/latency.
-- Event gap and changed snapshot id trigger resnapshot; event/log/traffic stream
-  errors schedule visible reconnects; stale generation messages are dropped;
-  stale snapshot generations are ignored.
+- Event gap, changed snapshot id and `ResyncRequired` trigger resnapshot;
+  snapshot-id/resync checks precede sequence dedupe so a restarted daemon with
+  lower sequence numbers is honored. Event/log/traffic stream errors schedule
+  visible reconnects; stale generation messages are dropped; an in-flight
+  snapshot older than live state is ignored instead of rolling the UI back.
 - Unimplemented log/traffic streams are marked unsupported without reconnect;
   an unimplemented test stream marks probe capability unsupported; a failed
   manual snapshot with a live event stream stays connected.
 - In-flight operation cancellation closes probe streams and ignores late
-  results; log buffer bound; pause/follow/level/search; cumulative-counter rate
-  and reset behavior; config load/reload confirmation and failure warnings.
-- Completed health results update cached detail checks; in-progress results do
-  not overwrite completed health; a disconnected status clears active markers.
+  results; log buffer bound; pause/follow/level/search; delta-sample traffic
+  totals/rates; config load/reload confirmation and failure warnings.
+- Completed health results update cached detail checks; ping results update
+  latency only and never mask aggregate connectivity health; fallback-only
+  success yields DEGRADED; in-progress results do not overwrite completed
+  health; a disconnected status clears active markers.
 - A new snapshot generation resets the event cursor and recreates log/traffic
   streams after a daemon restart.
+- Entering Logs renders entries buffered while another view was active.
+- Untrusted strings cannot inject terminal escapes in any view; trusted Lip
+  Gloss ANSI remains after sanitization; encoded credentials in submitted
+  URLs/URIs are preserved.
+- Background detail-load failures render `unavailable`, and a 15-second
+  bounded refresh requests a snapshot plus active-node detail.
 - Failed subscription add keeps the entered URL and refocuses the URL field;
   Shift+Tab returns from the name field to the URL field; an unimplemented test
   stream marks probes unsupported; oversized node detail is truncated; a new
-  snapshot generation resets stream cursors. These were added with observed RED
-  runs before the implementation change (TDD evidence).
+  snapshot generation resets stream cursors. Review regressions P1-1..P1-4,
+  P2-1..P2-3 also have observed RED runs before the fixes (TDD evidence).
 - Bubbles component type assertions plus real table cursor movement prove the
   components are integrated, not merely imported.
 - Import-boundary test: no TUI production file imports daemon, storage, core,
@@ -190,6 +200,33 @@ New tests in `internal/tui` (60 passing):
   (*client.Client)(nil)` prove Stage 5 integration.
 - `Run` rejects a nil client, returns immediately on an already-canceled
   context, and does not disconnect.
+
+## Review remediation (2026-12-06 review)
+
+All P1 and P2 findings from `docs/reports/stage-6-review.md` are fixed in
+`internal/tui` with regression tests that were observed failing first.
+
+| ID | Fix | Regression test |
+|---|---|---|
+| P1-1 | Aggregate health is derived only from `vpn_connect`/`fallback_connect` using the daemon precedence; ping updates latency only. | `TestReviewPingResultDoesNotMaskConnectivityFailure` |
+| P1-2 | A same-generation snapshot older than `lastEventSeq` is ignored (state and cursor are not rolled back); changed `snapshot_id` still applies. | `TestReviewSnapshotInFlightDoesNotRevertNewerEventState` |
+| P1-3 | Entering Logs rebuilds the viewport from the bounded buffer and follows to bottom when enabled. | `TestReviewLogsViewShowsBufferedLogsOnSwitch` |
+| P1-4 | C0/C1 controls, ESC/CSI/OSC introducers, DEL, invalid UTF-8 and bidi/zero-width overrides are stripped from all untrusted strings before trusted Lip Gloss styling. Newline/tab are preserved only for log/detail/config. Focused inputs display safely while submitted URLs/URIs keep encoded credentials. | `TestReviewTerminalEscapesAreSanitized`, `TestReviewRPCErrorAndConfigAreSanitized`, `TestReviewTextInputSanitizesControlCharacters`, `TestReviewTextInputSubmissionPreservesEncodedCredentials`, `TestReviewSubscriptionURLNotEchoedInStatusOrLogs` |
+| P2-1 | Traffic bytes are treated as deltas per `internal/core.TrafficSample`; the TUI accumulates totals and computes rate from the real interval. Contract/report updated. | `TestReviewTrafficDeltaSemantics`, `TestTrafficRateUsesDeltaSamples` |
+| P2-2 | `snapshot_id` mismatch and `ResyncRequired` are checked before sequence dedupe. | `TestReviewSnapshotIDChangeWithLowerSequenceTriggersResync`, `TestReviewResyncRequiredWithLowerSequenceTriggersResync` |
+| P2-3 | Failed/nil detail loads are recorded and rendered as `unavailable`; a bounded 15-second tick refreshes the snapshot and active-node detail. | `TestReviewDetailErrorIsVisibleNotLoading`, `TestReviewPeriodicRefreshRequestsSnapshot` |
+
+### Stage 7 follow-up (notified)
+
+- Keep `TrafficSample.up_bytes/down_bytes` as **deltas** end-to-end. Do not
+  convert the daemon/app adapter to cumulative values and do not difference
+  them again in the TUI. Add an integration test against the real monitor
+  adapter once live traffic is wired.
+- Background health freshness now depends on the 15-second snapshot refresh
+  (the proto `Event` oneof has no health payload). If a health event is added
+  later, the TUI can consume it in addition to the bounded refresh.
+- The TUI is already wired in `cmd/curclctl`; a real PTY smoke test remains a
+  Stage 7/acceptance item and is not part of this stage's scoped test suite.
 
 ## Verification commands and results
 
@@ -202,10 +239,10 @@ go get charm.land/bubbles/v2/progress@v2.2.2 charm.land/bubbles/v2/textinput@v2.
 go mod verify                    # all modules verified
 gofmt -l internal/tui            # no output
 go vet ./internal/tui            # pass
-go test ./internal/tui -count=1  # ok (60 tests)
+go test ./internal/tui -count=1  # ok (74 tests)
 go test -race ./internal/tui -count=1
                                  # ok
-go build ./internal/tui ./pkg/client ./internal/cli
+go build ./internal/tui ./pkg/client ./internal/cli ./cmd/curclctl
                                  # ok
 go test ./pkg/client ./internal/cli -count=1
                                  # ok (Stage 5 packages still green)
@@ -229,21 +266,14 @@ made by this stage.
   directly with `tea.KeyPressMsg`/`tea.WindowSizeMsg` and assert `tea.View`
   content/alt-screen fields. Bubble Tea v2's runtime, TTY/OSC behavior and
   actual cursor rendering are not integration-tested here.
-- The TUI is not yet wired into `cmd/curclctl`; `cmd/curclctl` is Stage 5
-  ownership and already exposes `cli.Options.TUI`. Stage 5/7 must add:
-
-  ```go
-  TUI: func(ctx context.Context, api client.API) error {
-      return tui.Run(ctx, api)
-  },
-  ```
-
-  `cmd/curclctl` is intentionally not edited by this stage.
+- The TUI is wired through `cmd/curclctl` (`newTUICallback` calls
+  `tui.Run(ctx, api)`). That file is Stage 5 ownership and was not edited by
+  this stage. No real PTY session was run; the model/update/view tests use the
+  controlled fake RPC client and do not touch the user's terminal.
 - `list` component was not used: all menus/lists are tables or modal prompts.
   TASK marks `list` optional.
-- Live traffic has no dedicated daemon scaffold yet; the TUI shows
-  unsupported/no samples honestly and computes rates only from cumulative
-  counters.
+- Live traffic depends on the daemon adapter emitting deltas per the published
+  contract; no end-to-end monitor-adapter test exists yet (Stage 7 follow-up).
 - Log search/filtering is client-side over the bounded buffer, not server-side.
 - Full manual node import and subscription add will only work once the daemon
   side returns real data for those RPCs (Stage 4/5 integration).

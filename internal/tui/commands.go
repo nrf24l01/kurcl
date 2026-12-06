@@ -48,9 +48,9 @@ func rpcErrorText(err error) string {
 		if st.Code() == codes.Canceled {
 			return "canceled"
 		}
-		return text
+		return sanitizeLine(text)
 	}
-	return err.Error()
+	return sanitizeLine(err.Error())
 }
 
 func loadSnapshotCmd(ctx context.Context, client Client, gen uint64) tea.Cmd {
@@ -255,6 +255,14 @@ func recvTrafficCmd(gen uint64, stream TrafficStream) tea.Cmd {
 		sample, err := stream.Recv()
 		return trafficSampleMsg{gen: gen, stream: stream, sample: sample, err: err}
 	}
+}
+
+const healthRefreshInterval = 15 * time.Second
+
+func refreshTickCmd() tea.Cmd {
+	return tea.Tick(healthRefreshInterval, func(time.Time) tea.Msg {
+		return refreshTickMsg{}
+	})
 }
 
 func reconnectTickCmd(attempt int) tea.Cmd {

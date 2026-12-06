@@ -731,30 +731,28 @@ func TestLogPauseFollowLevelAndSearch(t *testing.T) {
 	}
 }
 
-func TestTrafficRateUsesCumulativeCounters(t *testing.T) {
+func TestTrafficRateUsesDeltaSamples(t *testing.T) {
 	fake := &fakeClient{snapshotResp: testSnapshot()}
 	m := loadedModel(t, fake)
 	t0 := time.Unix(1_800_000_000, 0)
 	m.applyTraffic(&kurclv1.TrafficSample{At: timestamppb.New(t0), UpBytes: 1000, DownBytes: 5000, ActiveConnections: 2})
-	s1 := &kurclv1.TrafficSample{At: timestamppb.New(t0.Add(2 * time.Second)), UpBytes: 1200, DownBytes: 5400, ActiveConnections: 3}
+	s1 := &kurclv1.TrafficSample{At: timestamppb.New(t0.Add(2 * time.Second)), UpBytes: 200, DownBytes: 400, ActiveConnections: 3}
 	m.applyTraffic(s1)
 	if !m.trafficValid {
-		t.Fatal("monotonic counters should produce a rate")
+		t.Fatal("delta samples should produce a rate")
 	}
 	if m.upRate != 100 || m.downRate != 200 {
 		t.Fatalf("rate = %.1f/%.1f", m.upRate, m.downRate)
+	}
+	if m.trafficUpTotal != 1200 || m.trafficDownTotal != 5400 {
+		t.Fatalf("totals = %d/%d", m.trafficUpTotal, m.trafficDownTotal)
 	}
 	view := viewString(m)
 	if !strings.Contains(view, "100 B/s") || !strings.Contains(view, "200 B/s") {
 		t.Fatalf("rate not rendered:\n%s", view)
 	}
-	// Counter reset must not render a negative or fabricated rate.
-	m.applyTraffic(&kurclv1.TrafficSample{At: timestamppb.New(t0.Add(4 * time.Second)), UpBytes: 10, DownBytes: 20, ActiveConnections: 0})
-	if m.trafficValid || m.upRate != 0 || m.downRate != 0 {
-		t.Fatalf("reset counters should invalidate rate: %.1f/%.1f", m.upRate, m.downRate)
-	}
-	if !strings.Contains(viewString(m), "cumulative counters") {
-		t.Fatalf("reset state should be labeled:\n%s", viewString(m))
+	if !strings.Contains(view, "1.2 KiB") || !strings.Contains(view, "5.3 KiB") {
+		t.Fatalf("delta totals not rendered:\n%s", view)
 	}
 }
 

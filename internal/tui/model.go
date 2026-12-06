@@ -107,6 +107,15 @@ type confirmState struct {
 	id      string
 }
 
+// nodeConnectivityState holds the latest completed connectivity checks for a
+// node. Ping results are intentionally absent: they must never decide the
+// aggregate health shown in the table or dashboard.
+type nodeConnectivityState struct {
+	vpn       kurclv1.HealthState
+	fallback  kurclv1.HealthState
+	vpnReason string
+}
+
 // Model is the root Bubble Tea model. It owns view state only; every remote
 // fact is a protobuf response or stream event from Client.
 type Model struct {
@@ -133,13 +142,15 @@ type Model struct {
 	snapshotInFlight bool
 	snapshotQueued   bool
 
-	nodes       []*kurclv1.NodeSummary
-	subs        []*kurclv1.Subscription
-	nodeDetails map[string]*kurclv1.NodeDetail
-	nodeRows    []string
-	subRows     []string
-	nodeFilter  string
-	nodeSort    nodeSort
+	nodes            []*kurclv1.NodeSummary
+	subs             []*kurclv1.Subscription
+	nodeDetails      map[string]*kurclv1.NodeDetail
+	nodeDetailErr    map[string]string
+	nodeConnectivity map[string]*nodeConnectivityState
+	nodeRows         []string
+	subRows          []string
+	nodeFilter       string
+	nodeSort         nodeSort
 
 	nodeTable      table.Model
 	subTable       table.Model
@@ -155,19 +166,21 @@ type Model struct {
 	nameInput      textinput.Model
 	logSearchInput textinput.Model
 
-	logs         []*kurclv1.LogEntry
-	logsPaused   bool
-	logsFollow   bool
-	logsDirty    bool
-	logLevel     kurclv1.LogLevel
-	logSource    string
-	logSearch    string
-	lastLogSeq   uint64
-	prevTraffic  *kurclv1.TrafficSample
-	traffic      *kurclv1.TrafficSample
-	upRate       float64
-	downRate     float64
-	trafficValid bool
+	logs             []*kurclv1.LogEntry
+	logsPaused       bool
+	logsFollow       bool
+	logsDirty        bool
+	logLevel         kurclv1.LogLevel
+	logSource        string
+	logSearch        string
+	lastLogSeq       uint64
+	prevTraffic      *kurclv1.TrafficSample
+	traffic          *kurclv1.TrafficSample
+	trafficUpTotal   uint64
+	trafficDownTotal uint64
+	upRate           float64
+	downRate         float64
+	trafficValid     bool
 
 	eventStream        EventStream
 	eventGen           uint64
@@ -244,31 +257,33 @@ func newModel(ctx context.Context, cancel context.CancelFunc, client Client) Mod
 	cv.FillHeight = true
 
 	m := Model{
-		ctx:            ctx,
-		cancel:         cancel,
-		client:         client,
-		width:          80,
-		height:         24,
-		theme:          th,
-		keymap:         km,
-		view:           viewDashboard,
-		nodeSort:       sortActiveName,
-		nodeDetails:    make(map[string]*kurclv1.NodeDetail),
-		nodeTable:      nt,
-		subTable:       st,
-		logsViewport:   lv,
-		detailViewport: dv,
-		configViewport: cv,
-		spinner:        spinner.New(spinner.WithSpinner(spinner.Dot)),
-		progress:       progress.New(progress.WithWidth(40), progress.WithoutPercentage()),
-		help:           help.New(),
-		filterInput:    textinput.New(),
-		uriInput:       textinput.New(),
-		urlInput:       textinput.New(),
-		nameInput:      textinput.New(),
-		logSearchInput: textinput.New(),
-		logsFollow:     true,
-		connection:     connConnecting,
+		ctx:              ctx,
+		cancel:           cancel,
+		client:           client,
+		width:            80,
+		height:           24,
+		theme:            th,
+		keymap:           km,
+		view:             viewDashboard,
+		nodeSort:         sortActiveName,
+		nodeDetails:      make(map[string]*kurclv1.NodeDetail),
+		nodeDetailErr:    make(map[string]string),
+		nodeConnectivity: make(map[string]*nodeConnectivityState),
+		nodeTable:        nt,
+		subTable:         st,
+		logsViewport:     lv,
+		detailViewport:   dv,
+		configViewport:   cv,
+		spinner:          spinner.New(spinner.WithSpinner(spinner.Dot)),
+		progress:         progress.New(progress.WithWidth(40), progress.WithoutPercentage()),
+		help:             help.New(),
+		filterInput:      textinput.New(),
+		uriInput:         textinput.New(),
+		urlInput:         textinput.New(),
+		nameInput:        textinput.New(),
+		logSearchInput:   textinput.New(),
+		logsFollow:       true,
+		connection:       connConnecting,
 		// Init always starts one snapshot.
 		snapshotGen:      1,
 		snapshotInFlight: true,
@@ -287,7 +302,7 @@ func newModel(ctx context.Context, cancel context.CancelFunc, client Client) Mod
 // cursor is known, so no event is silently skipped between process start and
 // the first render.
 func (m Model) Init() tea.Cmd {
-	return loadSnapshotCmd(m.ctx, m.client, m.snapshotGen)
+	return tea.Batch(loadSnapshotCmd(m.ctx, m.client, m.snapshotGen), refreshTickCmd())
 }
 
 func (m Model) setInputWidths() {

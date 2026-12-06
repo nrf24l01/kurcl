@@ -1,0 +1,398 @@
+package tui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// P1-1: a ping result must not overwrite the aggregate connectivity health.
+func TestReviewPingResultDoesNotMaskConnectivityFailure(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	at := timestamppb.Now()
+
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT,
+		State: kurclv1.HealthState_HEALTH_STATE_UNHEALTHY, FailureReason: "tls handshake failed", At: at,
+	})
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_PING,
+		State: kurclv1.HealthState_HEALTH_STATE_HEALTHY, LatencyMs: proto.Float64(12), At: at,
+	})
+	n := m.nodeByID("n1")
+	if got := n.GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_UNHEALTHY {
+		t.Fatalf("aggregate health = %v after ping success, want UNHEALTHY", got)
+	}
+	if n.GetLatencyMs() != 12 {
+		t.Fatalf("ping latency = %v, want 12", n.GetLatencyMs())
+	}
+	if !strings.Contains(n.GetHealthReason(), "tls handshake failed") {
+		t.Fatalf("health reason = %q", n.GetHealthReason())
+	}
+
+	// A healthy primary connectivity check makes the aggregate healthy.
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT,
+		State: kurclv1.HealthState_HEALTH_STATE_HEALTHY, At: at,
+	})
+	if got := n.GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_HEALTHY {
+		t.Fatalf("aggregate health = %v after primary success", got)
+	}
+	if n.GetHealthReason() != "" {
+		t.Fatalf("healthy node kept reason %q", n.GetHealthReason())
+	}
+
+	// Primary failure with fallback success is DEGRADED, matching the daemon.
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT,
+		State: kurclv1.HealthState_HEALTH_STATE_UNHEALTHY, FailureReason: "primary down", At: at,
+	})
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_FALLBACK_CONNECT,
+		State: kurclv1.HealthState_HEALTH_STATE_HEALTHY, At: at,
+	})
+	if got := n.GetHealth(); got != kurclv1.HealthState_HEALTH_STATE_DEGRADED {
+		t.Fatalf("aggregate health = %v after fallback-only success, want DEGRADED", got)
+	}
+}
+
+// P1-2: a snapshot response captured before a live event must not revert newer
+// event state for the same snapshot generation.
+func TestReviewSnapshotInFlightDoesNotRevertNewerEventState(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	if m.eventStream == nil {
+		t.Fatal("expected event stream")
+	}
+	older := proto.Clone(testSnapshot()).(*kurclv1.GetSnapshotResponse)
+	older.Nodes[0].Name = "stale-snapshot-name"
+
+	idle := proto.Clone(testSnapshot().GetStatus()).(*kurclv1.DaemonStatus)
+	idle.State = kurclv1.DaemonState_DAEMON_STATE_IDLE
+	next, _ := m.Update(eventMsg{gen: m.eventGen, stream: m.eventStream, event: &kurclv1.Event{
+		Sequence: 11, SnapshotId: "snap-1", Payload: &kurclv1.Event_StatusChanged{StatusChanged: idle},
+	}})
+	m = next.(Model)
+	if got := m.status.GetState(); got != kurclv1.DaemonState_DAEMON_STATE_IDLE {
+		t.Fatalf("event state = %v", got)
+	}
+
+	next, _ = m.Update(snapshotMsg{resp: older})
+	m = next.(Model)
+	if got := m.status.GetState(); got != kurclv1.DaemonState_DAEMON_STATE_IDLE {
+		t.Fatalf("stale snapshot reverted state to %v; want IDLE", got)
+	}
+	if m.lastEventSeq != 11 {
+		t.Fatalf("cursor regressed to %d", m.lastEventSeq)
+	}
+	if got := m.nodeByID("n1").GetName(); got != "Alpha" {
+		t.Fatalf("stale snapshot replaced node list: name = %q", got)
+	}
+}
+
+// P1-3: entering the Logs view must render entries buffered while another view
+// was active.
+func TestReviewLogsViewShowsBufferedLogsOnSwitch(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	m.appendLog(&kurclv1.LogEntry{
+		At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO,
+		Source: "core", Message: "buffered-on-dashboard", Sequence: 11,
+	})
+	for i := 0; i < 3; i++ {
+		m, _ = press(t, m, keyCode(tea.KeyTab))
+	}
+	if m.view != viewLogs {
+		t.Fatalf("view = %v", m.view)
+	}
+	if !strings.Contains(viewString(m), "buffered-on-dashboard") {
+		t.Fatalf("logs view did not render buffered entry:\n%s", viewString(m))
+	}
+}
+
+// P1-4: untrusted daemon strings must not inject terminal escape sequences.
+func TestReviewTerminalEscapesAreSanitized(t *testing.T) {
+	evil := "evil\x1b]0;pwned\x07node\x1b[31mred\x9b2J\u202Egnp"
+	snap := proto.Clone(testSnapshot()).(*kurclv1.GetSnapshotResponse)
+	snap.Nodes[0].Name = evil
+	snap.Nodes[0].HealthReason = evil
+	snap.Nodes[0].Warnings = []string{evil}
+	snap.Subscriptions[0].Name = evil
+	snap.Subscriptions[0].RedactedUrl = evil
+	snap.Subscriptions[0].LastError = evil
+	snap.Status.LastError = evil
+	snap.Status.AppVersion = evil
+	snap.Status.ConfigPath = evil
+	snap.CoreCapabilities.Protocols[0].Reason = evil
+	fake := &fakeClient{
+		snapshotResp: snap,
+		configResp: &kurclv1.GetConfigResponse{
+			Yaml: "name: " + evil + "\nlogging:\n  level: info\n", Path: evil, Warnings: []string{evil},
+		},
+	}
+	m := loadedModel(t, fake)
+	m.appendLog(&kurclv1.LogEntry{
+		At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO,
+		Source: evil, Message: evil, Fields: map[string]string{"k": evil}, Sequence: 11,
+	})
+	m.applyHealthResult(&kurclv1.HealthCheckResult{
+		NodeId: "n1", Check: kurclv1.CheckType_CHECK_TYPE_VPN_CONNECT,
+		State: kurclv1.HealthState_HEALTH_STATE_UNHEALTHY, FailureReason: evil, At: timestamppb.Now(),
+	})
+
+	assertSafe := func(label, content string) {
+		t.Helper()
+		for _, bad := range []string{"\x1b]", "\x07", "\x9b", "\u202e", "\x1b[31m"} {
+			if strings.Contains(content, bad) {
+				t.Fatalf("%s still contains unsafe sequence %q:\n%q", label, bad, content)
+			}
+		}
+	}
+	assertSafe("dashboard", viewString(m))
+
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	assertSafe("nodes", viewString(m))
+
+	m, _ = press(t, m, keyCode(tea.KeyEnter))
+	m = settle(t, m, nil)
+	assertSafe("detail", viewString(m))
+
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	assertSafe("subscriptions", viewString(m))
+
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	assertSafe("logs", viewString(m))
+
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	m, cmd := press(t, m, keyRune('r'))
+	m = settle(t, m, cmd)
+	assertSafe("settings", viewString(m))
+
+	// The text itself is still visible; only terminal controls were removed.
+	if !strings.Contains(viewString(m), "evil") {
+		t.Fatalf("sanitizer removed the plain text too:\n%s", viewString(m))
+	}
+}
+
+// P2-2: a changed snapshot id or ResyncRequired must be honored even when its
+// sequence is not newer than the last seen sequence.
+func TestReviewSnapshotIDChangeWithLowerSequenceTriggersResync(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	status := proto.Clone(testSnapshot().GetStatus()).(*kurclv1.DaemonStatus)
+	status.State = kurclv1.DaemonState_DAEMON_STATE_IDLE
+	next, cmd := m.Update(eventMsg{gen: m.eventGen, stream: m.eventStream, event: &kurclv1.Event{
+		Sequence: 5, SnapshotId: "snap-2", Payload: &kurclv1.Event_StatusChanged{StatusChanged: status},
+	}})
+	m = next.(Model)
+	if m.connection != connReconnecting {
+		t.Fatalf("connection = %v, want RECONNECTING after snapshot id change", m.connection)
+	}
+	if !strings.Contains(m.errorMsg, "snapshot changed") {
+		t.Fatalf("error = %q", m.errorMsg)
+	}
+	if cmd == nil {
+		t.Fatal("snapshot id change should request a resnapshot")
+	}
+	msgs := execCmd(cmd)
+	if len(msgs) != 1 {
+		t.Fatalf("resync messages = %d", len(msgs))
+	}
+	if _, ok := msgs[0].(snapshotMsg); !ok {
+		t.Fatalf("resync command = %T", msgs[0])
+	}
+}
+
+func TestReviewResyncRequiredWithLowerSequenceTriggersResync(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	next, cmd := m.Update(eventMsg{gen: m.eventGen, stream: m.eventStream, event: &kurclv1.Event{
+		Sequence: 5, SnapshotId: "snap-1",
+		Payload: &kurclv1.Event_ResyncRequired{ResyncRequired: &kurclv1.ResyncRequired{Reason: "overflow"}},
+	}})
+	m = next.(Model)
+	if m.connection != connReconnecting {
+		t.Fatalf("connection = %v", m.connection)
+	}
+	if cmd == nil {
+		t.Fatal("ResyncRequired should request a resnapshot")
+	}
+}
+
+// P2-1: TrafficSample bytes are deltas since the previous sample, not
+// cumulative totals.
+func TestReviewTrafficDeltaSemantics(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	t0 := time.Unix(1_800_000_000, 0)
+	m.applyTraffic(&kurclv1.TrafficSample{At: timestamppb.New(t0), UpBytes: 100, DownBytes: 200, ActiveConnections: 2})
+	if m.trafficUpTotal != 100 || m.trafficDownTotal != 200 {
+		t.Fatalf("totals = %d/%d after first sample", m.trafficUpTotal, m.trafficDownTotal)
+	}
+	m.applyTraffic(&kurclv1.TrafficSample{At: timestamppb.New(t0.Add(time.Second)), UpBytes: 50, DownBytes: 100, ActiveConnections: 3})
+	if m.upRate != 50 || m.downRate != 100 {
+		t.Fatalf("rates = %.1f/%.1f, want 50/100 from deltas", m.upRate, m.downRate)
+	}
+	if m.trafficUpTotal != 150 || m.trafficDownTotal != 300 {
+		t.Fatalf("totals = %d/%d, want 150/300", m.trafficUpTotal, m.trafficDownTotal)
+	}
+	view := viewString(m)
+	if !strings.Contains(view, "50 B/s") || !strings.Contains(view, "150 B") {
+		t.Fatalf("dashboard traffic wrong:\n%s", view)
+	}
+}
+
+// P2-3: a failed node-detail load must be visible instead of an endless
+// "loading" line.
+func TestReviewDetailErrorIsVisibleNotLoading(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot(), nodeErr: errors.New("node lookup failed")}
+	m := loadedModel(t, fake)
+	view := viewString(m)
+	if strings.Contains(view, "loading node detail") {
+		t.Fatalf("dashboard still shows loading after detail error:\n%s", view)
+	}
+	if !strings.Contains(view, "unavailable") {
+		t.Fatalf("dashboard does not show detail error:\n%s", view)
+	}
+}
+
+// P2-3: a bounded periodic refresh keeps background health from going stale.
+func TestReviewPeriodicRefreshRequestsSnapshot(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	before := fake.snapshotCalls
+	next, cmd := m.handleRefreshTick()
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatal("refresh tick should return a command")
+	}
+	if !m.snapshotInFlight {
+		t.Fatal("refresh tick should request a snapshot")
+	}
+	msg := loadSnapshotCmd(m.ctx, fake, m.snapshotGen)()
+	next, _ = m.Update(msg)
+	m = next.(Model)
+	if fake.snapshotCalls != before+1 {
+		t.Fatalf("snapshot calls = %d, want %d", fake.snapshotCalls, before+1)
+	}
+}
+
+func TestReviewLogsPreserveNewlineAndTab(t *testing.T) {
+	// The sanitizer preserves newline/tab for multi-line fields; Lip Gloss
+	// expands tabs to spaces at render time, which is still safe.
+	if got := sanitizeMultiline("line1\nline2\ttabbed"); got != "line1\nline2\ttabbed" {
+		t.Fatalf("sanitizeMultiline changed allowed whitespace: %q", got)
+	}
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	m.appendLog(&kurclv1.LogEntry{
+		At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO,
+		Message: "line1\nline2\ttabbed", Sequence: 11,
+	})
+	for i := 0; i < 3; i++ {
+		m, _ = press(t, m, keyCode(tea.KeyTab))
+	}
+	content := viewString(m)
+	if !strings.Contains(content, "line1") || !strings.Contains(content, "line2") || !strings.Contains(content, "tabbed") {
+		t.Fatalf("log newline content not preserved:\n%q", content)
+	}
+	if strings.Index(content, "line1") > strings.Index(content, "line2") {
+		t.Fatal("log newline order was not preserved")
+	}
+}
+
+func TestReviewRPCErrorAndConfigAreSanitized(t *testing.T) {
+	evil := "boom\x1b]2;title\x07\x9b31m"
+	text := rpcErrorText(errors.New(evil))
+	for _, bad := range []string{"\x1b]", "\x07", "\x9b"} {
+		if strings.Contains(text, bad) {
+			t.Fatalf("rpcErrorText kept %q: %q", bad, text)
+		}
+	}
+	fake := &fakeClient{
+		snapshotResp: testSnapshot(),
+		configResp: &kurclv1.GetConfigResponse{
+			Yaml: "core:\n  type: " + evil + "\n", Path: evil, Warnings: []string{evil},
+		},
+	}
+	m := loadedModel(t, fake)
+	for i := 0; i < 4; i++ {
+		m, _ = press(t, m, keyCode(tea.KeyTab))
+	}
+	m, cmd := press(t, m, keyRune('r'))
+	m = settle(t, m, cmd)
+	content := viewString(m)
+	for _, bad := range []string{"\x1b]", "\x07", "\x9b"} {
+		if strings.Contains(content, bad) {
+			t.Fatalf("settings kept %q:\n%q", bad, content)
+		}
+	}
+}
+
+func TestReviewTextInputSanitizesControlCharacters(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	m, _ = press(t, m, keyRune('a'))
+	for _, r := range "vless://host\x07\x9b" {
+		m, _ = press(t, m, keyRune(r))
+	}
+	content := viewString(m)
+	if strings.Contains(content, "\x07") || strings.Contains(content, "\x9b") {
+		t.Fatalf("input displayed control characters:\n%q", content)
+	}
+}
+
+func TestReviewTextInputSubmissionPreservesEncodedCredentials(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	m, _ = press(t, m, keyRune('a'))
+	uri := "vless://uuid:pa%40ss@host.example:443?type=xhttp&path=%2Fapi"
+	for _, r := range uri {
+		m, _ = press(t, m, keyRune(r))
+	}
+	m, cmd := press(t, m, keyCode(tea.KeyEnter))
+	m = settle(t, m, cmd)
+	if len(fake.addNodeURIs) != 1 || fake.addNodeURIs[0] != uri {
+		t.Fatalf("submitted URI = %q, want raw %q", fake.addNodeURIs, uri)
+	}
+	if strings.Contains(viewString(m), "\x1b]") || strings.Contains(viewString(m), "\x07") {
+		t.Fatal("typed input rendered terminal controls")
+	}
+}
+
+func TestReviewSubscriptionURLNotEchoedInStatusOrLogs(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	m, _ = press(t, m, keyCode(tea.KeyTab))
+	m, _ = press(t, m, keyRune('a'))
+	url := "https://user:supersecret@provider.example/sub"
+	for _, r := range url {
+		m, _ = press(t, m, keyRune(r))
+	}
+	m, _ = press(t, m, keyCode(tea.KeyEnter))
+	m, cmd := press(t, m, keyCode(tea.KeyEnter))
+	m = settle(t, m, cmd)
+	if len(fake.addSubscriptionReqs) != 1 || fake.addSubscriptionReqs[0].GetUrl() != url {
+		t.Fatalf("raw URL not preserved for submission: %+v", fake.addSubscriptionReqs)
+	}
+	if strings.Contains(m.statusMsg, "supersecret") || strings.Contains(m.errorMsg, "supersecret") {
+		t.Fatalf("secret leaked into status: %q / %q", m.statusMsg, m.errorMsg)
+	}
+	if strings.Contains(viewString(m), "supersecret") {
+		t.Fatal("secret leaked into rendered view")
+	}
+	for _, entry := range m.logs {
+		if entry == nil {
+			continue
+		}
+		if strings.Contains(entry.GetMessage(), "supersecret") {
+			t.Fatal("secret leaked into log buffer")
+		}
+	}
+}

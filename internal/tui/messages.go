@@ -159,6 +159,9 @@ type trafficSampleMsg struct {
 
 type reconnectTickMsg struct{ attempt int }
 
+// refreshTickMsg triggers the bounded background health/config refresh.
+type refreshTickMsg struct{}
+
 type logReconnectTickMsg struct{ attempt int }
 
 type trafficReconnectTickMsg struct{ attempt int }

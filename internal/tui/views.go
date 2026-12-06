@@ -142,7 +142,7 @@ func (m Model) renderSubscriptions() string {
 	}
 	table := m.subTable.View()
 	if sub := m.selectedSubscription(); sub != nil && sub.GetLastError() != "" {
-		table += "\n" + m.theme.Error.Render("selected error: "+sub.GetLastError())
+		table += "\n" + m.theme.Error.Render("selected error: "+sanitizeLine(sub.GetLastError()))
 	}
 	return table
 }
@@ -161,7 +161,7 @@ func (m Model) renderLogs() string {
 		streamStyle = m.theme.Warn
 	}
 	if m.logErr != "" {
-		streamState += " — " + m.logErr
+		streamState += " — " + sanitizeLine(m.logErr)
 		streamStyle = m.theme.Error
 	}
 	mode := "follow"
@@ -172,11 +172,11 @@ func (m Model) renderLogs() string {
 	if m.logLevel != kurclv1.LogLevel_LOG_LEVEL_UNSPECIFIED {
 		level = logLevelLabel(m.logLevel) + "+"
 	}
-	source := m.logSource
+	source := sanitizeLine(m.logSource)
 	if source == "" {
 		source = "ALL"
 	}
-	search := m.logSearch
+	search := sanitizeLine(m.logSearch)
 	if search == "" {
 		search = "—"
 	}
@@ -190,7 +190,7 @@ func (m Model) renderSettings() string {
 	left := strings.Join(summary, "\n")
 	configTitle := "Config (redacted)"
 	if m.configPath != "" {
-		configTitle += "  " + m.configPath
+		configTitle += "  " + sanitizeLine(m.configPath)
 	}
 	config := m.theme.Title.Render(configTitle) + "\n" + m.configViewport.View()
 	if m.width >= 110 {
@@ -207,13 +207,13 @@ func (m Model) settingsSummary() []string {
 	if m.status != nil {
 		lines = append(lines,
 			fmt.Sprintf("daemon: %s   desired: %s   uptime: %s", daemonStateLabel(m.status.GetState()), desiredLabel(m.status.GetDesiredConnectivity()), formatUptime(m.status.GetUptimeSeconds())),
-			"app version: "+valueOr(m.status.GetAppVersion(), "—"),
-			"config path: "+valueOr(m.status.GetConfigPath(), valueOr(m.configPath, "—")),
-			"core: "+valueOr(m.status.GetCore().GetId(), "—")+" "+valueOr(m.status.GetCore().GetVersion(), "—")+" ("+coreStateLabel(m.status.GetCore().GetState())+")",
-			"socks5: "+valueOr(m.status.GetSocks5Address(), "—"),
+			"app version: "+valueOr(sanitizeLine(m.status.GetAppVersion()), "—"),
+			"config path: "+valueOr(sanitizeLine(m.status.GetConfigPath()), valueOr(sanitizeLine(m.configPath), "—")),
+			"core: "+valueOr(sanitizeLine(m.status.GetCore().GetId()), "—")+" "+valueOr(sanitizeLine(m.status.GetCore().GetVersion()), "—")+" ("+coreStateLabel(m.status.GetCore().GetState())+")",
+			"socks5: "+valueOr(sanitizeLine(m.status.GetSocks5Address()), "—"),
 		)
 		if m.status.GetLastError() != "" {
-			lines = append(lines, m.theme.Error.Render("daemon error: "+m.status.GetLastError()))
+			lines = append(lines, m.theme.Error.Render("daemon error: "+sanitizeLine(m.status.GetLastError())))
 		}
 	} else {
 		lines = append(lines, m.theme.Muted.Render("daemon status not loaded"))
@@ -222,10 +222,10 @@ func (m Model) settingsSummary() []string {
 		lines = append(lines, m.configSummary...)
 	}
 	if m.status == nil && m.configPath != "" {
-		lines = append(lines, "config path: "+m.configPath)
+		lines = append(lines, "config path: "+sanitizeLine(m.configPath))
 	}
 	for _, w := range m.configWarnings {
-		lines = append(lines, m.theme.Warn.Render("config warning: "+w))
+		lines = append(lines, m.theme.Warn.Render("config warning: "+sanitizeLine(w)))
 	}
 	lines = append(lines, "")
 	lines = append(lines, m.theme.Title.Render("Core capabilities"))
@@ -251,11 +251,11 @@ func (m Model) capabilityLines() []string {
 		caps.GetMaxNodes(),
 	))
 	if p := caps.GetProbe(); p != nil && !p.GetSupported() && p.GetReason() != "" {
-		lines = append(lines, "probe unsupported: "+p.GetReason())
+		lines = append(lines, "probe unsupported: "+sanitizeLine(p.GetReason()))
 	}
 	if r := caps.GetReload(); r != nil {
 		lines = append(lines, fmt.Sprintf("reload: supported=%s atomic=%s disrupts-sessions=%s %s",
-			boolLabel(r.GetSupported()), boolLabel(r.GetAtomic()), boolLabel(r.GetDisruptsSessions()), r.GetReason()))
+			boolLabel(r.GetSupported()), boolLabel(r.GetAtomic()), boolLabel(r.GetDisruptsSessions()), sanitizeLine(r.GetReason())))
 	}
 	if s := caps.GetStreams(); s != nil {
 		lines = append(lines, fmt.Sprintf("streams: traffic=%s logs=%s lifecycle=%s",
@@ -269,9 +269,9 @@ func (m Model) capabilityLines() []string {
 			lines = append(lines, "protocol "+protocolLabel(p.GetProtocol())+": supported")
 			continue
 		}
-		reason := p.GetReason()
+		reason := sanitizeLine(p.GetReason())
 		if reason == "" && len(p.GetMissing()) > 0 {
-			reason = "missing " + strings.Join(p.GetMissing(), ", ")
+			reason = "missing " + sanitizeLine(strings.Join(p.GetMissing(), ", "))
 		}
 		lines = append(lines, "protocol "+protocolLabel(p.GetProtocol())+": unsupported — "+valueOr(reason, "reason unavailable"))
 	}
@@ -284,12 +284,12 @@ func (m Model) renderDashboard() string {
 	if m.status != nil {
 		lines = append(lines,
 			fmt.Sprintf("state: %s   desired: %s   uptime: %s", daemonStateLabel(m.status.GetState()), desiredLabel(m.status.GetDesiredConnectivity()), formatUptime(m.status.GetUptimeSeconds())),
-			"core: "+valueOr(m.status.GetCore().GetId(), "—")+" "+valueOr(m.status.GetCore().GetVersion(), "—")+" ("+coreStateLabel(m.status.GetCore().GetState())+")",
-			"socks5: "+valueOr(m.status.GetSocks5Address(), "—"),
-			"app version: "+valueOr(m.status.GetAppVersion(), "—"),
+			"core: "+valueOr(sanitizeLine(m.status.GetCore().GetId()), "—")+" "+valueOr(sanitizeLine(m.status.GetCore().GetVersion()), "—")+" ("+coreStateLabel(m.status.GetCore().GetState())+")",
+			"socks5: "+valueOr(sanitizeLine(m.status.GetSocks5Address()), "—"),
+			"app version: "+valueOr(sanitizeLine(m.status.GetAppVersion()), "—"),
 		)
 		if m.status.GetLastError() != "" {
-			lines = append(lines, m.theme.Error.Render("daemon error: "+m.status.GetLastError()))
+			lines = append(lines, m.theme.Error.Render("daemon error: "+sanitizeLine(m.status.GetLastError())))
 		}
 	} else if m.connection == connOffline {
 		lines = append(lines, m.theme.Error.Render("daemon unavailable; retrying in the background"))
@@ -309,11 +309,11 @@ func (m Model) renderDashboard() string {
 		lines = append(lines, "selected: "+shortID(activeID)+" (not in node list)")
 	default:
 		lines = append(lines,
-			fmt.Sprintf("name: %s", valueOr(n.GetName(), shortID(n.GetId()))),
-			"id: "+n.GetId(),
+			fmt.Sprintf("name: %s", valueOr(sanitizeLine(n.GetName()), shortID(n.GetId()))),
+			"id: "+sanitizeLine(n.GetId()),
 			fmt.Sprintf("protocol/transport: %s   security: %s", protocolTransport(n), securityLabel(n.GetSecurity())),
 			fmt.Sprintf("health: %s   latency: %s   last check: %s", healthLabel(n.GetHealth()), formatLatency(n.GetLatencyMs(), n.LatencyMs != nil), formatTimestamp(n.GetLastChecked())),
-			fmt.Sprintf("server: %s:%d", n.GetServer(), n.GetPort()),
+			fmt.Sprintf("server: %s:%d", sanitizeLine(n.GetServer()), n.GetPort()),
 		)
 		lines = append(lines, m.checkLines(activeID)...)
 	}
@@ -326,28 +326,27 @@ func (m Model) renderDashboard() string {
 	} else if m.traffic == nil {
 		lines = append(lines, "waiting for traffic samples…")
 	} else {
-		label := "cumulative counters"
-		if m.trafficValid {
-			label = "rate"
-		}
-		lines = append(lines, fmt.Sprintf("up: %s   down: %s   active connections: %d   (%s)",
-			formatBytes(m.traffic.GetUpBytes()), formatBytes(m.traffic.GetDownBytes()), m.traffic.GetActiveConnections(), label))
+		lines = append(lines, fmt.Sprintf("total up: %s   down: %s   active connections: %d   (since this TUI started watching)",
+			formatBytes(m.trafficUpTotal), formatBytes(m.trafficDownTotal), m.traffic.GetActiveConnections()))
 		if m.trafficValid {
 			lines = append(lines, fmt.Sprintf("throughput: up %s   down %s", formatRate(m.upRate), formatRate(m.downRate)))
 		}
 	}
 
 	lines = append(lines, "", m.theme.Title.Render("Streams / diagnostics"))
-	lines = append(lines, fmt.Sprintf("events: %s%s", m.connection.String(), prefixedErr(m.eventErr)))
-	lines = append(lines, "logs: "+streamStatusFor(m.capabilities, m.logStream != nil, func(c *kurclv1.CoreCapabilities) bool { return c.GetStreams().GetLogs() })+prefixedErr(m.logErr))
-	lines = append(lines, "traffic: "+streamStatusFor(m.capabilities, m.trafficStream != nil, func(c *kurclv1.CoreCapabilities) bool { return c.GetStreams().GetTraffic() })+prefixedErr(m.trafficErr))
+	lines = append(lines, fmt.Sprintf("events: %s%s", m.connection.String(), prefixedErr(sanitizeLine(m.eventErr))))
+	lines = append(lines, "logs: "+streamStatusFor(m.capabilities, m.logStream != nil, func(c *kurclv1.CoreCapabilities) bool { return c.GetStreams().GetLogs() })+prefixedErr(sanitizeLine(m.logErr)))
+	lines = append(lines, "traffic: "+streamStatusFor(m.capabilities, m.trafficStream != nil, func(c *kurclv1.CoreCapabilities) bool { return c.GetStreams().GetTraffic() })+prefixedErr(sanitizeLine(m.trafficErr)))
 	if m.status != nil {
-		lines = append(lines, "config: "+valueOr(m.status.GetConfigPath(), "—"))
+		lines = append(lines, "config: "+valueOr(sanitizeLine(m.status.GetConfigPath()), "—"))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func (m Model) checkLines(nodeID string) []string {
+	if errText := m.nodeDetailErr[nodeID]; errText != "" {
+		return []string{"primary/fallback: " + sanitizeLine(errText)}
+	}
 	detail := m.nodeDetails[nodeID]
 	if detail == nil {
 		return []string{"primary/fallback: loading node detail…"}
@@ -378,7 +377,7 @@ func (m Model) checkLines(nodeID string) []string {
 			name, healthLabel(found.GetState()), progress, formatLatency(found.GetLatencyMs(), found.LatencyMs != nil),
 			found.GetStatusCode(), formatTimestamp(found.GetAt())))
 		if found.GetFailureReason() != "" || found.GetErrorCategory() != "" {
-			lines = append(lines, "  error: "+strings.TrimSpace(found.GetErrorCategory()+" "+found.GetFailureReason()))
+			lines = append(lines, "  error: "+sanitizeLine(strings.TrimSpace(found.GetErrorCategory()+" "+found.GetFailureReason())))
 		}
 	}
 	return lines
@@ -387,7 +386,7 @@ func (m Model) checkLines(nodeID string) []string {
 func (m Model) renderConfirm() string {
 	c := m.confirm
 	title := m.theme.Title.Render(c.title)
-	message := c.message
+	message := sanitizeMultiline(c.message)
 	hint := m.theme.Warn.Render("[y/enter] confirm   [n/esc] cancel")
 	return title + "\n\n" + message + "\n\n" + hint
 }
@@ -406,10 +405,10 @@ func (m Model) renderBusy() string {
 
 func (m Model) renderStatus() string {
 	if m.errorMsg != "" {
-		return m.theme.Error.Render(fitLine(m.errorMsg, max(1, m.width-1)))
+		return m.theme.Error.Render(fitLine(sanitizeLine(m.errorMsg), max(1, m.width-1)))
 	}
 	if m.statusMsg != "" {
-		return m.theme.Status.Render(fitLine(m.statusMsg, max(1, m.width-1)))
+		return m.theme.Status.Render(fitLine(sanitizeLine(m.statusMsg), max(1, m.width-1)))
 	}
 	if !m.ready {
 		return m.theme.Muted.Render("loading daemon snapshot")

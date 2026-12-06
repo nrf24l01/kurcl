@@ -81,30 +81,56 @@ type Stream[T any] interface {
   capabilities. The TUI takes a snapshot on startup and after any lost event
   stream.
 - Every event has a monotonically increasing `sequence` and usually a
-  `snapshot_id`. A sequence gap, a changed snapshot id, or `ResyncRequired`
-  makes the TUI close the event stream, take a fresh `Snapshot`, and resume from
-  the new cursor. This is visible as `RPC RECONNECTING` in the status line.
+  `snapshot_id`. A changed `snapshot_id` or `ResyncRequired` is evaluated before
+  sequence dedupe, so a restarted daemon that reuses lower sequence numbers
+  still forces a resync. A same-generation sequence gap also forces resync. The
+  TUI closes the event stream, takes a fresh `Snapshot`, and resumes from the new
+  cursor. This is visible as `RPC RECONNECTING` in the status line.
+- A snapshot response is applied only if it is not older than live state. For
+  the same `snapshot_id`, a `cursor.sequence` lower than the last applied event
+  sequence is ignored (state and cursor are not rolled back); a changed
+  `snapshot_id` is a new generation and is always applied.
+- The TUI performs a bounded 15-second background snapshot/detail refresh so
+  node health does not stay stale when the daemon emits no health event. A
+  failed `GetNode` is rendered as `unavailable: …`, not an endless loading
+  message.
 - `WatchEvents` replay/delivery must not block other clients. Streams are
   canceled by the context passed to the watch call; `Close` releases resources.
 - `TestNodes` and `RefreshSubscriptions` emit real `Progress.completed/total`
   counters. The TUI renders these numbers, never a timer or synthetic bar. A
   final `done=true` event is expected. `io.EOF` is a clean end.
-- `TestEvent.result` updates the node health/latency shown in the node table.
-  In-progress results never overwrite the last completed health state.
+- `TestEvent.result` updates node detail and the node table. Aggregate node
+  health is derived only from `vpn_connect` and `fallback_connect`, matching the
+  daemon precedence (primary success -> HEALTHY, fallback-only -> DEGRADED,
+  primary failure -> UNHEALTHY). `ping` updates latency only and must never
+  overwrite aggregate connectivity health. In-progress results never overwrite
+  the last completed health state.
 - `WatchLogs` uses `LogEntry.sequence` as its cursor. The TUI bounds its local
   buffer to 2000 entries and applies level/source/search filters locally. It
   passes `min_level=UNSPECIFIED`, `source=""`, `follow=true`.
 - If `CoreCapabilities.streams.logs` or `.traffic` is false, the TUI shows
   `unsupported` and does not start that stream or fabricate samples. If traffic
   capability is true, `WatchTrafficRequest.interval` is one second.
-- `TrafficSample.up_bytes/down_bytes` are treated as cumulative counters. The
-  TUI computes a rate only when both counters are monotonic between samples; on
-  a reset it shows the sample counters and `cumulative counters` instead. This
-  avoids inventing throughput from per-interval or reset data.
+- `TrafficSample.up_bytes/down_bytes` are **deltas since the previous sample**,
+  matching `internal/core.TrafficSample` and the current daemon/app adapter.
+  The TUI sums deltas into monotonic totals for display and computes throughput
+  as `delta / (sample.At - previous.At)`; it does not difference the fields
+  again. The contract intentionally does not require cumulative wire values, so
+  the daemon adapter must not double-convert. Stage 7 must keep this semantics
+  when wiring live traffic and add an integration test against the real monitor
+  adapter.
 - `GetConfig` returns already-redacted YAML and path. `ReloadConfig(ctx, "")`
   reloads the on-disk config; the TUI asks for confirmation first.
 - Errors may carry `kurcl.v1.ErrorDetail` in gRPC status details. The TUI shows
   the gRPC code/message and trace id; it never parses messages for behavior.
+- All untrusted daemon strings (node/subscription names, source ids, servers,
+  warnings, health/error text, log messages/fields, redacted config and RPC
+  errors) are sanitized before display: C0/C1 controls, ESC/CSI/OSC introducers,
+  DEL, invalid UTF-8 and bidi/zero-width overrides are removed. Newline/tab are
+  preserved only for multi-line log/detail/config panels. Sanitization happens
+  before trusted Lip Gloss styling, so only the TUI's own ANSI sequences remain.
+  Focused `textinput` values are displayed through Bubbles' sanitizer, while the
+  submitted URL/URI value is not modified, preserving encoded credentials.
 
 ## Lifecycle guarantees
 

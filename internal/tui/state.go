@@ -59,7 +59,7 @@ func (m Model) nodeRow(n *kurclv1.NodeSummary, fields []string) table.Row {
 	for _, field := range fields {
 		switch field {
 		case "name":
-			name := n.GetName()
+			name := sanitizeLine(n.GetName())
 			if name == "" {
 				name = shortID(n.GetId())
 			}
@@ -258,13 +258,13 @@ func (m Model) subscriptionRow(s *kurclv1.Subscription, fields []string) table.R
 	for _, field := range fields {
 		switch field {
 		case "name":
-			name := s.GetName()
+			name := sanitizeLine(s.GetName())
 			if name == "" {
 				name = shortID(s.GetId())
 			}
 			row = append(row, name)
 		case "url":
-			row = append(row, s.GetRedactedUrl())
+			row = append(row, sanitizeLine(s.GetRedactedUrl()))
 		case "enabled":
 			row = append(row, boolLabel(s.GetEnabled()))
 		case "nodes":
@@ -272,7 +272,7 @@ func (m Model) subscriptionRow(s *kurclv1.Subscription, fields []string) table.R
 		case "last":
 			row = append(row, formatAge(s.GetLastRefresh(), time.Now()))
 		case "error":
-			row = append(row, s.GetLastError())
+			row = append(row, sanitizeLine(s.GetLastError()))
 		}
 	}
 	return row
@@ -311,7 +311,7 @@ func (m *Model) rebuildSubRows() {
 }
 
 func (m *Model) pruneNodeDetails() {
-	if len(m.nodeDetails) == 0 {
+	if len(m.nodeDetails) == 0 && len(m.nodeDetailErr) == 0 && len(m.nodeConnectivity) == 0 {
 		return
 	}
 	keep := make(map[string]bool, len(m.nodes))
@@ -323,6 +323,16 @@ func (m *Model) pruneNodeDetails() {
 	for id := range m.nodeDetails {
 		if !keep[id] {
 			delete(m.nodeDetails, id)
+		}
+	}
+	for id := range m.nodeDetailErr {
+		if !keep[id] {
+			delete(m.nodeDetailErr, id)
+		}
+	}
+	for id := range m.nodeConnectivity {
+		if !keep[id] {
+			delete(m.nodeConnectivity, id)
 		}
 	}
 	if m.detailNodeID != "" && !keep[m.detailNodeID] {
@@ -367,16 +377,18 @@ func (m *Model) rebuildLogs() {
 		if m.logSource != "" && entry.GetSource() != m.logSource {
 			continue
 		}
+		message := sanitizeMultiline(entry.GetMessage())
+		source := sanitizeLine(entry.GetSource())
 		if search != "" {
 			var b strings.Builder
-			b.WriteString(entry.GetMessage())
+			b.WriteString(message)
 			b.WriteByte(' ')
-			b.WriteString(entry.GetSource())
+			b.WriteString(source)
 			for k, v := range entry.GetFields() {
 				b.WriteByte(' ')
-				b.WriteString(k)
+				b.WriteString(sanitizeLine(k))
 				b.WriteByte('=')
-				b.WriteString(v)
+				b.WriteString(sanitizeLine(v))
 			}
 			if !strings.Contains(strings.ToLower(b.String()), search) {
 				continue
@@ -385,8 +397,8 @@ func (m *Model) rebuildLogs() {
 		line := fmt.Sprintf("%s %-5s %-12s %s",
 			formatClock(entry.GetAt()),
 			logLevelLabel(entry.GetLevel()),
-			trimForWidth(entry.GetSource(), 12),
-			entry.GetMessage(),
+			trimForWidth(source, 12),
+			message,
 		)
 		if len(entry.GetFields()) > 0 {
 			keys := make([]string, 0, len(entry.GetFields()))
@@ -396,10 +408,11 @@ func (m *Model) rebuildLogs() {
 			sort.Strings(keys)
 			var parts []string
 			for _, k := range keys {
-				parts = append(parts, k+"="+entry.GetFields()[k])
+				parts = append(parts, sanitizeLine(k)+"="+sanitizeLine(entry.GetFields()[k]))
 			}
 			line += "  {" + strings.Join(parts, " ") + "}"
 		}
+		// Sanitize first, then apply trusted Lip Gloss styling.
 		lines = append(lines, m.theme.logStyle(entry.GetLevel()).Render(line))
 	}
 	if len(lines) == 0 {

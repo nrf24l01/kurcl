@@ -308,9 +308,9 @@ func sourceNames(ids []string, subs []*kurclv1.Subscription) string {
 	names := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if name, ok := byID[id]; ok && name != "" {
-			names = append(names, name)
+			names = append(names, sanitizeLine(name))
 		} else if id != "" {
-			names = append(names, id)
+			names = append(names, sanitizeLine(id))
 		}
 	}
 	if len(names) == 0 {
@@ -321,6 +321,7 @@ func sourceNames(ids []string, subs []*kurclv1.Subscription) string {
 }
 
 func shortID(id string) string {
+	id = sanitizeLine(id)
 	if len(id) <= 12 {
 		return id
 	}

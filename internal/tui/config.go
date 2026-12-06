@@ -10,8 +10,12 @@ import (
 // summarizeConfig extracts the settings users need to inspect without turning
 // the TUI into a config editor. The YAML comes from ConfigService.GetConfig and
 // is already redacted by the daemon.
-func summarizeConfig(text string) []string {
-	var lines []string
+func summarizeConfig(text string) (lines []string) {
+	defer func() {
+		for i := range lines {
+			lines[i] = sanitizeLine(lines[i])
+		}
+	}()
 	if strings.TrimSpace(text) == "" {
 		return []string{"config not loaded"}
 	}
