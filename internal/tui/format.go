@@ -17,6 +17,10 @@ const (
 	maxLogEntries = 2000
 	// maxDetailBytes bounds cached node detail text per node.
 	maxDetailBytes = 64 * 1024
+	// maxLogSeenSlack bounds the per-generation seen-sequence set slightly
+	// above the log buffer so replay dedupe stays effective without unbounded
+	// memory growth.
+	maxLogSeenSlack = 64
 )
 
 func formatTimestamp(ts *timestamppb.Timestamp) string {

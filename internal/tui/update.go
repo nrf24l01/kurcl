@@ -805,6 +805,10 @@ func (m *Model) resetStreamCursors() {
 	m.logReconnectScheduled = false
 	m.logReconnectAttempt = 0
 	m.lastLogSeq = 0
+	// A new snapshot generation may reuse sequence numbers; dedupe is scoped
+	// to the generation, so clear it here.
+	m.logSeen = make(map[uint64]struct{})
+	m.logSeenQueue = nil
 
 	if m.trafficStream != nil {
 		_ = m.trafficStream.Close()
@@ -1706,19 +1710,50 @@ func (m *Model) applyTraffic(sample *kurclv1.TrafficSample) {
 	m.traffic = sample
 }
 
+// markLogSeen records a sequence in the bounded per-generation seen set and
+// reports whether it was already present. Sequence 0 (locally generated gap
+// markers) is never tracked.
+func (m *Model) markLogSeen(seq uint64) bool {
+	if seq == 0 {
+		return false
+	}
+	if m.logSeen == nil {
+		m.logSeen = make(map[uint64]struct{})
+	}
+	if _, ok := m.logSeen[seq]; ok {
+		return true
+	}
+	m.logSeen[seq] = struct{}{}
+	m.logSeenQueue = append(m.logSeenQueue, seq)
+	limit := maxLogEntries + maxLogSeenSlack
+	for len(m.logSeenQueue) > limit {
+		oldest := m.logSeenQueue[0]
+		m.logSeenQueue = m.logSeenQueue[1:]
+		delete(m.logSeen, oldest)
+	}
+	return false
+}
+
 func (m *Model) appendLog(entry *kurclv1.LogEntry) {
 	if entry == nil {
 		return
 	}
-	if entry.GetSequence() > 0 {
-		if m.lastLogSeq > 0 && entry.GetSequence() > m.lastLogSeq+1 {
-			m.statusMsg = "log stream gap; older entries may be missing"
-		}
-		if entry.GetSequence() <= m.lastLogSeq {
-			// A resubscribe from cursor 0 may replay entries already buffered.
+	if seq := entry.GetSequence(); seq > 0 {
+		if m.markLogSeen(seq) {
+			// Replay after a resync reset may resend entries already buffered.
+			// Consume the backlog so the cursor catches up, but do not append
+			// a duplicate.
+			if seq > m.lastLogSeq {
+				m.lastLogSeq = seq
+			}
 			return
 		}
-		m.lastLogSeq = entry.GetSequence()
+		if m.lastLogSeq > 0 && seq > m.lastLogSeq+1 {
+			m.statusMsg = "log stream gap; older entries may be missing"
+		}
+		if seq > m.lastLogSeq {
+			m.lastLogSeq = seq
+		}
 	}
 	m.logs = append(m.logs, entry)
 	if len(m.logs) > maxLogEntries {

@@ -174,6 +174,8 @@ type Model struct {
 	logSource        string
 	logSearch        string
 	lastLogSeq       uint64
+	logSeen          map[uint64]struct{}
+	logSeenQueue     []uint64
 	prevTraffic      *kurclv1.TrafficSample
 	traffic          *kurclv1.TrafficSample
 	trafficUpTotal   uint64
@@ -284,6 +286,7 @@ func newModel(ctx context.Context, cancel context.CancelFunc, client Client) Mod
 		nameInput:        textinput.New(),
 		logSearchInput:   textinput.New(),
 		logsFollow:       true,
+		logSeen:          make(map[uint64]struct{}),
 		connection:       connConnecting,
 		// Init always starts one snapshot.
 		snapshotGen:      1,
