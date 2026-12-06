@@ -455,6 +455,46 @@ no live route after the failure), `TestMembershipReconcileFailureWithRejectFailu
 `TestRepeatedNoOpStopDoesNotAccumulateCredits`,
 `TestFailedManagedStopDoesNotMaskUnexpectedStop`.
 
+## Final re-review R-7b remediation (fail-closed empty pool)
+
+The re-review (`docs/reports/stage-4-rereview.md`) found R-7b: the same
+"not-ready ⇒ stopped" inference remained in `failClosedEmpty`. It only attempted
+`Invalidate` when `status.State.Ready()`, so an empty pool (last node disabled /
+removed / source disabled / all incompatible) with a `Status` error or a
+`StateError`/`Starting`/`Stopping` core skipped `Reject` and reported
+`NO_AVAILABLE_NODES` while the core still routed the last node.
+
+Fix — one shared fail-closed primitive used by every fail-closed path:
+
+- `coreDefinitivelyStopped(ctx)` returns true only for a nil `Status` error with
+  `core.StateStopped`. It replaces every `Ready()`-as-stopped inference.
+- `closeProduction(ctx, cause)` centralizes the handling: clear the reported
+  selection; return if definitively stopped; otherwise reject on a detached
+  bounded context; if rejection cannot be confirmed, stop the core and set
+  `CORE_ERROR` with the joined error chain and return the failure.
+- `failClosedEmpty`, `failClosedReconcile`, `Disconnect`, `handleFault`, the
+  active-node-removal branch, and the selection-round empty/no-eligible paths all
+  route through `closeProduction`. Empty pool reports `NO_AVAILABLE_NODES` only
+  after closure is confirmed (or the core is definitively stopped); otherwise
+  `CORE_ERROR`.
+
+Ready-check audit (all `State.Ready()` / `!= StateStopped` uses):
+`ensureCore` uses `!= StateStopped` only to decide whether to call `Stop`, and
+`State.Ready()` only to decide whether to `Reload` (both correct, not stopped
+inferences). `Status`'s default `StateError` is a display default. No other path
+treats non-ready as stopped.
+
+Regression: `TestFailClosedEmptyAcrossCoreStates` — table over every defined core
+state plus a `Status` error, each with a live selection and with reject/stop
+success and failure. It asserts only a definitively stopped core skips `Reject`;
+all others attempt it; a failed reject stops the core; `NO_AVAILABLE_NODES` is
+never reported while a live route remains; unverifiable closure is `CORE_ERROR`.
+Confirmed **red** at `ca83c07` (`error_rejects`/`starting_rejects`/
+`stopping_rejects`/`status_error_rejects` skipped reject; the reject-failure
+rows never reached `CORE_ERROR`). Also corrected
+`TestMembershipReconcileFailureWithRejectFailureStopsCore` to genuinely fail
+`Reject` (previously it did not) and assert `Stop` is attempted.
+
 ### Residual (non-blocking) limitations after review
 
 - `Status`/`publishStatus` still performs a live `core.Status` call, which for a

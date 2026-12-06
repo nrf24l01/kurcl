@@ -22,10 +22,12 @@ type pipelineFaultCore struct {
 	capsErr   error
 	reloadErr error
 	stopErr   error
+	rejectErr error
 
 	armed       atomic.Bool
 	stopCalls   atomic.Int32
 	reloadCalls atomic.Int32
+	rejectCalls atomic.Int32
 }
 
 func (c *pipelineFaultCore) arm() { c.armed.Store(true) }
@@ -35,6 +37,14 @@ func (c *pipelineFaultCore) Capabilities(ctx context.Context) (core.Capabilities
 		return core.Capabilities{}, c.capsErr
 	}
 	return c.Core.Capabilities(ctx)
+}
+
+func (c *pipelineFaultCore) Reject(ctx context.Context) error {
+	c.rejectCalls.Add(1)
+	if c.armed.Load() && c.rejectErr != nil {
+		return c.rejectErr
+	}
+	return c.Core.Reject(ctx)
 }
 
 func (c *pipelineFaultCore) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
@@ -174,22 +184,22 @@ func TestMembershipReconcileFailureWithRejectFailureStopsCore(t *testing.T) {
 	active, _ := h.svc.sel.Active()
 	fc.arm()
 	fc.capsErr = core.NewError(core.ErrorKindUnavailable, "caps", nil, "caps unavailable")
-	fc.stopErr = nil
-	// Make the selector reject fail by wrapping the fake core's Reject is not
-	// possible here without another wrapper; instead use a stop error to prove the
-	// stop path is attempted, and assert the core ends not-ready.
-	_ = active
-	h.core.SetReloadError(nil)
+	// Genuinely fail Reject; Stop must still succeed and be attempted.
+	fc.rejectErr = core.NewError(core.ErrorKindUnavailable, "reject", nil, "reject unavailable")
 	if err := h.store.SetNodeEnabled(context.Background(), active, false); err != nil {
 		t.Fatalf("SetNodeEnabled() error = %v", err)
 	}
 	h.svc.NotifyPoolChanged()
 
-	waitUntil(t, 3*time.Second, func() bool {
-		_, err := h.core.Selected(context.Background())
-		return err != nil
-	})
+	waitUntil(t, 3*time.Second, func() bool { return fc.stopCalls.Load() > 0 })
+	if fc.rejectCalls.Load() == 0 {
+		t.Fatal("Reject was not attempted before stopping the core")
+	}
 	assertNoRoutedRoute(t, h.core)
+	status, _ := h.svc.Status(context.Background())
+	if status.State != StateCoreError {
+		t.Fatalf("state = %s, want CORE_ERROR after unverifiable fail-closed", status.State)
+	}
 }
 
 // R-7 positive control: a failed scheduled subscription fetch retains the last

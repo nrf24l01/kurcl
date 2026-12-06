@@ -269,14 +269,26 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
 - `Status.Selection` is the **confirmed** selection only. It is cleared in memory
   as soon as a new selection round starts and whenever the active node is
   invalidated, so it never names a node the selector/core no longer has active.
+- **One shared fail-closed primitive.** `coreDefinitivelyStopped(ctx)` is the
+  single predicate for "nothing can be routing": it returns true only for a nil
+  `Status` error with `core.StateStopped`. Every fail-closed path (disconnect,
+  pipeline-error recovery, empty/no-available pool, local fault, active-node
+  removal) calls the shared `closeProduction(ctx, cause)` helper, which clears
+  the reported selection and either (a) returns when the core is definitively
+  stopped, (b) rejects production on a detached bounded context, or (c) stops the
+  core and reports `CORE_ERROR` when rejection cannot be confirmed. No path uses
+  `State.Ready()` or "not ready" as a proxy for "stopped".
 - **Fail-closed on any reconciliation pipeline failure.** A failure after the
   effective pool may have changed — `Pool`/`List`/`Get`, `Capabilities`,
-  `Supports`, `Validate`, `Reload`, or `Start` — runs one recovery path:
-  clear the reported selection, reject production on a detached bounded context,
-  and stop the core if rejection cannot be confirmed. It never reports
-  `CORE_ERROR` while leaving traffic on a just-disabled/removed node. A failed
-  *subscription fetch* is not a pipeline failure: it retains the last-known-good
-  pool and keeps a healthy active node sticky.
+  `Supports`, `Validate`, `Reload`, or `Start` — fails closed via
+  `closeProduction`: it never reports `CORE_ERROR` (or `NO_AVAILABLE_NODES`)
+  while leaving traffic on a just-disabled/removed node. A failed *subscription
+  fetch* is not a pipeline failure: it retains the last-known-good pool and keeps
+  a healthy active node sticky.
+- **Empty / all-incompatible pool** fails closed via `closeProduction` too: a
+  definitively stopped core reports `NO_AVAILABLE_NODES`, but any live/unknown
+  core state rejects production (and stops the core on rejection failure) before
+  `NO_AVAILABLE_NODES` is reported — otherwise `CORE_ERROR` is reported instead.
 - `Reject`/`Invalidate` failure always stops the core (fail-closed) and leaves
   desired connectivity unchanged; the retry loop restarts the core later.
   `Disconnect` always attempts fail-closed cleanup on a detached bounded context.

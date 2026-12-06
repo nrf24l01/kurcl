@@ -63,35 +63,16 @@ func (s *Service) Disconnect(ctx context.Context) (Status, error) {
 		s.setDesired(storage.DesiredDisconnected)
 		s.cancelRound()
 
-		// Fail closed on a detached bounded context: caller cancellation must not
-		// leave the core routing traffic after an explicit disconnect. Only a
-		// definitively stopped core (core.StateStopped) proves there is nothing to
-		// fail closed. Every other status — ready, starting, stopping, error, or an
-		// unknown status because Status failed — may still be routing and MUST be
-		// rejected. StateError in particular means child termination was not
-		// confirmed, so it is NOT proof of a stopped core.
-		cleanupCtx, cancelCleanup := s.detachedOp()
-		status, statusErr := s.core.Status(cleanupCtx)
-		cancelCleanup()
-		definitelyStopped := statusErr == nil && status.State == core.StateStopped
-
-		rejectErr := error(nil)
-		if !definitelyStopped {
-			cleanupCtx, cancelCleanup := s.detachedOp()
-			rejectErr = s.sel.Invalidate(cleanupCtx)
-			cancelCleanup()
-		}
-		if rejectErr != nil {
-			// Fail-closed could not be verified: clear the daemon's reported
-			// selection (it is no longer confirmed) but stop the core and keep
-			// CORE_ERROR with the error chain. Never report IDLE in this case.
-			opErr = rejectErr
-			s.clearSelection(opCtx)
-			s.stopCoreFailClosed(rejectErr)
+		// Fail closed via the shared primitive: only a definitively stopped core
+		// (core.StateStopped) proves there is nothing to reject. Every other state
+		// or a Status error may still be routing and MUST be rejected. If closure
+		// cannot be verified, closeProduction stops the core and reports
+		// CORE_ERROR; never report IDLE in that case.
+		if closeErr := s.closeProduction(opCtx, nil); closeErr != nil {
+			opErr = closeErr
 			return
 		}
 
-		s.clearSelection(opCtx)
 		s.sched.Update(healthcheck.Update{})
 		s.publishNodesChanged(nil, true)
 		s.setState(StateIdle, "")

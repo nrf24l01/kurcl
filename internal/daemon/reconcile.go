@@ -22,6 +22,7 @@ type roundResult struct {
 	backendFault bool
 	deadline     bool
 	failClosed   bool
+	empty        bool
 	nodeID       node.ID
 	generation   uint64
 	state        State
@@ -101,6 +102,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 	}
 	if len(pool) == 0 {
 		res.state = StateNoAvailableNodes
+		res.empty = true
 		res.errMsg = "no enabled nodes"
 		res.bumpRetry = true
 		return
@@ -120,6 +122,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 	}
 	if len(eligible) == 0 {
 		res.state = StateNoAvailableNodes
+		res.empty = true
 		res.errMsg = "no nodes are loadable by the configured core"
 		res.bumpRetry = true
 		return
@@ -233,6 +236,11 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			// reject the route (or stop the core if reject fails) before reporting
 			// CORE_ERROR, so traffic never keeps using a disabled/removed node.
 			s.failClosedReconcile(ctx, errors.New(res.errMsg))
+		} else if res.empty {
+			// Empty/fully-incompatible pool: close production (unless the core is
+			// definitively stopped) and report NO_AVAILABLE, or CORE_ERROR if
+			// closure cannot be confirmed.
+			s.failClosedEmpty(ctx, res.errMsg)
 		} else if res.connected {
 			s.setSelection(ctx, res.nodeID, res.generation)
 			s.setState(StateConnected, "")
@@ -331,22 +339,55 @@ func (s *Service) setMembershipSignature(signature string) {
 	s.mu.Unlock()
 }
 
-// failClosedReconcile is the single fail-closed recovery for ANY reconciliation
-// pipeline error after the effective pool may have changed (Pool/List/Get/
-// Capabilities/Supports/Validate/Reload/Start). It clears the reported selection,
-// rejects production on a detached bounded context, and stops the core if
-// rejection cannot be verified. It must be called whenever a reconcile fails so
-// traffic can never keep flowing to a just-disabled/removed node.
-func (s *Service) failClosedReconcile(ctx context.Context, cause error) {
+// coreDefinitivelyStopped reports whether the core is known to be stopped, which
+// is the ONLY status that proves production cannot be routing. Any other state
+// (Ready/Degraded/Starting/Stopping/Error) or a Status error is NOT proof that
+// nothing is routing. It is the single predicate every fail-closed path uses.
+func (s *Service) coreDefinitivelyStopped(ctx context.Context) bool {
+	statusCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
+	status, err := s.core.Status(statusCtx)
+	cancel()
+	return err == nil && status.State == core.StateStopped
+}
+
+// closeProduction is the single fail-closed primitive shared by every path that
+// must guarantee production traffic is not routed. It clears the reported
+// selection and then:
+//   - returns nil when the core is definitively stopped (nothing to reject), or
+//   - rejects production on a detached bounded context and returns nil on success,
+//   - or, if rejection cannot be verified, stops the core, sets CORE_ERROR with
+//     the joined error chain and returns the failure.
+//
+// A non-nil return always means production closure could NOT be confirmed; the
+// caller must not report a healthy/closed state.
+func (s *Service) closeProduction(ctx context.Context, cause error) error {
 	s.clearSelection(ctx)
-	s.updateSchedulerActive("")
+	if s.coreDefinitivelyStopped(ctx) {
+		return nil
+	}
 	cleanupCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
 	rejectErr := s.sel.Invalidate(cleanupCtx)
 	cancel()
 	if rejectErr != nil {
-		// Fail-closed could not be verified: stop the core and keep CORE_ERROR
-		// with the combined error chain.
-		s.stopCoreFailClosed(errors.Join(cause, rejectErr))
+		joined := rejectErr
+		if cause != nil {
+			joined = errors.Join(cause, rejectErr)
+		}
+		s.stopCoreFailClosed(joined)
+		return joined
+	}
+	return nil
+}
+
+// failClosedReconcile is the single fail-closed recovery for ANY reconciliation
+// pipeline error after the effective pool may have changed (Pool/List/Get/
+// Capabilities/Supports/Validate/Reload/Start). It fails production closed via
+// closeProduction and reports CORE_ERROR (or lets closeProduction report it when
+// closure could not be verified).
+func (s *Service) failClosedReconcile(ctx context.Context, cause error) {
+	s.updateSchedulerActive("")
+	if err := s.closeProduction(ctx, cause); err != nil {
+		// CORE_ERROR already set by closeProduction.
 		return
 	}
 	s.setError(StateCoreError, cause.Error())
@@ -476,14 +517,13 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 		return
 	}
 	if ok {
-		// The active node left the pool or became disabled/incompatible. Publish
-		// FAILOVER before starting the replacement round so status never reports
-		// CONNECTED with no selection.
-		if err := s.sel.Invalidate(ctx); err != nil {
-			s.stopCoreFailClosed(err)
+		// The active node left the pool or became disabled/incompatible. Fail
+		// production closed via the shared primitive and publish FAILOVER before
+		// starting the replacement round so status never reports CONNECTED with no
+		// selection while a route may still exist.
+		if err := s.closeProduction(ctx, nil); err != nil {
 			return
 		}
-		s.clearSelection(ctx)
 		s.setState(StateFailover, "active node left the pool; selecting a replacement")
 	}
 	s.startRound("")
@@ -505,11 +545,10 @@ func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
 	}
 
 	s.cancelRound()
-	if err := s.sel.Invalidate(ctx); err != nil {
-		s.stopCoreFailClosed(err)
+	if err := s.closeProduction(ctx, nil); err != nil {
+		// CORE_ERROR already set; production closure could not be confirmed.
 		return
 	}
-	s.clearSelection(ctx)
 
 	if fault.Kind == healthcheck.FaultCore {
 		s.stopCoreFailClosed(fault.Err)
@@ -729,19 +768,15 @@ func (s *Service) signalObservation(result healthcheck.CycleResult) {
 	}
 }
 
-// failClosedEmpty rejects production traffic and enters NO_AVAILABLE_NODES.
+// failClosedEmpty closes production and enters NO_AVAILABLE_NODES when the
+// effective pool is empty. If production closure cannot be confirmed it reports
+// CORE_ERROR (via closeProduction) instead of NO_AVAILABLE_NODES.
 func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
-	if status, err := s.core.Status(ctx); err == nil && status.State.Ready() {
-		cleanupCtx, cancel := s.detachedOp()
-		rejectErr := s.sel.Invalidate(cleanupCtx)
-		cancel()
-		if rejectErr != nil {
-			s.stopCoreFailClosed(rejectErr)
-			return
-		}
-	}
-	s.clearSelection(ctx)
 	s.updateSchedulerActive("")
+	if err := s.closeProduction(ctx, nil); err != nil {
+		// CORE_ERROR already set; never claim NO_AVAILABLE while routing may exist.
+		return
+	}
 	s.setError(StateNoAvailableNodes, reason)
 	s.bumpRetry()
 }
