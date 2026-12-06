@@ -163,9 +163,9 @@ reviews the script/manifest contract first, then C4 regenerates once.
 ## 7. Tooling smoke (not closure evidence)
 
 A targeted smoke, not the matrix, was run against one binary built from the
-committed revision `2243aea` (tree
-`1cb17a80705a99e49053944f027cdc12de3d99ff`, binary SHA-256
-`5dd0de41fda26ad06b49a160f9f76f77db6c657427bb87946e76be5584783542`):
+committed revision `64ce6e6` (tree
+`9f76602d32eed9965ba5fdd6e082010627b4ede9`, binary SHA-256
+`572b340eae18c655a6f312b1b108f578cdc80c4c9a4449240177d33691243fb0`):
 
 - 10 runs / 25 frames: F10 overview and logs at 72×24, 120×40, 150×70
   (initial/offline/recovered each), F14 nodes at the same three sizes
