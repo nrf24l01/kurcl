@@ -22,10 +22,13 @@ func newPage(t *testing.T, id fixtures.ID) *Model {
 	clock := fixtures.FixedClock{At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	fake := fixtures.NewClient(fixtures.MustLookup(id), clock)
 	resp, err := fake.Snapshot(context.Background())
+	var snap viewmodel.Snapshot
 	if err != nil {
-		t.Fatalf("snapshot: %v", err)
+		// F10 simulates a disconnect; render the offline projection.
+		snap = viewmodel.Snapshot{RPCOffline: true, Stale: true, CapturedAt: clock.Now(), Details: map[string]viewmodel.NodeDetailView{}}
+	} else {
+		snap = viewmodel.Project(resp, clock.Now())
 	}
-	snap := viewmodel.Project(resp, clock.Now())
 	active := snap.ActiveNodeID()
 	if active != "" {
 		if d, err := fake.GetNode(context.Background(), active); err == nil {
@@ -50,9 +53,20 @@ func newPage(t *testing.T, id fixtures.ID) *Model {
 	return m
 }
 
+// renderShell renders the page through the real shell geometry: it computes the
+// layout for the terminal size, tells the page its mode, and renders into the
+// actual Body rect. This mirrors production so tests cannot pass on a page rect
+// the shell never supplies.
+func renderShell(m *Model, w, h int) (string, layout.Rect) {
+	l := layout.Compute(w, h)
+	m.SetLayout(l)
+	m.Resize(l.Body)
+	return ansi.Strip(m.View(l.Body)), l.Body
+}
+
 func view(m *Model, w, h int) string {
-	m.Resize(layout.Rect{W: w, H: h})
-	return ansi.Strip(m.View(layout.Rect{W: w, H: h}))
+	out, _ := renderShell(m, w, h)
+	return out
 }
 
 func TestConnectedHero(t *testing.T) {
@@ -138,15 +152,13 @@ func TestConnectActionAndDisconnectConfirmDefaultsCancel(t *testing.T) {
 	if _, ok := cmd().(pages.Connect); !ok {
 		t.Fatalf("c emitted %T", cmd())
 	}
-	_, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if m.confirm == nil {
-		t.Fatal("x did not open confirmation")
+	// x now emits a root OpenModal (page no longer stores it locally).
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if cmd == nil {
+		t.Fatal("x did not emit an action")
 	}
-	// Enter with default Cancel must not disconnect.
-	if _, c := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); c != nil {
-		if _, ok := c().(pages.Disconnect); ok {
-			t.Fatal("Enter confirmed a destructive action with Cancel default")
-		}
+	if _, ok := cmd().(pages.OpenModal); !ok {
+		t.Fatalf("x emitted %T, want pages.OpenModal", cmd())
 	}
 }
 

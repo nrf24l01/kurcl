@@ -42,7 +42,7 @@ func newModelForTest(t testing.TB, id fixtures.ID, w, h int) (*Model, *fixtures.
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	m.Update(snapshotMsg{gen: m.snapshotGen, resp: resp})
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: resp})
 	if id := m.snap.ActiveNodeID(); id != "" {
 		if d, err := fake.GetNode(ctx, id); err == nil {
 			detail := viewmodel.ProjectNodeDetail(d.GetNode(), id, clock.Now())
@@ -60,7 +60,7 @@ func newModelForTest(t testing.TB, id fixtures.ID, w, h int) (*Model, *fixtures.
 		m.snap.Traffic.SessionDown = 8_400_000
 	}
 	if len(m.snap.Activity) == 0 {
-		m.snap.Activity = fixtures.ActivityViews(clock)
+		m.snap.Activity = fixtures.ActivityFor(sc.ID, clock)
 	}
 	m.pushPages()
 	return m, fake
@@ -217,7 +217,7 @@ func TestRPCErrorShowsUnreachableAndNoConnectedClaim(t *testing.T) {
 		DisableLiveTicks: true,
 	})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.Update(snapshotMsg{gen: m.snapshotGen, err: context.DeadlineExceeded})
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, err: context.DeadlineExceeded})
 
 	if !m.snap.RPCOffline {
 		t.Fatal("snapshot error must mark RPC offline")
@@ -414,7 +414,7 @@ func TestOfflineRefusesLiveActions(t *testing.T) {
 		ThemeExplicit: true, Clock: clock, DisableLiveTicks: true,
 	})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.Update(snapshotMsg{gen: m.snapshotGen, err: context.DeadlineExceeded})
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, err: context.DeadlineExceeded})
 	before := len(fake.Calls())
 	_, cmd := m.Update(pages.Connect{})
 	if cmd == nil {

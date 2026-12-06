@@ -15,13 +15,13 @@ Overview                                                 x Disconnect   R Reconn
 │ Measuring traffic… (first sample)                          │ │ VPN connect         PASS  24 ms │  
 │                    ▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │ │ Fallback             NOT NEEDED │  
 │ Session ↓ 8.0 MiB   ↑ 1.1 MiB                              │ │ Ping (median)       PASS  24 ms │  
+│                                                            │ │ Checked 3s ago                  │  
 ╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯  
 ╭────────────────────────────────────────────────────────────────────────────────────────────────╮  
 │ Recent activity                                                                                │  
 │ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                │  
 │ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                   │  
 │ 23:59:45 INFO Refreshed Personal                                                               │  
-│                                                                                                │  
 ╰────────────────────────────────────────────────────────────────────────────────────────────────╯  
                                                                                                     
                                                                                                     

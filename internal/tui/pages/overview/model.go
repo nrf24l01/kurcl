@@ -26,12 +26,12 @@ type Model struct {
 	th     theme.Theme
 	focus  keymap.Focus
 	rect   layout.Rect
+	lay    layout.Layout
 	scroll int
 
 	spinner   spinner.Model
 	spinnerOn bool
 	heroW     int
-	confirm   pages.Modal
 }
 
 // New builds the Overview page.
@@ -55,38 +55,47 @@ func (m *Model) SetFocus(f keymap.Focus)          { m.focus = f }
 func (m *Model) Focus() keymap.Focus              { return m.focus }
 func (m *Model) Resize(r layout.Rect)             { m.rect = r }
 
-// SetLayout is the optional LayoutAware capability; Overview uses the body rect
-// directly and does not need the shell split.
-func (m *Model) SetLayout(layout.Layout) {}
+// SetLayout is the LayoutAware capability. Overview uses it to distinguish the
+// design's Narrow mode (60-71 columns) from safe Minimal mode (<60 or <18 rows)
+// and to size the stacked dashboard from the real shell body.
+func (m *Model) SetLayout(l layout.Layout) { m.lay = l }
 
 func (m *Model) Hints() []keymap.Action {
-	out := []keymap.Action{}
 	st := m.snap.Status
-	connected := st.State == viewmodel.StateConnected || st.State == viewmodel.StateFailover || st.State == viewmodel.StateConnecting
-	if connected {
-		out = append(out, keymap.ActionDisconnect, keymap.ActionReconnect)
-	} else if st.Desired != viewmodel.DesiredDisconnected {
-		out = append(out, keymap.ActionConnect)
+	seen := map[keymap.Action]bool{}
+	out := make([]keymap.Action, 0, 8)
+	add := func(a keymap.Action) {
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
 	}
-	if st.Desired == viewmodel.DesiredDisconnected || st.State == viewmodel.StateNoAvailable || st.State == viewmodel.StateCoreError {
-		out = append(out, keymap.ActionConnect)
+	connected := st.State == viewmodel.StateConnected || st.State == viewmodel.StateFailover || st.State == viewmodel.StateConnecting
+	coreBroken := m.snap.Diagnostics.ProcessState == viewmodel.CoreStateStopped ||
+		m.snap.Diagnostics.ProcessState == viewmodel.CoreStateError ||
+		st.State == viewmodel.StateCoreError
+	if connected {
+		add(keymap.ActionDisconnect)
+		add(keymap.ActionReconnect)
+	} else {
+		add(keymap.ActionConnect)
+	}
+	if coreBroken {
+		// A stopped/errored core is restarted, not reconnected.
+		add(keymap.ActionRestartCore)
 	}
 	if len(m.snap.Subs) == 0 || m.snap.Pool.Eligible == 0 {
-		out = append(out, keymap.ActionAdd)
+		add(keymap.ActionAdd)
 	}
 	if st.SOCKS5.ConfiguredAddress != "" || st.SOCKS5Address != "" {
-		out = append(out, keymap.ActionCopy)
+		add(keymap.ActionCopy)
 	}
 	if m.snap.ActiveNodeID() != "" {
-		out = append(out, keymap.ActionInspect)
+		add(keymap.ActionInspect)
 	}
 	return out
 }
-
 func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
-	if m.confirm != nil && m.confirm.Closed() {
-		m.confirm = nil
-	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -108,28 +117,10 @@ func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.confirm != nil {
-		next, cmd := m.confirm.Update(msg)
-		m.confirm = next
-		if next.Closed() {
-			m.confirm = nil
-			m.focus = next.ReturnFocus()
-		}
-		return m, cmd
-	}
 	return m, nil
 }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
-	if m.confirm != nil {
-		next, cmd := m.confirm.Update(msg)
-		m.confirm = next
-		if next.Closed() {
-			m.confirm = nil
-			m.focus = next.ReturnFocus()
-		}
-		return m, cmd
-	}
 	action, ok := m.deps.Keys.MatchPage(msg, keymap.PageOverview)
 	if !ok {
 		return m, nil
@@ -145,11 +136,19 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 	case keymap.ActionConnect:
 		return m, func() tea.Msg { return pages.Connect{} }
 	case keymap.ActionDisconnect:
-		m.confirm = confirmdialog.New(m.th, "Disconnect proxy?", "The proxy stops routing application traffic until you connect again.", "Disconnect", true, pages.Disconnect{})
-		return m, nil
+		return m, func() tea.Msg {
+			return pages.OpenModal{Modal: confirmdialog.New(m.th,
+				"Disconnect proxy?",
+				"The proxy stops routing application traffic until you connect again.",
+				"Disconnect", true, pages.Disconnect{})}
+		}
 	case keymap.ActionReconnect:
-		m.confirm = confirmdialog.New(m.th, "Reconnect now?", "Kurcl runs a fresh selection round. Existing connections may be interrupted.", "Reconnect", false, pages.Reconnect{})
-		return m, nil
+		return m, func() tea.Msg {
+			return pages.OpenModal{Modal: confirmdialog.New(m.th,
+				"Reconnect now?",
+				"Kurcl runs a fresh selection round. Existing connections may be interrupted.",
+				"Reconnect", false, pages.Reconnect{})}
+		}
 	case keymap.ActionAdd:
 		return m, func() tea.Msg { return pages.OpenAddSubscription{} }
 	case keymap.ActionCopy:
@@ -172,8 +171,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 	case keymap.ActionTestAll:
 		return m, func() tea.Msg { return pages.TestNodes{All: true} }
 	case keymap.ActionRestartCore:
-		m.confirm = confirmdialog.New(m.th, "Restart core?", "The proxy core stops and restarts. Routing is fail-closed until it is ready again.", "Restart", true, pages.RestartCore{})
-		return m, nil
+		return m, func() tea.Msg {
+			return pages.OpenModal{Modal: confirmdialog.New(m.th,
+				"Restart core?",
+				"The proxy core stops and restarts. Routing is fail-closed until it is ready again.",
+				"Restart", true, pages.RestartCore{})}
+		}
 	case keymap.ActionNavDown, keymap.ActionPageDn:
 		m.scroll++
 		return m, nil
@@ -208,12 +211,22 @@ func (m *Model) View(r layout.Rect) string {
 	switch {
 	case content.W >= 96 && content.H >= 18:
 		body = m.viewWide(content)
-	case content.W < 60 || content.H < 14:
+	case m.isMinimal(content):
 		body = m.viewPlain(content)
 	default:
 		body = m.viewStacked(content)
 	}
 	return components.FitBlock(header+body, r.W, r.H)
+}
+
+// isMinimal reports safe mode. When the shell supplied a layout, its Mode is
+// authoritative (so 60x18 is Narrow, not Minimal); direct page tests fall back
+// to the rect.
+func (m *Model) isMinimal(content layout.Rect) bool {
+	if m.lay.Size.W > 0 {
+		return m.lay.Mode == layout.ModeMinimal
+	}
+	return content.W < 56 || content.H < 8
 }
 
 // header is the page title strip with state-aware actions, matching the shell
@@ -253,8 +266,14 @@ func (m *Model) viewWide(r layout.Rect) string {
 	if rightW < 1 || leftW < 1 {
 		return m.viewStacked(r)
 	}
-	heroH := clamp(r.H*30/100, 8, 10)
-	row2H := clamp(r.H*26/100, 6, 9)
+	// Size the hero to its content (bounded) so a blocked-core hero with
+	// installed/required/binary/detection/reason is not merged and clipped.
+	heroNeed := len(m.hero().lines) + 3
+	heroH := clamp(max(r.H*30/100, heroNeed), 8, 13)
+	row2H := clamp(r.H*26/100, 7, 12)
+	if heroH+row2H+2 > r.H {
+		row2H = max(6, r.H-heroH-2)
+	}
 	remaining := r.H - heroH - row2H - 2*gap
 	activityH := min(activityPanelHeight(m.snap.Activity), max(0, remaining))
 	used := heroH + row2H + 2*gap
@@ -300,49 +319,267 @@ const activityPanelRows = activitySlots + 3 // top border + title + slots + bott
 func activityPanelHeight([]viewmodel.ActivityView) int { return activityPanelRows }
 
 func (m *Model) viewStacked(r layout.Rect) string {
-	if r.W < 60 || r.H < 14 {
+	if r.W < 40 || r.H < 6 {
 		return m.viewPlain(r)
 	}
-	type section struct{ h int }
-	plan := []section{{7}, {4}} // hero, pool
-	if r.W >= 72 {
-		plan = append(plan, section{6}, section{4}) // checks, traffic rates
-	}
-	plan = append(plan, section{activityPanelHeight(m.snap.Activity)})
-	remaining := r.H
+	budget := r.H
 	var blocks []string
-	for i, sec := range plan {
-		need := sec.h
-		if i > 0 {
-			need++ // gap
+	put := func(h int, render func(layout.Rect) string) bool {
+		need := h
+		if len(blocks) > 0 {
+			need++ // one blank gap row
 		}
-		if remaining < need {
-			break
+		if budget < need {
+			return false
 		}
-		if i > 0 {
+		if len(blocks) > 0 {
 			blocks = append(blocks, "")
-			remaining--
+			budget--
 		}
-		rect := layout.Rect{W: r.W, H: sec.h}
-		switch i {
-		case 0:
-			blocks = append(blocks, m.heroPanel(rect))
-		case 1:
-			blocks = append(blocks, m.poolPanel(rect))
-		case 2:
-			blocks = append(blocks, m.checksPanel(rect))
-		case 3:
-			blocks = append(blocks, m.trafficPanel(rect))
-		default:
-			blocks = append(blocks, m.activityPanel(rect))
-		}
-		remaining -= sec.h
+		blocks = append(blocks, render(layout.Rect{W: r.W, H: h}))
+		budget -= h
+		return true
 	}
-	for remaining > 0 {
+
+	// Taller terminals get fuller panels and extra sections; compact sizes get
+	// exact 2-body-row cards so nothing is clipped.
+	heroH, poolH, checksH := 5, 5, 5
+	if r.H >= 30 {
+		heroH, poolH, checksH = 7, 7, 6
+	}
+	put(heroH, m.compactHeroPanel)
+	put(poolH, m.compactPoolPanel)
+	put(checksH, m.compactChecksPanel)
+	// Traffic rates are a real one-line summary only when there is room.
+	if budget >= 2 {
+		put(1, m.ratesLine)
+	}
+	if budget >= activityPanelRows+1 {
+		put(activityPanelRows, m.activityPanel)
+	}
+	for budget > 0 {
 		blocks = append(blocks, "")
-		remaining--
+		budget--
 	}
 	return components.FitBlock(strings.Join(blocks, "\n"), r.W, r.H)
+}
+
+// compactHeroPanel renders the connection hero in the stacked layout. It keeps
+// the essential facts (state, selected node + latency, endpoint, uptime/version)
+// in at most the available body rows.
+func (m *Model) compactHeroPanel(r layout.Rect) string {
+	inner := components.PanelInner(r, 1, 0, false)
+	m.heroW = inner.W
+	bodyRows := max(1, inner.H-1)
+	h := m.hero()
+	lines := m.compactHeroLines(h, bodyRows, inner.W)
+	return components.BoundedPanel(m.th, components.PanelSpec{
+		Rect: r, Title: h.title, Body: strings.Join(lines, "\n"),
+		Focused: m.focus == keymap.FocusPrimary, Status: h.status, PaddingH: 1,
+	})
+}
+
+// compactHeroLines builds a prioritized hero body. For a connected-like state
+// with two rows it merges the selected node onto the state line so the endpoint
+// and uptime/version still fit; failure/empty heroes fall back to fitHeroLines.
+func (m *Model) compactHeroLines(h heroView, rows, width int) []string {
+	if rows <= 0 {
+		return nil
+	}
+	st := m.snap.Status
+	connectedLike := (st.State == viewmodel.StateConnected || st.State == viewmodel.StateFailover || st.State == viewmodel.StateConnecting) && !m.snap.RPCOffline
+	if connectedLike && rows >= 2 {
+		active, hasActive := m.snap.ActiveNode()
+		line1 := ""
+		switch st.State {
+		case viewmodel.StateConnected:
+			line1 = m.th.Styles.Success.Render(m.th.Symbols.Active + " CONNECTED")
+		case viewmodel.StateFailover:
+			line1 = m.th.Styles.Warning.Render("FAILOVER")
+		case viewmodel.StateConnecting:
+			line1 = m.th.Styles.Info.Render("CONNECTING")
+		}
+		if hasActive {
+			line1 += "  " + m.th.Styles.Value.Render(components.SanitizeLine(active.Name))
+			if active.LatencyMS != nil {
+				line1 += "  " + format.Latency(active.LatencyMS)
+			}
+			if active.Health == viewmodel.HealthDegraded {
+				line1 += "  " + m.th.Styles.Warning.Render("DEGRADED")
+			}
+		}
+		addr := st.SOCKS5.ConfiguredAddress
+		if addr == "" {
+			addr = st.SOCKS5Address
+		}
+		core := st.Core.ID
+		if core == "" {
+			core = m.snap.Diagnostics.CoreID
+		}
+		ver := st.Core.Version
+		if ver == "" {
+			ver = m.snap.Diagnostics.InstalledVersion
+		}
+		line2 := "SOCKS5 " + dash(addr) + " · up " + format.Uptime(st.Uptime) + " · " + dash(core) + " " + dash(ver)
+		out := []string{components.FitLine(line1, width), m.th.Styles.Muted.Render(components.FitLine(line2, width))}
+		if rows == 1 {
+			return out[:1]
+		}
+		return out
+	}
+	return m.fitHeroLines(h, rows)
+}
+
+// compactPoolPanel renders every relevant pool count in the available body rows
+// (normally two). Tokens are packed to the real pane width; a shorter label set
+// is used only if the full words would not fit.
+func (m *Model) compactPoolPanel(r layout.Rect) string {
+	inner := components.PanelInner(r, 1, 0, false)
+	bodyRows := max(1, inner.H-1)
+	p := m.snap.Pool
+	full := []string{
+		fmtCount(p.Imported) + " imported",
+		fmtCount(p.Eligible) + " eligible",
+		fmtCount(p.Loaded) + " loaded",
+		fmtCount(p.Tested) + " tested",
+		fmtCount(p.Healthy) + " healthy",
+		fmtCount(p.Degraded) + " degraded",
+		fmtCount(p.Failed) + " failed",
+		fmtCount(p.Untested) + " untested",
+		fmtCount(p.Incompatible) + " incompat",
+		fmtCount(p.Disabled) + " disabled",
+	}
+	short := []string{
+		fmtCount(p.Imported) + " imp",
+		fmtCount(p.Eligible) + " elig",
+		fmtCount(p.Loaded) + " ld",
+		fmtCount(p.Tested) + " tst",
+		fmtCount(p.Healthy) + " ok",
+		fmtCount(p.Degraded) + " deg",
+		fmtCount(p.Failed) + " fail",
+		fmtCount(p.Untested) + " unt",
+		fmtCount(p.Incompatible) + " inc",
+		fmtCount(p.Disabled) + " dis",
+	}
+	packed := packTokens(full, inner.W, bodyRows)
+	if packed == nil {
+		packed = packTokens(short, inner.W, bodyRows)
+	}
+	if packed == nil {
+		packed = packTokens(short, inner.W, bodyRows+1)
+		if len(packed) > bodyRows {
+			packed = packed[:bodyRows]
+		}
+	}
+	lines := make([]string, 0, len(packed))
+	for _, line := range packed {
+		lines = append(lines, m.th.Styles.Muted.Render(components.FitLine(line, inner.W)))
+	}
+	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Proxy pool", Body: strings.Join(lines, "\n"), PaddingH: 1})
+}
+
+// compactChecksPanel renders the three typed checks (plus age) in the available
+// body rows, packed to width.
+func (m *Model) compactChecksPanel(r layout.Rect) string {
+	inner := components.PanelInner(r, 1, 0, false)
+	bodyRows := max(1, inner.H-1)
+	c := m.snap.Checks
+	var toks []string
+	if !c.Present {
+		toks = []string{"Not tested yet", "2 Nodes · t test"}
+	} else {
+		toks = append(toks,
+			"VPN "+format.CheckOutcomeLabel(c.Primary.Outcome)+checkLatency(c.Primary),
+			"Fallback "+format.CheckOutcomeLabel(c.Fallback.Outcome),
+			"Ping "+format.CheckOutcomeLabel(c.Ping.Outcome)+checkLatency(c.Ping),
+		)
+		if c.CheckedAt != nil {
+			toks = append(toks, "Checked "+format.Age(c.CheckedAt, m.now()))
+		}
+	}
+	packed := packTokens(toks, inner.W, bodyRows)
+	if packed == nil {
+		packed = packTokens(toks, inner.W, bodyRows+1)
+		if len(packed) > bodyRows {
+			packed = packed[:bodyRows]
+		}
+	}
+	lines := make([]string, 0, len(packed))
+	for _, line := range packed {
+		lines = append(lines, components.FitLine(m.th.Styles.Value.Render(line), inner.W))
+	}
+	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Active node checks", Body: strings.Join(lines, "\n"), PaddingH: 1, Focused: m.focus == keymap.FocusDetail})
+}
+
+func checkLatency(c viewmodel.CheckView) string {
+	if c.Outcome == viewmodel.CheckOutcomePass && c.LatencyMS != nil {
+		return " " + format.Latency(c.LatencyMS)
+	}
+	return ""
+}
+
+// ratesLine is a one-line real traffic summary used in the stacked layout when
+// there is room. It never invents a rate for a priming sample.
+func (m *Model) ratesLine(r layout.Rect) string {
+	t := m.snap.Traffic
+	switch {
+	case m.snap.RPCOffline:
+		return components.FitLine(m.th.Styles.Warning.Render("Traffic paused — daemon unreachable"), r.W)
+	case t.Support == viewmodel.SupportUnsupported:
+		return components.FitLine(m.th.Styles.Muted.Render("Traffic metrics not supported by this core"), r.W)
+	case t.Availability == viewmodel.AvailabilityStopped:
+		if m.snap.Status.Desired == viewmodel.DesiredDisconnected {
+			return components.FitLine(m.th.Styles.Muted.Render("Traffic idle — proxy disconnected (manual)"), r.W)
+		}
+		return components.FitLine(m.th.Styles.Muted.Render("Traffic unavailable — core not running"), r.W)
+	case !t.RateValid:
+		return components.FitLine(m.th.Styles.Muted.Render("Traffic: measuring… (first sample)"), r.W)
+	}
+	line := m.th.Symbols.Down + " " + format.Rate(t.DownRate) + "   " + m.th.Symbols.Up + " " + format.Rate(t.UpRate) +
+		"   ·  Session " + format.Bytes(t.SessionDown) + " / " + format.Bytes(t.SessionUp)
+	if t.Stale {
+		line += "  (stale)"
+	}
+	return components.FitLine(m.th.Styles.Value.Render(line), r.W)
+}
+
+// packTokens joins tokens with " · " and wraps them into at most maxLines lines
+// at the given display width. It returns nil if the tokens do not fit, letting
+// the caller try a shorter label set.
+func packTokens(tokens []string, width, maxLines int) []string {
+	if width <= 0 || maxLines <= 0 {
+		return nil
+	}
+	var lines []string
+	cur := ""
+	for _, tok := range tokens {
+		cand := tok
+		if cur != "" {
+			cand = cur + " · " + tok
+		}
+		if components.CellWidth(cand) <= width {
+			cur = cand
+			continue
+		}
+		if cur != "" {
+			lines = append(lines, cur)
+			if len(lines) > maxLines {
+				return nil
+			}
+		}
+		cur = tok
+		if components.CellWidth(cur) > width {
+			// A single token wider than the pane cannot be shown intact.
+			return nil
+		}
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	if len(lines) > maxLines {
+		return nil
+	}
+	return lines
 }
 
 // viewPlain is the safe compact body: essential status and a resize notice,
@@ -513,7 +750,11 @@ func (m *Model) trafficPanel(r layout.Rect) string {
 	case t.Support == viewmodel.SupportUnsupported:
 		lines = append(lines, m.th.Styles.Muted.Render("Traffic metrics not supported by this core"))
 	case t.Availability == viewmodel.AvailabilityStopped:
-		lines = append(lines, m.th.Styles.Muted.Render("Traffic unavailable — core not running"))
+		if m.snap.Status.Desired == viewmodel.DesiredDisconnected {
+			lines = append(lines, m.th.Styles.Muted.Render("Traffic idle — proxy disconnected (manual)"))
+		} else {
+			lines = append(lines, m.th.Styles.Muted.Render("Traffic unavailable — core not running"))
+		}
 	case t.Availability == viewmodel.AvailabilityBlocked:
 		lines = append(lines, m.th.Styles.Warning.Render("Traffic blocked — "+format.ReasonText(t.Reason)))
 	default:
@@ -636,18 +877,13 @@ func (m *Model) hero() heroView {
 			},
 			footer: []string{"R Retry"}}
 	case len(s.Nodes) == 0 && len(s.Subs) == 0:
+		// True first use: no configured sources. This outranks any core
+		// diagnostic because nothing has been configured to load yet.
 		return heroView{title: "FIRST RUN", status: theme.StatusInfo,
 			lines: []string{
 				"No subscriptions yet. Add a provider URL to import nodes.",
 				"Adding the first subscription starts auto-connect automatically.",
 				m.heroActions("a Add subscription"),
-			}}
-	case len(s.Nodes) == 0 && len(s.Subs) > 0:
-		return heroView{title: "NO NODES YET", status: theme.StatusWarning,
-			lines: []string{
-				"Subscriptions exist but no nodes are imported yet.",
-				"Refresh a source or inspect its last error.",
-				m.heroActions("3 Subscriptions"),
 			}}
 	case status.Desired == viewmodel.DesiredDisconnected:
 		return heroView{title: "DISCONNECTED (manual)", status: theme.StatusMuted,
@@ -669,9 +905,17 @@ func (m *Model) hero() heroView {
 			"Proxy core is not usable; no node can be loaded.",
 			m.th.Styles.Muted.Render(fmtPool(m.snap.Pool.Imported, m.snap.Pool.Eligible, m.snap.Pool.Loaded, m.snap.Pool.Tested)),
 			m.field("Installed", dash(d.InstalledVersion), "required "+dash(d.RequiredVersion)),
+		}
+		if d.BinaryPath != "" {
+			lines = append(lines, m.field("Binary", d.BinaryPath, ""))
+		}
+		if d.VersionDetectionError != "" {
+			lines = append(lines, m.th.Styles.Warning.Render(components.SanitizeLine(d.VersionDetectionError)))
+		}
+		lines = append(lines,
 			m.th.Styles.Warning.Render(components.SanitizeLine(format.ReasonText(d.VersionCheck.Reason))),
 			m.heroActions("5 Core diagnostics", "R Retry"),
-		}
+		)
 		return heroView{title: title, status: theme.StatusDanger, lines: lines}
 	case d.ProcessState == viewmodel.CoreStateStopped:
 		return heroView{title: "CORE STOPPED", status: theme.StatusWarning,
@@ -679,6 +923,15 @@ func (m *Model) hero() heroView {
 				"The daemon is alive, but the proxy core is not running.",
 				"Daemon logs remain available. Proxy routing is fail-closed.",
 				m.heroActions("4 Logs"),
+			}}
+	case len(s.Nodes) == 0 && len(s.Subs) > 0:
+		// Sources exist but imported nothing, and the core is usable: a
+		// refresh/inspect problem, not a core failure.
+		return heroView{title: "NO NODES YET", status: theme.StatusWarning,
+			lines: []string{
+				"Subscriptions exist but no nodes are imported yet.",
+				"Refresh a source or inspect its last error.",
+				m.heroActions("3 Subscriptions"),
 			}}
 	case s.Pool.Imported > 0 && s.Pool.Eligible == 0:
 		return heroView{title: "NO USABLE NODES", status: theme.StatusDanger,

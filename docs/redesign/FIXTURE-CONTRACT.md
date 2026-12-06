@@ -199,12 +199,12 @@ scenario's theme; representative PNGs use the sizes in
 | F07 | Core missing/invalid version | overview, settings-diagnostics | `key:5` | Actual binary path / installed version / detection error / required version / version-check state; route to diagnostics |
 | F08 | No subscriptions | overview, subscriptions, add-form | `key:3;key:a` | First-run add affordance; real add form opens; masked URL |
 | F09 | Refresh failed, old snapshot valid | overview, subscriptions | `key:3` | Prior count preserved; last attempt/error and last success; `Refresh failed — using last valid snapshot` |
-| F10 | RPC disconnected then reconnects | overview, logs | `key:4` | Stale markers; live-only actions disabled; clean resync; `Live logs from now` if history unavailable |
-| F11 | Long names and errors, Unicode | overview, nodes, logs | `key:2` | No overflow; safe clipping; full error/detail accessible in detail/modal; CJK/emoji graphemes intact |
+| F10 | RPC disconnected then reconnects | overview, logs | none | The fixture client errors on Snapshot so the frame shows `DAEMON UNREACHABLE` with a stale marker and disabled live actions (not a false online state); scenario activity reports the disconnect/reconnect transition |
+| F11 | Long names and errors, Unicode | overview, nodes, logs | `key:2` | Nodes carry very long names, CJK (日本語), flag emoji, combining marks, zero-width and a hostile OSC/CSI payload; the table clips by display width, the sanitizer neutralizes control sequences, and full text is in the detail pane |
 | F12 | Manual disconnect | overview | none | `DISCONNECTED (manual)`, desired manual-off, no auto-connect claim; `c Connect` |
 | F13 | Traffic not implemented by adapter | overview | none | Explicit `Traffic metrics not supported by this core`; other dashboard sections unaffected |
-| F14 | Node disappears while selected | nodes | `key:2` then a scripted snapshot update | Stable cursor recovery by node ID; no accidental connection change; notification |
-| F15 | Add/edit form pending or validation error | add-form | `key:a;key:tab;text:not-a-url;key:enter;key:enter` | Real add form opens, focus moves to the URL field, the invalid value is typed into the masked URL input, and submit is refused (form stays open, no RPC). Focus remains in the form; safe draft retained; URL stays masked; no token leak |
+| F14 | Node disappears while selected | nodes | `key:2` | The headless renderer applies the scenario's second snapshot (the active node removed) so the frame shows 17 nodes with the cursor moved to the nearest surviving row and production selection unchanged |
+| F15 | Add/edit form pending or validation error | add-form | `key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter` | Real add form opens, a bounded wait lets Huh take focus, Tab moves to the URL field, the invalid value is typed into the masked URL input, and submit is refused (form stays open, no RPC). Focus remains in the form; safe draft retained; URL stays masked; no token leak |
 
 Scenario data rules:
 
@@ -223,6 +223,9 @@ Scenario data rules:
 - F03/F04 use `CheckOutcome` values, not aggregate `HealthState`, for the check
   rows.
 - Every scenario includes visible `TEST FIXTURE`.
+- Activity history is scenario-specific (`fixtures.ActivityFor`): F01 shows the
+  connected-pool events; F05/F06/F07/F10/F12/F14 show their own state changes;
+  F08 has none. A scenario never displays another scenario's pool history.
 
 ## 6. Input script grammar
 
@@ -240,15 +243,23 @@ a modal therefore precedes the following keys.
 F15 script (exact, stable):
 
 ```text
-key:a;key:tab;text:not-a-url;key:enter;key:enter
+key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter
 ```
 
 - `key:a` — Subscriptions page opens the real Add subscription form (Huh).
+- `wait:60` — bounded wait for the asynchronous Huh form to initialize and take
+  focus (the form's focus/blink commands run off the event loop).
 - `key:tab` — move focus from the optional Display name field to Source URL.
+- `wait:30` — bounded wait for the focus advance to apply before typing.
 - `text:not-a-url` — type an invalid value into the masked URL input.
 - `key:enter;key:enter` — attempt submit twice; the form validates and refuses
   to advance/close. The modal stays open with the masked draft and no
   AddSubscription RPC is sent.
+
+Each step is applied strictly in order and is separated by a small advance so
+the previous step's own command messages (OpenModal, form init/focus) are
+processed first. The script is rendered by `kurcl-fixture --list` and must not
+hardcode a fake error; it drives the real form through the real key router.
 
 
 

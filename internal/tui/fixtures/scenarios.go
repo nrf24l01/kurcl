@@ -87,7 +87,9 @@ var scenarios = map[ID]Scenario{
 		// The URL entry stays masked; the typed value is never rendered.
 		Input: []Step{
 			{Kind: "key", Value: "a"},
+			{Kind: "wait", Value: "60"},
 			{Kind: "key", Value: "tab"},
+			{Kind: "wait", Value: "30"},
 			{Kind: "text", Value: "not-a-url"},
 			{Kind: "key", Value: "enter"},
 			{Kind: "key", Value: "enter"},

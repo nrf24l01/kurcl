@@ -11,6 +11,8 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
 
+var errStreamEndedEarly = errors.New("operation stream ended before completion")
+
 const (
 	maxLogEntries      = 2000
 	trafficHistorySize = 60
@@ -18,14 +20,22 @@ const (
 )
 
 func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
-	if msg.gen != m.snapshotGen {
+	// Ignore a response from an older connection epoch, or one that does not
+	// match the request currently in flight (a late/duplicate reply). The
+	// pending slot belongs to the current request and is untouched.
+	if msg.epoch != m.snapshotEpoch || msg.req != m.snapshotPending {
 		return m, nil
 	}
-	m.snapshotInFlight = false
+	m.snapshotPending = 0
 	if msg.err != nil {
 		m.snap.Stale = true
 		m.snap.RPCOffline = true
 		m.pushPages()
+		// A queued reload still deserves a fresh attempt.
+		if m.snapshotQueued {
+			m.snapshotQueued = false
+			return m, m.reloadSnapshotCmd()
+		}
 		if m.eventStream == nil {
 			return m, m.scheduleReconnect()
 		}
@@ -54,6 +64,16 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 				m.sessionUp, m.sessionDown = 0, 0
 				m.trafficReset = true
 				m.logResets = 0
+				// A daemon restart invalidates cached detail/activity; stable
+				// node IDs must not carry old check results into the new
+				// generation.
+				m.details = map[string]viewmodel.NodeDetailView{}
+				m.detailRev = map[string]uint64{}
+				m.detailFetchedAt = map[string]time.Time{}
+				m.detailsQueued = map[string]uint64{}
+				m.activity = nil
+				m.trafficRateValid = false
+				m.trafficEpoch = 0
 			}
 			m.snapshotID = id
 		}
@@ -81,11 +101,7 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 	cmds = append(cmds, follow)
 	cmds = append(cmds, m.startAutoInput())
 	cmds = append(cmds, m.ensureStreams(resp.GetCursor())...)
-	if id := m.snap.ActiveNodeID(); id != "" {
-		if _, ok := m.details[id]; !ok {
-			cmds = append(cmds, m.requestDetail(id))
-		}
-	}
+	cmds = append(cmds, m.maybeRefreshActiveDetail())
 	if m.snapshotQueued {
 		m.snapshotQueued = false
 		cmds = append(cmds, m.reloadSnapshotCmd())
@@ -98,7 +114,8 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 func (m *Model) mergeRootState() {
 	m.snap.Details = m.details
 	m.snap.Logs.Entries = m.logRing
-	m.snap.Logs.Stale = m.trafficStale && false // logs staleness is tracked separately below
+	m.snap.Logs.Stale = m.logStale
+	m.snap.Operations = m.mergedOperations()
 	if len(m.logRing) > 0 {
 		last := m.logRing[len(m.logRing)-1].At
 		m.snap.Logs.LastAt = &last
@@ -122,6 +139,35 @@ func (m *Model) mergeRootState() {
 			m.snap.Checks = viewmodel.ChecksFor(d)
 		}
 	}
+}
+
+// mergedOperations overlays root-tracked pending operations (accepted/running)
+// onto the daemon projection so the UI can show a request the moment it is
+// accepted, before the next snapshot includes it. It is keyed by ID and never
+// duplicates.
+func (m *Model) mergedOperations() []viewmodel.OperationView {
+	out := make([]viewmodel.OperationView, 0, len(m.snap.Operations)+len(m.pending))
+	seen := make(map[string]int, len(m.snap.Operations))
+	for _, op := range m.snap.Operations {
+		seen[op.ID] = len(out)
+		out = append(out, op)
+	}
+	for id, p := range m.pending {
+		state := viewmodel.OperationAccepted
+		if p.started {
+			state = viewmodel.OperationRunning
+		}
+		ov := viewmodel.OperationView{
+			ID: id, Kind: viewmodel.OperationKind(p.kind), State: state,
+			EntityIDs: p.entityIDs, Completed: p.completed, Total: p.total,
+		}
+		if i, ok := seen[id]; ok {
+			out[i] = ov
+			continue
+		}
+		out = append(out, ov)
+	}
+	return out
 }
 
 func (m *Model) ensureStreams(cursor *kurclv1.EventCursor) []tea.Cmd {
@@ -161,6 +207,9 @@ func (m *Model) scheduleReconnect() tea.Cmd {
 
 func (m *Model) handleReconnectTick(msg reconnectTickMsg) (tea.Model, tea.Cmd) {
 	m.eventConnecting = false
+	// A reconnect starts a new connection generation: abandon any in-flight
+	// request from the previous epoch and issue a fresh snapshot.
+	m.bumpSnapshotEpoch()
 	return m, m.reloadSnapshotCmd()
 }
 
@@ -292,6 +341,7 @@ func (m *Model) handleLogStreamReady(msg logStreamReadyMsg) (tea.Model, tea.Cmd)
 	}
 	m.logConnecting = false
 	if msg.err != nil {
+		m.logStale = true
 		m.snap.Logs.Stale = true
 		m.pushPages()
 		return m, m.retryStream("logs")
@@ -318,6 +368,7 @@ func (m *Model) handleLogEntry(msg logEntryMsg) (tea.Model, tea.Cmd) {
 			m.logConnecting = true
 			return m, watchLogsCmd(m.ctx, m.client, m.logGen, 0)
 		}
+		m.logStale = true
 		m.snap.Logs.Stale = true
 		m.pushPages()
 		return m, m.retryStream("logs")
@@ -348,6 +399,7 @@ func (m *Model) handleLogEntry(msg logEntryMsg) (tea.Model, tea.Cmd) {
 	if len(m.logRing) > maxLogEntries {
 		m.logRing = m.logRing[len(m.logRing)-maxLogEntries:]
 	}
+	m.logStale = false
 	m.snap.Logs.Entries = m.logRing
 	m.snap.Logs.Stale = false
 	at := entry.GetAt().AsTime()
@@ -438,14 +490,16 @@ func (m *Model) handleTestEvent(msg testEventMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.err != nil {
+		// EOF without a terminal Done event is an incomplete operation, not a
+		// success: report it truthfully.
 		if errors.Is(msg.err, io.EOF) {
-			return m, m.finishOp(msg.op, nil)
+			return m, m.finishOp(msg.op, errStreamEndedEarly)
 		}
 		return m, m.finishOp(msg.op, msg.err)
 	}
 	ev := msg.event
 	if ev == nil {
-		return m, m.finishOp(msg.op, nil)
+		return m, m.finishOp(msg.op, errStreamEndedEarly)
 	}
 	if p := ev.GetProgress(); p != nil && (p.GetTotal() > 0 || p.GetCompleted() > 0) {
 		// Skipped/unsupported nodes are reported outside the eligible probe
@@ -488,13 +542,13 @@ func (m *Model) handleRefreshEvent(msg refreshEventMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.err != nil {
 		if errors.Is(msg.err, io.EOF) {
-			return m, m.finishOp(msg.op, nil)
+			return m, m.finishOp(msg.op, errStreamEndedEarly)
 		}
 		return m, m.finishOp(msg.op, msg.err)
 	}
 	ev := msg.event
 	if ev == nil {
-		return m, m.finishOp(msg.op, nil)
+		return m, m.finishOp(msg.op, errStreamEndedEarly)
 	}
 	if p := ev.GetProgress(); p != nil && (p.GetTotal() > 0 || p.GetCompleted() > 0) {
 		op.completed = p.GetCompleted()
@@ -512,7 +566,17 @@ func (m *Model) handleRefreshEvent(msg refreshEventMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleDetail(msg detailMsg) (tea.Model, tea.Cmd) {
-	delete(m.detailsQueued, msg.id)
+	// Ignore a response from an older connection epoch or one superseded by a
+	// newer detail already applied for this node.
+	if msg.epoch != m.snapshotEpoch {
+		return m, nil
+	}
+	if queued, ok := m.detailsQueued[msg.id]; ok && queued == msg.rev {
+		delete(m.detailsQueued, msg.id)
+	}
+	if cached, ok := m.detailRev[msg.id]; ok && msg.rev < cached {
+		return m, nil
+	}
 	if msg.err != nil {
 		if m.ctx.Err() != nil {
 			return m, nil
@@ -523,6 +587,10 @@ func (m *Model) handleDetail(msg detailMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.details[msg.id] = viewmodel.ProjectNodeDetail(msg.detail, m.snap.ActiveNodeID(), m.now)
+	if msg.rev > m.detailRev[msg.id] {
+		m.detailRev[msg.id] = msg.rev
+	}
+	m.detailFetchedAt[msg.id] = m.now
 	m.mergeRootState()
 	m.pushPages()
 	return m, nil

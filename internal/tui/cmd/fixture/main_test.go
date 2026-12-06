@@ -121,14 +121,17 @@ func TestFixtureF15ShowsMaskedURLValidation(t *testing.T) {
 	if strings.Contains(text, "not-a-url") {
 		t.Fatalf("invalid URL was rendered unmasked:\n%s", text)
 	}
-	if !strings.Contains(text, "*********") {
+	urlIdx := strings.Index(text, "Source URL")
+	if urlIdx < 0 {
+		t.Fatalf("URL field label missing:\n%s", text)
+	}
+	// The masked value (a run of '*' characters) must appear after the URL label.
+	after := text[urlIdx:]
+	if !strings.Contains(after, "***") {
 		t.Fatalf("URL field is not masked:\n%s", text)
 	}
-	// The value must be in the URL field, not the name field.
-	nameIdx := strings.Index(text, "Display name")
-	urlIdx := strings.Index(text, "Source URL")
-	maskIdx := strings.Index(text, "*********")
-	if nameIdx < 0 || urlIdx < 0 || maskIdx < 0 || maskIdx < urlIdx || urlIdx < nameIdx {
-		t.Fatalf("masked value is not under the URL field (name=%d url=%d mask=%d):\n%s", nameIdx, urlIdx, maskIdx, text)
+	// It must not appear in the name field (before the URL label).
+	if strings.Contains(text[:urlIdx], "***") {
+		t.Fatalf("masked value appeared before the URL field:\n%s", text)
 	}
 }

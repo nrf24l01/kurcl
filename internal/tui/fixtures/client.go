@@ -21,6 +21,7 @@ import (
 // network, disk, SQLite or a real daemon.
 type Client struct {
 	mu        sync.Mutex
+	id        ID
 	stale     bool
 	snaps     []*kurclv1.GetSnapshotResponse
 	details   map[string]*kurclv1.NodeDetail
@@ -42,7 +43,7 @@ var (
 // timestamps derive from it.
 func NewClient(s Scenario, clock pages.Clock) *Client {
 	now := clock.Now()
-	c := &Client{details: map[string]*kurclv1.NodeDetail{}, clock: clock, stale: s.Stale}
+	c := &Client{details: map[string]*kurclv1.NodeDetail{}, clock: clock, stale: s.Stale, id: s.ID}
 	c.snaps = buildSnapshots(s, now)
 	c.config = buildConfig()
 	c.logs = buildLogs(s, now)
@@ -79,10 +80,19 @@ func (c *Client) Snapshot(context.Context) (*kurclv1.GetSnapshotResponse, error)
 	}
 	idx := min(c.snapCalls, len(c.snaps)-1)
 	c.snapCalls++
-	if c.stale && c.snapCalls > 1 {
+	if c.stale {
 		return nil, fmt.Errorf("fixtures: daemon unreachable (simulated disconnect)")
 	}
 	return proto.Clone(c.snaps[idx]).(*kurclv1.GetSnapshotResponse), nil
+}
+
+// SnapshotCount reports how many distinct snapshots the scenario produces. It
+// lets the headless renderer apply a scenario's transition (e.g. F14 node
+// disappearing) before capturing the frame.
+func (c *Client) SnapshotCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.snaps)
 }
 
 func (c *Client) Connect(context.Context) (*kurclv1.ConnectResponse, error) {
@@ -348,7 +358,15 @@ func healthy(id, name string, proto kurclv1.Protocol, tr kurclv1.Transport, serv
 
 func buildSnapshots(s Scenario, now time.Time) []*kurclv1.GetSnapshotResponse {
 	switch s.ID {
-	case F01, F10, F11, F14:
+	case F01:
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false)}
+	case F10:
+		// Disconnected generation: the client errors on Snapshot so the frame
+		// shows DAEMON UNREACHABLE rather than a false online state.
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false)}
+	case F11:
+		return []*kurclv1.GetSnapshotResponse{buildUnicodeLong(now)}
+	case F14:
 		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false), buildConnected(F14, now, true)}
 	case F02:
 		return []*kurclv1.GetSnapshotResponse{buildConnecting(now)}
@@ -463,6 +481,37 @@ func buildConnecting(now time.Time) *kurclv1.GetSnapshotResponse {
 			State: kurclv1.OperationState_OPERATION_STATE_RUNNING, Progress: &kurclv1.Progress{Completed: 7, Total: 18}}},
 		retry:  &kurclv1.DaemonStatus{RetryPhase: "selection", RetryAt: timestamppb.New(now.Add(12 * time.Second)), RetryAttempt: 1},
 		uptime: 40,
+	})
+}
+
+// buildUnicodeLong produces a pool with long names, CJK/emoji and a hostile
+// control-sequence name so F11 exercises clipping and sanitization for real.
+func buildUnicodeLong(now time.Time) *kurclv1.GetSnapshotResponse {
+	specs := connectedSpecs()
+	if len(specs) > 0 {
+		specs[0].name = "Finland 3 · main — a very long node name that must be clipped with an ellipsis and never overflow the table cell"
+		specs[0].active = true
+	}
+	if len(specs) > 1 {
+		specs[1].name = "日本 · 東京ノード · 非常に長い名前のテスト"
+	}
+	if len(specs) > 2 {
+		specs[2].name = "Flag 🇫🇮 emoji name · combining ééé · zero​width"
+	}
+	if len(specs) > 3 {
+		// A malicious name carrying an OSC/CSI payload must be neutralized.
+		specs[3].name = "Evil\x1b]52;c;ZWNobw==\x07\x1b[31m node"
+	}
+	return assemble(F11, now, assembleInput{
+		state: kurclv1.DaemonState_DAEMON_STATE_CONNECTED, desired: kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_AUTO,
+		specs: specs, activeID: specs[0].id,
+		subs: []*kurclv1.Subscription{
+			subscription("sub-personal", "Personal — 日本語 · very long source name that clips safely", "https://provider.example/personal", 12, 2, now),
+			subscription("sub-backup", "Backup", "https://provider.example/backup", 8, 1, now),
+		},
+		core: coreReady(now), socks: socksVerified(now),
+		traffic: capStatus(kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED, kurclv1.AvailabilityState_AVAILABILITY_STATE_READY),
+		uptime:  1122,
 	})
 }
 
@@ -1028,12 +1077,89 @@ func TrafficViews(clock pages.Clock, count int) []viewmodel.TrafficSampleView {
 // ActivityViews returns deterministic meaningful state changes for the
 // Overview activity panel.
 func ActivityViews(clock pages.Clock) []viewmodel.ActivityView {
+	return ActivityFor(F01, clock)
+}
+
+// activityForScenario returns meaningful, scenario-specific events so F05/F06/
+// F07/F08/F12/F14 do not display F01's connected-pool history (which would
+// contradict their own hero and pool). F08 has none (nothing has happened yet).
+// ActivityFor returns the deterministic, scenario-specific activity history.
+func ActivityFor(id ID, clock pages.Clock) []viewmodel.ActivityView {
 	now := clock.Now()
-	return []viewmodel.ActivityView{
-		{At: now.Add(-2 * time.Second), Level: viewmodel.LogLevelInfo, Source: "selector", Message: "Selected Finland 3 · main (24 ms)"},
-		{At: now.Add(-4 * time.Second), Level: viewmodel.LogLevelInfo, Source: "health", Message: "Initial probe completed: 12 healthy / 18 nodes"},
-		{At: now.Add(-15 * time.Second), Level: viewmodel.LogLevelInfo, Source: "subscription", Message: "Refreshed Personal"},
+	at := func(sec int) time.Time { return now.Add(-time.Duration(sec) * time.Second) }
+	ev := func(sec int, level viewmodel.LogLevel, source, msg string) viewmodel.ActivityView {
+		return viewmodel.ActivityView{At: at(sec), Level: level, Source: source, Message: msg}
 	}
+	switch id {
+	case F01:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelInfo, "selector", "Selected Finland 3 · main (24 ms)"),
+			ev(4, viewmodel.LogLevelInfo, "health", "Initial probe completed: 12 healthy / 18 nodes"),
+			ev(15, viewmodel.LogLevelInfo, "subscription", "Refreshed Personal"),
+		}
+	case F02:
+		return []viewmodel.ActivityView{
+			ev(1, viewmodel.LogLevelInfo, "selector", "Selection round started"),
+			ev(3, viewmodel.LogLevelInfo, "health", "Testing 7 of 18 eligible nodes"),
+		}
+	case F03:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelWarn, "health", "Primary target failed; fallback passed"),
+			ev(6, viewmodel.LogLevelInfo, "selector", "Staying on active node (degraded)"),
+		}
+	case F04:
+		return []viewmodel.ActivityView{
+			ev(1, viewmodel.LogLevelWarn, "health", "Active node failed both targets"),
+			ev(2, viewmodel.LogLevelInfo, "selector", "Failover: selecting next candidate"),
+		}
+	case F05:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelWarn, "core", "Version check failed: installed 1.19.3, required 1.19.34"),
+			ev(5, viewmodel.LogLevelWarn, "selector", "No eligible nodes (4 incompatible)"),
+		}
+	case F06:
+		return []viewmodel.ActivityView{
+			ev(3, viewmodel.LogLevelWarn, "core", "Proxy core stopped"),
+			ev(4, viewmodel.LogLevelInfo, "daemon", "Proxy routing is fail-closed"),
+		}
+	case F07:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelError, "core", "Core executable not found: /opt/kurcl/bin/mihomo"),
+			ev(5, viewmodel.LogLevelWarn, "daemon", "No nodes loadable until the core is fixed"),
+		}
+	case F08:
+		return nil // first run: nothing has happened yet
+	case F09:
+		return []viewmodel.ActivityView{
+			ev(120, viewmodel.LogLevelWarn, "subscription", "Refresh failed; using last valid snapshot"),
+			ev(240, viewmodel.LogLevelInfo, "subscription", "Last successful refresh retained"),
+		}
+	case F10:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelError, "daemon", "Daemon unreachable; reconnecting"),
+			ev(8, viewmodel.LogLevelInfo, "daemon", "State marked stale; live actions disabled"),
+		}
+	case F11:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelInfo, "selector", "Selected 日本 · 東京ノード · 非常に長い名前のテスト"),
+			ev(4, viewmodel.LogLevelWarn, "core", "Sanitized a control-sequence payload from an imported name"),
+		}
+	case F12:
+		return []viewmodel.ActivityView{
+			ev(3, viewmodel.LogLevelInfo, "daemon", "Proxy disconnected (manual)"),
+			ev(4, viewmodel.LogLevelInfo, "daemon", "Auto-connect suspended until explicit connect"),
+		}
+	case F13:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelInfo, "core", "Connected; traffic metrics unsupported by this core"),
+		}
+	case F14:
+		return []viewmodel.ActivityView{
+			ev(2, viewmodel.LogLevelWarn, "selector", "Selected node removed from the pool"),
+			ev(3, viewmodel.LogLevelInfo, "daemon", "Cursor moved to the nearest row; production selection unchanged"),
+		}
+	}
+	return nil
 }
 
 // SeedFrame implements pages.FrameSeed. It returns deterministic stream-derived
@@ -1060,7 +1186,7 @@ func (c *Client) SeedFrame() pages.FrameSeedData {
 	for id, d := range c.details {
 		details[id] = viewmodel.ProjectNodeDetail(d, active, now)
 	}
-	activity := ActivityViews(c.clock)
+	activity := ActivityFor(c.id, c.clock)
 	return pages.FrameSeedData{
 		Logs: logs, Traffic: samples, Activity: activity, Details: details,
 		SessionUp: up, SessionDown: down,

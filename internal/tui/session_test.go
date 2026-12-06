@@ -26,7 +26,7 @@ func TestOlderSnapshotCannotOverwriteNewerEvents(t *testing.T) {
 	m.lastEventSeq = newer.GetCursor().GetSequence() + 50
 	stale := proto.Clone(newer).(*kurclv1.GetSnapshotResponse)
 	stale.Nodes = nil // would be destructive if applied
-	m.Update(snapshotMsg{gen: m.snapshotGen, resp: stale})
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: stale})
 	if len(m.snap.Nodes) == 0 {
 		t.Fatal("a stale snapshot overwrote newer event state")
 	}
@@ -35,9 +35,8 @@ func TestOlderSnapshotCannotOverwriteNewerEvents(t *testing.T) {
 func TestSnapshotGenerationRejectsLateResponse(t *testing.T) {
 	m, fake := newModelForTest(t, fixtures.F01, 120, 40)
 	resp, _ := fake.Snapshot(context.Background())
-	m.snapshotGen += 5
-	m.Update(snapshotMsg{gen: m.snapshotGen - 1, resp: resp})
-	// Late response must be ignored; the previous projection remains.
+	// A response for a request that is not the one in flight must be ignored.
+	m.Update(snapshotMsg{req: m.snapshotPending + 99, epoch: m.snapshotEpoch, resp: resp})
 	if len(m.snap.Nodes) == 0 {
 		t.Fatal("late snapshot wiped state")
 	}
@@ -99,8 +98,8 @@ func TestEventGapRequestsSnapshot(t *testing.T) {
 	m.eventGen = 1
 	m.eventStream = nil
 	m.lastEventSeq = 10
-	genBefore := m.snapshotGen
-	m.snapshotInFlight = false
+	genBefore := m.snapshotRequestID
+	m.snapshotPending = 0
 	_, cmd := m.Update(eventMsg{gen: 1, event: &kurclv1.Event{
 		Sequence: 20, SnapshotId: m.snapshotID,
 		Payload: &kurclv1.Event_NodesChanged{NodesChanged: &kurclv1.NodesChanged{Revision: 1}},
@@ -108,8 +107,8 @@ func TestEventGapRequestsSnapshot(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("event gap must request a snapshot")
 	}
-	if m.snapshotGen <= genBefore {
-		t.Fatalf("snapshot generation not advanced")
+	if m.snapshotRequestID <= genBefore {
+		t.Fatalf("snapshot request id not advanced")
 	}
 }
 
@@ -285,5 +284,27 @@ func TestTestAllProgressIgnoresSkippedNodes(t *testing.T) {
 	m.Update(testEventMsg{op: op, event: &kurclv1.TestEvent{NodeId: "n1", Progress: &kurclv1.Progress{Completed: 3, Total: 6}}})
 	if got := m.pending[op]; got.completed != 3 || got.total != 6 {
 		t.Fatalf("real progress not applied: %+v", got)
+	}
+}
+
+func TestTrafficOlderSampleIgnoredNoRewind(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.trafficGen = 1
+	at := testClock().At
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at.Add(11 * time.Second)), Interval: durationpbSeconds(1),
+		UpBytes: 100, DownBytes: 200, SessionUpBytes: 1200, SessionDownBytes: 2400,
+	}})
+	before := m.sessionUp
+	// Older/duplicate sample must be ignored, not treated as a reset.
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at.Add(10 * time.Second)), Interval: durationpbSeconds(1),
+		UpBytes: 100, DownBytes: 200, SessionUpBytes: 900, SessionDownBytes: 1800,
+	}})
+	if m.sessionUp != before {
+		t.Fatalf("older sample rewound session counters: %d -> %d", before, m.sessionUp)
+	}
+	if m.snap.Traffic.Reset {
+		t.Fatal("older sample wrongly flagged a reset")
 	}
 }

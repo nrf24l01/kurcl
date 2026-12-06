@@ -93,6 +93,7 @@ func Project(resp *kurclv1.GetSnapshotResponse, now time.Time) Snapshot {
 		out.Subs = append(out.Subs, projectSubscription(s))
 	}
 	out.Diagnostics = projectDiagnostics(resp.GetCoreDiagnostics())
+	out.CoreCapabilities = projectCoreCapabilities(resp.GetCoreCapabilities())
 	out.Traffic = TrafficView{
 		Support:      out.Status.TrafficStream.Support,
 		Availability: out.Status.TrafficStream.Availability,
@@ -340,6 +341,7 @@ func projectSubscription(s *kurclv1.Subscription) SubscriptionView {
 		FetchMode:       s.GetFetchMode(),
 		LastError:       s.GetLastError(),
 		LastErrorDetail: projectReason(s.GetLastErrorDetail()),
+		LastRefresh:     timePtr(s.GetLastRefresh()),
 	}
 }
 
@@ -396,7 +398,55 @@ func projectCheck(c *kurclv1.HealthCheckResult) CheckView {
 		SamplesTotal:   c.GetSamplesTotal(),
 		SamplesFailed:  c.GetSamplesFailed(),
 		InProgress:     c.GetInProgress(),
+		FailureReason:  c.GetFailureReason(),
 	}
+}
+
+// projectCoreCapabilities flattens protocol/reload/stream/probe/select/udp
+// capability statuses so pages never lose typed capability data.
+func projectCoreCapabilities(c *kurclv1.CoreCapabilities) []CapabilityStatusView {
+	if c == nil {
+		return nil
+	}
+	out := make([]CapabilityStatusView, 0, len(c.GetProtocols())+6)
+	for _, p := range c.GetProtocols() {
+		v := projectCapability(p.GetStatus())
+		v.Name = "protocol:" + trimEnum(p.GetProtocol().String(), "PROTOCOL_")
+		if v.Support == SupportUnspecified {
+			if p.GetSupported() {
+				v.Support = SupportSupported
+			} else {
+				v.Support = SupportUnsupported
+			}
+		}
+		out = append(out, v)
+	}
+	if r := c.GetReload(); r != nil && r.GetStatus() != nil {
+		v := projectCapability(r.GetStatus())
+		v.Name = "reload"
+		out = append(out, v)
+	}
+	if st := c.GetStreams(); st != nil {
+		if st.GetTrafficStatus() != nil {
+			v := projectCapability(st.GetTrafficStatus())
+			v.Name = "traffic"
+			out = append(out, v)
+		}
+		if st.GetLogsStatus() != nil {
+			v := projectCapability(st.GetLogsStatus())
+			v.Name = "logs"
+			out = append(out, v)
+		}
+	}
+	if v := projectCapability(c.GetSelectStatus()); v.Support != SupportUnspecified || v.Availability != AvailabilityUnspecified {
+		v.Name = "select"
+		out = append(out, v)
+	}
+	if v := projectCapability(c.GetUdpStatus()); v.Support != SupportUnspecified || v.Availability != AvailabilityUnspecified {
+		v.Name = "udp"
+		out = append(out, v)
+	}
+	return out
 }
 
 func projectDiagnostics(d *kurclv1.CoreDiagnostics) DiagnosticsView {

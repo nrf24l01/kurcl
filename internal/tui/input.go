@@ -28,6 +28,9 @@ type inputStepMsg struct{ inner tea.Msg }
 // concurrent command execution without blocking the event loop.
 type inputAdvanceMsg struct{}
 
+// inputWaitMsg carries a scripted wait duration before the next step.
+type inputWaitMsg struct{ d time.Duration }
+
 // buildAutoInput expands steps into the concrete Bubble Tea messages the real
 // key router would receive.
 func buildAutoInput(steps []InputStep) []tea.Msg {
@@ -47,6 +50,12 @@ func buildAutoInput(steps []InputStep) []tea.Msg {
 			if n, err := parseSize(st.Value, &w, &h); err == nil && n == 2 {
 				out = append(out, tea.WindowSizeMsg{Width: w, Height: h})
 			}
+		case "wait":
+			d, err := time.ParseDuration(strings.TrimSpace(st.Value) + "ms")
+			if err != nil || d < 0 {
+				d = 50 * time.Millisecond
+			}
+			out = append(out, inputWaitMsg{d: d})
 		}
 	}
 	return out
@@ -130,6 +139,10 @@ func (m *Model) nextInputCmd() tea.Cmd {
 	}
 	next := m.inputQueue[0]
 	m.inputQueue = m.inputQueue[1:]
+	if w, ok := next.(inputWaitMsg); ok {
+		// An explicit wait: schedule the next step after the requested delay.
+		return tea.Tick(w.d, func(time.Time) tea.Msg { return inputAdvanceMsg{} })
+	}
 	return func() tea.Msg { return inputStepMsg{inner: next} }
 }
 

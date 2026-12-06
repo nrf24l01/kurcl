@@ -30,12 +30,27 @@ func RenderOnce(ctx context.Context, client Client, opts Options, width, height 
 	resp, err := client.Snapshot(rpcCtx)
 	if err != nil {
 		// Render the offline state rather than fabricating data.
-		_, snapCmd = m.Update(snapshotMsg{gen: m.snapshotGen, err: err})
+		_, snapCmd = m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, err: err})
 	} else {
-		_, snapCmd = m.Update(snapshotMsg{gen: m.snapshotGen, resp: resp})
+		_, snapCmd = m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: resp})
 	}
 	if snapCmd != nil {
 		drain(m, []tea.Cmd{snapCmd}, 64)
+	}
+	// Apply a scenario's transition (for example F14's node disappearing) so
+	// the captured frame reflects the post-transition state, not just the first
+	// snapshot.
+	if counter, ok := client.(interface{ SnapshotCount() int }); ok && err == nil {
+		for i := 1; i < counter.SnapshotCount(); i++ {
+			next, nerr := client.Snapshot(rpcCtx)
+			if nerr != nil {
+				break
+			}
+			_, c := m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: next})
+			if c != nil {
+				drain(m, []tea.Cmd{c}, 64)
+			}
+		}
 	}
 	// A fixture client can seed the stream-derived state deterministically
 	// without executing blocking stream commands.

@@ -123,9 +123,6 @@ type Model struct {
 	rowsKey  uint64
 	footer   string
 	notice   string
-	menu     pages.Modal
-	uri      pages.Modal
-	confirm  pages.Modal
 }
 
 // New builds the Nodes page.
@@ -280,41 +277,6 @@ func (m *Model) detailInner() layout.Rect {
 }
 
 func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
-	if m.confirm != nil && m.confirm.Closed() {
-		m.confirm = nil
-		m.focus = keymap.FocusPrimary
-	}
-	if m.menu != nil && m.menu.Closed() {
-		m.menu = nil
-	}
-	if m.uri != nil && m.uri.Closed() {
-		m.uri = nil
-		m.focus = keymap.FocusPrimary
-	}
-	if m.confirm != nil {
-		next, cmd := m.confirm.Update(msg)
-		m.confirm = next
-		if next.Closed() {
-			m.confirm = nil
-			m.focus = next.ReturnFocus()
-		}
-		return m, cmd
-	}
-	if m.menu != nil {
-		next, cmd := m.menu.Update(msg)
-		m.menu = next
-		return m, cmd
-	}
-	if m.uri != nil {
-		next, cmd := m.uri.Update(msg)
-		m.uri = next
-		if next.Closed() {
-			m.uri = nil
-			m.focus = keymap.FocusPrimary
-		}
-		return m, cmd
-	}
-
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -393,8 +355,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 			for _, f := range []filterKind{filterAll, filterHealthy, filterDegraded, filterFailed, filterUnknown, filterIncompatible, filterDisabled, filterActive} {
 				items = append(items, menuItem{label: f.String(), action: filterChoice{filter: f}})
 			}
-			m.menu = newMenu(m.th, "Filter nodes", items, int(m.filter))
-			return m, nil
+			return m, func() tea.Msg {
+				return pages.OpenModal{Modal: newMenu(m.th, "Filter nodes", items, int(m.filter))}
+			}
 		case keymap.ActionSort:
 			items := []menuItem{
 				{label: "latency", action: sortChoice{sort: sortLatency}},
@@ -403,8 +366,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 				{label: "last checked", action: sortChoice{sort: sortLastChecked}},
 				{label: "subscription", action: sortChoice{sort: sortSubscription}},
 			}
-			m.menu = newMenu(m.th, "Sort nodes", items, int(m.sort))
-			return m, nil
+			return m, func() tea.Msg {
+				return pages.OpenModal{Modal: newMenu(m.th, "Sort nodes", items, int(m.sort))}
+			}
 		case keymap.ActionInspect:
 			return m.inspect()
 		case keymap.ActionSelectNode:
@@ -416,8 +380,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 		case keymap.ActionToggle:
 			return m.toggleFocused()
 		case keymap.ActionAdd:
-			m.uri = newURIModal(m.th)
-			return m, func() tea.Msg { return pages.OpenModal{Modal: m.uri} }
+			return m, func() tea.Msg { return pages.OpenModal{Modal: newURIModal(m.th)} }
 		case keymap.ActionRefresh:
 			return m, func() tea.Msg { return pages.ReloadSnapshot{} }
 		case keymap.ActionNavUp, keymap.ActionNavDown, keymap.ActionPageUp,
@@ -457,6 +420,9 @@ func (m *Model) inspect() (pages.Page, tea.Cmd) {
 	m.showDetail = true
 	m.detailID = n.ID
 	m.requestedID = ""
+	// Focus the detail pane so Esc is handled here (closes it at narrow sizes,
+	// returns focus at wide sizes) instead of falling through to table keys.
+	m.SetFocus(keymap.FocusDetail)
 	if _, ok := m.snap.Detail(n.ID); ok {
 		m.setDetailContent(n.ID)
 		return m, nil
@@ -464,6 +430,10 @@ func (m *Model) inspect() (pages.Page, tea.Cmd) {
 	m.requestedID = n.ID
 	return m, func() tea.Msg { return pages.RequestNodeDetail{NodeID: n.ID} }
 }
+
+// DetailShown reports whether the detail pane is currently displayed. It lets
+// root tests assert narrow Enter/Esc behaviour without reaching into fields.
+func (m *Model) DetailShown() bool { return m.showDetail }
 
 func (m *Model) selectFocused() (pages.Page, tea.Cmd) {
 	n, ok := m.selected()
@@ -481,11 +451,12 @@ func (m *Model) selectFocused() (pages.Page, tea.Cmd) {
 		}
 	}
 	if active, ok := m.snap.ActiveNode(); ok && active.Health == viewmodel.HealthHealthy {
-		m.confirm = confirmdialog.New(m.th,
-			"Replace active node?",
-			"The current node ("+active.Name+") is healthy. Selecting "+n.Name+" changes production routing for new connections.",
-			"Select node", true, pages.SelectNode{NodeID: n.ID})
-		return m, func() tea.Msg { return pages.OpenModal{Modal: m.confirm} }
+		return m, func() tea.Msg {
+			return pages.OpenModal{Modal: confirmdialog.New(m.th,
+				"Replace active node?",
+				"The current node ("+active.Name+") is healthy. Selecting "+n.Name+" changes production routing for new connections.",
+				"Select node", true, pages.SelectNode{NodeID: n.ID})}
+		}
 	}
 	return m.filteredSelect(n.ID)
 }
@@ -514,8 +485,12 @@ func (m *Model) toggleFocused() (pages.Page, tea.Cmd) {
 	}
 	action := pages.SetNodeEnabled{NodeID: n.ID, Enabled: !n.Enabled}
 	if n.Enabled {
-		m.confirm = confirmdialog.New(m.th, "Disable node?", "Disabling "+n.Name+" removes it from the pool; if it is active, routing fails over.", "Disable", true, action)
-		return m, func() tea.Msg { return pages.OpenModal{Modal: m.confirm} }
+		return m, func() tea.Msg {
+			return pages.OpenModal{Modal: confirmdialog.New(m.th,
+				"Disable node?",
+				"Disabling "+n.Name+" removes it from the pool; if it is active, routing fails over.",
+				"Disable", true, action)}
+		}
 	}
 	return m, func() tea.Msg { return action }
 }

@@ -15,23 +15,23 @@ import (
 
 // Every RPC happens inside a tea.Cmd. Update never blocks on the network.
 
-func loadSnapshotCmd(ctx context.Context, c Client, gen uint64) tea.Cmd {
+func loadSnapshotCmd(ctx context.Context, c Client, req, epoch uint64) tea.Cmd {
 	return func() tea.Msg {
 		resp, err := c.Snapshot(ctx)
-		return snapshotMsg{gen: gen, resp: resp, err: err}
+		return snapshotMsg{req: req, epoch: epoch, resp: resp, err: err}
 	}
 }
 
-func getNodeDetailCmd(ctx context.Context, c Client, id string) tea.Cmd {
+func getNodeDetailCmd(ctx context.Context, c Client, id string, rev, epoch uint64) tea.Cmd {
 	if id == "" {
 		return nil
 	}
 	return func() tea.Msg {
 		resp, err := c.GetNode(ctx, id)
 		if err != nil {
-			return detailMsg{id: id, err: err}
+			return detailMsg{id: id, rev: rev, epoch: epoch, err: err}
 		}
-		return detailMsg{id: id, detail: resp.GetNode()}
+		return detailMsg{id: id, rev: rev, epoch: epoch, detail: resp.GetNode()}
 	}
 }
 

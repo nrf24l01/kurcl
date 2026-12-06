@@ -68,9 +68,14 @@ type Model struct {
 	ready bool
 	now   time.Time
 
-	snapshotGen      uint64
-	snapshotInFlight bool
-	snapshotQueued   bool
+	// snapshotRequestID is monotonic per issued request; snapshotPending is the
+	// request currently in flight (0 = none); snapshotQueued means a reload was
+	// requested while one was in flight; snapshotEpoch bumps on reconnect so a
+	// response from a previous connection cannot be applied.
+	snapshotRequestID uint64
+	snapshotPending   uint64
+	snapshotQueued    bool
+	snapshotEpoch     uint64
 
 	eventStream     EventStream
 	eventGen        uint64
@@ -96,9 +101,12 @@ type Model struct {
 
 	logRing          []viewmodel.LogEntryView
 	logsDirty        bool
+	logStale         bool
 	activity         []viewmodel.ActivityView
 	details          map[string]viewmodel.NodeDetailView
-	detailsQueued    map[string]struct{}
+	detailRev        map[string]uint64
+	detailFetchedAt  map[string]time.Time
+	detailsQueued    map[string]uint64
 	trafficSamples   []viewmodel.TrafficSampleView
 	trafficPrev      *viewmodel.TrafficSampleView
 	sessionUp        uint64
@@ -143,22 +151,24 @@ func NewWithOptions(ctx context.Context, cancel context.CancelFunc, client Clien
 	}
 	opts.Theme.ReducedMotion = opts.Theme.ReducedMotion || opts.ReducedMotion
 	m := &Model{
-		ctx:            ctx,
-		cancel:         cancel,
-		client:         client,
-		opts:           opts,
-		keys:           keymap.Default(),
-		theme:          theme.New(opts.Theme),
-		clock:          opts.Clock,
-		banner:         opts.Banner,
-		page:           opts.InitialPage,
-		pages:          map[keymap.Page]pages.Page{},
-		now:            opts.Clock.Now(),
-		logSeen:        map[uint64]struct{}{},
-		details:        map[string]viewmodel.NodeDetailView{},
-		detailsQueued:  map[string]struct{}{},
-		pending:        map[string]pendingOp{},
-		trafficSamples: make([]viewmodel.TrafficSampleView, 0, trafficHistorySize),
+		ctx:             ctx,
+		cancel:          cancel,
+		client:          client,
+		opts:            opts,
+		keys:            keymap.Default(),
+		theme:           theme.New(opts.Theme),
+		clock:           opts.Clock,
+		banner:          opts.Banner,
+		page:            opts.InitialPage,
+		pages:           map[keymap.Page]pages.Page{},
+		now:             opts.Clock.Now(),
+		logSeen:         map[uint64]struct{}{},
+		details:         map[string]viewmodel.NodeDetailView{},
+		detailRev:       map[string]uint64{},
+		detailFetchedAt: map[string]time.Time{},
+		detailsQueued:   map[string]uint64{},
+		pending:         map[string]pendingOp{},
+		trafficSamples:  make([]viewmodel.TrafficSampleView, 0, trafficHistorySize),
 	}
 	deps := pages.Deps{Client: client, Clock: opts.Clock, Theme: m.theme, Keys: m.keys}
 	m.pages[keymap.PageOverview] = overview.New(deps)
@@ -176,10 +186,10 @@ func NewWithOptions(ctx context.Context, cancel context.CancelFunc, client Clien
 
 // Init starts the first snapshot, the background color probe and the clock.
 func (m *Model) Init() tea.Cmd {
-	m.snapshotGen++
-	m.snapshotInFlight = true
+	m.snapshotRequestID++
+	m.snapshotPending = m.snapshotRequestID
 	cmds := []tea.Cmd{
-		loadSnapshotCmd(m.ctx, m.client, m.snapshotGen),
+		loadSnapshotCmd(m.ctx, m.client, m.snapshotPending, m.snapshotEpoch),
 		tea.RequestBackgroundColor,
 	}
 	if !m.opts.DisableLiveTicks {
@@ -205,6 +215,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, scheduleInputAdvance())
 	}
 	if _, ok := msg.(inputAdvanceMsg); ok {
+		return m, m.nextInputCmd()
+	}
+	if _, ok := msg.(inputWaitMsg); ok {
 		return m, m.nextInputCmd()
 	}
 
@@ -312,6 +325,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pages[m.page] = next
 			follow = tea.Batch(follow, c)
 		}
+		// Bounded fallback: refresh the active node's detail at most once per
+		// tick and only when stale (never polls the whole pool).
+		follow = tea.Batch(follow, m.maybeRefreshActiveDetail())
 		if !m.opts.DisableLiveTicks && !m.quitting {
 			return m, tea.Batch(clockTickCmd(), follow)
 		}
@@ -893,7 +909,7 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case pages.ReloadConfigView:
 		return true, getConfigCmd(m.ctx, m.client)
 	case pages.RequestNodeDetail:
-		return true, m.requestDetail(a.NodeID)
+		return true, m.requestDetail(a.NodeID, m.snap.Revision)
 	case pages.Connect:
 		return true, connectCmd(m.ctx, m.client)
 	case pages.Disconnect:
@@ -957,31 +973,78 @@ func (m *Model) notify(message, detail string, status theme.Status) tea.Cmd {
 }
 
 func (m *Model) reloadSnapshotCmd() tea.Cmd {
-	m.snapshotGen++
-	gen := m.snapshotGen
-	if m.snapshotInFlight {
+	if m.snapshotPending != 0 {
+		// Coalesce: an in-flight request is still valid; issue the next one when
+		// its response arrives. Never invalidate the active request.
 		m.snapshotQueued = true
 		return nil
 	}
-	m.snapshotInFlight = true
-	return loadSnapshotCmd(m.ctx, m.client, gen)
+	m.snapshotRequestID++
+	m.snapshotPending = m.snapshotRequestID
+	return loadSnapshotCmd(m.ctx, m.client, m.snapshotPending, m.snapshotEpoch)
 }
 
-func (m *Model) requestDetail(id string) tea.Cmd {
+// bumpSnapshotEpoch starts a new connection generation. Any in-flight request
+// from the old epoch is abandoned (its late response is ignored), and the pending
+// slot is cleared so a fresh request can be issued.
+func (m *Model) bumpSnapshotEpoch() {
+	m.snapshotEpoch++
+	m.snapshotPending = 0
+	m.snapshotQueued = false
+}
+
+// requestDetail fetches a node's detail at a given snapshot revision. It
+// dedupes in-flight requests by ID+revision and skips a request when the cached
+// detail is already at least as fresh. It never polls the whole pool.
+func (m *Model) requestDetail(id string, rev uint64) tea.Cmd {
 	if id == "" {
 		return nil
 	}
+	if cached, ok := m.detailRev[id]; ok && cached >= rev {
+		return nil
+	}
+	if queued, ok := m.detailsQueued[id]; ok && queued >= rev {
+		return nil
+	}
+	m.detailsQueued[id] = rev
+	return getNodeDetailCmd(m.ctx, m.client, id, rev, m.snapshotEpoch)
+}
+
+// maybeRefreshActiveDetail refreshes only the active node's detail. It runs on
+// snapshot changes and on the ~1 Hz tick, and is bounded: one GetNode for the
+// active node at most, deduped while in flight.
+func (m *Model) maybeRefreshActiveDetail() tea.Cmd {
+	id := m.snap.ActiveNodeID()
+	if id == "" {
+		return nil
+	}
+	rev := m.snap.Revision
 	if _, ok := m.details[id]; ok {
-		return nil
+		fresh := m.detailRev[id] >= rev
+		recent := m.now.Sub(m.detailFetchedAt[id]) < 15*time.Second
+		if fresh && recent {
+			return nil
+		}
 	}
-	if _, ok := m.detailsQueued[id]; ok {
-		return nil
+	return m.requestDetail(id, rev)
+}
+
+// opRunning reports whether a pending operation of the given kind is already
+// accepted/running, so duplicate destructive actions can be refused with a
+// visible reason (never a broad global freeze).
+func (m *Model) opRunning(kind viewmodel.OperationKind) bool {
+	for _, p := range m.pending {
+		if p.kind == string(kind) {
+			return true
+		}
 	}
-	m.detailsQueued[id] = struct{}{}
-	return getNodeDetailCmd(m.ctx, m.client, id)
+	return false
 }
 
 func (m *Model) startTest(a pages.TestNodes) tea.Cmd {
+	if m.opRunning(viewmodel.OperationKindTest) {
+		return m.notify("Test already running", "wait for the current probe to finish", theme.StatusWarning)
+	}
 	m.nextOp++
 	id := fmt.Sprintf("test-%d", m.nextOp)
 	total := uint32(len(a.NodeIDs))
@@ -989,10 +1052,14 @@ func (m *Model) startTest(a pages.TestNodes) tea.Cmd {
 		total = m.snap.Pool.Eligible
 	}
 	m.pending[id] = pendingOp{id: id, kind: string(viewmodel.OperationKindTest), entityIDs: a.NodeIDs, total: total}
+	m.snap.Operations = m.mergedOperations()
 	return startTestCmd(m.ctx, m.client, id, a.NodeIDs, a.All)
 }
 
 func (m *Model) startRefresh(a pages.RefreshSubscriptions) tea.Cmd {
+	if m.opRunning(viewmodel.OperationKindRefresh) {
+		return m.notify("Refresh already running", "wait for the current refresh to finish", theme.StatusWarning)
+	}
 	m.nextOp++
 	id := fmt.Sprintf("refresh-%d", m.nextOp)
 	total := uint32(len(a.IDs))
@@ -1000,6 +1067,7 @@ func (m *Model) startRefresh(a pages.RefreshSubscriptions) tea.Cmd {
 		total = uint32(len(m.snap.Subs))
 	}
 	m.pending[id] = pendingOp{id: id, kind: string(viewmodel.OperationKindRefresh), entityIDs: a.IDs, total: total}
+	m.snap.Operations = m.mergedOperations()
 	return startRefreshCmd(m.ctx, m.client, id, a.IDs, a.All)
 }
 

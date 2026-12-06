@@ -490,6 +490,17 @@ type CheckView struct {
 	SamplesTotal   uint32
 	SamplesFailed  uint32
 	InProgress     bool
+	// FailureReason is the redacted display text for a failed check; Failure
+	// carries the stable code.
+	FailureReason string
+}
+
+// ProbeSampleView is one ping/connect sample.
+type ProbeSampleView struct {
+	LatencyMS  *float64
+	StatusCode int32
+	OK         bool
+	Failure    string
 }
 
 // ChecksView is the three logical checks for the active node.
@@ -526,6 +537,9 @@ type SubscriptionView struct {
 	FetchMode       string
 	LastError       string
 	LastErrorDetail Reason
+	// LastRefresh is the legacy last-successful refresh timestamp. Kept so
+	// older consumers and the daemon's own field remain projected.
+	LastRefresh *time.Time
 }
 
 // ExclusiveNodeCount is node_count - shared_node_count, derived for display.
@@ -678,7 +692,9 @@ type Snapshot struct {
 	Activity    []ActivityView
 	Config      ConfigView
 	Diagnostics DiagnosticsView
-	Operations  []OperationView
+	// CoreCapabilities is the protocol/capability projection from the snapshot.
+	CoreCapabilities []CapabilityStatusView
+	Operations       []OperationView
 
 	// Details is populated by root on demand (GetNode) and keyed by node ID.
 	Details map[string]NodeDetailView

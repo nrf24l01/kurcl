@@ -1,40 +1,34 @@
-Overview                                                                                         c Connect   R Reconnect
-╭──────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
-│ CORE STOPPED                                                             │ │ Proxy pool                              │
-│ The daemon is alive, but the proxy core is not running.                  │ │ Imported          4 Eligible          4 │
-│ Daemon logs remain available. Proxy routing is fail-closed.              │ │ Loaded            4 Tested            4 │
-│ [ 4 Logs ]                                                               │ │ Healthy           4 Degraded          0 │
-│                                                                          │ │ Failed            0 Untested          0 │
-│                                                                          │ │ Incompat          0 Disabled          0 │
-│                                                                          │ │ Sources   1 subscriptions · sticky      │
-│                                                                          │ │                                         │
-╰──────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
-│ Live traffic                                                             │ │ Active node checks                      │
-│ Traffic unavailable — core not running                                   │ │ No check results for the active node ye │
-│                                                                          │ │ Press 2 to inspect the pool and run a t │
-│                                                                          │ │                                         │
-│                                                                          │ │                                         │
-│                                                                          │ │                                         │
-│                                                                          │ │                                         │
-╰──────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Recent activity                                                                                                      │
-│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                      │
-│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                         │
-│ 23:59:45 INFO Refreshed Personal                                                                                     │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
+Overview                                                                                       c Connect   R Reconnect
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ CORE STOPPED                                                           │ │ Proxy pool                              │
+│ The daemon is alive, but the proxy core is not running.                │ │ Imported          4 Eligible          4 │
+│ Daemon logs remain available. Proxy routing is fail-closed.            │ │ Loaded            4 Tested            4 │
+│ [ 4 Logs ]                                                             │ │ Healthy           4 Degraded          0 │
+│                                                                        │ │ Failed            0 Untested          0 │
+│                                                                        │ │ Incompat          0 Disabled          0 │
+│                                                                        │ │ Sources   1 subscriptions · sticky      │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Live traffic                                                           │ │ Active node checks                      │
+│ Traffic unavailable — core not running                                 │ │ No check results for the active node ye │
+│                                                                        │ │ Press 2 to inspect the pool and run a t │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                                    │
+│ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                    │
+│ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                       │
+│ 23:59:45 INFO Refreshed Personal                                                                                   │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      

@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/charmbracelet/x/ansi"
 )
 
 var update = flag.Bool("update", false, "update golden files")
@@ -29,8 +27,7 @@ func TestGoldenOverview(t *testing.T) {
 	}
 	for _, tc := range cases {
 		m := newPage(t, tc.id)
-		m.Resize(layout.Rect{W: tc.w, H: tc.h})
-		out := ansi.Strip(m.View(layout.Rect{W: tc.w, H: tc.h}))
+		out, _ := renderShell(m, tc.w, tc.h)
 		name := filepath.Join("testdata", "golden", string(tc.id)+"-"+strconv.Itoa(tc.w)+"x"+strconv.Itoa(tc.h)+".txt")
 		if *update {
 			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {

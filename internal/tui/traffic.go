@@ -16,6 +16,13 @@ func (m *Model) appendTraffic(s viewmodel.TrafficSampleView) {
 		// "now" for ordering only. Rates still require s.Interval > 0.
 		s.At = m.now
 	}
+	// Reject duplicate/out-of-order samples: a sample whose source timestamp is
+	// not newer than the last accepted one (and that is not a counter reset)
+	// must not rewind session counters or re-append history. Monotonic Source At
+	// is enforced per epoch.
+	if m.trafficPrev != nil && !s.CounterReset && !m.trafficPrev.At.IsZero() && !s.At.After(m.trafficPrev.At) {
+		return
+	}
 
 	// Rates are available only from a real positive interval carried by the
 	// daemon/adapter. Do not fall back to client receipt time: that would show

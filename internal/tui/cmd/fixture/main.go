@@ -22,7 +22,7 @@ import (
 func main() { os.Exit(run()) }
 
 func run() int {
-	id := flag.String("fixture-id", env("KURCL_FIXTURE_ID", "F01"), "fixture id F01..F15")
+	id := flag.String("fixture-id", env("KURCL_FIXTURE_ID", ""), "fixture id F01..F15 (required; no silent default)")
 	screen := flag.String("screen", env("KURCL_FIXTURE_SCREEN", "overview"), "overview|nodes|subscriptions|add-form|logs|settings-diagnostics")
 	themeName := flag.String("theme", env("KURCL_THEME", "dark"), "dark|light|ansi|none")
 	clockStr := flag.String("clock", env("KURCL_FIXTURE_CLOCK", "2026-01-01T00:00:00Z"), "deterministic RFC3339 clock")
@@ -42,8 +42,22 @@ func run() int {
 		}
 		return 0
 	}
+	// Enforce the frozen activation contract: a non-empty KURCL_FIXTURE must be
+	// "1"; the launcher never silently falls back to a default scenario.
+	if v, ok := os.LookupEnv("KURCL_FIXTURE"); ok && v != "1" {
+		fmt.Fprintln(os.Stderr, "fixture: KURCL_FIXTURE must be 1 when set")
+		return 2
+	}
+	if v := os.Getenv("KURCL_FIXTURE_SEED"); v != "" && v != "0" {
+		fmt.Fprintln(os.Stderr, "fixture: KURCL_FIXTURE_SEED must be 0; fixtures are deterministic")
+		return 2
+	}
 	if *seed != 0 {
 		fmt.Fprintln(os.Stderr, "fixture: seed must be 0; fixtures are deterministic")
+		return 2
+	}
+	if strings.TrimSpace(*id) == "" {
+		fmt.Fprintln(os.Stderr, "fixture: --fixture-id or KURCL_FIXTURE_ID is required")
 		return 2
 	}
 	sc, ok := fixtures.Lookup(fixtures.ID(*id))

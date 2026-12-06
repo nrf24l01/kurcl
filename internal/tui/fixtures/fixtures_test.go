@@ -23,6 +23,10 @@ func TestAllScenariosLoad(t *testing.T) {
 		c := NewClient(sc, clock)
 		resp, err := c.Snapshot(context.Background())
 		if err != nil {
+			// F10 deliberately simulates a disconnect.
+			if id == F10 {
+				continue
+			}
 			t.Fatalf("%s snapshot: %v", id, err)
 		}
 		if resp.GetStatus() == nil {

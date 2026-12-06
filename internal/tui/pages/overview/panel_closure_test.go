@@ -81,9 +81,9 @@ func TestEveryOverviewPanelClosedAllSizesThemes(t *testing.T) {
 			for _, sz := range sizes {
 				m := newPage(t, id)
 				m.SetTheme(th)
-				view := m.View(layout.Rect{W: sz.w, H: sz.h})
+				view, body := renderShell(m, sz.w, sz.h)
 				label := string(id) + " " + th.Mode.String() + "/" + th.Profile.String() + " " + itoa(sz.w) + "x" + itoa(sz.h)
-				assertBalancedPanels(t, label, view, sz.w, sz.h)
+				assertBalancedPanels(t, label, view, body.W, body.H)
 			}
 		}
 	}
@@ -102,8 +102,8 @@ func TestOverviewPanelsClosedAfterUpdates(t *testing.T) {
 	snap.Activity = grown
 	m.SetSnapshot(snap)
 	for _, sz := range []struct{ w, h int }{{100, 30}, {120, 40}, {150, 70}, {72, 24}, {60, 18}} {
-		m.Resize(layout.Rect{W: sz.w, H: sz.h})
-		assertBalancedPanels(t, "after-updates "+itoa(sz.w)+"x"+itoa(sz.h), m.View(layout.Rect{W: sz.w, H: sz.h}), sz.w, sz.h)
+		out, body := renderShell(m, sz.w, sz.h)
+		assertBalancedPanels(t, "after-updates "+itoa(sz.w)+"x"+itoa(sz.h), out, body.W, body.H)
 	}
 	// A page tick must not corrupt layout.
 	next, _ := m.Update(pages.Tick{})
@@ -129,7 +129,7 @@ func TestActivityPanelHeightIsStable(t *testing.T) {
 		snap := m.snap
 		snap.Activity = acts
 		m.SetSnapshot(snap)
-		plain := ansi.Strip(m.View(layout.Rect{W: sz.w, H: sz.h}))
+		plain, _ := renderShell(m, sz.w, sz.h)
 		if strings.Count(plain, "╭") != strings.Count(plain, "╰") {
 			t.Fatalf("%dx%d: unbalanced panel borders", sz.w, sz.h)
 		}

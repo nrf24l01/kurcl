@@ -6,17 +6,22 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/pages"
 )
 
-// snapshotMsg carries the authoritative snapshot response. gen rejects a
-// response superseded by a newer request.
+// snapshotMsg carries the authoritative snapshot response. req identifies the
+// exact request and epoch identifies the connection generation, so a late or
+// duplicate response can be ignored without ever wedging the pending slot.
 type snapshotMsg struct {
-	gen  uint64
-	resp *kurclv1.GetSnapshotResponse
-	err  error
+	req   uint64
+	epoch uint64
+	resp  *kurclv1.GetSnapshotResponse
+	err   error
 }
 
-// detailMsg carries a GetNode response for one node.
+// detailMsg carries a GetNode response for one node at a snapshot revision and
+// connection epoch, so late/duplicate/older responses can be discarded.
 type detailMsg struct {
 	id     string
+	rev    uint64
+	epoch  uint64
 	detail *kurclv1.NodeDetail
 	err    error
 }
