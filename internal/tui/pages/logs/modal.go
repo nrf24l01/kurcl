@@ -274,6 +274,9 @@ func (m *entryModal) content(width int) string {
 	if m.e.localTruncated {
 		add("Original bytes", fmt.Sprintf("%d", e.originalBytes))
 	}
+	if len(e.fields) > 0 {
+		add("Fields", fmt.Sprintf("%d", len(e.fields)))
+	}
 	if len(lines) > 0 {
 		lines = append(lines, "")
 	}
@@ -284,6 +287,14 @@ func (m *entryModal) content(width int) string {
 	lines = append(lines, components.DetailField(m.theme, components.DetailFieldSpec{
 		Label: "Message", Value: msg, Width: width, LabelWidth: labelW, Wrap: true,
 	}))
+	if len(e.fields) > 0 {
+		lines = append(lines, "")
+		for _, f := range e.fields {
+			lines = append(lines, components.DetailField(m.theme, components.DetailFieldSpec{
+				Label: f.key, Value: f.value, Width: width, LabelWidth: labelW, Wrap: true,
+			}))
+		}
+	}
 	return strings.Join(lines, "\n")
 }
 

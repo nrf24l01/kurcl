@@ -417,6 +417,9 @@ func TestThemeAndSizeBounds(t *testing.T) {
 			body := resize(m, size[0], size[1])
 			out := m.View(body)
 			assertBounds(t, out, body)
+			if again := m.View(body); again != out {
+				t.Fatalf("View is not pure at %dx%d profile %d", size[0], size[1], th.Profile)
+			}
 			if th.Profile == theme.ProfileNone && strings.Contains(out, "\x1b[") {
 				t.Fatalf("no-color output contains ANSI: %q", out)
 			}
@@ -552,5 +555,350 @@ func TestEnterWithoutEntriesExplains(t *testing.T) {
 	}
 	if notify.Status != theme.StatusMuted {
 		t.Fatalf("notify = %#v", notify)
+	}
+}
+
+func emptyLogSnapshot() viewmodel.Snapshot {
+	s := logSnapshot(testNow)
+	s.Logs.Entries = nil
+	s.Logs.LastAt = nil
+	s.Logs.History = viewmodel.LogHistoryView{}
+	s.Status.LogHistory = viewmodel.LogHistoryView{}
+	return s
+}
+
+func TestRingShrinkAndClearNeverPanics(t *testing.T) {
+	var entries []viewmodel.LogEntryView
+	for i := 1; i <= 60; i++ {
+		entries = append(entries, viewmodel.LogEntryView{
+			At: testNow.Add(time.Duration(i) * time.Second), Level: viewmodel.LogLevelInfo,
+			Source: "daemon", Message: "entry", Sequence: uint64(i),
+		})
+	}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 100, 30)
+
+	// Shrink to a few entries.
+	m.SetSnapshot(logSnapshot(testNow, entries[:5]...))
+	if len(m.entries) != 5 {
+		t.Fatalf("entries = %d, want 5", len(m.entries))
+	}
+	resize(m, 100, 30)
+
+	// Clear entirely, as root does on a snapshot-generation change.
+	m.SetSnapshot(emptyLogSnapshot())
+	if len(m.entries) != 0 || len(m.filtered) != 0 {
+		t.Fatalf("cache not cleared: entries=%d filtered=%d", len(m.entries), len(m.filtered))
+	}
+	out := m.View(m.rect)
+	assertBounds(t, out, m.rect)
+
+	// Daemon restart: new generation, different sequence space.
+	var restarted []viewmodel.LogEntryView
+	for i := 900; i <= 905; i++ {
+		restarted = append(restarted, viewmodel.LogEntryView{
+			At: testNow.Add(time.Duration(i) * time.Second), Level: viewmodel.LogLevelInfo,
+			Source: "daemon", Message: "restart", Sequence: uint64(i),
+		})
+	}
+	m.SetSnapshot(logSnapshot(testNow, restarted...))
+	out = m.View(m.rect)
+	assertBounds(t, out, m.rect)
+	if !strings.Contains(out, "restart") {
+		t.Fatalf("restarted entries missing:\n%s", out)
+	}
+}
+
+func TestRingShrinkWhilePausedPreservesNearestAnchor(t *testing.T) {
+	var entries []viewmodel.LogEntryView
+	for i := 1; i <= 80; i++ {
+		entries = append(entries, viewmodel.LogEntryView{
+			At: testNow.Add(time.Duration(i) * time.Second), Level: viewmodel.LogLevelInfo,
+			Source: "daemon", Message: "entry", Sequence: uint64(i),
+		})
+	}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 100, 30)
+	next, _ := m.Update(key(tea.KeyPgUp))
+	m = next.(*Model)
+	if !m.paused {
+		t.Fatal("expected paused")
+	}
+	// Drop the visible entry and everything after it; the page must fall back
+	// to the nearest surviving entry, not panic or jump to a fabricated row.
+	m.SetSnapshot(logSnapshot(testNow, entries[:3]...))
+	out := m.View(m.rect)
+	assertBounds(t, out, m.rect)
+	if len(m.filtered) != 3 {
+		t.Fatalf("filtered = %d, want 3", len(m.filtered))
+	}
+}
+
+func TestBannerUpdatesAfterResize(t *testing.T) {
+	snap := logSnapshot(testNow, sampleEntries()...)
+	m := newTest(t, snap)
+	resize(m, 100, 30)
+	if strings.Contains(m.View(m.rect), "RPC reconnecting") {
+		t.Fatal("unexpected banner before stale transition")
+	}
+
+	stale := logSnapshot(testNow, sampleEntries()...)
+	stale.Stale = true
+	stale.RPCOffline = true
+	m.SetSnapshot(stale)
+	out := m.View(m.rect)
+	if !strings.Contains(out, "RPC reconnecting") {
+		t.Fatalf("banner missing after resize:\n%s", out)
+	}
+	assertBounds(t, out, m.rect)
+
+	// Stream availability transition with no entry change must also show.
+	errSnap := logSnapshot(testNow, sampleEntries()...)
+	errSnap.Logs.Stream = viewmodel.CapabilityStatusView{
+		Support: viewmodel.SupportSupported, Availability: viewmodel.AvailabilityError,
+		Reason: viewmodel.Reason{Code: viewmodel.ReasonLogsUnavailable, Message: "stream failed"},
+	}
+	m.SetSnapshot(errSnap)
+	if !m.bannerVisible() || m.bannerRect.Empty() {
+		t.Fatalf("availability transition did not relayout banner: visible=%v rect=%+v", m.bannerVisible(), m.bannerRect)
+	}
+	if line, _ := m.bannerLine(); !strings.Contains(line, "ERROR") || !strings.Contains(line, "LOGS_UNAVAILABLE") {
+		t.Fatalf("availability transition missing: %q", line)
+	}
+
+	// Banner disappears and the body grows back without a blank row.
+	m.SetSnapshot(logSnapshot(testNow, sampleEntries()...))
+	if m.bannerVisible() || !m.bannerRect.Empty() {
+		t.Fatalf("banner did not clear: visible=%v rect=%+v", m.bannerVisible(), m.bannerRect)
+	}
+	out = m.View(m.rect)
+	if strings.Contains(out, "RPC reconnecting") {
+		t.Fatalf("stale banner text remained:\n%s", out)
+	}
+	assertBounds(t, out, m.rect)
+}
+
+func TestSourceSanitizedAndRedactedEverywhere(t *testing.T) {
+	evil := "evil\x1b]0;pwned\x07 token=supersecret"
+	entries := []viewmodel.LogEntryView{{
+		At: testNow, Level: viewmodel.LogLevelInfo, Source: evil,
+		Message: "hello", Sequence: 1,
+	}}
+	snap := logSnapshot(testNow, entries...)
+	snap.Logs.Sources = append(snap.Logs.Sources, viewmodel.LogSourceView{
+		Source: evil,
+		Status: viewmodel.CapabilityStatusView{Support: viewmodel.SupportSupported, Availability: viewmodel.AvailabilityReady},
+	})
+	m := newTest(t, snap)
+	resize(m, 120, 40)
+	assertClean := func(label, text string) {
+		t.Helper()
+		// Styled output legitimately contains the UI's own ANSI escapes; only
+		// untrusted payload bytes must be gone.
+		for _, bad := range []string{"pwned", "supersecret", "]0;"} {
+			if strings.Contains(text, bad) {
+				t.Fatalf("%s leaked %q:\n%s", label, bad, text)
+			}
+		}
+	}
+	assertClean("view", m.View(m.rect))
+	for _, opt := range m.sourceOptions() {
+		assertClean("source option", opt.Label+" "+opt.Detail+" "+opt.Value)
+	}
+	e, ok := m.selectedEntry()
+	if !ok {
+		t.Fatal("no selected entry")
+	}
+	if strings.ContainsAny(e.source, "\x1b\x07") {
+		t.Fatalf("stored source kept control bytes: %q", e.source)
+	}
+	assertClean("entry source", e.source)
+	modal := newEntryModal(theme.DarkTheme(), keymap.Default(), e)
+	modal.Resize(80, 20)
+	assertClean("entry modal", modal.View(80, 20))
+}
+
+func TestRedactsJSONAndURLUserinfo(t *testing.T) {
+	entries := []viewmodel.LogEntryView{
+		{At: testNow, Level: viewmodel.LogLevelInfo, Source: "daemon",
+			Message: `{"access_token":"supersecret","password":"hunter2"}`, Sequence: 1},
+		{At: testNow, Level: viewmodel.LogLevelInfo, Source: "daemon",
+			Message: `fetch failed https://alice:hunter2@example.test/private?token=abc`, Sequence: 2},
+	}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 120, 40)
+	out := m.View(m.rect)
+	for _, bad := range []string{"supersecret", "hunter2", "token=abc"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("credential %q leaked:\n%s", bad, out)
+		}
+	}
+	for _, e := range m.entries {
+		if strings.Contains(e.message, "supersecret") || strings.Contains(e.message, "hunter2") {
+			t.Fatalf("credential survived ingest: %q", e.message)
+		}
+	}
+}
+
+func TestHeightOnlyResizeFollowAndPausedAnchor(t *testing.T) {
+	var entries []viewmodel.LogEntryView
+	for i := 1; i <= 200; i++ {
+		entries = append(entries, viewmodel.LogEntryView{
+			At: testNow.Add(time.Duration(i) * time.Second), Level: viewmodel.LogLevelInfo,
+			Source: "daemon", Message: "entry", Sequence: uint64(i),
+		})
+	}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 100, 50)
+	if !m.viewport.AtBottom() {
+		t.Fatal("follow not at bottom before shrink")
+	}
+	// Follow mode, height-only shrink must stay at the bottom.
+	resize(m, 100, 30)
+	if !m.viewport.AtBottom() {
+		t.Fatalf("follow lost after height shrink: y=%d max? header=%q", m.viewport.YOffset(), m.headerLine())
+	}
+	if !strings.Contains(m.headerLine(), "FOLLOW") {
+		t.Fatal("follow header lost")
+	}
+
+	// Paused mode, height-only grow must preserve the visible anchor.
+	next, _ := m.Update(key(tea.KeyPgUp))
+	m = next.(*Model)
+	if !m.paused {
+		t.Fatal("expected paused")
+	}
+	seq := m.topSeq()
+	resize(m, 100, 50)
+	if got := m.topSeq(); got != seq {
+		t.Fatalf("paused anchor moved on grow: %d -> %d", seq, got)
+	}
+	resize(m, 100, 24)
+	if got := m.topSeq(); got != seq {
+		t.Fatalf("paused anchor moved on shrink: %d -> %d", seq, got)
+	}
+}
+
+func TestStructuredFieldsSearchAndDetail(t *testing.T) {
+	entries := []viewmodel.LogEntryView{{
+		At: testNow, Level: viewmodel.LogLevelInfo, Source: "daemon", Message: "request handled",
+		Sequence: 1,
+		Fields: []viewmodel.LogFieldView{
+			{Key: "request_id", Value: "abc123"},
+			{Key: "authorization", Value: "Bearer topsecret"},
+			{Key: "note", Value: "safe\x1b]0;pwned\x07"},
+		},
+	}}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 120, 40)
+	next, _ := m.Update(key('/'))
+	m = next.(*Model)
+	for _, k := range runeKey("request_id") {
+		next, _ = m.Update(k)
+		m = next.(*Model)
+	}
+	next, _ = m.Update(key(tea.KeyEnter))
+	m = next.(*Model)
+	if len(m.filtered) != 1 {
+		t.Fatalf("field search did not match: %#v", m.filtered)
+	}
+	e, ok := m.selectedEntry()
+	if !ok || len(e.fields) != 3 {
+		t.Fatalf("fields missing: %#v", e.fields)
+	}
+	modal := newEntryModal(theme.DarkTheme(), keymap.Default(), e)
+	modal.Resize(90, 24)
+	out := modal.View(90, 24)
+	if !strings.Contains(out, "request_id") || !strings.Contains(out, "abc123") {
+		t.Fatalf("field missing from detail:\n%s", out)
+	}
+	for _, bad := range []string{"topsecret", "pwned", "]0;"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("field leaked %q:\n%s", bad, out)
+		}
+	}
+	for _, f := range e.fields {
+		if strings.ContainsAny(f.value, "\x1b\x07") {
+			t.Fatalf("stored field kept control bytes: %q", f.value)
+		}
+	}
+}
+
+func TestLiveLogsFromNowWhenOfflineNoHistory(t *testing.T) {
+	snap := emptyLogSnapshot()
+	snap.RPCOffline = true
+	snap.Stale = true
+	snap.Logs.Stale = true
+	m := newTest(t, snap)
+	resize(m, 100, 30)
+	out := m.View(m.rect)
+	if !strings.Contains(out, "Live logs from now") {
+		t.Fatalf("Live logs from now missing:\n%s", out)
+	}
+	if strings.Contains(out, "0 retained") {
+		t.Fatalf("fabricated retained history:\n%s", out)
+	}
+}
+
+func TestLastReceivedUsesRealDataAndClears(t *testing.T) {
+	m := newTest(t, logSnapshot(testNow, sampleEntries()...))
+	if m.lastReceived == nil || !m.lastReceived.Equal(testNow) {
+		t.Fatalf("lastReceived = %v, want snapshot data time", m.lastReceived)
+	}
+	// Metadata-only update with no new entries keeps the real data time.
+	m.SetSnapshot(logSnapshot(testNow, sampleEntries()...))
+	if m.lastReceived == nil || !m.lastReceived.Equal(testNow) {
+		t.Fatalf("metadata update changed lastReceived: %v", m.lastReceived)
+	}
+	// Empty snapshot clears instead of retaining stale metadata or using now.
+	m.SetSnapshot(emptyLogSnapshot())
+	if m.lastReceived != nil {
+		t.Fatalf("stale lastReceived retained: %v", m.lastReceived)
+	}
+}
+
+func TestNormalEscHasDefinedEffect(t *testing.T) {
+	m := newTest(t, logSnapshot(testNow, sampleEntries()...))
+	resize(m, 100, 30)
+	next, cmd := m.Update(key(tea.KeyEscape))
+	m = next.(*Model)
+	msg, ok := cmd().(pages.Notify)
+	if !ok {
+		t.Fatal("Esc must not be silently swallowed")
+	}
+	if !strings.Contains(msg.Message, "Nothing to close") {
+		t.Fatalf("notify = %#v", msg)
+	}
+	next, _ = m.Update(setSourceMsg{source: "core"})
+	m = next.(*Model)
+	next, cmd = m.Update(key(tea.KeyEscape))
+	m = next.(*Model)
+	msg = cmd().(pages.Notify)
+	if m.filterSource != sourceAll {
+		t.Fatalf("Esc did not clear filters: %q", m.filterSource)
+	}
+	if !strings.Contains(msg.Message, "Filters cleared") {
+		t.Fatalf("notify = %#v", msg)
+	}
+}
+
+func TestFilterModalResultAppliedByPage(t *testing.T) {
+	m := newTest(t, logSnapshot(testNow, sampleEntries()...))
+	resize(m, 120, 40)
+	modal := newFilterModal(keymap.ModalTextDetail, theme.DarkTheme(), m.sourceOptions(), "all", true)
+	for _, k := range []tea.KeyPressMsg{{Code: tea.KeyDown}} {
+		next, _ := modal.Update(k)
+		modal = next.(*filterModal)
+	}
+	next, _ := modal.Update(key(tea.KeyEnter))
+	modal = next.(*filterModal)
+	if !modal.Closed() || modal.Result() == nil {
+		t.Fatal("modal did not produce a result")
+	}
+	// Simulate root forwarding the modal result to the originating page.
+	page, _ := m.Update(modal.Result())
+	m = page.(*Model)
+	if m.filterSource == sourceAll {
+		t.Fatal("page did not apply its own modal result")
 	}
 }

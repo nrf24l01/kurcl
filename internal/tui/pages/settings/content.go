@@ -47,10 +47,7 @@ func (b *detailBuilder) field(label, value string, status theme.Status) {
 	if strings.TrimSpace(value) == "" {
 		value = "—"
 	}
-	labelW := 18
-	if b.width < 56 {
-		labelW = 12
-	}
+	labelW := min(26, max(12, b.width/3))
 	block := components.DetailField(b.m.theme, components.DetailFieldSpec{
 		Label:      label,
 		Value:      value,
@@ -72,6 +69,27 @@ func (b *detailBuilder) fieldFrom(label string, cats []string, aliases ...string
 		status = theme.StatusMuted
 	}
 	b.field(label, v, status)
+}
+
+// applyState renders config apply state without ever claiming APPLIED when the
+// daemon reports restart_required. Both General and Diagnostics use it.
+func (b *detailBuilder) applyState(cfg viewmodel.ConfigView) {
+	state := string(cfg.Status)
+	status := applyStatus(cfg.Status)
+	if len(cfg.RestartRequired) > 0 {
+		if cfg.Status == viewmodel.ConfigApplyApplied {
+			state = "NOT APPLIED — restart required"
+		} else {
+			state += " — restart required"
+		}
+		status = theme.StatusWarning
+	}
+	b.field("Apply state", state, status)
+	restart := "None"
+	if len(cfg.RestartRequired) > 0 {
+		restart = strings.Join(cfg.RestartRequired, ", ")
+	}
+	b.field("Restart required", restart, restartStatus(cfg))
 }
 
 // fieldText returns a configured value and marks it as consumed so a later
@@ -237,22 +255,20 @@ func (m *Model) buildGeneral(b *detailBuilder) {
 	} else {
 		b.field("Revision", fmt.Sprintf("%d", cfg.Revision), theme.StatusNeutral)
 		b.field("Read-only", yesNo(cfg.ReadOnly), theme.StatusMuted)
-		b.field("Apply state", string(cfg.Status), applyStatus(cfg.Status))
-		restart := "None"
-		restartStatus := theme.StatusSuccess
-		if len(cfg.RestartRequired) > 0 {
-			restart = strings.Join(cfg.RestartRequired, ", ")
-			restartStatus = theme.StatusWarning
-			// A restart-required list always wins over a stale APPLIED value.
-			if cfg.Status == viewmodel.ConfigApplyApplied {
-				b.field("Applied", "No — restart required", theme.StatusWarning)
-			}
-		}
-		b.field("Restart required", restart, restartStatus)
+		b.applyState(cfg)
 		if len(cfg.Warnings) > 0 {
 			b.field("Warnings", strings.Join(cfg.Warnings, "\n"), theme.StatusWarning)
 		}
 	}
+	if f, ok := m.findField([]string{"general", "daemon"}, "auto_connect", "autoconnect", "auto connect"); ok {
+		b.used[normalize(f.Key)] = true
+		v, st := fieldValue(f, true)
+		b.field("Auto connect (configured)", v, st)
+	} else {
+		b.field("Auto connect (configured)", "Not reported by daemon", theme.StatusMuted)
+	}
+	b.remainingCategory("general", "Other general fields")
+	b.remainingCategory("daemon", "Other daemon fields")
 	if m.lastReload != "" {
 		status := theme.StatusInfo
 		if m.lastReloadErr != "" {
@@ -557,6 +573,7 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	b.field("Tested", fmt.Sprintf("%d", m.snap.pool.Tested), theme.StatusNeutral)
 	b.field("Healthy / degraded / failed",
 		fmt.Sprintf("%d / %d / %d", m.snap.pool.Healthy, m.snap.pool.Degraded, m.snap.pool.Failed), theme.StatusNeutral)
+	b.field("Rejected / incompatible", fmt.Sprintf("%d", m.snap.pool.Incompatible), rejectedStatus(m.snap.pool.Incompatible))
 
 	caps := m.capabilityRows()
 	b.section("Capabilities")
@@ -598,12 +615,7 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 
 	b.section("Last reload")
 	if m.snap.config.Loaded {
-		b.field("Apply state", string(m.snap.config.Status), applyStatus(m.snap.config.Status))
-		restart := "None"
-		if len(m.snap.config.RestartRequired) > 0 {
-			restart = strings.Join(m.snap.config.RestartRequired, ", ")
-		}
-		b.field("Restart required", restart, restartStatus(m.snap.config))
+		b.applyState(m.snap.config)
 	} else {
 		b.field("Config", "Not loaded", theme.StatusMuted)
 	}
@@ -841,11 +853,22 @@ func loopbackAddress(addr string) bool {
 		host = h
 	}
 	host = strings.Trim(host, "[]")
-	if host == "" || strings.EqualFold(host, "localhost") {
+	if host == "" {
+		// ":1080" / "" binds every interface, so it is not loopback.
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		return ip.IsLoopback()
 	}
 	return false
+}
+
+func rejectedStatus(n uint32) theme.Status {
+	if n > 0 {
+		return theme.StatusWarning
+	}
+	return theme.StatusSuccess
 }

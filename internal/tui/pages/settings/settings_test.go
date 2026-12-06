@@ -233,7 +233,7 @@ func TestF07VersionDetectionBlocked(t *testing.T) {
 	if !strings.Contains(out, "VERSION_DETECTION_FAILED") {
 		t.Fatalf("version reason code missing:\n%s", out)
 	}
-	row := lineWith(out, "Runtime selection")
+	row := lineWith(m.detailContent, "Runtime selection")
 	if strings.Contains(row, "UNSUPPORTED") {
 		t.Fatalf("version-blocked feature mislabeled unsupported: %q", row)
 	}
@@ -256,11 +256,11 @@ func TestF13TrafficUnsupportedDistinctUnknown(t *testing.T) {
 	rect := resizeSettings(m, 120, 40)
 	m.OpenCategory(CategoryDiagnostics)
 	out := m.View(rect)
-	traffic := lineWith(out, "Traffic stream")
+	traffic := lineWith(m.detailContent, "Traffic stream")
 	if !strings.Contains(traffic, "UNSUPPORTED") || !strings.Contains(traffic, "READY") {
 		t.Fatalf("traffic unsupported row = %q", traffic)
 	}
-	future := lineWith(out, "Future feature")
+	future := lineWith(m.detailContent, "Future feature")
 	if !strings.Contains(future, "UNKNOWN") {
 		t.Fatalf("unknown row = %q", future)
 	}
@@ -408,8 +408,11 @@ func TestRestartRequiredNeverClaimsApplied(t *testing.T) {
 	if !strings.Contains(out, "restart required") && !strings.Contains(out, "Restart required") {
 		t.Fatalf("restart requirement missing:\n%s", out)
 	}
-	if !strings.Contains(out, "No — restart required") {
+	if !strings.Contains(out, "NOT APPLIED — restart required") {
 		t.Fatalf("UI claimed runtime applied:\n%s", out)
+	}
+	if strings.Contains(out, "Apply state") && strings.Contains(strings.SplitN(out, "Apply state", 2)[1], "APPLIED") && !strings.Contains(out, "NOT APPLIED") {
+		t.Fatalf("APPLIED prefix leaked with restart required:\n%s", out)
 	}
 }
 
@@ -583,5 +586,124 @@ func TestTinyAllCategoriesNoTrap(t *testing.T) {
 		if out == "" {
 			t.Fatalf("empty tiny view for %s", category.name)
 		}
+	}
+}
+
+func TestGeneralAutoConnectConfiguredVsDesired(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Config.Categories = append(snap.Config.Categories, cat("general", "General",
+		field("auto_connect", "Auto connect", "true"),
+		field("language", "Language", "en"),
+	))
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryGeneral)
+	_ = m.View(rect)
+	if !strings.Contains(m.detailContent, "Auto connect (configured)") || !strings.Contains(m.detailContent, "true") {
+		t.Fatalf("configured auto-connect missing:\n%s", m.detailContent)
+	}
+	if !strings.Contains(m.detailContent, "Desired connectivity") || !strings.Contains(m.detailContent, "AUTO") {
+		t.Fatalf("desired connectivity missing:\n%s", m.detailContent)
+	}
+	if !strings.Contains(m.detailContent, "Language") {
+		t.Fatalf("remaining general field missing:\n%s", m.detailContent)
+	}
+}
+
+func TestDiagnosticsRejectedCountAndAppliedTruth(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Pool.Incompatible = 4
+	snap.Config.Status = viewmodel.ConfigApplyApplied
+	snap.Config.RestartRequired = []string{"core.binary"}
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryDiagnostics)
+	_ = m.View(rect)
+	if !strings.Contains(m.detailContent, "Rejected / incompatible") || !strings.Contains(m.detailContent, "4") {
+		t.Fatalf("rejected count missing:\n%s", m.detailContent)
+	}
+	if !strings.Contains(m.detailContent, "NOT APPLIED — restart required") {
+		t.Fatalf("diagnostics claimed applied:\n%s", m.detailContent)
+	}
+	if strings.Contains(m.detailContent, "Apply state        APPLIED") {
+		t.Fatalf("APPLIED prefix leaked in diagnostics:\n%s", m.detailContent)
+	}
+}
+
+func TestRawFooterOfflineDoesNotAdvertiseActions(t *testing.T) {
+	snap := baseSnapshot()
+	snap.RPCOffline = true
+	snap.Stale = true
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryRaw)
+	out := m.View(rect)
+	if !strings.Contains(out, "RPC offline") {
+		t.Fatalf("offline footer missing:\n%s", out)
+	}
+	if strings.Contains(out, "L reload") || strings.Contains(out, "C restart") {
+		t.Fatalf("offline footer advertises disabled actions:\n%s", out)
+	}
+	assertBounds(t, out, rect)
+}
+
+func TestWildcardBindWarnsNonLoopback(t *testing.T) {
+	for _, addr := range []string{":1080", "0.0.0.0:1080", "[::]:1080"} {
+		snap := baseSnapshot()
+		snap.Status.SOCKS5 = viewmodel.SOCKS5View{ConfiguredAddress: addr, State: viewmodel.ListenerConfigured}
+		m := newSettings(t, snap)
+		rect := resizeSettings(m, 120, 40)
+		m.OpenCategory(CategorySOCKS5)
+		_ = m.View(rect)
+		if !strings.Contains(m.detailContent, "not loopback") {
+			t.Fatalf("wildcard bind %q not warned:\n%s", addr, m.detailContent)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:1080", "localhost:1080", "[::1]:1080"} {
+		snap := baseSnapshot()
+		snap.Status.SOCKS5 = viewmodel.SOCKS5View{ConfiguredAddress: addr, State: viewmodel.ListenerConfigured}
+		m := newSettings(t, snap)
+		rect := resizeSettings(m, 120, 40)
+		m.OpenCategory(CategorySOCKS5)
+		_ = m.View(rect)
+		if strings.Contains(m.detailContent, "not loopback") {
+			t.Fatalf("loopback bind %q wrongly warned:\n%s", addr, m.detailContent)
+		}
+	}
+}
+
+func TestConfirmReturnFocusMatchesOrigin(t *testing.T) {
+	m := newSettings(t, baseSnapshot())
+	resizeSettings(m, 120, 40)
+	for _, focus := range []keymap.Focus{keymap.FocusPrimary, keymap.FocusDetail, keymap.FocusActions} {
+		m.SetFocus(focus)
+		next, cmd := m.Update(keyMsg('L'))
+		m = next.(*Model)
+		open := cmdMsg(t, cmd).(pages.OpenModal)
+		modal := open.Modal.(*confirmModal)
+		if got := modal.ReturnFocus(); got != focus {
+			t.Fatalf("ReturnFocus = %v, want %v", got, focus)
+		}
+	}
+}
+
+func TestConfirmShiftTabMovesFocusBackwards(t *testing.T) {
+	m := newSettings(t, baseSnapshot())
+	resizeSettings(m, 120, 40)
+	next, cmd := m.Update(keyMsg('C'))
+	m = next.(*Model)
+	modal := cmdMsg(t, cmd).(pages.OpenModal).Modal.(*confirmModal)
+	if modal.focus != focusCancel {
+		t.Fatal("default focus must be Cancel")
+	}
+	nextModal, _ := modal.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	modal = nextModal.(*confirmModal)
+	if modal.focus != focusConfirm {
+		t.Fatal("Tab did not move to Confirm")
+	}
+	nextModal, _ = modal.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	modal = nextModal.(*confirmModal)
+	if modal.focus != focusCancel {
+		t.Fatal("Shift+Tab did not move back to Cancel")
 	}
 }

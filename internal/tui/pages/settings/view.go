@@ -109,10 +109,13 @@ func (m *Model) detailPanel() string {
 		return ""
 	}
 	footer := "Read-only · L reload · C restart"
+	raw := m.selectedCategory().name == CategoryRaw
 	if m.snap.rpcOffline {
 		footer = "RPC offline — reload/restart disabled"
-	}
-	if m.selectedCategory().name == CategoryRaw {
+		if raw {
+			footer = "Read-only viewport · RPC offline — reload/restart disabled"
+		}
+	} else if raw {
 		footer = "Read-only viewport · L reload · C restart"
 	}
 	return components.BoundedPanel(m.theme, components.PanelSpec{

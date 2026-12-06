@@ -92,12 +92,12 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 		if m.snap.rpcOffline {
 			return m, notifyCmd("Daemon unreachable", "Config reload needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
 		}
-		return m, openModalCmd(newConfirmReload(m.theme, m.configPath()))
+		return m, openModalCmd(newConfirmReload(m.theme, m.configPath(), m.originFocus()))
 	case keymap.ActionRestartCore:
 		if m.snap.rpcOffline {
 			return m, notifyCmd("Daemon unreachable", "Core restart needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
 		}
-		return m, openModalCmd(newConfirmRestart(m.theme))
+		return m, openModalCmd(newConfirmRestart(m.theme, m.originFocus()))
 	case keymap.ActionEdit:
 		return m, notifyCmd("Configuration is read-only", m.readOnlyReason(), theme.StatusWarning)
 	case keymap.ActionNavUp:
@@ -154,6 +154,16 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+// originFocus is the focus context that opened a confirm, restored on close.
+func (m *Model) originFocus() keymap.Focus {
+	switch m.focus {
+	case keymap.FocusPrimary, keymap.FocusDetail, keymap.FocusActions:
+		return m.focus
+	default:
+		return keymap.FocusDetail
+	}
 }
 
 func (m *Model) afterListMove() {

@@ -12,23 +12,23 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
 
-// Resize is the only place the page's widgets receive dimensions.
+// Resize is the only place the page's widgets receive dimensions. It always
+// captures the visible-entry anchor before geometry changes, so height-only
+// resizes keep a paused anchor and follow mode returns to the bottom.
 func (m *Model) Resize(rect layout.Rect) {
 	oldW := m.rect.W
-	var a anchor
-	if oldW != rect.W {
-		// The viewport height/width changes before SetContent, so capture the
-		// visible entry anchor against the old geometry first.
-		a = m.captureAnchor()
-	}
+	anchor := m.captureAnchor()
 	m.rect = rect
 	m.layout()
 	if oldW != rect.W {
-		// Wrapping changed; preserve the visible anchor and rebuild the line cache.
+		// Wrapping changed; rebuild the line cache and restore the anchor.
 		m.rebuilds++
-		m.rebuildFromAnchor(a)
+		m.rebuildFromAnchor(anchor)
+		return
 	}
-	m.syncSelection()
+	// Same width: the cached lines are still valid. Only follow/anchor state
+	// needs to react to the new viewport height.
+	m.applyScroll(anchor)
 }
 
 // layout reserves the header, banner/search lines and the viewport. It never
@@ -146,7 +146,7 @@ func (m *Model) headerLine() string {
 	if src == "" {
 		src = sourceAll
 	}
-	srcLabel := strings.ToUpper(src[:1]) + src[1:]
+	srcLabel := titleSource(src)
 	lev := levelLabel(m.filterLevel) + "+"
 	follow := "FOLLOW"
 	if m.paused {
@@ -180,8 +180,9 @@ func (m *Model) emptyView(width, height int) string {
 	if width <= 0 || height <= 0 {
 		return ""
 	}
+	noHistory := len(m.entries) == 0 && m.history.Capacity == 0 && m.history.LastSequence == 0
 	title := "Waiting for daemon log entries"
-	message := "Live logs from now. Daemon logs are independent of the proxy core."
+	message := "Daemon logs are independent of the proxy core."
 	status := theme.StatusMuted
 	hint := "journal fallback: journalctl --user -u kurcld.service -f"
 
@@ -217,7 +218,7 @@ func (m *Model) emptyView(width, height int) string {
 		title = "Log stream availability unknown"
 		message = "The adapter did not report operational state. " + reasonText(m.stream.Reason)
 		status = theme.StatusMuted
-	case len(m.entries) == 0 && m.history.Capacity == 0 && m.history.LastSequence == 0:
+	case noHistory:
 		title = "Live logs from now"
 		message = "No retained history was available from the daemon. New entries appear as they arrive."
 		status = theme.StatusInfo
@@ -226,6 +227,9 @@ func (m *Model) emptyView(width, height int) string {
 		message = fmt.Sprintf("%d retained · source %s · level %s+", len(m.entries), m.filterSource, levelLabel(m.filterLevel))
 		status = theme.StatusMuted
 		hint = "Press / to search, f for source, l for level."
+	}
+	if noHistory && !strings.Contains(strings.ToLower(message), "live logs from now") {
+		message += " Live logs from now."
 	}
 	if height >= 4 && hint != "" {
 		message += "\n\n" + hint
@@ -280,7 +284,7 @@ func (m *Model) sourceReason() string {
 
 func reasonText(r viewmodel.Reason) string {
 	code := strings.TrimSpace(string(r.Code))
-	msg := components.SanitizeLine(r.Message)
+	msg := cleanLine(r.Message)
 	switch {
 	case code != "" && code != "NONE" && msg != "":
 		return code + ": " + msg

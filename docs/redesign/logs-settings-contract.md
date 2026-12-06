@@ -303,6 +303,61 @@ this while `WriteSupported()==false`.
    `ConfigView` write path without `pages` action + `MutationResult` and a
    revision contract.
 
+### 5.1 Root routing requirements (I1/I2)
+
+Two integration paths are root-owned and must be wired exactly as follows; the
+pages already accept the messages and are tested for them.
+
+**I1 — filter chooser result.** The Logs source/level modals are page-private
+and return page-private messages:
+
+```go
+package logs // unexported; root must not reference these types
+
+type setSourceMsg struct{ source string }
+type setLevelMsg  struct{ level viewmodel.LogLevel }
+```
+
+`filterModal.Result()` returns one of those values (or nil). Root currently
+drops an unhandled modal result. Required root behavior in `closeTopModal`:
+
+```go
+if res := top.Result(); res != nil {
+    if handled, cmd := m.handleActionMsg(res); handled {
+        return cmd
+    }
+    // Not a root action: hand it back to the page that opened the modal.
+    if p := m.activePage(); p != nil {
+        next, cmd := p.Update(res)
+        m.pages[m.page] = next
+        return cmd
+    }
+}
+```
+
+No `pages.PageMessage` marker type is required for this: the originating page
+already type-switches on its own private result in `logs.Model.Update`. Do not
+export the result types or add them to `pages/actions.go`; blind forwarding to
+the origin page is the contract. A modal that opens from a page other than the
+active one is out of scope (modals block page switching).
+
+**I2 — reload result.** After `pages.ReloadConfig` completes, root should send
+the originating Settings page a correlated mutation result:
+
+```go
+pages.MutationResult{
+    Kind:    "config.reload",       // settings.Update matches config/config.reload/config.apply
+    Message: "Configuration reloaded; restart required: core.binary", // sanitized display text
+    Err:     err,                   // nil on success
+}
+```
+
+The page then updates `Last reload` / `Last reload error` and rebuilds the
+detail viewport. Independently of that message, General and Diagnostics derive
+apply truth from the typed `ConfigView` (`Apply state`, `Restart required`), so
+the view is never blank while root wiring is pending. Root must not invent an
+`APPLIED` result; it forwards the daemon's `ConfigApplyState`/`restart_required`.
+
 ## 6. Tests and limits
 
 Run:

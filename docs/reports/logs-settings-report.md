@@ -99,8 +99,8 @@ docs/reports/logs-settings-report.md
 
 ```text
 $ go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1 -v
-logs:      15 tests PASS
-settings: 17 tests PASS
+logs:      26 tests PASS
+settings: 23 tests PASS
 
 $ go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
 ok  .../internal/tui/pages/logs      3.755s
@@ -115,7 +115,10 @@ sizes (60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12, 95→96, 119�
 all eight theme variants, pure repeated `View`, follow/pause/anchor, bounded
 cache with 2,500 entries and oversized malicious CSI/OSC/credential text,
 typed-config precedence over YAML, read-only/revision guards, and no mutation
-before RPC.
+before RPC. The review remediation below adds ring shrink/clear, banner
+relayout after resize, source/JSON/URL redaction, height-only resize, structured
+fields, last-received clearing, Live-from-now, wildcard binds, ReturnFocus,
+Shift+Tab and offline Raw footer regressions.
 
 `go test ./internal/tui/pages/...` currently also reports an unrelated failure
 in `internal/tui/pages/nodes` (`TestIncompatibleNodeExplainsReason`) from a
@@ -141,3 +144,60 @@ change.
   root action and replace `WriteSupported()==false`.
 - No screenshot/golden assets are owned here; fixture/capture workers render
   these pages through the real root model.
+
+## Review remediation (review at `docs/redesign/reviews/logs-settings-review.md`)
+
+All page-owned findings from the review are fixed in this package set. Root
+integration items I1/I2 remain root-owned and are specified in
+`docs/redesign/logs-settings-contract.md` §5.1.
+
+| ID | Fix |
+|---|---|
+| P1-1 | `SetSnapshot` captures the visible-entry anchor before `absorb`; `captureAnchor` bounds-checks every cached index against current slices. Ring shrink, clear and daemon-restart generations are covered by tests and never panic. |
+| P1-2 | `SetSnapshot` recomputes header/banner/search rects via `layout()` and re-applies scroll when banner visibility changes. Stale/RPC/stream-availability transitions are visible after a prior `Resize`; a cleared banner restores body height with no blank row. |
+| P1-3 | Source text is sanitized and redacted at ingest (`normalizeSource`) and the cleaned value is used by rows, header, source options, filter labels and the entry modal. Tests cover CSI/OSC + token in a source. |
+| P1-4 | `redactSecrets` handles JSON quoted keys, quoted values, Bearer tokens, bare `key=value` and URL userinfo (`scheme://user:pass@`). Structured fields whose key is sensitive are masked wholesale. Regression tests cover JSON and URL credentials. |
+| P2-5 | `Resize` always captures the anchor before `layout`; height-only changes restore the paused anchor and `GotoBottom` in follow mode. Only width changes rebuild the line cache. Tests cover 50→30 follow and 30→50 paused. |
+| P2-6 | General renders `Auto connect (configured)` from the typed `general`/`daemon` config field alongside the runtime desired connectivity, plus remaining general fields. |
+| P2-7 | Diagnostics renders `Rejected / incompatible` from `PoolView.Incompatible`. |
+| P2-8 | General and Diagnostics share `applyState`; `APPLIED` plus `restart_required` renders `NOT APPLIED — restart required` and never prefixes APPLIED. |
+| P2-9 | Raw-config footer keeps the RPC-offline wording and never re-advertises `L`/`C` while offline; Hints and footer agree. |
+| P2-10 | `:1080`, `0.0.0.0:port` and `[::]:port` warn as non-loopback; `localhost` and loopback IPs stay safe. |
+| P2-11 | Confirm modals capture the originating `keymap.Focus` (primary/detail/actions) and return it; tests cover all three. |
+| P2-12 | Structured `LogEntryView.Fields` are sanitized/redacted, included in the search haystack and rendered in the entry modal; sensitive field keys mask their values. |
+| P3 | Shift+Tab reverses confirm focus; normal-mode Esc in Logs clears search then filters and otherwise explains, never silently swallowing; `Live logs from now` appears in offline/no-history; `lastReceived` derives from real `LastAt`/entry time and clears on an empty snapshot. |
+
+### Root integration asks (not edited by this worker)
+
+- **I1:** in `closeTopModal`, forward an unhandled `Modal.Result()` to the
+  originating page’s `Update` and store the returned page. The Logs modal
+  results are private `logs.setSourceMsg{source string}` and
+  `logs.setLevelMsg{level viewmodel.LogLevel}`; the page already handles them
+  and `TestFilterModalResultAppliedByPage` simulates the forwarding.
+- **I2:** after `pages.ReloadConfig`, send the Settings page
+  `pages.MutationResult{Kind: "config.reload", Message: ..., Err: ...}`.
+  `settings.Update` already consumes `config`, `config.reload` and
+  `config.apply` kinds.
+- No `pages.PageMessage` type or shared `pages` edit is required for either
+  path; both use existing frozen types.
+
+### Verification after remediation
+
+```text
+go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
+ok  logs      26 tests PASS
+ok  settings  23 tests PASS
+
+go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
+ok  logs      11.439s
+ok  settings  18.637s
+
+go vet ./internal/tui/pages/logs ./internal/tui/pages/settings
+exit 0
+```
+
+The previously overstated claims are corrected: the redactor now covers source,
+JSON and URL userinfo; resize behavior is tested height-only; Diagnostics shows
+the rejected count and truthful apply state; and the filter chooser result is
+explicitly documented as requiring root forwarding, with a page-level test that
+applies the modal result.

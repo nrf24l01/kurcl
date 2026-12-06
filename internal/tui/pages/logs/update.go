@@ -106,8 +106,30 @@ func (m *Model) handleAction(act keymap.Action) (pages.Page, tea.Cmd) {
 	case keymap.ActionBottom:
 		m.resumeFollow()
 		return m, nil
+	case keymap.ActionBack:
+		return m, m.clearLayer()
 	}
 	return m, nil
+}
+
+// clearLayer gives normal-mode Esc a defined, visible effect instead of
+// swallowing the key: it clears the committed search first, then the source and
+// level filters. With nothing to clear it explains that there is no layer.
+func (m *Model) clearLayer() tea.Cmd {
+	if q := strings.TrimSpace(m.searchQuery); q != "" {
+		m.searchQuery = ""
+		m.searchBefore = ""
+		m.search.SetValue("")
+		m.rebuild()
+		return notifyCmd("Search cleared", "Press / to search again.", theme.StatusMuted)
+	}
+	if m.filterSource != sourceAll || m.filterLevel != viewmodel.LogLevelInfo {
+		m.filterSource = sourceAll
+		m.filterLevel = viewmodel.LogLevelInfo
+		m.rebuild()
+		return notifyCmd("Filters cleared", "Showing all sources at INFO+.", theme.StatusMuted)
+	}
+	return notifyCmd("Nothing to close", "Logs has no detail layer open. ↑/↓ scrolls, End follows.", theme.StatusMuted)
 }
 
 func (m *Model) updateSearch(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
@@ -237,10 +259,12 @@ func (m *Model) levelOptions() []filterOption {
 }
 
 func titleSource(s string) string {
+	s = cleanLine(s)
 	if s == "" {
 		return ""
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	r := []rune(s)
+	return strings.ToUpper(string(r[0])) + string(r[1:])
 }
 
 func openModalCmd(m pages.Modal) tea.Cmd {
@@ -268,6 +292,9 @@ func (m *Model) Hints() []keymap.Action {
 	}
 	if len(m.filtered) > 0 {
 		h = append(h, keymap.ActionInspect)
+	}
+	if strings.TrimSpace(m.searchQuery) != "" || m.filterSource != sourceAll || m.filterLevel != viewmodel.LogLevelInfo {
+		h = append(h, keymap.ActionBack)
 	}
 	return h
 }

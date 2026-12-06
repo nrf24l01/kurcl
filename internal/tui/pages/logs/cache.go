@@ -11,6 +11,13 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
 
+const (
+	// maxFields bounds structured metadata kept per entry.
+	maxFields = 64
+	// maxFieldBytes bounds one structured field value.
+	maxFieldBytes = 2048
+)
+
 // entriesKey is a cheap change detector for the root-owned append-only ring.
 // It deliberately hashes only the shape and boundary entries: the page is not
 // expected to observe in-place rewrites of old entries (root replaces its
@@ -21,15 +28,16 @@ func entriesKey(entries []viewmodel.LogEntryView) string {
 	}
 	first := entries[0]
 	last := entries[len(entries)-1]
-	return fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", len(entries),
+	return fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d:%d", len(entries),
 		first.Sequence, last.Sequence,
 		first.At.UnixNano(), last.At.UnixNano(),
-		len(first.Message), len(last.Message))
+		len(first.Message), len(last.Message), len(last.Fields))
 }
 
 // absorb applies the page's stricter cache bound. Root already bounds its ring;
 // this defends against a future root bug and against unexpectedly huge
-// messages. Messages are sanitized and redacted exactly once here.
+// messages. Every untrusted field (message, source, structured key/value) is
+// sanitized and credential-redacted exactly once here.
 func (m *Model) absorb(entries []viewmodel.LogEntryView) {
 	start := 0
 	if len(entries) > MaxEntries {
@@ -53,12 +61,9 @@ func (m *Model) absorb(entries []viewmodel.LogEntryView) {
 			}
 			clipped = true
 		}
-		clean := redactSecrets(components.SanitizeMultiline(raw))
+		clean := cleanMultiline(raw)
 		if len(clean) > MaxMessageBytes {
-			clean = clean[:MaxMessageBytes]
-			for len(clean) > 0 && !utf8.ValidString(clean) {
-				clean = clean[:len(clean)-1]
-			}
+			clean = clipUTF8(clean, MaxMessageBytes)
 			clipped = true
 		}
 		seq := e.Sequence
@@ -68,25 +73,71 @@ func (m *Model) absorb(entries []viewmodel.LogEntryView) {
 		if seq > prevSeq && seq > 0 {
 			prevSeq = seq
 		}
+		fields, fieldBytes := cleanFields(e.Fields)
+		weight := len(clean) + fieldBytes
 		m.entries = append(m.entries, entry{
 			seq:            seq,
 			at:             e.At,
 			level:          normalizeLevel(e.Level),
 			source:         normalizeSource(e.Source),
 			message:        clean,
+			fields:         fields,
 			truncated:      e.Truncated,
 			localTruncated: clipped,
 			droppedBefore:  e.DroppedBefore,
 			originalBytes:  original,
+			weight:         weight,
 		})
-		m.entriesBytes += len(clean)
+		m.entriesBytes += weight
 	}
 
 	// Evict oldest entries until the overall message-byte budget fits.
 	for m.entriesBytes > MaxTotalBytes && len(m.entries) > 1 {
-		m.entriesBytes -= len(m.entries[0].message)
+		m.entriesBytes -= m.entries[0].weight
 		m.entries = m.entries[1:]
 	}
+}
+
+func cleanFields(fields []viewmodel.LogFieldView) ([]field, int) {
+	if len(fields) == 0 {
+		return nil, 0
+	}
+	out := make([]field, 0, min(len(fields), maxFields))
+	total := 0
+	for _, f := range fields {
+		if len(out) >= maxFields {
+			break
+		}
+		key := cleanLine(f.Key)
+		if key == "" {
+			continue
+		}
+		value := cleanMultiline(f.Value)
+		if sensitiveKey(key) {
+			// The key itself identifies a credential; mask the whole value so a
+			// value with no key=value shape cannot leak.
+			value = "[redacted]"
+		} else if len(value) > maxFieldBytes {
+			value = clipUTF8(value, maxFieldBytes) + " [truncated]"
+		}
+		if value == "" {
+			value = "—"
+		}
+		out = append(out, field{key: key, value: value})
+		total += len(key) + len(value)
+	}
+	return out, total
+}
+
+func clipUTF8(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	s = s[:max]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func normalizeLevel(l viewmodel.LogLevel) viewmodel.LogLevel {
@@ -99,8 +150,11 @@ func normalizeLevel(l viewmodel.LogLevel) viewmodel.LogLevel {
 	}
 }
 
+// normalizeSource canonicalizes a source name. The input is untrusted: it is
+// sanitized and credential-redacted before comparison or display, and the
+// canonical value is what the page stores, filters on and shows everywhere.
 func normalizeSource(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.ToLower(strings.TrimSpace(cleanLine(s)))
 	switch s {
 	case "daemon", "kurcld":
 		return sourceDaemon
@@ -140,8 +194,21 @@ func (m *Model) entryMatches(e *entry) bool {
 		return false
 	}
 	if q := strings.ToLower(strings.TrimSpace(m.searchQuery)); q != "" {
-		haystack := strings.ToLower(e.message + " " + e.source + " " + string(e.level) + " " + e.at.Format("15:04:05"))
-		if !strings.Contains(haystack, q) {
+		var b strings.Builder
+		b.WriteString(e.message)
+		b.WriteByte(' ')
+		b.WriteString(e.source)
+		b.WriteByte(' ')
+		b.WriteString(string(e.level))
+		b.WriteByte(' ')
+		b.WriteString(e.at.Format("15:04:05"))
+		for _, f := range e.fields {
+			b.WriteByte(' ')
+			b.WriteString(f.key)
+			b.WriteByte('=')
+			b.WriteString(f.value)
+		}
+		if !strings.Contains(strings.ToLower(b.String()), q) {
 			return false
 		}
 	}
@@ -179,13 +246,20 @@ func (m *Model) rebuildFromAnchor(anchor anchor) {
 	}
 
 	m.viewport.SetContentLines(m.lines)
-	if m.paused {
+	m.applyScroll(anchor)
+}
+
+// applyScroll restores follow mode or the paused anchor after a content or
+// geometry change. It never rebuilds the line cache.
+func (m *Model) applyScroll(anchor anchor) {
+	switch {
+	case m.paused:
 		m.restoreAnchor(anchor)
 		m.newCount = m.countNew()
-	} else if len(m.lines) > 0 {
+	case len(m.lines) > 0:
 		m.viewport.GotoBottom()
 		m.newCount = 0
-	} else {
+	default:
 		m.viewport.GotoTop()
 		m.newCount = 0
 	}
@@ -211,19 +285,29 @@ type anchor struct {
 	valid  bool
 }
 
+// captureAnchor snapshots the entry visible at the top of the viewport. It
+// validates every cached index against the current slices so a stale cache
+// (for example after the root ring cleared) can never panic.
 func (m *Model) captureAnchor() anchor {
-	if len(m.lines) == 0 || m.viewport.Height() <= 0 {
+	if len(m.lines) == 0 || len(m.lineEntry) == 0 || m.viewport.Height() <= 0 {
 		return anchor{}
 	}
 	line := m.viewport.YOffset()
 	if line < 0 {
 		line = 0
 	}
-	if line >= len(m.lines) {
-		line = len(m.lines) - 1
+	if line >= len(m.lineEntry) || line >= len(m.lines) {
+		line = min(len(m.lineEntry), len(m.lines)) - 1
+	}
+	if line < 0 {
+		return anchor{}
 	}
 	fi := m.lineEntry[line]
-	if fi < 0 || fi >= len(m.filtered) {
+	if fi < 0 || fi >= len(m.filtered) || fi >= len(m.entryLine) {
+		return anchor{}
+	}
+	idx := m.filtered[fi]
+	if idx < 0 || idx >= len(m.entries) {
 		return anchor{}
 	}
 	start := m.entryLine[fi]
@@ -231,7 +315,7 @@ func (m *Model) captureAnchor() anchor {
 	if off < 0 {
 		off = 0
 	}
-	return anchor{seq: m.entries[m.filtered[fi]].seq, offset: off, valid: true}
+	return anchor{seq: m.entries[idx].seq, offset: off, valid: true}
 }
 
 func (m *Model) restoreAnchor(a anchor) {
@@ -241,17 +325,24 @@ func (m *Model) restoreAnchor(a anchor) {
 	// Find the same sequence, or the first surviving entry after it.
 	fi := -1
 	for i, idx := range m.filtered {
-		if m.entries[idx].seq == a.seq {
+		if idx < 0 || idx >= len(m.entries) {
+			continue
+		}
+		seq := m.entries[idx].seq
+		if seq == a.seq {
 			fi = i
 			break
 		}
-		if m.entries[idx].seq > a.seq {
+		if seq > a.seq {
 			fi = i
 			break
 		}
 	}
 	if fi < 0 {
 		fi = len(m.filtered) - 1
+	}
+	if fi < 0 || fi >= len(m.entryLine) {
+		return
 	}
 	start := m.entryLine[fi]
 	height := m.entryHeight(fi)
@@ -263,7 +354,7 @@ func (m *Model) restoreAnchor(a anchor) {
 }
 
 func (m *Model) entryHeight(fi int) int {
-	if fi < 0 || fi >= len(m.filtered) {
+	if fi < 0 || fi >= len(m.filtered) || fi >= len(m.entryLine) {
 		return 0
 	}
 	start := m.entryLine[fi]
@@ -294,12 +385,19 @@ func (m *Model) selectedEntry() (entry, bool) {
 		if line >= len(m.lineEntry) {
 			line = len(m.lineEntry) - 1
 		}
+		if line < 0 || line >= len(m.lineEntry) {
+			return entry{}, false
+		}
 		fi = m.lineEntry[line]
 	}
 	if fi < 0 || fi >= len(m.filtered) {
 		return entry{}, false
 	}
-	return m.entries[m.filtered[fi]], true
+	idx := m.filtered[fi]
+	if idx < 0 || idx >= len(m.entries) {
+		return entry{}, false
+	}
+	return m.entries[idx], true
 }
 
 func (m *Model) syncSelection() {
@@ -321,6 +419,10 @@ func (m *Model) syncSelection() {
 	if line >= len(m.lineEntry) {
 		line = len(m.lineEntry) - 1
 	}
+	if line < 0 || line >= len(m.lineEntry) {
+		m.gutter.selectedLine = -1
+		return
+	}
 	fi := m.lineEntry[line]
 	if fi >= 0 && fi < len(m.entryLine) {
 		m.gutter.selectedLine = m.entryLine[fi]
@@ -328,7 +430,8 @@ func (m *Model) syncSelection() {
 }
 
 // sortedSources returns canonical source options plus any unknown source names
-// observed in the stream. Unknown names are preserved instead of dropped.
+// observed in the stream. Unknown names are preserved (already sanitized and
+// redacted) instead of dropped.
 func (m *Model) sortedSources() []string {
 	base := []string{sourceAll, sourceDaemon, sourceCore, sourceSubscription, sourceHealth, sourceSelector}
 	seen := make(map[string]bool, len(base))
@@ -348,16 +451,46 @@ func (m *Model) sortedSources() []string {
 	return append(base, extra...)
 }
 
-// redactSecrets is a last line of defence for log text. The daemon redacts
-// before sending; the page still strips obvious credential assignments so a
-// bug in a producer cannot leak a token into a screenshot or golden file.
+// cleanLine sanitizes a single-line untrusted value and redacts credentials.
+func cleanLine(s string) string { return redactSecrets(components.SanitizeLine(s)) }
+
+// cleanMultiline sanitizes multi-line untrusted text and redacts credentials.
+func cleanMultiline(s string) string { return redactSecrets(components.SanitizeMultiline(s)) }
+
+// redactSecrets is a last line of defence for page text. The daemon redacts
+// before sending; the page still strips obvious credential assignments, JSON
+// credential pairs and URL userinfo so a bug in a producer cannot leak a token
+// into a screenshot or golden file. Whole values are replaced; no partial
+// token fragments are left behind.
 var (
-	secretAssign = regexp.MustCompile(`(?i)\b(token|access_token|refresh_token|password|passwd|secret|api_key|apikey|authorization|auth|bearer|cookie|set-cookie|private_key|uuid|[a-z0-9_]*(?:_token|_secret|_password|_key))\s*[:=]\s*("[^"]*"|'[^']*'|bearer\s+\S+|\S+)`)
+	// scheme://user:pass@host — userinfo password.
+	urlUserinfo = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.\-]*://)([^/\s:@]+):([^/\s@]+)@`)
+	// key=value / key: value / "key":"value" credential pairs. Keys may be
+	// quoted (JSON) and values may be quoted, a Bearer token, or a bare token.
+	secretAssign = regexp.MustCompile(`(?i)(["']?)([a-z0-9_.\-]*(?:access_?token|refresh_?token|token|secret|password|passwd|passphrase|api[_-]?key|apikey|authorization|bearer|cookie|private[_-]?key|uuid))(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?i:bearer)\s+[^\s,;}]+|[^\s,;}]+)`)
 )
+
+// sensitiveKey reports whether a structured field name denotes a credential.
+func sensitiveKey(key string) bool {
+	k := strings.ToLower(strings.TrimSpace(key))
+	switch k {
+	case "token", "access_token", "refresh_token", "secret", "password", "passwd",
+		"passphrase", "api_key", "apikey", "authorization", "bearer", "cookie",
+		"set-cookie", "private_key", "uuid":
+		return true
+	}
+	for _, suffix := range []string{"_token", "_secret", "_password", "_key", "-token", "-secret"} {
+		if strings.HasSuffix(k, suffix) {
+			return true
+		}
+	}
+	return false
+}
 
 func redactSecrets(s string) string {
 	if s == "" {
 		return s
 	}
-	return secretAssign.ReplaceAllString(s, "$1=[redacted]")
+	s = urlUserinfo.ReplaceAllString(s, "${1}${2}:[redacted]@")
+	return secretAssign.ReplaceAllString(s, "${1}${2}${3}${4}[redacted]")
 }

@@ -45,19 +45,27 @@ const (
 	sourceSelector     = "selector"
 )
 
-// entry is the page-local immutable log row. Message is already sanitized and
-// credential-redacted; styling is applied only when lines are built.
+// field is one sanitized, redacted structured metadata pair.
+type field struct {
+	key   string
+	value string
+}
+
+// entry is the page-local immutable log row. Message, source and fields are
+// already sanitized and credential-redacted; styling is applied only when lines
+// are built.
 type entry struct {
-	seq             uint64
-	at              time.Time
-	level           viewmodel.LogLevel
-	source          string
-	message         string
-	truncated       bool // source reported truncation
-	localTruncated  bool // page cap truncated it
-	droppedBefore   uint64
-	originalBytes   int
-	retainedMessage string // sanitized message without the display marker
+	seq            uint64
+	at             time.Time
+	level          viewmodel.LogLevel
+	source         string
+	message        string
+	fields         []field
+	truncated      bool // source reported truncation
+	localTruncated bool // page cap truncated it
+	droppedBefore  uint64
+	originalBytes  int
+	weight         int // message + fields bytes, for cache eviction
 }
 
 // Model is the concrete Logs page. It implements pages.Page.
@@ -207,7 +215,15 @@ func (m *Model) SetFocus(f keymap.Focus) {
 
 // SetSnapshot copies only the fields the page needs. It never retains aliases
 // into the snapshot's slices and never mutates the snapshot.
+//
+// The visible-entry anchor is captured before the entry cache is replaced, so a
+// daemon restart/resync that shrinks or clears the root ring cannot index a
+// stale cache. Banner geometry is recomputed because a stream/stale/RPC change
+// alters the body height even when the terminal size is unchanged.
 func (m *Model) SetSnapshot(s viewmodel.Snapshot) {
+	anchor := m.captureAnchor()
+	oldBanner := m.bannerVisible()
+
 	m.loaded = true
 	m.stale = s.Stale || s.Logs.Stale
 	m.rpcOffline = s.RPCOffline
@@ -217,24 +233,47 @@ func (m *Model) SetSnapshot(s viewmodel.Snapshot) {
 	m.sources = append(m.sources[:0], s.Logs.Sources...)
 	m.firstSeq = s.Logs.History.FirstSequence
 	m.lastSeq = s.Logs.History.LastSequence
-
-	if s.Logs.LastAt != nil {
-		t := *s.Logs.LastAt
-		m.lastReceived = &t
-	}
-	if len(s.Logs.Entries) > 0 {
-		last := s.Logs.Entries[len(s.Logs.Entries)-1]
-		if m.lastReceived == nil || last.At.After(*m.lastReceived) {
-			t := last.At
-			m.lastReceived = &t
-		}
-	}
+	m.lastReceived = lastReceivedAt(s.Logs)
 
 	key := entriesKey(s.Logs.Entries)
-	if key != m.entriesKey || !m.loadedEntries {
+	changed := key != m.entriesKey || !m.loadedEntries
+	if changed {
 		m.absorb(s.Logs.Entries)
 		m.entriesKey = key
 		m.loadedEntries = true
-		m.rebuild()
 	}
+
+	// Recompute header/banner/search rects from the new typed state. This is
+	// what makes stale/RPC transitions visible after the page has been sized.
+	m.layout()
+
+	newBanner := m.bannerVisible()
+	switch {
+	case changed:
+		m.rebuilds++
+		m.rebuildFromAnchor(anchor)
+	case oldBanner != newBanner:
+		m.applyScroll(anchor)
+	default:
+		m.syncSelection()
+	}
+}
+
+// lastReceivedAt derives the last-received time from real data in the snapshot.
+// It never invents time.Now(): a metadata-only update keeps the last actual
+// entry/LastAt, and an empty snapshot clears it instead of retaining stale data.
+func lastReceivedAt(logs viewmodel.LogsView) *time.Time {
+	var last *time.Time
+	if logs.LastAt != nil && !logs.LastAt.IsZero() {
+		t := *logs.LastAt
+		last = &t
+	}
+	if len(logs.Entries) > 0 {
+		at := logs.Entries[len(logs.Entries)-1].At
+		if !at.IsZero() && (last == nil || at.After(*last)) {
+			v := at
+			last = &v
+		}
+	}
+	return last
 }

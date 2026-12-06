@@ -28,22 +28,24 @@ type confirmModal struct {
 	confirmText string
 	destructive bool
 	focus       dialogFocus
+	returnFocus keymap.Focus
 	closed      bool
 	result      tea.Msg
 	scroll      int
 }
 
-func newConfirmReload(t theme.Theme, path string) *confirmModal {
+func newConfirmReload(t theme.Theme, path string, origin keymap.Focus) *confirmModal {
 	return &confirmModal{
 		theme:       t,
 		title:       "Reload configuration",
 		message:     "Validate and reload the on-disk configuration?",
 		detail:      "Validates " + path + ". This can interrupt connectivity while the daemon revalidates. This release reports restart_required when runtime state cannot be hot-applied; it never claims the running proxy changed when it did not.",
 		confirmText: "Reload",
+		returnFocus: origin,
 	}
 }
 
-func newConfirmRestart(t theme.Theme) *confirmModal {
+func newConfirmRestart(t theme.Theme, origin keymap.Focus) *confirmModal {
 	return &confirmModal{
 		theme:       t,
 		title:       "Restart core",
@@ -51,6 +53,7 @@ func newConfirmRestart(t theme.Theme) *confirmModal {
 		detail:      "Active connections will be interrupted. The daemon restores desired connectivity after the core restarts.",
 		confirmText: "Restart core",
 		destructive: true,
+		returnFocus: origin,
 	}
 }
 
@@ -65,7 +68,7 @@ func (m *confirmModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 	case "esc", "n":
 		m.closed = true
 		return m, nil
-	case "tab", "right", "left":
+	case "tab", "shift+tab", "right", "left":
 		if m.focus == focusCancel {
 			m.focus = focusConfirm
 		} else {
@@ -159,7 +162,10 @@ func (m *confirmModal) DesiredSize(termW, termH int) (int, int, bool) {
 func (m *confirmModal) Closed() bool    { return m.closed }
 func (m *confirmModal) Result() tea.Msg { return m.result }
 func (m *confirmModal) ReturnFocus() keymap.Focus {
-	return keymap.FocusDetail
+	if m.returnFocus == keymap.FocusNone || m.returnFocus == keymap.FocusModal {
+		return keymap.FocusDetail
+	}
+	return m.returnFocus
 }
 func (m *confirmModal) Destructive() bool { return m.destructive }
 func (m *confirmModal) Reset()            {}
