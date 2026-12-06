@@ -931,19 +931,59 @@ func buildLogs(s Scenario, now time.Time) []*kurclv1.LogEntry {
 	return out
 }
 
+// buildTraffic returns a contract-shaped sample sequence (TRAFFIC-CONTRACT.md):
+// a priming sample with no interval, real 1s intervals, a skipped tick (2s
+// interval), a duplicate-totals sample (true 0-byte delta with a valid 1s
+// interval => a legitimate 0 rate), and a counter reset that starts a new epoch.
+// Totals are monotonic within an epoch; session counters are coherent.
 func buildTraffic(now time.Time) []*kurclv1.TrafficSample {
-	out := make([]*kurclv1.TrafficSample, 0, 30)
-	var up, down uint64
-	for i := 0; i < 30; i++ {
-		u := uint64(1200 + i*180)
-		d := uint64(24000 + i*900)
-		up += u
-		down += d
-		out = append(out, &kurclv1.TrafficSample{
-			At:      timestamppb.New(now.Add(-time.Duration(30-i) * time.Second)),
-			UpBytes: u, DownBytes: d, Interval: durationpb.New(time.Second),
-			SessionUpBytes: up, SessionDownBytes: down, ActiveConnections: 4,
-		})
+	type step struct {
+		upDelta, downDelta uint64
+		interval           time.Duration
+		reset              bool
+	}
+	steps := []step{
+		{0, 0, 0, false}, // priming: no interval
+		{1200, 24000, time.Second, false},
+		{1500, 26000, time.Second, false},
+		{1300, 25000, time.Second, false},
+		{0, 0, time.Second, false},            // duplicate totals: true 0 delta
+		{1800, 30000, 2 * time.Second, false}, // skipped tick
+		{1400, 27000, time.Second, false},
+		{900, 12000, time.Second, true}, // counter reset -> new epoch
+		{1100, 21000, time.Second, false},
+		{1250, 23000, time.Second, false},
+	}
+	out := make([]*kurclv1.TrafficSample, 0, len(steps))
+	var upTotal, downTotal, sessionUp, sessionDown uint64
+	epoch := uint64(1)
+	base := now.Add(-time.Duration(len(steps)) * time.Second)
+	for i, st := range steps {
+		if st.reset {
+			epoch++
+			upTotal, downTotal = 0, 0
+		}
+		upTotal += st.upDelta
+		downTotal += st.downDelta
+		sessionUp += st.upDelta
+		sessionDown += st.downDelta
+		sample := &kurclv1.TrafficSample{
+			At:                timestamppb.New(base.Add(time.Duration(i) * time.Second)),
+			UpBytes:           st.upDelta,
+			DownBytes:         st.downDelta,
+			HasTotals:         true,
+			UpTotal:           upTotal,
+			DownTotal:         downTotal,
+			CounterReset:      st.reset,
+			CounterEpoch:      epoch,
+			SessionUpBytes:    sessionUp,
+			SessionDownBytes:  sessionDown,
+			ActiveConnections: 4,
+		}
+		if st.interval > 0 {
+			sample.Interval = durationpb.New(st.interval)
+		}
+		out = append(out, sample)
 	}
 	return out
 }
@@ -953,22 +993,34 @@ func buildTraffic(now time.Time) []*kurclv1.TrafficSample {
 func TrafficViews(clock pages.Clock, count int) []viewmodel.TrafficSampleView {
 	now := clock.Now()
 	out := make([]viewmodel.TrafficSampleView, 0, count)
-	var up, down uint64
+	var upTotal, downTotal, sessionUp, sessionDown uint64
+	epoch := uint64(1)
 	for i := 0; i < count; i++ {
 		u := uint64(1200 + i*180)
 		d := uint64(24000 + (i%7)*900)
-		up += u
-		down += d
-		out = append(out, viewmodel.TrafficSampleView{
-			At:          now.Add(-time.Duration(count-i) * time.Second),
-			Up:          u,
-			Down:        d,
-			Interval:    time.Second,
-			SessionUp:   up,
-			SessionDown: down,
-			ActiveConns: 4,
-			Missing:     i == 9 || i == 10,
-		})
+		s := viewmodel.TrafficSampleView{
+			At:           now.Add(-time.Duration(count-i) * time.Second),
+			Up:           u,
+			Down:         d,
+			Interval:     time.Second,
+			ActiveConns:  4,
+			HasTotals:    true,
+			CounterEpoch: epoch,
+		}
+		if i == 0 {
+			// Priming: no interval, no delta.
+			s.Up, s.Down, s.Interval = 0, 0, 0
+		}
+		if i == 9 || i == 10 {
+			s.Missing = true
+		}
+		upTotal += s.Up
+		downTotal += s.Down
+		sessionUp += s.Up
+		sessionDown += s.Down
+		s.UpTotal, s.DownTotal = upTotal, downTotal
+		s.SessionUp, s.SessionDown = sessionUp, sessionDown
+		out = append(out, s)
 	}
 	return out
 }

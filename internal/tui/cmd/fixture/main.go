@@ -38,7 +38,7 @@ func run() int {
 	if *list {
 		for _, id := range fixtures.All() {
 			sc := fixtures.MustLookup(id)
-			fmt.Printf("%s\t%s\n", sc.ID, sc.Name)
+			fmt.Printf("%s\t%s\t%s\n", sc.ID, sc.Name, scriptString(sc.Input))
 		}
 		return 0
 	}
@@ -93,6 +93,7 @@ func run() int {
 			ReducedMotion:    true,
 			DisableLiveTicks: true,
 			InitialStale:     sc.Stale,
+			AutoInput:        autoInput(sc.Input),
 		}, w, h)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fixture: %v\n", err)
@@ -121,12 +122,35 @@ func run() int {
 		InitialStale:     sc.Stale,
 		InitialWidth:     *width,
 		InitialHeight:    *height,
+		AutoInput:        autoInput(sc.Input),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fixture: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// scriptString renders a scenario input script in the stable
+// "kind:value;kind:value" form used by FIXTURE-CONTRACT.md.
+func scriptString(steps []fixtures.Step) string {
+	parts := make([]string, 0, len(steps))
+	for _, st := range steps {
+		parts = append(parts, st.Kind+":"+st.Value)
+	}
+	return strings.Join(parts, ";")
+}
+
+// autoInput maps fixture steps to the root's scripted-input type.
+func autoInput(steps []fixtures.Step) []tui.InputStep {
+	if len(steps) == 0 {
+		return nil
+	}
+	out := make([]tui.InputStep, 0, len(steps))
+	for _, st := range steps {
+		out = append(out, tui.InputStep{Kind: st.Kind, Value: st.Value})
+	}
+	return out
 }
 
 func env(key, fallback string) string {

@@ -79,6 +79,7 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 
 	var cmds []tea.Cmd
 	cmds = append(cmds, follow)
+	cmds = append(cmds, m.startAutoInput())
 	cmds = append(cmds, m.ensureStreams(resp.GetCursor())...)
 	if id := m.snap.ActiveNodeID(); id != "" {
 		if _, ok := m.details[id]; !ok {
@@ -109,6 +110,7 @@ func (m *Model) mergeRootState() {
 	m.snap.Traffic.SessionDown = m.sessionDown
 	m.snap.Traffic.Stale = m.trafficStale
 	m.snap.Traffic.Reset = m.trafficReset
+	m.snap.Traffic.RateValid = m.trafficRateValid
 	if len(m.trafficSamples) > 0 {
 		last := m.trafficSamples[len(m.trafficSamples)-1].At
 		m.snap.Traffic.LastSampleAt = &last
@@ -350,7 +352,10 @@ func (m *Model) handleLogEntry(msg logEntryMsg) (tea.Model, tea.Cmd) {
 	m.snap.Logs.Stale = false
 	at := entry.GetAt().AsTime()
 	m.snap.Logs.LastAt = &at
-	m.pushPages()
+	// Coalesce log repaints: pushing the full snapshot to every page on each
+	// log byte is O(n^2) over a busy stream. Mark dirty and push on the next
+	// clock tick (~1 Hz), matching DESIGN §14 "coalesce per frame".
+	m.logsDirty = true
 	return m, recvLogCmd(m.logGen, m.logStream)
 }
 
@@ -393,55 +398,6 @@ func (m *Model) handleTrafficSample(msg trafficSampleMsg) (tea.Model, tea.Cmd) {
 	m.appendTraffic(viewmodel.ProjectTrafficSample(sample))
 	m.pushPages()
 	return m, recvTrafficCmd(m.trafficGen, m.trafficStream)
-}
-
-func (m *Model) appendTraffic(s viewmodel.TrafficSampleView) {
-	if s.At.IsZero() {
-		s.At = m.now
-	}
-	interval := s.Interval
-	if interval <= 0 && m.trafficPrev != nil {
-		interval = s.At.Sub(m.trafficPrev.At)
-	}
-	s.Interval = interval
-	if interval > 0 {
-		m.upRate = float64(s.Up) / interval.Seconds()
-		m.downRate = float64(s.Down) / interval.Seconds()
-	}
-	if s.SessionUp == 0 && s.SessionDown == 0 && m.sessionUp > 0 && s.Up+s.Down == 0 {
-		m.trafficReset = true
-	}
-	if s.SessionUp > 0 || s.SessionDown > 0 {
-		if s.SessionUp < m.sessionUp {
-			m.trafficReset = true
-		}
-		m.sessionUp = s.SessionUp
-		m.sessionDown = s.SessionDown
-	}
-	// Represent gaps as missing samples rather than zero-valued samples.
-	if m.trafficPrev != nil {
-		gap := s.At.Sub(m.trafficPrev.At)
-		for missing := time.Duration(2 * time.Second); gap >= missing && len(m.trafficSamples) < trafficHistorySize; gap -= time.Second {
-			m.trafficSamples = append(m.trafficSamples, viewmodel.TrafficSampleView{At: m.trafficPrev.At.Add(time.Second), Missing: true})
-		}
-	}
-	m.trafficSamples = append(m.trafficSamples, s)
-	if len(m.trafficSamples) > trafficHistorySize {
-		m.trafficSamples = m.trafficSamples[len(m.trafficSamples)-trafficHistorySize:]
-	}
-	sCopy := s
-	m.trafficPrev = &sCopy
-	m.trafficStale = false
-	m.snap.Traffic.Samples = m.trafficSamples
-	m.snap.Traffic.UpRate = m.upRate
-	m.snap.Traffic.DownRate = m.downRate
-	m.snap.Traffic.SessionUp = m.sessionUp
-	m.snap.Traffic.SessionDown = m.sessionDown
-	m.snap.Traffic.ActiveConns = s.ActiveConns
-	last := s.At
-	m.snap.Traffic.LastSampleAt = &last
-	m.snap.Traffic.Stale = false
-	m.snap.Traffic.Reset = m.trafficReset
 }
 
 func (m *Model) retryStream(which string) tea.Cmd {
@@ -491,7 +447,9 @@ func (m *Model) handleTestEvent(msg testEventMsg) (tea.Model, tea.Cmd) {
 	if ev == nil {
 		return m, m.finishOp(msg.op, nil)
 	}
-	if p := ev.GetProgress(); p != nil {
+	if p := ev.GetProgress(); p != nil && (p.GetTotal() > 0 || p.GetCompleted() > 0) {
+		// Skipped/unsupported nodes are reported outside the eligible probe
+		// totals; a zero progress message must never reset a real counter.
 		op.completed = p.GetCompleted()
 		op.total = p.GetTotal()
 		m.pending[msg.op] = op
@@ -538,7 +496,7 @@ func (m *Model) handleRefreshEvent(msg refreshEventMsg) (tea.Model, tea.Cmd) {
 	if ev == nil {
 		return m, m.finishOp(msg.op, nil)
 	}
-	if p := ev.GetProgress(); p != nil {
+	if p := ev.GetProgress(); p != nil && (p.GetTotal() > 0 || p.GetCompleted() > 0) {
 		op.completed = p.GetCompleted()
 		op.total = p.GetTotal()
 		m.pending[msg.op] = op

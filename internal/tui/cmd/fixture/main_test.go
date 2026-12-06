@@ -103,3 +103,32 @@ func itoa(v int) string {
 	}
 	return string(b)
 }
+
+// TestFixtureF15ShowsMaskedURLValidation proves the F15 script reaches the real
+// add form's URL field (not the name field) and that the invalid value stays
+// masked and is never submitted.
+func TestFixtureF15ShowsMaskedURLValidation(t *testing.T) {
+	bin := buildFixture(t)
+	out, err := exec.Command(bin, "--render-once", "--fixture-id", "F15",
+		"--screen", "add-form", "--theme", "none", "--width", "100", "--height", "30").CombinedOutput()
+	if err != nil {
+		t.Fatalf("run: %v\n%s", err, out)
+	}
+	text := ansi.Strip(string(out))
+	if !strings.Contains(text, "Add subscription") {
+		t.Fatalf("add form not open:\n%s", text)
+	}
+	if strings.Contains(text, "not-a-url") {
+		t.Fatalf("invalid URL was rendered unmasked:\n%s", text)
+	}
+	if !strings.Contains(text, "*********") {
+		t.Fatalf("URL field is not masked:\n%s", text)
+	}
+	// The value must be in the URL field, not the name field.
+	nameIdx := strings.Index(text, "Display name")
+	urlIdx := strings.Index(text, "Source URL")
+	maskIdx := strings.Index(text, "*********")
+	if nameIdx < 0 || urlIdx < 0 || maskIdx < 0 || maskIdx < urlIdx || urlIdx < nameIdx {
+		t.Fatalf("masked value is not under the URL field (name=%d url=%d mask=%d):\n%s", nameIdx, urlIdx, maskIdx, text)
+	}
+}

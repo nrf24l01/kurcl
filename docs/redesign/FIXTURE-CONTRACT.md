@@ -204,7 +204,7 @@ scenario's theme; representative PNGs use the sizes in
 | F12 | Manual disconnect | overview | none | `DISCONNECTED (manual)`, desired manual-off, no auto-connect claim; `c Connect` |
 | F13 | Traffic not implemented by adapter | overview | none | Explicit `Traffic metrics not supported by this core`; other dashboard sections unaffected |
 | F14 | Node disappears while selected | nodes | `key:2` then a scripted snapshot update | Stable cursor recovery by node ID; no accidental connection change; notification |
-| F15 | Add/edit form pending or validation error | add-form | `key:a;type:not-a-url` | Focus remains in form; safe draft retained; masked URL; no token leak; invalid URL explained |
+| F15 | Add/edit form pending or validation error | add-form | `key:a;key:tab;text:not-a-url;key:enter;key:enter` | Real add form opens, focus moves to the URL field, the invalid value is typed into the masked URL input, and submit is refused (form stays open, no RPC). Focus remains in the form; safe draft retained; URL stays masked; no token leak |
 
 Scenario data rules:
 
@@ -225,6 +225,32 @@ Scenario data rules:
 - Every scenario includes visible `TEST FIXTURE`.
 
 ## 6. Input script grammar
+
+The fixture binary applies each scenario's script itself, after the first
+snapshot, through the real root key router (`Options.AutoInput`), so a live PTY
+capture shows the intended interactive state without the capture tool sending
+keys. `kurcl-fixture --list` prints `ID<TAB>name<TAB>script` where `script` is
+the stable `kind:value;kind:value` form below; the capture tool records that
+string as run metadata.
+
+Steps are applied strictly in order: each step's own command messages (opening
+a modal, form init/focus) are processed before the next step. A step that opens
+a modal therefore precedes the following keys.
+
+F15 script (exact, stable):
+
+```text
+key:a;key:tab;text:not-a-url;key:enter;key:enter
+```
+
+- `key:a` — Subscriptions page opens the real Add subscription form (Huh).
+- `key:tab` — move focus from the optional Display name field to Source URL.
+- `text:not-a-url` — type an invalid value into the masked URL input.
+- `key:enter;key:enter` — attempt submit twice; the form validates and refuses
+  to advance/close. The modal stays open with the masked draft and no
+  AddSubscription RPC is sent.
+
+
 
 `--input` and `Scenario.Input` use semicolon-separated steps:
 

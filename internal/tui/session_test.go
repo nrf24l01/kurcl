@@ -169,3 +169,121 @@ func durationpbSeconds(s int64) *durationpb.Duration {
 }
 
 var _ = keymap.PageOverview
+
+func TestTrafficPrimingHasNoRate(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.trafficGen = 1
+	at := testClock().At
+	// Priming sample: totals present, delta 0, no interval.
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at), HasTotals: true, UpTotal: 1000, DownTotal: 2000,
+		SessionUpBytes: 0, SessionDownBytes: 0,
+	}})
+	if m.snap.Traffic.RateValid {
+		t.Fatal("priming sample must not produce a rate")
+	}
+	if m.upRate != 0 || m.downRate != 0 {
+		t.Fatalf("priming produced rates: up=%f down=%f", m.upRate, m.downRate)
+	}
+}
+
+func TestTrafficRealZeroRateIsValidAfterInterval(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.trafficGen = 1
+	at := testClock().At
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at), HasTotals: true, UpTotal: 1000, DownTotal: 2000,
+	}})
+	// Duplicate totals with a real 1s interval: true 0-byte delta.
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at.Add(time.Second)), HasTotals: true, UpTotal: 1000, DownTotal: 2000,
+		UpBytes: 0, DownBytes: 0, Interval: durationpbSeconds(1),
+		SessionUpBytes: 0, SessionDownBytes: 0,
+	}})
+	if !m.snap.Traffic.RateValid {
+		t.Fatal("a real 1s interval must mark the rate valid even at 0 bytes")
+	}
+	if m.upRate != 0 || m.downRate != 0 {
+		t.Fatalf("0-byte delta produced nonzero rate: up=%f down=%f", m.upRate, m.downRate)
+	}
+}
+
+func TestTrafficCounterResetBreaksHistoryNoUnderflow(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.trafficGen = 1
+	at := testClock().At
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at), HasTotals: true, UpTotal: 500000, DownTotal: 900000,
+		Interval: durationpbSeconds(1), UpBytes: 5000, DownBytes: 9000,
+		SessionUpBytes: 5000, SessionDownBytes: 9000, CounterEpoch: 1,
+	}})
+	before := len(m.trafficSamples)
+	// Reset: new epoch, small totals, small delta.
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at.Add(time.Second)), HasTotals: true, UpTotal: 10, DownTotal: 20,
+		Interval: durationpbSeconds(1), UpBytes: 10, DownBytes: 20,
+		SessionUpBytes: 5010, SessionDownBytes: 9020,
+		CounterReset: true, CounterEpoch: 2,
+	}})
+	if !m.snap.Traffic.Reset {
+		t.Fatal("counter reset not marked")
+	}
+	if m.sessionUp != 5010 || m.sessionDown != 9020 {
+		t.Fatalf("session counters = %d/%d, want daemon values 5010/9020", m.sessionUp, m.sessionDown)
+	}
+	// A reset inserts a discontinuity gap marker.
+	if len(m.trafficSamples) <= before {
+		t.Fatal("reset did not add a discontinuity sample")
+	}
+	// No fabricated huge rate from subtracting totals across epochs.
+	if m.upRate > 100000 || m.downRate > 100000 {
+		t.Fatalf("reset produced a spike: up=%f down=%f", m.upRate, m.downRate)
+	}
+}
+
+func TestTrafficGapUsesRealTimestampsNotZeros(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.trafficGen = 1
+	at := testClock().At
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at), Interval: durationpbSeconds(1), UpBytes: 100, DownBytes: 200,
+	}})
+	m.Update(trafficSampleMsg{gen: 1, sample: &kurclv1.TrafficSample{
+		At: timestamppb.New(at.Add(4 * time.Second)), Interval: durationpbSeconds(1), UpBytes: 100, DownBytes: 200,
+	}})
+	missing := 0
+	nonzero := 0
+	for _, s := range m.trafficSamples {
+		if s.Missing {
+			missing++
+		} else if s.Interval > 0 && (s.Up != 0 || s.Down != 0) {
+			nonzero++
+		}
+	}
+	if missing == 0 {
+		t.Fatalf("expected gap markers, got %+v", m.trafficSamples)
+	}
+	if nonzero < 2 {
+		t.Fatalf("real samples lost: %d", nonzero)
+	}
+}
+
+func TestTestAllProgressIgnoresSkippedNodes(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	op := "test-skip"
+	m.pending[op] = pendingOp{id: op, kind: "TEST", total: 6}
+	m.Update(testStreamReadyMsg{op: op, stream: nil})
+	// A skipped node carries no progress; it must not reset counters.
+	skipped := &kurclv1.TestEvent{NodeId: "n-disabled", Result: &kurclv1.HealthCheckResult{
+		Outcome: kurclv1.CheckOutcome_CHECK_OUTCOME_SKIPPED,
+	}}
+	m.Update(testEventMsg{op: op, event: skipped})
+	if got := m.pending[op]; got.total != 6 || got.completed != 0 {
+		t.Fatalf("skipped event changed progress: %+v", got)
+	}
+	// Eligible progress advances only by real completed/total.
+	m.Update(testEventMsg{op: op, event: &kurclv1.TestEvent{NodeId: "n1", Progress: &kurclv1.Progress{Completed: 3, Total: 6}}})
+	if got := m.pending[op]; got.completed != 3 || got.total != 6 {
+		t.Fatalf("real progress not applied: %+v", got)
+	}
+}

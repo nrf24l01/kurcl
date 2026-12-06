@@ -253,7 +253,7 @@ func (m *Model) viewWide(r layout.Rect) string {
 	if rightW < 1 || leftW < 1 {
 		return m.viewStacked(r)
 	}
-	heroH := clamp(r.H*30/100, 7, 10)
+	heroH := clamp(r.H*30/100, 8, 10)
 	row2H := clamp(r.H*26/100, 6, 9)
 	remaining := r.H - heroH - row2H - 2*gap
 	activityH := min(activityPanelHeight(m.snap.Activity), max(0, remaining))
@@ -289,15 +289,15 @@ func (m *Model) viewWide(r layout.Rect) string {
 	return components.FitBlock(strings.Join(lines, "\n"), r.W, r.H)
 }
 
-// activityPanelHeight is the exact outer height (borders + title + body) needed
-// for a bounded activity card. It never stretches to fill the terminal.
-func activityPanelHeight(items []viewmodel.ActivityView) int {
-	n := len(items)
-	if n == 0 {
-		return 4 // top, title, empty line, bottom
-	}
-	return min(12, n+3) // top, title, n events, bottom
-}
+// activityPanelHeight is the stable outer height of the activity card. A fixed
+// height is deliberate: if the card grew/shrunk as events arrived, the terminal
+// renderer's line diff could leave the moved bottom border stale (observed as a
+// missing ╰ on live PTY captures). The card shows up to activitySlots events and
+// keeps blank breathing room inside; the area below stays blank, not stretched.
+const activitySlots = 6
+const activityPanelRows = activitySlots + 3 // top border + title + slots + bottom
+
+func activityPanelHeight([]viewmodel.ActivityView) int { return activityPanelRows }
 
 func (m *Model) viewStacked(r layout.Rect) string {
 	if r.W < 60 || r.H < 14 {
@@ -432,17 +432,26 @@ func (m *Model) poolPanel(r layout.Rect) string {
 	var lines []string
 	bodyCap := max(0, inner.H-1)
 	if innerW < 38 {
-		// Narrow pane: compact lines without column padding so every relevant
-		// category fits the real pane width instead of being clipped.
-		fit := func(styled string) string { return components.FitLine(styled, innerW) }
-		lines = []string{
-			fit(m.th.Styles.Value.Render(fmtCount(p.Imported) + " imported · " + fmtCount(p.Eligible) + " eligible")),
-			fit(m.th.Styles.Muted.Render(fmtCount(p.Loaded) + " loaded · " + fmtCount(p.Tested) + " tested")),
-			fit(m.th.Styles.Success.Render(fmtCount(p.Healthy)+" healthy") + m.th.Styles.Muted.Render(" · ") + m.th.Styles.Warning.Render(fmtCount(p.Degraded)+" degraded")),
-			fit(m.th.Styles.Danger.Render(fmtCount(p.Failed)+" failed") + m.th.Styles.Muted.Render("·") + m.th.Styles.Muted.Render(fmtCount(p.Incompatible)+" incompat") + m.th.Styles.Muted.Render("·") + m.th.Styles.Muted.Render(fmtCount(p.Disabled)+" disabled")),
+		// Narrow pane: one category pair per line with readable short labels.
+		// Every relevant category is present; lines beyond bodyCap are dropped
+		// only if the pane is genuinely too short (the wide policy is used when
+		// there is room for it).
+		compact := []string{
+			fmtCount(p.Imported) + " imported · " + fmtCount(p.Eligible) + " eligible",
+			fmtCount(p.Loaded) + " loaded · " + fmtCount(p.Tested) + " tested",
+			fmtCount(p.Healthy) + " healthy · " + fmtCount(p.Degraded) + " degraded",
+			fmtCount(p.Untested) + " untested · " + fmtCount(p.Failed) + " failed",
+			fmtCount(p.Incompatible) + " incompat · " + fmtCount(p.Disabled) + " disabled",
 		}
-		if bodyCap >= 5 {
-			lines = append(lines, fit(m.th.Styles.Muted.Render(fmtCount(p.Untested)+" untested · "+fmtCount(uint32(len(m.snap.Subs)))+" sources · sticky")))
+		for _, line := range compact {
+			if len(lines) >= bodyCap {
+				break
+			}
+			style := m.th.Styles.Muted
+			if strings.Contains(line, "healthy") {
+				style = m.th.Styles.Value
+			}
+			lines = append(lines, components.FitLine(style.Render(line), innerW))
 		}
 	} else {
 		lines = []string{
@@ -508,9 +517,14 @@ func (m *Model) trafficPanel(r layout.Rect) string {
 	case t.Availability == viewmodel.AvailabilityBlocked:
 		lines = append(lines, m.th.Styles.Warning.Render("Traffic blocked — "+format.ReasonText(t.Reason)))
 	default:
-		lines = append(lines, m.th.Styles.Value.Render(
-			m.th.Symbols.Down+" "+format.Rate(t.DownRate)+"    "+
-				m.th.Symbols.Up+" "+format.Rate(t.UpRate)))
+		if t.RateValid {
+			lines = append(lines, m.th.Styles.Value.Render(
+				m.th.Symbols.Down+" "+format.Rate(t.DownRate)+"    "+
+					m.th.Symbols.Up+" "+format.Rate(t.UpRate)))
+		} else {
+			// Priming: no interval yet, so no rate is claimed.
+			lines = append(lines, m.th.Styles.Muted.Render("Measuring traffic… (first sample)"))
+		}
 		lines = append(lines, m.sparkline(max(1, r.W-4)))
 		session := "Session " + m.th.Symbols.Down + " " + format.Bytes(t.SessionDown) + "   " + m.th.Symbols.Up + " " + format.Bytes(t.SessionUp)
 		if t.Reset {
@@ -529,9 +543,16 @@ func (m *Model) sparkline(width int) string {
 	samples := make([]float64, 0, len(t.Samples))
 	missing := make([]bool, 0, len(t.Samples))
 	for _, s := range t.Samples {
-		rate := float64(s.Down+s.Up) / maxFloat(s.Interval.Seconds(), 0.001)
+		// Only real positive intervals yield a plotted rate. Priming samples and
+		// gaps are blanks, never fabricated zeros.
+		if s.Missing || s.Interval <= 0 {
+			samples = append(samples, 0)
+			missing = append(missing, true)
+			continue
+		}
+		rate := float64(s.Down+s.Up) / s.Interval.Seconds()
 		samples = append(samples, rate)
-		missing = append(missing, s.Missing)
+		missing = append(missing, false)
 	}
 	return components.Sparkline(m.th, components.SparklineSpec{Width: width, Height: 1, Samples: samples, Missing: missing})
 }

@@ -287,3 +287,55 @@ issues if left in the tree:
 Root routing of non-key modal command messages is fixed and covered by
 `TestOpenModalOwnsNonKeyCommandMessages`, so the underlying Tab-focus concern is
 addressed.
+
+## 12. Traffic contract, scripted fixtures, stable activity card
+
+### Traffic (TRAFFIC-CONTRACT.md)
+
+- `viewmodel.ProjectTrafficSample` now carries `HasTotals`, `UpTotal`,
+  `DownTotal`, `CounterReset`, `CounterEpoch` from the wire, plus a
+  `RateAvailable()` helper (`Interval > 0`).
+- Root `appendTraffic` (moved to `internal/tui/traffic.go`):
+  - Rate only from the sample's own positive `Interval`; no fallback to client
+    receipt time, so a priming sample shows `Measuring traffic…` instead of a
+    fabricated first-point rate.
+  - A real 0-byte delta with a positive interval is a legitimate 0 rate and
+    marks `RateValid`.
+  - `CounterReset`/epoch change inserts a discontinuity gap sample and never
+    subtracts totals across epochs (no huge spike or underflow).
+  - Session totals come from the daemon; a decrease marks a reset.
+  - Real timestamp gaps become explicit `Missing` samples (chart spaces), never
+    fabricated zeros.
+- `TrafficView.RateValid`/`RateEpoch`; the Overview only prints rates when
+  valid and the sparkline skips priming/gap samples.
+- Fixtures use a contract-shaped sequence: priming (no interval), 1s deltas, a
+  skipped 2s tick, a duplicate-totals 0-delta sample, and a counter reset with a
+  new epoch. No production rates are hardcoded.
+
+### Test-all progress
+
+- Root ignores zero-valued `TestEvent.Progress`, so skipped/unsupported nodes
+  reported outside the eligible total never reset or inflate progress.
+  Covered by `TestTestAllProgressIgnoresSkippedNodes`.
+
+### Scripted fixture input (F15)
+
+- `Options.AutoInput` applies a deterministic key script through the real root
+  router after the first snapshot; steps are ordered so a step's own commands
+  (OpenModal, form init) are processed before the next key.
+- F15 script: `key:a;key:tab;text:not-a-url;key:enter;key:enter` — opens the real
+  Add form, moves to the URL field, types an invalid value into the **masked**
+  URL input, and the form refuses to submit. `kurcl-fixture --list` prints the
+  stable script string for capture metadata.
+- Covered by `TestFixtureF15ShowsMaskedURLValidation`.
+
+### Activity border root cause (fixed)
+
+The live-PTY missing `╰` was caused by the activity card **changing height** as
+events arrived: the terminal line diff left the moved bottom border stale (raw
+bytes had 5 `╰`, the grid showed 4). The card now has a **fixed** height
+(`activitySlots = 6`, `activityPanelRows = 9`) so the border row never moves;
+space below stays blank, not stretched. Guarded by
+`TestActivityPanelHeightIsStable` and `TestEveryOverviewPanelClosedAllSizesThemes`
+(all 7 sizes × 8 themes × 12 scenarios, styled and plain), plus live PTY
+captures at 100×30 and 150×70 (5/5 borders, stable across 4 runs).

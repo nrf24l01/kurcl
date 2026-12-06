@@ -43,12 +43,22 @@ const (
 )
 
 // Scenario describes one deterministic fixture.
+// Step is one scripted input applied after startup. It is metadata for the
+// capture tool and the fixture launcher; it never runs in production.
+type Step struct {
+	Kind  string // "key" | "text" | "resize"
+	Value string
+}
+
 type Scenario struct {
 	ID          ID
 	Name        string
 	Screens     []Screen
 	InitialPage keymap.Page
 	Stale       bool
+	// Input is the deterministic script the launcher applies after the first
+	// snapshot so a capture shows the intended interactive state.
+	Input []Step
 }
 
 // All returns every fixture ID in order.
@@ -71,7 +81,17 @@ var scenarios = map[ID]Scenario{
 	F12: {ID: F12, Name: "manual-disconnect", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview}},
 	F13: {ID: F13, Name: "traffic-unsupported", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview}},
 	F14: {ID: F14, Name: "node-disappears", InitialPage: keymap.PageNodes, Screens: []Screen{ScreenNodes}},
-	F15: {ID: F15, Name: "form-validation", InitialPage: keymap.PageSubscriptions, Screens: []Screen{ScreenAddForm}},
+	F15: {ID: F15, Name: "form-validation", InitialPage: keymap.PageSubscriptions, Screens: []Screen{ScreenAddForm},
+		// Open the real Add form, advance past the optional name to the URL
+		// field, type an invalid value, then submit to show URL validation.
+		// The URL entry stays masked; the typed value is never rendered.
+		Input: []Step{
+			{Kind: "key", Value: "a"},
+			{Kind: "key", Value: "tab"},
+			{Kind: "text", Value: "not-a-url"},
+			{Kind: "key", Value: "enter"},
+			{Kind: "key", Value: "enter"},
+		}},
 }
 
 // Lookup returns a scenario by ID.

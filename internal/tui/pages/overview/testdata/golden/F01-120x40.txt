@@ -11,8 +11,8 @@ Overview                                                                       x
 ╰──────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ Live traffic                                                             │ │ Active node checks                      │
-│ ↓ 253.9 KiB/s    ↑ 4.1 KiB/s                                             │ │ VPN connect                 PASS  24 ms │
-│                                 ▅▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │ │ Fallback                     NOT NEEDED │
+│ Measuring traffic… (first sample)                                        │ │ VPN connect                 PASS  24 ms │
+│                                  ▆▆▆▆▆▇▆▆  ▆▇▇▆▆▆▆▇▇▇▆▆▆▇▇▇▇▆▆▇▇▇▇█▇▇▇▇▇ │ │ Fallback                     NOT NEEDED │
 │ Session ↓ 8.0 MiB   ↑ 1.1 MiB                                            │ │ Ping (median)               PASS  24 ms │
 │                                                                          │ │ Checked 3s ago                          │
 │                                                                          │ │                                         │
@@ -23,10 +23,10 @@ Overview                                                                       x
 │ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                                      │
 │ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                                         │
 │ 23:59:45 INFO Refreshed Personal                                                                                     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

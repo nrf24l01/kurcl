@@ -47,6 +47,11 @@ func RenderOnce(ctx context.Context, client Client, opts Options, width, height 
 	if cmd := m.pushPages(); cmd != nil {
 		drain(m, []tea.Cmd{cmd}, 32)
 	}
+	// Apply the deterministic scripted input (fixture F15 and similar) through
+	// the real key router, exactly as a user typing in the PTY would.
+	if len(opts.AutoInput) > 0 {
+		drain(m, []tea.Cmd{m.startAutoInput()}, 4096)
+	}
 	view := m.View().Content
 	if ansi.StringWidth("x") != 1 {
 		return "", fmt.Errorf("tui: unexpected cell measurement")
@@ -73,9 +78,18 @@ func (m *Model) applyFrameSeed(seed pages.FrameSeedData) {
 	}
 	if len(seed.Traffic) > 0 {
 		m.trafficSamples = append([]viewmodel.TrafficSampleView(nil), seed.Traffic...)
-		last := m.trafficSamples[len(m.trafficSamples)-1]
-		m.upRate = float64(last.Up) / maxFloat(last.Interval.Seconds(), 0.001)
-		m.downRate = float64(last.Down) / maxFloat(last.Interval.Seconds(), 0.001)
+		// Rate only from the newest sample that carries a real positive
+		// interval; a priming sample leaves rates unknown.
+		for i := len(m.trafficSamples) - 1; i >= 0; i-- {
+			s := m.trafficSamples[i]
+			if s.Missing || s.Interval <= 0 {
+				continue
+			}
+			m.upRate = float64(s.Up) / s.Interval.Seconds()
+			m.downRate = float64(s.Down) / s.Interval.Seconds()
+			m.trafficRateValid = true
+			break
+		}
 		m.sessionUp = seed.SessionUp
 		m.sessionDown = seed.SessionDown
 	}
@@ -104,11 +118,15 @@ func drain(m *Model, cmds []tea.Cmd, budget int) {
 		case nil:
 			continue
 		case tea.BatchMsg:
+			// Prepend so a command's own follow-up messages are handled before
+			// later queued steps: scripted input must apply in order.
+			batch := make([]tea.Cmd, 0, len(v))
 			for _, c := range v {
 				if c != nil {
-					queue = append(queue, c)
+					batch = append(batch, c)
 				}
 			}
+			queue = append(batch, queue...)
 			continue
 		case tea.QuitMsg:
 			return

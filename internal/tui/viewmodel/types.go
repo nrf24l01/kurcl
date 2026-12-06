@@ -547,7 +547,18 @@ type TrafficSampleView struct {
 	SessionUp   uint64
 	SessionDown uint64
 	ActiveConns uint32
+	// HasTotals reports source-native monotonic counters. UpTotal/DownTotal are
+	// the source cumulative values, never used as a delta.
+	HasTotals    bool
+	UpTotal      uint64
+	DownTotal    uint64
+	CounterReset bool
+	CounterEpoch uint64
 }
+
+// RateAvailable reports whether this sample carries a real positive interval so
+// a rate can be derived. A priming sample (Interval == 0) has no rate.
+func (s TrafficSampleView) RateAvailable() bool { return s.Interval > 0 }
 
 // TrafficView is the bounded traffic projection. Samples is a fixed 60s ring at
 // ~1 Hz owned by root; missing samples are gaps, not zeros.
@@ -563,6 +574,11 @@ type TrafficView struct {
 	Samples      []TrafficSampleView
 	Stale        bool
 	Reset        bool
+	// RateValid is false until a sample with a real positive interval arrives.
+	// The UI must show "measuring…" rather than a fabricated 0 or first-point
+	// rate during priming.
+	RateValid    bool
+	RateEpoch    uint64
 	LastSampleAt *time.Time
 }
 

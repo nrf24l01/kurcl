@@ -40,6 +40,9 @@ type Options struct {
 	// remains the sole authoritative size.
 	InitialWidth  int
 	InitialHeight int
+	// AutoInput is a deterministic scripted input sequence applied once after
+	// the first snapshot. Test/fixture only; production leaves it empty.
+	AutoInput []InputStep
 }
 
 // Model is the single root Bubble Tea model. It owns the authoritative
@@ -91,18 +94,21 @@ type Model struct {
 	logSeen      map[uint64]struct{}
 	logSeenQueue []uint64
 
-	logRing        []viewmodel.LogEntryView
-	activity       []viewmodel.ActivityView
-	details        map[string]viewmodel.NodeDetailView
-	detailsQueued  map[string]struct{}
-	trafficSamples []viewmodel.TrafficSampleView
-	trafficPrev    *viewmodel.TrafficSampleView
-	sessionUp      uint64
-	sessionDown    uint64
-	upRate         float64
-	downRate       float64
-	trafficReset   bool
-	trafficStale   bool
+	logRing          []viewmodel.LogEntryView
+	logsDirty        bool
+	activity         []viewmodel.ActivityView
+	details          map[string]viewmodel.NodeDetailView
+	detailsQueued    map[string]struct{}
+	trafficSamples   []viewmodel.TrafficSampleView
+	trafficPrev      *viewmodel.TrafficSampleView
+	sessionUp        uint64
+	sessionDown      uint64
+	upRate           float64
+	downRate         float64
+	trafficReset     bool
+	trafficStale     bool
+	trafficEpoch     uint64
+	trafficRateValid bool
 
 	modals       []pages.Modal
 	modalOrigins []keymap.Page
@@ -114,6 +120,9 @@ type Model struct {
 
 	clockStarted bool
 	quitting     bool
+
+	inputQueue   []tea.Msg
+	inputApplied bool
 }
 
 type toastState struct {
@@ -191,6 +200,14 @@ func (m *Model) Init() tea.Cmd {
 
 // Update is the single serial event loop. All I/O happens in returned commands.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if step, ok := msg.(inputStepMsg); ok {
+		_, cmd := m.Update(step.inner)
+		return m, tea.Batch(cmd, scheduleInputAdvance())
+	}
+	if _, ok := msg.(inputAdvanceMsg); ok {
+		return m, m.nextInputCmd()
+	}
+
 	// Page/root actions are processed before widget routing so a page can hand
 	// work to root without knowing how it is executed.
 	if handled, cmd := m.handleActionMsg(msg); handled {
@@ -280,6 +297,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockTickMsg:
 		m.now = m.clock.Now()
 		m.snap.CapturedAt = m.now
+		if m.logsDirty {
+			m.logsDirty = false
+			m.snap.Logs.Entries = m.logRing
+			m.snap.Logs.Stale = false
+			if len(m.logRing) > 0 {
+				last := m.logRing[len(m.logRing)-1].At
+				m.snap.Logs.LastAt = &last
+			}
+		}
 		follow := m.pushPages()
 		if p := m.activePage(); p != nil {
 			next, c := p.Update(pages.Tick{})

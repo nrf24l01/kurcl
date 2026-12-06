@@ -42,6 +42,9 @@ func loadedLogsModel(t *testing.T) *Model {
 		}
 		m.Update(logEntryMsg{gen: 1, entry: logEntry(clock.At, source, msg, uint64(i+1))})
 	}
+	// Root coalesces log repaints to the ~1 Hz clock tick; deliver one so the
+	// view reflects the buffered entries, exactly as production does.
+	m.Update(clockTickMsg{})
 	return m
 }
 

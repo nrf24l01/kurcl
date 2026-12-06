@@ -428,13 +428,18 @@ func ProjectTrafficSample(s *kurclv1.TrafficSample) TrafficSampleView {
 		return TrafficSampleView{}
 	}
 	return TrafficSampleView{
-		At:          timeValue(s.GetAt()),
-		Up:          s.GetUpBytes(),
-		Down:        s.GetDownBytes(),
-		Interval:    duration(s.GetInterval()),
-		SessionUp:   s.GetSessionUpBytes(),
-		SessionDown: s.GetSessionDownBytes(),
-		ActiveConns: s.GetActiveConnections(),
+		At:           timeValue(s.GetAt()),
+		Up:           s.GetUpBytes(),
+		Down:         s.GetDownBytes(),
+		Interval:     duration(s.GetInterval()),
+		SessionUp:    s.GetSessionUpBytes(),
+		SessionDown:  s.GetSessionDownBytes(),
+		ActiveConns:  s.GetActiveConnections(),
+		HasTotals:    s.GetHasTotals(),
+		UpTotal:      s.GetUpTotal(),
+		DownTotal:    s.GetDownTotal(),
+		CounterReset: s.GetCounterReset(),
+		CounterEpoch: s.GetCounterEpoch(),
 	}
 }
 
