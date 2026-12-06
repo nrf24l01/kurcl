@@ -449,3 +449,53 @@ ok   (import boundaries intact)
 `grep` confirms no `redactTransportPath`, `tokenLikePathSegment`, `sensitiveKey`,
 `safeHeaders` or `safeProtocolOptions` remain under `internal/rpc`; the only
 `.Redacted()` call on the node-connection path is in `nodeDetailToProto`.
+
+## Final review remediation (2026-12-06)
+
+Final review: `docs/reports/stage-5-final-review.md` — **PASS** on all major
+items. A narrow fix wave addressed the tracked minors R-2/R-3/R-4/R-5/P3-2 in
+Stage 5-owned paths only (`internal/rpc/socket.go`, `internal/rpc/errors.go`,
+`internal/rpc/socket_test.go`). No other files changed; no refactor.
+
+| ID | Finding | Fix |
+|---|---|---|
+| R-2 | Lock file opened without symlink/non-regular rejection | `acquireSocketLock` now `Lstat`s first and rejects a symlink or non-regular lock with `ErrUnsafeSocketPath`, then opens with `O_CREATE\|O_RDWR\|O_NOFOLLOW` (closing the Lstat→open race), re-validates the opened fd is a regular current-uid file, and tightens a pre-existing wider mode to `0600` (never widens). Parent `0700` ownership is still enforced before the lock. |
+| R-3 | `removeIfOwned` error-path cleanup was owner-only | `prepareSocket` records the just-created socket `FileInfo` and passes it to `removeIfOwned`, which now unlinks only when `os.SameFile(original, current)` plus same-owner Unix-socket checks hold — symmetric with `removeOwnedSocket`. A same-uid replacement in the error window is preserved. |
+| R-4 | No lock-file mode/ownership regression | `TestPrepareSocketCreatesPrivateDirAndSocket` asserts `daemon.sock.lock` is a regular current-uid file with mode `0600`; `TestAcquireSocketLockRejectsSymlinkAndNonRegular` and `TestAcquireSocketLockTightensMode` cover symlink/dir rejection and mode tightening. |
+| R-5 | Free-form sanitizer missed space-separated auth | Added `authSchemePattern` for `Authorization Bearer <token>` / `Proxy-Authorization Basic <b64>` (space, no `:`/`=`), and tightened `authHeaderPattern` to `[ \t]*[:=][^\r\n]*` so the name→separator match cannot cross a line and the value stays line-bounded. Cookie/Set-Cookie remain whole-value. |
+| P3-2 | `FieldError.Redacted` always `true` | Documented as accurate semantics: `RejectedValue` is never populated (it would echo user input/credentials), so `Redacted=true` truthfully means "the rejected value was withheld/omitted", not a sensitivity claim. Set explicitly with `RejectedValue: ""`. |
+
+Regression tests added: `TestAcquireSocketLockRejectsSymlinkAndNonRegular`,
+`TestAcquireSocketLockTightensMode`, `TestRemoveIfOwnedRequiresSameFile`
+(error-path SameFile guard preserves a replacement socket), and new
+`TestSanitizeMessage` cases (`authorization bearer no separator`,
+`proxy authorization basic no separator`, `cookie boundary keeps suffix text`).
+`TestSanitizeMessageKeepsBenignText` still passes (no over-redaction of prose).
+
+### Verification (exact, scoped)
+
+```text
+$ go build ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+$ go vet ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+exit 0
+$ go test -count=1 -timeout 90s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   github.com/Technik12345/kurcl/internal/rpc           0.367s
+ok   github.com/Technik12345/kurcl/internal/rpc/contract  0.003s
+?    github.com/Technik12345/kurcl/internal/rpc/rpctest   [no test files]
+ok   github.com/Technik12345/kurcl/pkg/client             0.394s
+ok   github.com/Technik12345/kurcl/internal/cli           0.009s
+ok   github.com/Technik12345/kurcl/cmd/curclctl           0.003s
+$ go test -race -count=1 -timeout 150s ./internal/rpc/... ./pkg/client/... ./internal/cli/... ./cmd/curclctl
+ok   (all packages, race clean)
+$ go test -count=20 -run 'TestConcurrentStartsOnlyOneOwnsSocket|TestStopDoesNotDeleteReplacementSocket' ./internal/rpc
+ok   github.com/Technik12345/kurcl/internal/rpc           0.040s
+$ go test ./internal/archtest ./internal/boundarytest
+ok   (import boundaries intact)
+```
+
+Accepted behavior is unchanged: lifetime flock ownership, `SetUnlinkOnClose(false)`,
+centralized `node.Redacted()` serialization, typed core-unavailable, cancelable
+streams, exit-2 usage errors, uncapped streaming and bounded `Stop` all remain.
+The TUI callback (`cli.Options.TUI → tui.Run(ctx, api)`) is unchanged and still
+compiles against `pkg/client.API`.

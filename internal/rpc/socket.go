@@ -81,16 +81,25 @@ func prepareSocket(path string, probeTimeout time.Duration) (*socketOwnership, e
 	// and lets a replacement socket be removed on shutdown.
 	unixListener.SetUnlinkOnClose(false)
 
+	// Record the socket we just created so error-path cleanup is SameFile-guarded
+	// (not merely owner-checked) and cannot remove a same-uid replacement.
+	createdInfo, statErr := os.Lstat(path)
+	if statErr != nil {
+		_ = unixListener.Close()
+		releaseLock(lock)
+		return nil, fmt.Errorf("inspect created socket %s: %w", path, statErr)
+	}
+
 	if err := os.Chmod(path, 0o600); err != nil {
 		_ = unixListener.Close()
-		removeIfOwned(path)
+		removeIfOwned(path, createdInfo)
 		releaseLock(lock)
 		return nil, fmt.Errorf("set socket permissions: %w", err)
 	}
 	info, err := verifySocket(path)
 	if err != nil {
 		_ = unixListener.Close()
-		removeIfOwned(path)
+		removeIfOwned(path, createdInfo)
 		releaseLock(lock)
 		return nil, err
 	}
@@ -121,13 +130,46 @@ func lockPathFor(socketPath string) string {
 }
 
 func acquireSocketLock(lockPath string) (*os.File, error) {
-	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	// Reject a symlink at the lock path before opening. The runtime dir is
+	// already forced 0700 and current-uid-owned, so only the same uid could plant
+	// one; this is defense-in-depth. O_NOFOLLOW then closes the Lstat->open race.
+	if existing, lstatErr := os.Lstat(lockPath); lstatErr == nil {
+		if existing.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%w: lock path is a symlink: %s", ErrUnsafeSocketPath, lockPath)
+		}
+		if !existing.Mode().IsRegular() {
+			return nil, fmt.Errorf("%w: lock path is not a regular file: %s", ErrUnsafeSocketPath, lockPath)
+		}
+		if err := requireCurrentOwner(existing, lockPath); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(lstatErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspect socket lock %s: %w", lockPath, lstatErr)
+	}
+
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open socket lock %s: %w", lockPath, err)
 	}
-	if err := requireCurrentOwnerFile(file, lockPath); err != nil {
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("stat lock %s: %w", lockPath, err)
+	}
+	if !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, fmt.Errorf("%w: lock is not a regular file: %s", ErrUnsafeSocketPath, lockPath)
+	}
+	if err := requireCurrentOwner(info, lockPath); err != nil {
 		_ = file.Close()
 		return nil, err
+	}
+	// 0600 is created by O_CREATE; tighten a pre-existing wider file. Never widen.
+	if info.Mode().Perm() != 0o600 {
+		if chmodErr := file.Chmod(0o600); chmodErr != nil {
+			_ = file.Close()
+			return nil, fmt.Errorf("secure socket lock %s: %w", lockPath, chmodErr)
+		}
 	}
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = file.Close()
@@ -135,10 +177,6 @@ func acquireSocketLock(lockPath string) (*os.File, error) {
 			return nil, fmt.Errorf("%w: lock held: %s", ErrSocketInUse, lockPath)
 		}
 		return nil, fmt.Errorf("lock socket %s: %w", lockPath, err)
-	}
-	// Best-effort tighten; the lock lives in the private 0700 runtime dir.
-	if info, statErr := file.Stat(); statErr == nil && info.Mode().Perm() != 0o600 {
-		_ = os.Chmod(lockPath, 0o600)
 	}
 	return file, nil
 }
@@ -149,14 +187,6 @@ func releaseLock(file *os.File) {
 	}
 	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 	_ = file.Close()
-}
-
-func requireCurrentOwnerFile(file *os.File, path string) error {
-	info, err := file.Stat()
-	if err != nil {
-		return fmt.Errorf("stat lock %s: %w", path, err)
-	}
-	return requireCurrentOwner(info, path)
 }
 
 func ensurePrivateDir(dir string) error {
@@ -273,10 +303,14 @@ func requireCurrentOwner(info os.FileInfo, path string) error {
 	return nil
 }
 
-// removeIfOwned removes a socket the current process just created, after
-// verifying it is still a same-owned Unix socket. Used only on prepare error
-// paths while the ownership lock is held.
-func removeIfOwned(path string) {
+// removeIfOwned removes a socket the current process just created, but only when
+// it is still the same socket file (os.SameFile) as recorded, a same-owned Unix
+// socket. Used only on prepare error paths while the ownership lock is held, so
+// a non-cooperating same-uid replacement at the path is never removed.
+func removeIfOwned(path string, original os.FileInfo) {
+	if original == nil {
+		return
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		return
@@ -285,6 +319,9 @@ func removeIfOwned(path string) {
 		return
 	}
 	if err := requireCurrentOwner(info, path); err != nil {
+		return
+	}
+	if !os.SameFile(original, info) {
 		return
 	}
 	_ = os.Remove(path)

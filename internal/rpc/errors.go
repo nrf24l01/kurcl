@@ -48,11 +48,18 @@ func newTraceID() string {
 var (
 	urlPattern = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)
 
-	// Header-style credentials: redact the entire header value up to the end of
-	// the line. This covers "Authorization: Bearer <token>", "Proxy-Authorization:
-	// Basic <b64>", "Cookie: a=b; c=d" and "Set-Cookie: ..." where the secret is
-	// not the first whitespace-delimited token. (?m) keeps it line-bounded.
-	authHeaderPattern = regexp.MustCompile(`(?im)\b((?:proxy-)?authorization|set-cookie|cookie)\b\s*[:=]\s*[^\r\n]*`)
+	// Header-style credentials with a name separator: redact the entire header
+	// value up to the end of the line. Covers "Authorization: Bearer <token>",
+	// "Proxy-Authorization: Basic <b64>", "Cookie: a=b; c=d" and "Set-Cookie: …"
+	// where the secret is not the first whitespace-delimited token. [ \t]* keeps
+	// the match from crossing a line break before the separator; (?m) bounds the
+	// value at end-of-line.
+	authHeaderPattern = regexp.MustCompile(`(?im)\b((?:proxy-)?authorization|set-cookie|cookie)\b[ \t]*[:=][^\r\n]*`)
+
+	// Scheme-prefixed credentials without a name separator, e.g. the non-standard
+	// "Authorization Bearer <token>" or "Proxy-Authorization Basic <b64>" seen in
+	// free-form error/log text.
+	authSchemePattern = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization)\b[ \t]+(?:bearer|basic|digest|token|bot)[ \t]+[^\s,;]+`)
 
 	// key=value / key: value secrets. The value stops at whitespace, comma or
 	// semicolon. This covers password=..., token: ..., api_key=..., etc.
@@ -70,6 +77,7 @@ func sanitizeMessage(message string) string {
 	}
 	message = urlPattern.ReplaceAllString(message, "<redacted-url>")
 	message = authHeaderPattern.ReplaceAllString(message, "$1: <redacted>")
+	message = authSchemePattern.ReplaceAllString(message, "$1: <redacted>")
 	message = secretPattern.ReplaceAllString(message, "$1$2<redacted>")
 	return message
 }
@@ -97,10 +105,15 @@ func statusError(ctx context.Context, operation string, err error) error {
 		Retryable: retryable,
 	}
 	if validation, ok := asValidationError(err); ok {
+		// FieldError.Redacted accurately means "the rejected value was withheld":
+		// this server never populates RejectedValue (it would echo user input,
+		// which may be a credential/URI), so Redacted=true is the truthful flag
+		// for every field error rather than a claim about the field's sensitivity.
 		detail.FieldErrors = []*kurclv1.FieldError{{
-			Field:    validation.Field,
-			Issue:    validation.Issue,
-			Redacted: true,
+			Field:         validation.Field,
+			Issue:         validation.Issue,
+			RejectedValue: "",
+			Redacted:      true,
 		}}
 	}
 	typed, withErr := status.New(code, message).WithDetails(detail)
