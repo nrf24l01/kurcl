@@ -82,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         "tracked_dirty_source": record["tracked_dirty_source"],
         "untracked_source": record["untracked_source"],
         "untracked_user": record["untracked_user"],
+        "untracked_generated": record["untracked_generated"],
         "tracked_dirty_other": record["tracked_dirty_other"],
         "untracked_other": record["untracked_other"],
         "binary": str(binary),
@@ -146,6 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         "untracked_source": record["untracked_source"],
         "tracked_dirty_other": record["tracked_dirty_other"],
         "untracked_user": record["untracked_user"],
+        "untracked_generated": record["untracked_generated"],
         "untracked_other": record["untracked_other"],
         "binary": {
             "path": str(binary),

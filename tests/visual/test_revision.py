@@ -63,6 +63,17 @@ def test_worktree_classifies_dirty_source_and_user_untracked(tmp_path: Path) -> 
     assert "docs/notes.md" in record["untracked_other"]
 
 
+def test_generated_pycache_does_not_become_source_dirt(tmp_path: Path) -> None:
+    repo = init_repo(tmp_path)
+    cache = repo / "scripts" / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "tool.cpython-314.pyc").write_bytes(b"bytecode")
+    record = revision.git_revision(repo)
+    assert record["clean_source"] is True
+    assert record["untracked_source"] == []
+    assert "scripts/__pycache__/tool.cpython-314.pyc" in record["untracked_generated"]
+
+
 def test_record_binary_hashes_a_file(tmp_path: Path) -> None:
     binary = tmp_path / "fixture"
     binary.write_bytes(b"not a real binary")

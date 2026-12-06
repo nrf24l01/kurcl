@@ -548,8 +548,9 @@ Provenance rules:
 - `code_revision.head` and `code_revision.tree` identify the committed source;
 - `binary.sha256` identifies the exact fixture executable used by every run;
 - `tracked_dirty_source` and `untracked_source` must be empty for a C4 build;
-- `tracked_dirty_other`, `untracked_user` and `untracked_other` are reported
-  separately; only user-owned untracked material is acceptable;
+- `tracked_dirty_other`, `untracked_user`, `untracked_generated` and
+  `untracked_other` are reported separately; only user-owned untracked material
+  and generated Python bytecode (`__pycache__/`, `*.pyc`) are acceptable;
 - old `docs/screenshots/redesign/final/` artifacts stay untouched until C4
   regenerates them. Never crop, relabel or present an old frame as new
   evidence.

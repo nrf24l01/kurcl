@@ -65,6 +65,10 @@ def _is_source_path(path: str) -> bool:
     return path in SOURCE_FILES or any(path.startswith(prefix) for prefix in SOURCE_PREFIXES)
 
 
+def _is_generated(path: str) -> bool:
+    return "__pycache__/" in path or path.endswith((".pyc", ".pyo"))
+
+
 def _is_user_untracked(path: str) -> bool:
     return any(
         path == pattern.rstrip("/") or path.startswith(pattern)
@@ -95,27 +99,41 @@ def git_revision(repo_root: Path) -> Dict[str, Any]:
     tracked_dirty_source = [
         item["path"]
         for item in entries
-        if not item["code"].startswith("??") and _is_source_path(item["path"])
+        if not item["code"].startswith("??")
+        and not _is_generated(item["path"])
+        and _is_source_path(item["path"])
     ]
     tracked_dirty_other = [
         item["path"]
         for item in entries
-        if not item["code"].startswith("??") and not _is_source_path(item["path"])
+        if not item["code"].startswith("??")
+        and not _is_generated(item["path"])
+        and not _is_source_path(item["path"])
     ]
     untracked_source = [
         item["path"]
         for item in entries
-        if item["code"].startswith("??") and _is_source_path(item["path"])
+        if item["code"].startswith("??")
+        and not _is_generated(item["path"])
+        and _is_source_path(item["path"])
     ]
     untracked_user = [
         item["path"]
         for item in entries
-        if item["code"].startswith("??") and _is_user_untracked(item["path"])
+        if item["code"].startswith("??")
+        and not _is_generated(item["path"])
+        and _is_user_untracked(item["path"])
+    ]
+    untracked_generated = [
+        item["path"]
+        for item in entries
+        if item["code"].startswith("??") and _is_generated(item["path"])
     ]
     untracked_other = [
         item["path"]
         for item in entries
         if item["code"].startswith("??")
+        and not _is_generated(item["path"])
         and not _is_source_path(item["path"])
         and not _is_user_untracked(item["path"])
     ]
@@ -128,6 +146,7 @@ def git_revision(repo_root: Path) -> Dict[str, Any]:
         "untracked_source": untracked_source,
         "tracked_dirty_other": tracked_dirty_other,
         "untracked_user": untracked_user,
+        "untracked_generated": untracked_generated,
         "untracked_other": untracked_other,
         "status_entries": entries,
     }
