@@ -56,6 +56,23 @@ def test_scenario_screens(fixture_id: str, screens: tuple[str, ...]) -> None:
     assert scenario.id == fixture_id
 
 
+def test_transition_contract_mirror() -> None:
+    assert fixture_contract.TRANSITION_FIXTURES == ("F10", "F14")
+    assert fixture_contract.TRANSITION_PHASES == {
+        "F10": ("initial", "offline", "recovered"),
+        "F14": ("before", "after"),
+    }
+    assert fixture_contract.TRANSITION_SIZES == ((72, 24), (120, 40), (150, 70))
+    for fixture_id, screens in (("F10", ("overview", "logs")), ("F14", ("nodes",))):
+        for screen in screens:
+            script = fixture_contract.TRANSITION_SCRIPTS[(fixture_id, screen)]
+            assert script.startswith("tests/visual/scripts/")
+    f15 = fixture_contract.must_lookup("F15")
+    assert f15.initial_input == (
+        "key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter"
+    )
+
+
 def test_unknown_fixture_and_unlisted_screen_are_errors() -> None:
     with pytest.raises(ValueError):
         fixture_contract.must_lookup("F99")

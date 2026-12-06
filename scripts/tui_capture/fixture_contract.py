@@ -44,6 +44,20 @@ BOUNDARY_SIZES: Tuple[Tuple[int, int], ...] = ((119, 30), (120, 30), (95, 30), (
 
 THEMES: Tuple[str, ...] = ("dark", "light", "ansi", "none")
 
+# Restricted live-transition fixtures.  Their dedicated launcher is the only
+# code that handles SIGUSR1; the capture tool only sends it to its own PTY child.
+TRANSITION_FIXTURES: Tuple[str, ...] = ("F10", "F14")
+TRANSITION_PHASES: Dict[str, Tuple[str, ...]] = {
+    "F10": ("initial", "offline", "recovered"),
+    "F14": ("before", "after"),
+}
+TRANSITION_SIZES: Tuple[Tuple[int, int], ...] = ((72, 24), (120, 40), (150, 70))
+TRANSITION_SCRIPTS: Dict[Tuple[str, str], str] = {
+    ("F10", "overview"): "tests/visual/scripts/F10-overview-transition.json",
+    ("F10", "logs"): "tests/visual/scripts/F10-logs-transition.json",
+    ("F14", "nodes"): "tests/visual/scripts/F14-nodes-transition.json",
+}
+
 # The fixed fixture clock and banner are part of the frozen activation surface.
 FIXED_CLOCK = "2026-01-01T00:00:00Z"
 FIXTURE_BANNER = "TEST FIXTURE"
@@ -125,7 +139,10 @@ SCENARIOS: Dict[str, ScenarioContract] = {
         "F10",
         "RPC disconnected then reconnects",
         ("overview", "logs"),
-        initial_input="key:4",
+        notes=(
+            "dedicated launcher advances on SIGUSR1: initial online -> "
+            "offline/stale -> recovered online; exactly two signals"
+        ),
     ),
     "F11": ScenarioContract(
         "F11",
@@ -147,14 +164,16 @@ SCENARIOS: Dict[str, ScenarioContract] = {
         "F14",
         "Node disappears while selected",
         ("nodes",),
-        initial_input="key:2",
-        notes="requires a scripted snapshot update in the fixture",
+        notes=(
+            "dedicated launcher removes the selected node on the first SIGUSR1 "
+            "and resnapshots 18 -> 17; exactly one signal, no further removal"
+        ),
     ),
     "F15": ScenarioContract(
         "F15",
         "Add/edit form pending or validation error",
         ("add-form",),
-        initial_input="key:a;type:not-a-url",
+        initial_input="key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter",
     ),
 }
 

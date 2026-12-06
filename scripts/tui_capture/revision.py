@@ -1,0 +1,171 @@
+"""Code-revision and build provenance for capture manifests.
+
+The capture matrix must be attributable to one binary built from a clean
+committed revision.  This module deliberately separates three things that the
+old provenance record conflated:
+
+* tracked source files that are dirty (a build would not be HEAD-exact);
+* untracked source files (also not HEAD-exact);
+* user-owned untracked material such as ``TUI_SPEC.md``, review reports and the
+  local ``fixture`` binary, which are allowed to sit in the worktree but are
+  never part of the build.
+
+No network, no product code and no daemon access is involved.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+SOURCE_PREFIXES = (
+    "api/",
+    "cmd/",
+    "configs/",
+    "deployments/",
+    "internal/",
+    "migrations/",
+    "pkg/",
+    "scripts/",
+    "tests/",
+)
+SOURCE_FILES = ("go.mod", "go.sum", "Makefile", "TASK.md")
+
+# Untracked files owned by the human/architect, not by the implementation.
+USER_UNTRACKED_PATTERNS = (
+    "TUI_SPEC.md",
+    "fixture",
+    "docs/reports/",
+    "docs/redesign/reviews/",
+    "docs/redesign/progress.md",
+)
+
+
+def _git(repo_root: Path, *args: str) -> Optional[str]:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=str(repo_root),
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        # Preserve the leading status column of `git status --porcelain`.
+        return result.stdout.rstrip()
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+
+def _is_source_path(path: str) -> bool:
+    return path in SOURCE_FILES or any(path.startswith(prefix) for prefix in SOURCE_PREFIXES)
+
+
+def _is_user_untracked(path: str) -> bool:
+    return any(
+        path == pattern.rstrip("/") or path.startswith(pattern)
+        for pattern in USER_UNTRACKED_PATTERNS
+    )
+
+
+def _parse_status(status: str) -> List[Dict[str, str]]:
+    entries: List[Dict[str, str]] = []
+    for line in status.splitlines():
+        if len(line) < 4:
+            continue
+        code = line[:2]
+        path = line[3:]
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        entries.append({"code": code, "path": path})
+    return entries
+
+
+def git_revision(repo_root: Path) -> Dict[str, Any]:
+    """Return HEAD, tracked tree hash and a worktree classification."""
+    head = _git(repo_root, "rev-parse", "HEAD")
+    tree = _git(repo_root, "rev-parse", "HEAD^{tree}")
+    status = _git(repo_root, "status", "--porcelain", "--untracked-files=all") or ""
+    entries = _parse_status(status)
+
+    tracked_dirty_source = [
+        item["path"]
+        for item in entries
+        if not item["code"].startswith("??") and _is_source_path(item["path"])
+    ]
+    tracked_dirty_other = [
+        item["path"]
+        for item in entries
+        if not item["code"].startswith("??") and not _is_source_path(item["path"])
+    ]
+    untracked_source = [
+        item["path"]
+        for item in entries
+        if item["code"].startswith("??") and _is_source_path(item["path"])
+    ]
+    untracked_user = [
+        item["path"]
+        for item in entries
+        if item["code"].startswith("??") and _is_user_untracked(item["path"])
+    ]
+    untracked_other = [
+        item["path"]
+        for item in entries
+        if item["code"].startswith("??")
+        and not _is_source_path(item["path"])
+        and not _is_user_untracked(item["path"])
+    ]
+    clean_source = not tracked_dirty_source and not untracked_source
+    return {
+        "head": head,
+        "tree": tree,
+        "clean_source": clean_source,
+        "tracked_dirty_source": tracked_dirty_source,
+        "untracked_source": untracked_source,
+        "tracked_dirty_other": tracked_dirty_other,
+        "untracked_user": untracked_user,
+        "untracked_other": untracked_other,
+        "status_entries": entries,
+    }
+
+
+def binary_path(command: Sequence[str]) -> Optional[Path]:
+    if not command:
+        return None
+    candidate = Path(command[0]).expanduser()
+    if candidate.is_file():
+        return candidate
+    found = shutil.which(command[0])
+    return Path(found) if found else None
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def record_binary(command: Sequence[str]) -> Dict[str, Any]:
+    path = binary_path(command)
+    if path is None:
+        return {"path": command[0] if command else None, "sha256": None}
+    try:
+        digest = sha256_file(path)
+    except OSError:
+        digest = None
+    return {"path": str(path), "sha256": digest}
+
+
+def build_revision_record(
+    repo_root: Path, command: Sequence[str]
+) -> Dict[str, Any]:
+    return {
+        "code_revision": git_revision(repo_root),
+        "binary": record_binary(command),
+    }

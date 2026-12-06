@@ -1,0 +1,14 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "before", "phase": "before", "require_text": ["TEST FIXTURE", "Nodes (18)", "Finland 3 · main"], "forbid_text": ["Nodes (17)"]},
+    {"action": "fixture_advance", "phase": "after"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "wait_for_text", "text": "Nodes (17)", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "after", "phase": "after", "require_text": ["TEST FIXTURE", "Nodes (17)", "Finland 3 · alt"], "require_regex": ["›[^\\n]*Finland 3 · alt"], "forbid_text": ["Nodes (18)", "Finland 3 · main"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

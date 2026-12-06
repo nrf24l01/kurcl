@@ -22,7 +22,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "scripts"))
 
+from tui_capture import fixture_contract  # noqa: E402
 from tui_capture import fonts as fontlib  # noqa: E402
+from tui_capture import revision as revisionlib  # noqa: E402
 from tui_capture.manifest import (  # noqa: E402
     merge_manifest,
     tool_info,
@@ -44,6 +46,12 @@ VARIANTS = {
     "core-stopped-diagnostics": ("F06", "settings-diagnostics"),
     "unicode": ("F11", "nodes"),
 }
+TRANSITION_GROUPS = {
+    "F10-overview": ("F10", "overview", ("initial", "offline", "recovered")),
+    "F10-logs": ("F10", "logs", ("initial", "offline", "recovered")),
+    "F14-nodes": ("F14", "nodes", ("before", "after")),
+}
+TRANSITION_SIZES = ["72x24", "120x40", "150x70"]
 
 
 def sha256_file(path: Path) -> str:
@@ -58,6 +66,30 @@ def git(*args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=str(REPO), capture_output=True, text=True
     ).stdout.strip()
+
+
+def required_coverage_cells() -> set[tuple[str, str, str, str]]:
+    """Every frozen scenario/screen pair at 7 required sizes × 4 themes."""
+    return {
+        (fixture_id, screen, f"{w}x{h}", theme)
+        for fixture_id, scenario in fixture_contract.SCENARIOS.items()
+        for screen in scenario.screens
+        for w, h in fixture_contract.SIZES
+        for theme in fixture_contract.THEMES
+    }
+
+
+def present_coverage_cells(captures: list[dict]) -> set[tuple[str, str, str, str]]:
+    return {
+        (
+            str(capture.get("fixture_id")),
+            str(capture.get("screen")),
+            f"{capture.get('columns')}x{capture.get('rows')}",
+            str(capture.get("theme")),
+        )
+        for capture in captures
+        if capture.get("fixture_id") and capture.get("screen")
+    }
 
 
 def main(argv=None) -> int:
@@ -146,6 +178,20 @@ def main(argv=None) -> int:
         png = capture.get("files", {}).get("png")
         return png
 
+    def png_for_phase(
+        fixture: str, screen: str, size: str, phase: str, theme: str = "dark"
+    ) -> str | None:
+        label = f"P-{fixture}-{screen}-transition-{size}-{theme}"
+        for key, value in by_id.items():
+            if not key.startswith(label + "/"):
+                continue
+            if value.get("phase") != phase:
+                continue
+            png = value.get("files", {}).get("png")
+            if png:
+                return png
+        return None
+
     coverage: dict[str, dict[str, str | None]] = {}
     gaps: list[dict] = []
     for page, fixture in BASE_PAGES.items():
@@ -164,8 +210,78 @@ def main(argv=None) -> int:
             if not png:
                 gaps.append({"kind": "variant", "variant": name, "size": size,
                              "fixture": fixture, "screen": screen,
-                             "reason": "known defect: fullscreen modal hides TEST FIXTURE banner"
-                             if name == "add-form" and size == "40x12" else "missing"})
+                             "reason": "missing"})
+    for name, (fixture, screen, phases) in TRANSITION_GROUPS.items():
+        coverage[f"transition:{name}"] = {}
+        for size in TRANSITION_SIZES:
+            for phase in phases:
+                png = png_for_phase(fixture, screen, size, phase)
+                key = f"{size}:{phase}"
+                coverage[f"transition:{name}"][key] = png
+                if not png:
+                    gaps.append(
+                        {
+                            "kind": "transition",
+                            "transition": name,
+                            "fixture": fixture,
+                            "screen": screen,
+                            "size": size,
+                            "phase": phase,
+                            "reason": "missing signal-transition frame",
+                        }
+                    )
+
+    run_by_id = {str(run.get("id")): run for run in runs}
+    for name, (fixture, screen, phases) in TRANSITION_GROUPS.items():
+        expected_signals = 2 if fixture == "F10" else 1
+        for size in TRANSITION_SIZES:
+            label = f"P-{fixture}-{screen}-transition-{size}-dark"
+            run = run_by_id.get(label)
+            if run is None:
+                continue
+            transition = run.get("transition") or {}
+            if (
+                transition.get("same_process") is not True
+                or transition.get("fixture_advance_signals") != expected_signals
+                or transition.get("phases") != list(phases)
+            ):
+                gaps.append(
+                    {
+                        "kind": "transition-semantics",
+                        "transition": name,
+                        "size": size,
+                        "run": label,
+                        "reason": "transition metadata does not prove one in-place child with the contracted phases",
+                        "transition_record": transition,
+                    }
+                )
+
+    # Every frozen scenario/screen pair must be present at all seven required
+    # sizes in all four theme modes.  The representative PNG set stays bounded;
+    # this requirement is about captured cell grids, not PNG duplicates.
+    required_cells = required_coverage_cells()
+    present_cells = present_coverage_cells(captures)
+    missing_cells = sorted(required_cells - present_cells)
+    coverage_requirements = {
+        "schema": "tui-capture/coverage-requirements/v1",
+        "cells": len(required_cells),
+        "present": len(required_cells) - len(missing_cells),
+        "missing": len(missing_cells),
+        "missing_sample": [
+            {"fixture": fixture, "screen": screen, "size": size, "theme": theme}
+            for fixture, screen, size, theme in missing_cells[:40]
+        ],
+        "sizes": [f"{w}x{h}" for w, h in fixture_contract.SIZES],
+        "themes": list(fixture_contract.THEMES),
+    }
+    if missing_cells:
+        gaps.append(
+            {
+                "kind": "required-coverage",
+                "missing": len(missing_cells),
+                "sample": coverage_requirements["missing_sample"][:20],
+            }
+        )
 
     theme_pngs = {}
     for theme in ("dark", "light", "ansi", "none"):
@@ -202,6 +318,8 @@ def main(argv=None) -> int:
         "captures": len(captures),
         "fixture_runs": len(fixture_runs),
         "real_daemon_runs": len(real),
+        "transition_runs": sum(1 for r in runs if r.get("transition")),
+        "transition_frames": sum(1 for c in captures if c.get("phase")),
         "png_frames": sum(1 for c in captures if c.get("files", {}).get("png")),
         "svg_frames": sum(1 for c in captures if c.get("files", {}).get("svg")),
     }
@@ -216,31 +334,27 @@ def main(argv=None) -> int:
             counts[key] = plan.get("cells")
             counts[key + "_passed"] = plan.get("completed", plan.get("passed"))
             counts[key + "_failed"] = plan.get("failures", plan.get("failed"))
+    pass_overall = not issues and not failures and not gaps
     index = {
         "schema": "tui-capture/final-index/v1",
-        "status": "pass" if not issues and not failures else "failed",
-        "verdict": (
-            "PASS"
-            if not issues and not failures
-            else "PASS_WITH_DOCUMENTED_DEFECT"
-            if not issues and len(failures) <= 1
-            else "FAIL"
-        ),
+        "status": "pass" if pass_overall else "failed",
+        "verdict": "PASS" if pass_overall else "FAIL",
         "manifest_issues": issues,
         "counts": counts,
         "sizes": SIZES,
         "themes": ["dark", "light", "ansi", "none"],
         "coverage": coverage,
+        "coverage_requirements": coverage_requirements,
         "theme_pngs": theme_pngs,
         "gaps": gaps,
         "failures": failures,
         "semantics": {
             "F01_activity": "Recent activity shows real typed WatchEvents history (3 entries), not static text",
             "F05_no_loadable": "CORE VERSION BLOCKED; 4 imported · 0 eligible · 0 loaded · 0 tested; no fabricated ping",
-            "F10_rpc_offline": "RPC offline + stale markers + 'reconnecting' footer; the fixture client is permanently stale so the reconnect-to-online phase is NOT simulated — limitation, not a pass claim",
-            "F14_row_disappears": "Fixture exposes the transition only via SnapshotCount(); the PTY root does not re-snapshot, so the frame shows the initial 18-node pool — limitation, not a pass claim",
+            "F10_rpc_reconnect": "One PTY child advanced twice by SIGUSR1: initial online -> offline/stale (last known state preserved) -> recovered online; phases initial/offline/recovered share one run and manifest",
+            "F14_row_disappears": "One PTY child advanced once by SIGUSR1: typed NodeRemoved + resnapshot 18 -> 17; the after frame proves the removed row is absent and the focused row is the nearest survivor (regex assertion), not a metadata-only change",
             "F11_unicode": "CJK, regional-indicator emoji, combining marks and a malicious OSC/CSI node name all render; the control payload is neutralized to 'Evil node'",
-            "F15_url_validation": "Real Source URL field error visible at 60x18..150x70 with the typed value masked; 40x12 fails the TEST FIXTURE banner contract (documented defect)",
+            "F15_url_validation": "Real Source URL field error visible at all seven required sizes including 40x12; the tiny-banner modal keeps TEST FIXTURE visible and the typed value masked",
             "v2_defects": "Activity panel bottom border closes at 100x30/120x40/150x70; Diagnostics Gate reason appears once; pool counts are spaced",
         },
         "real_daemon": {
@@ -258,8 +372,9 @@ def main(argv=None) -> int:
         encoding="utf-8",
     )
 
-    dirty = git("status", "--porcelain").splitlines()
-    build_head = args.head or git("rev-parse", "HEAD")
+    worktree = revisionlib.git_revision(REPO)
+    build_head = args.head or worktree["head"]
+    build_tree = git("rev-parse", f"{build_head}^{{tree}}")
     post_build = []
     for line in git("log", "--format=%H%x09%s", f"{build_head}..HEAD").splitlines():
         sha, _, subject = line.partition("\t")
@@ -276,15 +391,22 @@ def main(argv=None) -> int:
         "schema": "tui-capture/final-provenance/v1",
         "kind": "FINAL VISUAL MATRIX (development fixture + real daemon)",
         "head_at_build": build_head,
-        "head_at_write": git("rev-parse", "HEAD"),
+        "tree_at_build": build_tree,
+        "head_at_write": worktree["head"],
         "post_build_commits": post_build,
         "post_build_caveat": (
-            "The fixture binary was built once at head_at_build. Commits listed in "
-            "post_build_commits landed during the capture run and are NOT in the "
-            "binary; frames reflect head_at_build plus the worktree files that were "
-            "dirty at build time."
+            "The fixture binary must be built once from a clean committed revision. "
+            "Commits listed in post_build_commits are NOT in the binary. User-owned "
+            "untracked files are allowed; dirty or untracked source files are not."
         ),
-        "dirty_at_write": dirty,
+        "worktree": {
+            "clean_source": worktree["clean_source"],
+            "tracked_dirty_source": worktree["tracked_dirty_source"],
+            "untracked_source": worktree["untracked_source"],
+            "tracked_dirty_other": worktree["tracked_dirty_other"],
+            "untracked_user": worktree["untracked_user"],
+            "untracked_other": worktree["untracked_other"],
+        },
         "fixture_binary": {
             "path": args.binary,
             "sha256": sha256_file(Path(args.binary)),

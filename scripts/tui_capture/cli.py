@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from . import __version__
 from . import fixture_contract
 from . import fonts as fontlib
+from . import revision as revisionlib
 from .manifest import (
     MANIFEST_SCHEMA,
     merge_manifest,
@@ -46,7 +47,7 @@ from .sanitize import (
     scan_raw_ansi,
     scan_text,
 )
-from .script import default_steps, load_script
+from .script import ScriptContext, ScriptError, default_steps, load_script
 from .terminal import CellGrid
 
 FORMATS = {"png", "svg", "cells", "text", "ansi"}
@@ -352,8 +353,13 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
             "requires KURCL_FIXTURE_CLOCK/SEED"
         )
 
+    script_context = ScriptContext(
+        evidence_class=options.evidence_class,
+        fixture_id=options.fixture_id,
+        fixture_provenance=env.get("KURCL_FIXTURE") == "1",
+    )
     if options.script:
-        steps = load_script(options.script)
+        steps = load_script(options.script, context=script_context)
         script_source = str(options.script)
     else:
         steps = default_steps(
@@ -415,23 +421,47 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                         "captured grid is out of bounds: "
                         + "; ".join(validation.issues[:8])
                     )
-                required = list(options.require_text) + list(step.get("require_text", []))
+                required_texts = list(options.require_text) + list(
+                    step.get("require_text", [])
+                )
+                forbidden_texts = list(step.get("forbid_text", []))
+                required_regex = list(step.get("require_regex", []))
                 plain = grid.plain_text(trim=False)
-                for text in required:
+                for text in required_texts:
                     if text not in plain:
                         raise CaptureError(
                             f"required text {text!r} is not visible in capture {name!r}"
+                        )
+                for text in forbidden_texts:
+                    if text in plain:
+                        raise CaptureError(
+                            f"forbidden text {text!r} is visible in capture {name!r}"
+                        )
+                for pattern in required_regex:
+                    if re.search(pattern, plain) is None:
+                        raise CaptureError(
+                            f"required regex {pattern!r} does not match capture {name!r}"
                         )
                 raw_now = session.raw_bytes()
                 captures.append(
                     {
                         "name": name,
                         "screen": step.get("screen") or options.screen,
+                        "phase": step.get("phase"),
                         "grid": grid,
                         "missing_glyphs": font_set.missing_glyphs(grid),
                         "ansi_start": captures[-1]["ansi_end"] if captures else 0,
                         "ansi_end": len(raw_now),
                         "step_index": index,
+                        "assertions": {
+                            "phase": step.get("phase"),
+                            "require_text": required_texts,
+                            "require_text_ok": True,
+                            "forbid_text": forbidden_texts,
+                            "forbid_text_ok": True,
+                            "require_regex": required_regex,
+                            "require_regex_ok": True,
+                        },
                     }
                 )
                 dirty_seq = None
@@ -450,6 +480,8 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                     str(step["text"]),
                     timeout_ms=int(step.get("timeout_ms", options.timeout_ms)),
                 )
+            elif action == "fixture_advance":
+                dirty_seq = session.fixture_advance()
             elif action == "quit":
                 dirty_seq = session.change_seq()
                 session.send_key(str(step.get("key", "q")))
@@ -627,6 +659,9 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                 "fixture_id": options.fixture_id,
                 "scenario": options.fixture_scenario or options.fixture_id,
                 "screen": capture.get("screen"),
+                "phase": capture.get("phase"),
+                "step_index": capture.get("step_index"),
+                "assertions": capture.get("assertions"),
                 "theme": options.theme,
                 "columns": grid.columns,
                 "rows": grid.rows,
@@ -675,6 +710,24 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
     scenario_contract = (
         fixture_contract.lookup(options.fixture_id) if options.fixture_id else None
     )
+    advance_steps = [
+        step for step in steps if step.get("action") == "fixture_advance"
+    ]
+    transition_phases = [
+        capture["phase"] for capture in captures if capture.get("phase")
+    ]
+    repo_root = Path(__file__).resolve().parents[2]
+    revision_record = revisionlib.build_revision_record(repo_root, options.argv)
+    transition_record = None
+    if advance_steps:
+        transition_record = {
+            "signal": "SIGUSR1",
+            "fixture_advance_signals": len(advance_steps),
+            "same_process": True,
+            "evidence": "one PTY child advanced in place; before/after frames share this run",
+            "pid": session.process.pid if session.process is not None else None,
+            "phases": transition_phases,
+        }
     run_record: Dict[str, Any] = {
         "id": run_id,
         "label": options.label,
@@ -688,6 +741,8 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         "screen": options.screen,
         "theme": options.theme,
         "command": record_argv(options.argv),
+        "code_revision": revision_record["code_revision"],
+        "binary": revision_record["binary"],
         "cwd": sanitize_path(options.cwd or os.getcwd()),
         "env": record_env(env),
         "env_mode": options.env_mode,
@@ -743,6 +798,7 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
             "source": script_source,
             "steps": sanitize_metadata_value(steps),
         },
+        "transition": transition_record,
         "session_ansi": {
             "path": _rel(session_ansi_path, options.out) if session_ansi_path else None,
             "sha256": sha256_file(session_ansi_path) if session_ansi_path else None,
@@ -878,7 +934,7 @@ def cmd_capture(args: argparse.Namespace) -> int:
     except SanitizationError:
         print(json.dumps({"status": "failed", "error": "sanitization"}, sort_keys=True))
         return 2
-    except CaptureError as exc:
+    except (CaptureError, ScriptError) as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}, sort_keys=True))
         return 1
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
@@ -1029,6 +1085,20 @@ def cmd_hash(args: argparse.Namespace) -> int:
             raise CaptureError(f"not a file: {item}")
         result[str(path)] = sha256_file(path)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+def cmd_revision(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).expanduser()
+    record = revisionlib.git_revision(repo)
+    binary = None
+    if args.binary:
+        path = Path(args.binary).expanduser()
+        if not path.is_file():
+            raise CaptureError(f"not a file: {args.binary}")
+        binary = {"path": str(path), "sha256": revisionlib.sha256_file(path)}
+    record["binary"] = binary
+    print(json.dumps(record, ensure_ascii=False, sort_keys=True))
     return 0
 
 
@@ -1547,6 +1617,13 @@ def build_parser() -> argparse.ArgumentParser:
     has = sub.add_parser("hash", help="sha256 files")
     has.add_argument("paths", nargs="+")
 
+    rev = sub.add_parser(
+        "revision",
+        help="report HEAD/tree and classify dirty vs user-untracked worktree files",
+    )
+    rev.add_argument("--repo", default=".")
+    rev.add_argument("--binary", default=None)
+
     mat = sub.add_parser("matrix", help="plan or run the fixture/size/theme matrix")
     mat.add_argument("--out", required=True)
     mat.add_argument("--fixtures", default=None)
@@ -1597,6 +1674,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return cmd_doctor(args)
         if args.command == "hash":
             return cmd_hash(args)
+        if args.command == "revision":
+            return cmd_revision(args)
         if args.command == "matrix":
             return cmd_matrix(args)
         if args.command == "smoke-fixtures":

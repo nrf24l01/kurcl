@@ -1,0 +1,18 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "initial", "phase": "initial", "require_text": ["TEST FIXTURE", "Logs"], "forbid_text": ["RPC reconnecting"]},
+    {"action": "fixture_advance", "phase": "offline"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "wait_for_text", "text": "RPC reconnecting", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "offline", "phase": "offline", "require_text": ["TEST FIXTURE", "RPC reconnecting"]},
+    {"action": "fixture_advance", "phase": "recovered"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "wait_for_text", "text": "Logs", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "recovered", "phase": "recovered", "require_text": ["TEST FIXTURE", "Logs"], "forbid_text": ["RPC reconnecting"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

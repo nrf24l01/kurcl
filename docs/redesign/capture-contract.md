@@ -1,7 +1,9 @@
 # Kurcl TUI capture contract
 
-Status: **toolchain aligned to the frozen fixture/page contracts; root fixture
-binary and redesign captures pending.**
+Status: **toolchain aligned to the frozen fixture/page contracts; restricted
+live-transition capture (`fixture_advance`) and F15 40×12 are required. The
+previous final artifacts remain historical until the parent regenerates them
+from one clean committed revision (C4).**
 
 `docs/redesign/FIXTURE-CONTRACT.md` is authoritative for fixture activation,
 flags, the fixture binary and the scenario matrix. `docs/redesign/PAGE-CONTRACT.md`
@@ -216,10 +218,68 @@ writes no PNG by default. This is a tooling check, not fixture implementation.
 ```
 
 Supported actions: `wait`/`sleep`, `wait_stable`, `screenshot`, `key`, `type`,
-`resize`, `wait_for_text`, `assert_text`, `quit`, `wait_exit`. A screenshot
-waits for fresh output after a key/resize and then for a quiet terminal with
-repeated equal grids. `stable: false` on a screenshot is available for an
-explicitly dynamic frame, but deterministic fixtures should not need it.
+`resize`, `wait_for_text`, `assert_text`, `fixture_advance`, `quit`,
+`wait_exit`. A screenshot waits for fresh output after a key/resize and then for
+a quiet terminal with repeated equal grids. `stable: false` on a screenshot is
+available for an explicitly dynamic frame, but deterministic fixtures should
+not need it. A screenshot may carry `phase` (a stable frame name),
+`require_text`/`require_regex` and `forbid_text`; the manifest records the phase
+and the assertion result. `fixture_advance` is the only signal-shaped action and
+is restricted as follows.
+
+#### 2.3.1 Restricted `fixture_advance`
+
+The dedicated fixture launcher (`internal/tui/cmd/fixture`) is the only code
+that handles `SIGUSR1`. The capture tool never accepts a signal name, PID or
+target from a script, environment variable or command line.
+
+```json
+{"action": "fixture_advance", "phase": "offline"}
+```
+
+Rules:
+
+1. **Evidence class.** Allowed only when the capture run is
+   `--evidence fixture` (or a fixture ID implies it). `real-daemon` and
+   `toolchain-selftest` scripts are rejected before the PTY starts.
+2. **Fixture IDs.** Allowed only for `F10` and `F14`. The child environment must
+   contain `KURCL_FIXTURE=1` and the matching `KURCL_FIXTURE_ID`; the capture
+   environment builder supplies both. Any other fixture is a hard error.
+3. **Exact process.** The action sends `SIGUSR1` to `PtySession.process.pid`,
+   the exact child spawned for this capture run. It does not signal a process
+   group, the parent shell, the daemon or any user-supplied PID. If the child
+   has exited, the action fails instead of risking a reused PID.
+4. **No arbitrary fields.** The step accepts only `action` and optional
+   `phase`; `signal`, `pid`, `target` and similar keys are rejected.
+5. **F10 — exactly two signals.** One PTY child is advanced in place:
+   initial online -> first signal offline/stale with the last known state
+   preserved -> second signal recovered online. A transition script must
+   contain exactly two advances and screenshots labelled `initial`, `offline`
+   and `recovered` in order.
+6. **F14 — exactly one signal.** One PTY child is advanced in place: initial
+   18-node pool -> first signal applies the typed `NodeRemoved` event and
+   resnapshots 17 nodes, with the cursor moved to the nearest surviving row and
+   production selection unchanged. A second removal is not produced by a
+   subsequent signal. A transition script must contain exactly one advance and
+   screenshots labelled `before` and `after` in order.
+7. **Same evidence conversation.** Every phase of a transition is captured in
+   one run and one manifest. The run records `transition.signal=SIGUSR1`,
+   `transition.fixture_advance_signals`, `transition.same_process=true`,
+   `transition.pid` and the ordered phases. Two unrelated static processes are
+   not acceptable evidence.
+8. **Wait on actual screens.** Transition scripts use `wait_for_text` on text
+   that the real screen displays (for example the offline banner, the recovered
+   connection state, or the reduced node count), not on metadata or a synthetic
+   fixture-only string. Compact sizes must not require text the UI deliberately
+   abbreviates.
+
+Shipped transition scripts:
+
+```text
+tests/visual/scripts/F10-overview-transition.json
+tests/visual/scripts/F10-logs-transition.json
+tests/visual/scripts/F14-nodes-transition.json
+```
 
 ### 2.4 Matrix planning and running
 
@@ -236,10 +296,24 @@ boundary sizes `119×30, 120×30, 95×30, 96×30`, and the base theme from
 `--themes` (default `dark`) or `--scenario-themes`. Passing
 `--themes dark,light,ansi,none` runs every cell in all four modes.
 
+**Required coverage is all frozen scenario/screen pairs × seven required sizes ×
+four themes** (31 × 7 × 4 = 868 cell captures). The dark-only and theme-at-120×40
+blocks in the historical matrix are no longer sufficient. Boundary sizes are
+additional checks, not a substitute for the 868 required cells.
+`aggregate_final.py` records `coverage_requirements` with the exact required
+keys and fails when any are missing.
+
 `--asset-policy representative` (default) writes PNG/SVG only for the
 representative set below; every plan cell can still be run for cells/text/hash.
 `--asset-policy all` renders PNG/SVG for every cell and is intentionally
 expensive.
+
+Signal-transition frames are additional runs in one process each, at compact
+`72×24`, standard `120×40` and wide `150×70`: F10 overview and logs
+(`initial`, `offline`, `recovered`) and F14 nodes (`before`, `after`). They are
+not substitutes for the matrix cells; they prove the live state transition.
+At compact sizes, assertions use the text the compact layout actually shows;
+the scripts must not require a long message that the layout abbreviates.
 
 Representative PNG set:
 
@@ -247,8 +321,11 @@ Representative PNG set:
   `150×70` in the base theme;
 - overview at `120×40` in light, ansi and none.
 
-The default boundary plan is 341 cells (31 frozen scenario/screen pairs × 11
-sizes) and 48 representative PNG/SVG runs in the base theme.
+The bare `matrix --themes dark --boundary` plan is 341 cells (31 frozen
+scenario/screen pairs × 11 sizes). The closure plan is the 868-cell required
+coverage plus 9 signal-transition runs (3 groups × 3 sizes) and the
+representative PNG set. The historic 507-capture artifacts remain unchanged
+until the parent's C4 regeneration.
 
 This keeps the artifact payload bounded while still showing connected,
 no-loadable-nodes, core-stopped, no-subscriptions, refresh-failed and form-error
@@ -274,6 +351,12 @@ The manifest schema is `tui-capture/manifest/v1`. Each run records
 initial input) and the exact fixture environment. Each capture records:
 
 - fixture ID, scenario, screen, theme, columns, rows, cursor, title, alt-screen;
+- frame `phase` and the exact `require_text` / `require_regex` / `forbid_text`
+  assertions that passed for that frame;
+- run `transition` metadata for `fixture_advance` runs: signal, count, single
+  process, owned PID and ordered phases;
+- run `code_revision` (HEAD, tracked tree hash, dirty/untracked classification)
+  and the command binary path/SHA-256;
 - SHA-256 of the ANSI slice, cells JSON, text, PNG, SVG and canonical frame;
 - grid validation: exact row count/width, display-cell widths, clipped wide
   cells, control characters, cursor bounds;
@@ -379,7 +462,9 @@ Requirements for that capture:
 - never publish private user links, UUIDs or credentials;
 - state clearly which runtime integration was unavailable.
 
-This is a later capture task. No real daemon screenshot exists yet.
+This is a later capture task. A historical real-daemon capture exists in
+`docs/screenshots/redesign/final/`; it is not current evidence and must not be
+relabelled or reused as a new capture.
 
 ## 7. Readiness and non-claims
 
@@ -389,22 +474,82 @@ Ready now:
   restoration checks;
 - pyte cell/ANSI recording, PNG/SVG rendering, deterministic hashes;
 - sanitization before artifact writes, manifest merge/validation, matrix
-  planning;
+  planning and required-coverage reporting;
 - fixture-contract guard: unknown fixture IDs, screens a fixture does not
   define, and conflicting `KURCL_FIXTURE_*` overrides are hard errors;
+- restricted `fixture_advance` with evidence/fixture/provenance checks and
+  exact-owned-PID signaling;
+- F10 two-signal and F14 one-signal transition scripts with phase-labelled
+  before/after frames in one manifest;
+- F15 40×12 is a required cell; the tiny fixture banner must remain visible
+  inside the modal, and the URL-validation text is required like every other
+  size. There is no skip or documented-defect exception;
 - `smoke-fixtures` readiness command for the root worker's binary;
-- 70 Python unit/integration tests, including a real Bubble Tea v2 selftest
-  process;
+- 100 Python unit/integration tests (current collection), including a real
+  Bubble Tea v2 selftest process and deterministic test-child SIGUSR1 tests;
 - toolchain selftest evidence clearly labelled as **not** redesign UI evidence.
 
-Pending:
+Pending (owned outside this tooling change):
 
-- `internal/tui/cmd/fixture`, the fixture package, `RunWithOptions`, and the
-  real root/pages integration (root worker);
-- F01–F15 fixture data and screen implementations;
-- representative and full-matrix redesign captures;
-- a real-daemon capture.
+- C1 live F10/F14 fixture behavior and the tiny F15 banner are documented in
+  `FIXTURE-CONTRACT.md` §2.1/§6.1; the shipped scripts use those actual visible
+  states;
+- one clean-committed-revision fixture binary built by C4;
+- required 868-cell matrix, representative PNGs, transition frames and a fresh
+  real-daemon capture;
+- independent review and human visual acceptance.
 
 Do not treat the selftest fixture images as evidence that a redesign screen is
 correct. Do not claim a wireframe is visually verified before the UI renders it
 through this tool.
+
+## 8. Matrix revision and provenance
+
+Build **one** fixture binary from a clean committed revision. Do not build from
+a worktree with dirty or untracked source files, and do not rebuild halfway
+through a matrix.
+
+```sh
+TOOL=/tmp/opencode/tui-capture-venv/bin/python
+
+# 1. Inspect the worktree. User-owned untracked files such as TUI_SPEC.md,
+#    docs/reports/**, docs/redesign/reviews/** and the local `fixture` binary
+#    are reported separately and are allowed. Dirty or untracked source files
+#    block the build.
+$TOOL scripts/tui-capture revision --repo .
+
+# 2. Build once and write revision.json (HEAD, tracked tree hash, binary SHA-256,
+#    worktree classification). This command refuses dirty source.
+$TOOL tests/visual/scripts/build_fixture_revision.py \
+  --repo . --binary /tmp/opencode/kurcl-fixture-c4 --out /tmp/opencode/c4
+
+# 3. Every capture run records its own code_revision and binary hash in the
+#    manifest, so a mixed-run matrix is detectable.
+
+# 4. Required coverage: every frozen scenario/screen pair at the seven required
+#    sizes in all four themes. Boundary sizes are additional.
+$TOOL scripts/tui-capture matrix --out "$OUT" --boundary \
+  --themes dark,light,ansi,none --jobs 3 \
+  --cell-formats text,ansi --png-formats text \
+  --evidence fixture -- "$BINARY"
+
+# 5. Representative PNGs plus the signal-transition frames.
+$TOOL tests/visual/scripts/run_final_pngs.py --binary "$BINARY" --out "$OUT" --jobs 3
+
+# 6. Aggregate/validate. aggregate_final.py writes coverage_requirements,
+#    transition coverage, semantics and provenance; it fails on any missing
+#    required cell, transition frame or failing plan item.
+$TOOL tests/visual/scripts/aggregate_final.py --out "$OUT" --binary "$BINARY"
+$TOOL scripts/tui-capture validate --manifest "$OUT/manifest.json" --check-files
+```
+
+Provenance rules:
+
+- `code_revision.head` and `code_revision.tree` identify the committed source;
+- `binary.sha256` identifies the exact fixture executable used by every run;
+- `tracked_dirty_source` and `untracked_source` must be empty for a C4 build;
+- `tracked_dirty_other`, `untracked_user` and `untracked_other` are reported
+  separately; only user-owned untracked material is acceptable;
+- old `docs/screenshots/redesign/final/` artifacts stay untouched until C4
+  regenerates them. Never crop, relabel or present an old frame as new
+  evidence.

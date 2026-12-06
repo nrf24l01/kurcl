@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence
 
+from .script import FIXTURE_ADVANCE_IDS
 from .terminal import CaptureEmulator, CellGrid
 
 KEY_BYTES: Dict[str, bytes] = {
@@ -193,6 +194,7 @@ class PtySession:
         self._termios_initial: Optional[TermiosSnapshot] = None
         self._termios_final: Optional[TermiosSnapshot] = None
         self._finalized = False
+        self._fixture_advances = 0
 
     # ------------------------------------------------------------------ start
     def start(self) -> None:
@@ -386,6 +388,52 @@ class PtySession:
         if self.master is None:
             raise RuntimeError("session not started")
         os.write(self.master, data)
+
+    # ------------------------------------------------------- fixture advance
+    @property
+    def fixture_advances(self) -> int:
+        return self._fixture_advances
+
+    def fixture_advance(self) -> int:
+        """Send SIGUSR1 to the exact PTY child owned by this session.
+
+        There is intentionally no signal or PID parameter.  The action is
+        available only when the child environment proves fixture provenance
+        and the fixture contract allows the transition (F10/F14); an exited
+        child is a hard error rather than a signal sent to a reused PID.
+        """
+        if self.process is None:
+            raise RuntimeError("session not started")
+        if self.env.get("KURCL_FIXTURE") != "1":
+            raise RuntimeError(
+                "fixture_advance requires KURCL_FIXTURE=1 provenance"
+            )
+        fixture_id = (self.env.get("KURCL_FIXTURE_ID") or "").strip().upper()
+        if fixture_id not in FIXTURE_ADVANCE_IDS:
+            raise RuntimeError(
+                "fixture_advance is restricted to fixture IDs F10 or F14"
+            )
+        pid = self.process.pid
+        if self.process.poll() is not None:
+            raise RuntimeError(
+                f"cannot advance fixture: child process {pid} already exited"
+            )
+        with self._cond:
+            # Return the sequence observed before the signal.  wait_stable must
+            # wait for output produced after this point; if the child responds
+            # before we reacquire the lock, its output already satisfies that.
+            before_seq = self._output_seq
+        try:
+            os.kill(pid, signal.SIGUSR1)
+        except ProcessLookupError as exc:
+            raise RuntimeError(
+                f"cannot advance fixture: child process {pid} is gone"
+            ) from exc
+        with self._cond:
+            self._fixture_advances += 1
+            self._last_output = time.monotonic()
+            self._cond.notify_all()
+            return before_seq
 
     # ----------------------------------------------------------------- resize
     def resize(self, columns: int, rows: int) -> int:

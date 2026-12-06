@@ -1,0 +1,18 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "initial", "phase": "initial", "require_text": ["TEST FIXTURE", "CONNECTED"], "forbid_text": ["DAEMON UNREACHABLE"]},
+    {"action": "fixture_advance", "phase": "offline"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "wait_for_text", "text": "DAEMON UNREACHABLE", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "offline", "phase": "offline", "require_text": ["TEST FIXTURE", "DAEMON UNREACHABLE"]},
+    {"action": "fixture_advance", "phase": "recovered"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "wait_for_text", "text": "CONNECTED", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "recovered", "phase": "recovered", "require_text": ["TEST FIXTURE", "CONNECTED"], "forbid_text": ["DAEMON UNREACHABLE"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

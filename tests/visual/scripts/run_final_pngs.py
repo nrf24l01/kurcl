@@ -20,6 +20,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 TOOL = REPO / "scripts" / "tui-capture"
+sys.path.insert(0, str(REPO / "scripts"))
+from tui_capture.fixture_contract import (  # noqa: E402
+    TRANSITION_PHASES,
+    TRANSITION_SCRIPTS,
+    TRANSITION_SIZES,
+)
+
 SIZES = [
     (60, 18),
     (72, 24),
@@ -47,9 +54,10 @@ THEME_GROUPS = [
     ("P-F01-overview", "F01", "overview", ["CONNECTED"]),
     ("P-F01-nodes", "F01", "nodes", ["Nodes (18)"]),
 ]
-SEMANTIC = [
-    ("P-F10-overview-120x40-dark", "F10", "overview", 120, 40, ["disconnected"], None),
-    ("P-F14-nodes-120x40-dark", "F14", "nodes", 120, 40, ["Nodes (18)"], None),
+TRANSITION_GROUPS = [
+    ("P-F10-overview-transition", "F10", "overview"),
+    ("P-F10-logs-transition", "F10", "logs"),
+    ("P-F14-nodes-transition", "F14", "nodes"),
 ]
 
 
@@ -66,11 +74,6 @@ def build_plan() -> list[dict]:
     plan: list[dict] = []
     for prefix, fixture, screen, extra, script, rich in GROUPS:
         for w, h in SIZES:
-            # F15 at 40x12 is a known contract failure: the fullscreen modal
-            # hides the TEST FIXTURE banner. It is recorded as a defect with a
-            # diagnostic capture, not silently accepted here.
-            if prefix == "P-F15-add-form" and (w, h) == (40, 12):
-                continue
             plan.append(
                 {
                     "label": f"{prefix}-{w}x{h}-dark",
@@ -99,20 +102,24 @@ def build_plan() -> list[dict]:
                     "formats": "png,svg,cells,text,ansi",
                 }
             )
-    for label, fixture, screen, w, h, extra, script in SEMANTIC:
-        plan.append(
-            {
-                "label": label,
-                "fixture": fixture,
-                "screen": screen,
-                "width": w,
-                "height": h,
-                "theme": "dark",
-                "script": script,
-                "required": ["TEST FIXTURE"] + extra,
-                "formats": "png,svg,cells,text,ansi",
-            }
-        )
+    for prefix, fixture, screen in TRANSITION_GROUPS:
+        script = REPO / TRANSITION_SCRIPTS[(fixture, screen)]
+        phases = list(TRANSITION_PHASES[fixture])
+        for w, h in TRANSITION_SIZES:
+            plan.append(
+                {
+                    "label": f"{prefix}-{w}x{h}-dark",
+                    "fixture": fixture,
+                    "screen": screen,
+                    "width": w,
+                    "height": h,
+                    "theme": "dark",
+                    "script": script,
+                    "required": ["TEST FIXTURE"],
+                    "phases": phases,
+                    "formats": "png,svg,cells,text,ansi",
+                }
+            )
     return plan
 
 
@@ -153,10 +160,16 @@ def run_one(item: dict, out: Path, binary: str, timeout: int) -> dict:
     if item["script"]:
         cmd.extend(["--script", str(item["script"])])
     cmd.extend(["--", binary])
+    capture_ids: list[str] = []
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         code = result.returncode
         tail = (result.stderr or result.stdout)[-1500:]
+        if code == 0:
+            try:
+                capture_ids = json.loads(result.stdout).get("captures", [])
+            except json.JSONDecodeError:
+                capture_ids = []
     except subprocess.TimeoutExpired:
         code = 124
         tail = f"timeout after {timeout}s"
@@ -168,7 +181,10 @@ def run_one(item: dict, out: Path, binary: str, timeout: int) -> dict:
         "height": item["height"],
         "theme": item["theme"],
         "required": item["required"],
+        "phases": item.get("phases"),
         "script": str(item["script"]) if item["script"] else None,
+        "captures": capture_ids,
+        "frames": len(capture_ids),
         "returncode": code,
         "status": "pass" if code == 0 else "failed",
         "diagnostic": None if code == 0 else tail,
@@ -205,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "schema": "tui-capture/final-png-plan/v1",
         "cells": len(plan),
+        "frames": sum(item["frames"] for item in results),
         "passed": len(results) - len(failures),
         "failed": len(failures),
         "jobs": jobs,

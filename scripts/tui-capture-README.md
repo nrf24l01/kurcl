@@ -49,14 +49,26 @@ $TOOL scripts/tui-capture render --cells frame.cells.json --out frame.png --svg 
 $TOOL scripts/tui-capture validate --cells frame.cells.json
 $TOOL scripts/tui-capture validate --manifest OUT/manifest.json --check-files
 $TOOL scripts/tui-capture matrix --out OUT --dry-run -- /tmp/opencode/kurcl-fixture
+$TOOL scripts/tui-capture revision --repo . --binary /tmp/opencode/kurcl-fixture
+$TOOL tests/visual/scripts/build_fixture_revision.py \
+  --repo . --binary /tmp/opencode/kurcl-fixture --out /tmp/opencode/build
 ```
 
 The tool supplies the frozen `KURCL_FIXTURE_*`/`KURCL_THEME`/`TERM` environment
 and never passes `--width/--height` to the fixture; the real PTY size wins. Unknown
 fixture IDs, screens a fixture does not define, and conflicting overrides are
 rejected. `smoke-fixtures` is the readiness check for the root worker's binary.
-Use `--script script.json` for keys, resizes, waits and multiple frames. See
-`docs/redesign/FIXTURE-CONTRACT.md` and `docs/redesign/capture-contract.md`.
+Use `--script script.json` for keys, resizes, waits and multiple frames. The
+only signal-shaped action is `fixture_advance`: it sends `SIGUSR1` to the exact
+owned PTY child, only for `--evidence fixture` with fixture ID `F10` or `F14`
+and `KURCL_FIXTURE=1` provenance. It accepts no signal/PID/target input. See
+`docs/redesign/FIXTURE-CONTRACT.md` and `docs/redesign/capture-contract.md`
+§2.3.1.
+
+`revision` and `tests/visual/scripts/build_fixture_revision.py` record HEAD, the
+tracked tree hash, the binary SHA-256 and a worktree classification. The build
+script refuses dirty/untracked source files but allows user-owned untracked
+`TUI_SPEC.md`, reports and the local `fixture` binary.
 
 ## Tests
 
@@ -64,10 +76,12 @@ Use `--script script.json` for keys, resizes, waits and multiple frames. See
 $TOOL -m pytest tests/visual -q
 ```
 
-70 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+100 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
 sanitization, manifest validation, the frozen fixture matrix/contract guards,
-fixture readiness smoke, and an end-to-end real Bubble Tea v2 capture.
+fixture readiness smoke, restricted `fixture_advance` validation and exact-PID
+`SIGUSR1` against a deterministic test child, revision classification and an
+end-to-end real Bubble Tea v2 capture.
 
 ## Files
 
@@ -82,9 +96,10 @@ scripts/tui_capture/render.py           Pillow/SVG renderer, font provenance
 scripts/tui_capture/fonts.py            font chain, coverage, pinned pins
 scripts/tui_capture/sanitize.py         secret/OSC scanner
 scripts/tui_capture/manifest.py         manifest schema, merge, validate
-scripts/tui_capture/script.py           capture script schema
+scripts/tui_capture/script.py           capture script schema (restricted fixture_advance)
 scripts/tui_capture/fixture_contract.py frozen scenario/screen table (metadata only)
-scripts/tui_capture/cli.py              CLI, matrix planner/runner, smoke
+scripts/tui_capture/revision.py         HEAD/tree/binary provenance and worktree classification
+scripts/tui_capture/cli.py              CLI, matrix planner/runner, smoke, revision
 tests/visual/                           unit, PTY, render, manifest, E2E tests
 ```
 

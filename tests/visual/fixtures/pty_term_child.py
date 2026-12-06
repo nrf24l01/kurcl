@@ -4,6 +4,9 @@ It is not product code.  Modes:
   restore : enter raw mode, print READY, wait for q, restore termios.
   size    : print terminal size, report SIGWINCH sizes, wait for q.
   alt     : enter the alternate screen, print ALT, wait for q, leave it.
+  advance : redraw TEST FIXTURE / STATE ONLINE, and on each SIGUSR1 redraw
+            STATE OFFLINE then STATE ONLINE.  Used to test the restricted
+            fixture_advance capture action without the real fixture binary.
 """
 
 from __future__ import annotations
@@ -32,7 +35,9 @@ def wait_quit() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["restore", "size", "alt"], required=True)
+    parser.add_argument(
+        "--mode", choices=["restore", "size", "alt", "advance"], required=True
+    )
     args = parser.parse_args()
 
     if args.mode == "restore":
@@ -64,6 +69,26 @@ def main() -> int:
             write("ALT\r\n")
             wait_quit()
             write("\x1b[?1049l")
+            return 0
+
+        if args.mode == "advance":
+            state = {"count": 0}
+
+            def draw() -> None:
+                write("\x1b[2J\x1b[H")
+                write("TEST FIXTURE\r\n")
+                if state["count"] == 1:
+                    write("STATE OFFLINE\r\n")
+                else:
+                    write("STATE ONLINE\r\n")
+
+            def advance(_signum, _frame) -> None:
+                state["count"] += 1
+                draw()
+
+            signal.signal(signal.SIGUSR1, advance)
+            draw()
+            wait_quit()
             return 0
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
