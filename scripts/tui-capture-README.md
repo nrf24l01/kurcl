@@ -35,20 +35,28 @@ Creates `/tmp/opencode/tui-capture-venv` with pinned `pyte`, `Pillow`,
 
 ```sh
 TOOL=/tmp/opencode/tui-capture-venv/bin/python
+go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture
+
 $TOOL scripts/tui-capture capture --out OUT --label LABEL \
   --width 120 --height 40 --theme dark \
   --fixture-id F01 --screen overview \
-  --deterministic --require-text 'TEST FIXTURE' \
-  -- ./kurctctl tui
+  --deterministic --evidence fixture --require-text 'TEST FIXTURE' \
+  --env-mode minimal -- /tmp/opencode/kurcl-fixture
 
+$TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/kurcl-fixture-smoke \
+  --size 80x24 -- /tmp/opencode/kurcl-fixture
 $TOOL scripts/tui-capture render --cells frame.cells.json --out frame.png --svg frame.svg
 $TOOL scripts/tui-capture validate --cells frame.cells.json
 $TOOL scripts/tui-capture validate --manifest OUT/manifest.json --check-files
-$TOOL scripts/tui-capture matrix --out OUT --dry-run -- ./kurctctl tui
+$TOOL scripts/tui-capture matrix --out OUT --dry-run -- /tmp/opencode/kurcl-fixture
 ```
 
+The tool supplies the frozen `KURCL_FIXTURE_*`/`KURCL_THEME`/`TERM` environment
+and never passes `--width/--height` to the fixture; the real PTY size wins. Unknown
+fixture IDs, screens a fixture does not define, and conflicting overrides are
+rejected. `smoke-fixtures` is the readiness check for the root worker's binary.
 Use `--script script.json` for keys, resizes, waits and multiple frames. See
-`docs/redesign/capture-contract.md` for the schema and fixture environment.
+`docs/redesign/FIXTURE-CONTRACT.md` and `docs/redesign/capture-contract.md`.
 
 ## Tests
 
@@ -56,9 +64,10 @@ Use `--script script.json` for keys, resizes, waits and multiple frames. See
 $TOOL -m pytest tests/visual -q
 ```
 
-44 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+58 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
-sanitization, manifest validation, and an end-to-end real Bubble Tea v2 capture.
+sanitization, manifest validation, the frozen fixture matrix/contract guards,
+fixture readiness smoke, and an end-to-end real Bubble Tea v2 capture.
 
 ## Files
 
@@ -72,7 +81,8 @@ scripts/tui_capture/render.py           Pillow/SVG renderer, font provenance
 scripts/tui_capture/sanitize.py         secret/OSC scanner
 scripts/tui_capture/manifest.py         manifest schema, merge, validate
 scripts/tui_capture/script.py           capture script schema
-scripts/tui_capture/cli.py              CLI, matrix planner/runner
+scripts/tui_capture/fixtures.py         frozen scenario/screen table (metadata only)
+scripts/tui_capture/cli.py              CLI, matrix planner/runner, smoke
 tests/visual/                           unit, PTY, render, manifest, E2E tests
 ```
 

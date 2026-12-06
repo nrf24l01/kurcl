@@ -178,18 +178,36 @@ def test_manifest_metadata_does_not_record_secret_env(
 
 def test_theme_variants_are_actually_captured(tmp_path: Path, capture_cmd) -> None:
     styles = {}
+    texts = {}
     for theme in ("dark", "light", "ansi", "none"):
         out = tmp_path / theme
         result = run(capture_cmd(out, f"theme-{theme}", theme=theme, screen="nodes"))
         assert result.returncode == 0, result.stdout + result.stderr
         manifest = json.loads((out / "manifest.json").read_text())
-        styles[theme] = manifest["captures"][0]["styles"]
+        capture = manifest["captures"][0]
+        styles[theme] = capture["styles"]
+        texts[theme] = (out / capture["files"]["text"]).read_text()
     assert styles["dark"]["fg_colors"] != styles["light"]["fg_colors"]
+    # TERM=dumb suppresses colour and bold; the UI must remain readable from
+    # text and ASCII markers.  The fixture uses ">" instead of "›".
     assert styles["none"]["distinct_fg"] == 0
     assert styles["none"]["distinct_bg"] == 0
-    assert styles["none"]["bold_cells"] > 0
+    assert styles["none"]["non_default_cells"] == 0
     assert any(name.startswith("bright") for name in styles["ansi"]["fg_colors"])
     assert styles["dark"]["distinct_bg"] >= 1
+    assert "TEST FIXTURE" in texts["none"]
+    assert ">" in texts["none"]
+    # TERM mapping is frozen: xterm-256color / xterm / dumb.
+    terms = {}
+    for theme in ("dark", "light", "ansi", "none"):
+        manifest = json.loads((tmp_path / theme / "manifest.json").read_text())
+        terms[theme] = manifest["runs"][0]["terminal"]["term"]
+    assert terms == {
+        "dark": "xterm-256color",
+        "light": "xterm-256color",
+        "ansi": "xterm",
+        "none": "dumb",
+    }
 
 
 def test_matrix_dry_run_plan(tmp_path: Path, tool_path: Path, selftest_binary: Path) -> None:

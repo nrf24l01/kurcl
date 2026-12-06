@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import __version__
+from . import fixtures as fixture_contract
 from .manifest import (
     MANIFEST_SCHEMA,
     merge_manifest,
@@ -89,6 +90,8 @@ class CaptureOptions:
     deterministic: bool = False
     graceful_key: Optional[str] = "q"
     no_quit: bool = False
+    evidence_class: str = "unspecified"
+    allow_unlisted_screen: bool = False
 
 
 def safe_component(value: str, *, fallback: str = "capture") -> str:
@@ -143,6 +146,7 @@ def build_env(options: CaptureOptions) -> Dict[str, str]:
             env.pop(key, None)
     env.pop("KURCL_THEME", None)
 
+    # TERM mapping is frozen by docs/redesign/FIXTURE-CONTRACT.md §2.
     env["TERM"] = "xterm-256color"
     env.pop("NO_COLOR", None)
     env.pop("FORCE_COLOR", None)
@@ -157,37 +161,83 @@ def build_env(options: CaptureOptions) -> Dict[str, str]:
     elif options.theme == "none":
         env.pop("COLORTERM", None)
         env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
     env["KURCL_THEME"] = options.theme
 
     if options.fixture_id:
+        scenario = fixture_contract.must_lookup(options.fixture_id)
         env["KURCL_FIXTURE"] = "1"
-        env["KURCL_FIXTURE_ID"] = options.fixture_id
-        env["KURCL_FIXTURE_SCENARIO"] = options.fixture_scenario or options.fixture_id
-        env["KURCL_FIXTURE_BANNER"] = "TEST FIXTURE"
-        env["KURCL_FIXTURE_SEED"] = "0"
+        env["KURCL_FIXTURE_ID"] = scenario.id
+        env["KURCL_FIXTURE_SCENARIO"] = options.fixture_scenario or scenario.id
+        env["KURCL_FIXTURE_BANNER"] = fixture_contract.FIXTURE_BANNER
+        env["KURCL_FIXTURE_SEED"] = fixture_contract.FIXTURE_SEED
+        if (
+            options.screen
+            and not options.allow_unlisted_screen
+            and options.screen not in scenario.screens
+        ):
+            raise CaptureError(
+                f"fixture {scenario.id} does not define screen {options.screen!r}; "
+                f"contract screens: {', '.join(scenario.screens)}"
+            )
     if options.screen:
         env["KURCL_FIXTURE_SCREEN"] = options.screen
     if options.deterministic:
         env["SOURCE_DATE_EPOCH"] = "0"
-        env["KURCL_FIXTURE_CLOCK"] = "2026-01-01T00:00:00Z"
-        env["KURCL_FIXTURE_SEED"] = "0"
+        env["KURCL_FIXTURE_CLOCK"] = fixture_contract.FIXED_CLOCK
+        env["KURCL_FIXTURE_SEED"] = fixture_contract.FIXTURE_SEED
         env["TZ"] = "UTC"
     env.update(options.env_overrides)
+    _validate_fixture_env(env, options)
     return env
 
 
+def _validate_fixture_env(env: Dict[str, str], options: CaptureOptions) -> None:
+    """Reject an override that contradicts the frozen fixture activation."""
+    if not options.fixture_id:
+        return
+    expected = {
+        "KURCL_FIXTURE": "1",
+        "KURCL_FIXTURE_ID": fixture_contract.must_lookup(options.fixture_id).id,
+        "KURCL_FIXTURE_SEED": fixture_contract.FIXTURE_SEED,
+        "KURCL_FIXTURE_BANNER": fixture_contract.FIXTURE_BANNER,
+        "KURCL_THEME": options.theme,
+    }
+    if options.deterministic:
+        expected["KURCL_FIXTURE_CLOCK"] = fixture_contract.FIXED_CLOCK
+    for key, want in expected.items():
+        got = env.get(key)
+        if got != want:
+            raise CaptureError(
+                f"environment override {key}={got!r} conflicts with the fixture "
+                f"contract (expected {want!r})"
+            )
+
+
 def _caption_lines(
-    options: CaptureOptions, capture_name: str, columns: int, rows: int
+    options: CaptureOptions,
+    capture_name: str,
+    columns: int,
+    rows: int,
+    screen: Optional[str] = None,
 ) -> Optional[List[str]]:
+    screen = screen or options.screen
     if options.caption is False:
         return None
     if options.caption_text:
         return list(options.caption_text)
+    if options.evidence_class == "toolchain-selftest":
+        fixture = f"TOOLCHAIN SELFTEST {options.fixture_id or ''}".strip()
+        screen_part = f" · {screen}" if screen else ""
+        return [
+            f"NOT REDESIGN EVIDENCE · {fixture}{screen_part} · {columns}x{rows} · {options.theme}",
+            f"label: {options.label} · real PTY capture of a test-only Bubble Tea fixture",
+        ]
     if options.caption is True or options.fixture_id:
         fixture = f"TEST FIXTURE {options.fixture_id}" if options.fixture_id else "CAPTURE"
-        screen = f" · {options.screen}" if options.screen else ""
+        screen_part = f" · {screen}" if screen else ""
         return [
-            f"{fixture}{screen} · {capture_name} · {columns}x{rows} · {options.theme}",
+            f"{fixture}{screen_part} · {capture_name} · {columns}x{rows} · {options.theme}",
             f"label: {options.label} · rendered from recorded terminal cells, not a mockup",
         ]
     return None
@@ -243,6 +293,15 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         raise CaptureError("width and height must be positive")
     if options.columns < 20 or options.rows < 5:
         raise CaptureError("refusing to capture a terminal smaller than 20x5")
+    if options.evidence_class not in EVIDENCE_CLASSES + ("unspecified",):
+        raise CaptureError(
+            f"unknown evidence class {options.evidence_class!r}; "
+            f"expected one of {', '.join(EVIDENCE_CLASSES)}"
+        )
+    if options.fixture_id:
+        options.fixture_id = fixture_contract.must_lookup(options.fixture_id).id
+    if options.evidence_class == "unspecified" and options.fixture_id:
+        options.evidence_class = "fixture"
     options.out.mkdir(parents=True, exist_ok=True)
     font_set = load_font_set(
         options.font,
@@ -461,7 +520,9 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         if "png" in options.formats or "svg" in options.formats:
             png_path = capture_dir / f"{prefix}.png"
             svg_path = capture_dir / f"{prefix}.svg"
-            caption = _caption_lines(options, name, grid.columns, grid.rows)
+            caption = _caption_lines(
+                options, name, grid.columns, grid.rows, capture.get("screen")
+            )
             render_kwargs = dict(
                 font_set=font_set,
                 palette=palette,
@@ -506,6 +567,7 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                 "run_id": run_id,
                 "name": name,
                 "index": index,
+                "evidence_class": options.evidence_class,
                 "fixture_id": options.fixture_id,
                 "scenario": options.fixture_scenario or options.fixture_id,
                 "screen": capture.get("screen"),
@@ -546,11 +608,19 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
     exit_dict = exit_record.to_dict() if exit_record else {}
     if options.deterministic:
         exit_dict["duration_ms"] = 0
+    scenario_contract = (
+        fixture_contract.lookup(options.fixture_id) if options.fixture_id else None
+    )
     run_record: Dict[str, Any] = {
         "id": run_id,
         "label": options.label,
+        "evidence_class": options.evidence_class,
+        "fixture_contract": fixture_contract.FIXTURE_CONTRACT_PATH
+        if options.fixture_id
+        else None,
         "fixture_id": options.fixture_id,
         "scenario": options.fixture_scenario or options.fixture_id,
+        "scenario_contract": scenario_contract.to_dict() if scenario_contract else None,
         "screen": options.screen,
         "theme": options.theme,
         "command": record_argv(options.argv),
@@ -714,6 +784,8 @@ def cmd_capture(args: argparse.Namespace) -> int:
         deterministic=args.deterministic,
         graceful_key=None if args.no_quit else args.graceful_key,
         no_quit=args.no_quit,
+        evidence_class=args.evidence,
+        allow_unlisted_screen=args.allow_unlisted_screen,
     )
     try:
         result = run_capture(options)
@@ -787,28 +859,14 @@ def cmd_hash(args: argparse.Namespace) -> int:
     return 0
 
 
-FIXTURES = [f"F{i:02d}" for i in range(1, 16)]
-SCREENS = [
-    "overview",
-    "nodes",
-    "subscriptions",
-    "add-form",
-    "logs",
-    "settings-diagnostics",
-]
-SIZES = [
-    (60, 18),
-    (72, 24),
-    (80, 24),
-    (100, 30),
-    (120, 40),
-    (150, 70),
-    (40, 12),
-]
-BOUNDARY_SIZES = [(119, 30), (120, 30), (95, 30), (96, 30)]
-THEMES = ["dark", "light", "ansi", "none"]
+FIXTURES = list(fixture_contract.FIXTURE_IDS)
+SCREENS = list(fixture_contract.SCREENS)
+SIZES = list(fixture_contract.SIZES)
+BOUNDARY_SIZES = list(fixture_contract.BOUNDARY_SIZES)
+THEMES = list(fixture_contract.THEMES)
 REPRESENTATIVE_FIXTURES = {"F01", "F05", "F06", "F08", "F09", "F15"}
 REPRESENTATIVE_SIZES = {(72, 24), (120, 40), (150, 70)}
+EVIDENCE_CLASSES = ("fixture", "toolchain-selftest", "real-daemon")
 
 
 def _parse_sizes(value: Optional[str]) -> List[Tuple[int, int]]:
@@ -832,29 +890,74 @@ def _parse_list(value: Optional[str], default: Sequence[str]) -> List[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def _load_scenario_themes(path: Optional[str]) -> Dict[str, str]:
+    if not path:
+        return {}
+    value = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise CaptureError("--scenario-themes file must be a JSON object")
+    result: Dict[str, str] = {}
+    for fixture_id, theme in value.items():
+        fixture_contract.must_lookup(str(fixture_id))
+        if theme not in fixture_contract.THEMES:
+            raise CaptureError(
+                f"scenario theme for {fixture_id} is {theme!r}; "
+                f"expected one of {', '.join(fixture_contract.THEMES)}"
+            )
+        result[str(fixture_id).upper()] = str(theme)
+    return result
+
+
+def _screens_for(fixture_id: str, requested: Optional[str]) -> List[str]:
+    scenario = fixture_contract.must_lookup(fixture_id)
+    if not requested:
+        return list(scenario.screens)
+    if requested.strip().lower() == "all":
+        return list(SCREENS)
+    names = [item.strip() for item in requested.split(",") if item.strip()]
+    unknown = [name for name in names if name not in SCREENS]
+    if unknown:
+        raise CaptureError(f"unknown screen names: {', '.join(unknown)}")
+    return names
+
+
 def _matrix_plan(args: argparse.Namespace) -> List[Dict[str, Any]]:
     fixtures = _parse_list(args.fixtures, FIXTURES)
-    screens = _parse_list(args.screens, SCREENS)
     sizes = _parse_sizes(args.sizes)
     if args.boundary:
         sizes = sizes + [size for size in BOUNDARY_SIZES if size not in sizes]
-    themes = _parse_list(args.themes, THEMES)
+    explicit_themes = _parse_list(args.themes, [])
+    scenario_themes = _load_scenario_themes(args.scenario_themes)
     plan = []
     for fixture in fixtures:
+        scenario = fixture_contract.must_lookup(fixture)
+        screens = _screens_for(fixture, args.screens)
         for screen in screens:
+            if screen not in scenario.screens:
+                raise CaptureError(
+                    f"fixture {fixture} does not define screen {screen!r}; "
+                    f"contract screens: {', '.join(scenario.screens)}"
+                )
+            base_theme = scenario_themes.get(
+                fixture, explicit_themes[0] if explicit_themes else "dark"
+            )
+            themes = explicit_themes or [base_theme]
             for width, height in sizes:
                 for theme in themes:
                     representative = (
-                        fixture in REPRESENTATIVE_FIXTURES
-                        and screen in SCREENS
-                        and (width, height) in REPRESENTATIVE_SIZES
-                        and theme == "dark"
-                    ) or (
-                        fixture in REPRESENTATIVE_FIXTURES
-                        and screen == "overview"
-                        and (width, height) == (120, 40)
+                        args.asset_policy == "all"
+                        or (
+                            fixture in REPRESENTATIVE_FIXTURES
+                            and (width, height) in REPRESENTATIVE_SIZES
+                            and theme == base_theme
+                        )
+                        or (
+                            fixture in REPRESENTATIVE_FIXTURES
+                            and screen == "overview"
+                            and (width, height) == (120, 40)
+                            and theme in {"dark", "light", "ansi", "none"}
+                        )
                     )
-                    render_png = args.asset_policy == "all" or representative
                     plan.append(
                         {
                             "fixture": fixture,
@@ -863,7 +966,7 @@ def _matrix_plan(args: argparse.Namespace) -> List[Dict[str, Any]]:
                             "height": height,
                             "theme": theme,
                             "label": f"{fixture}-{screen}-{width}x{height}-{theme}",
-                            "render_png": render_png,
+                            "render_png": bool(representative),
                             "status": "pending",
                         }
                     )
@@ -880,11 +983,18 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     plan_record = {
         "schema": "tui-capture/matrix/v1",
         "generated_by": f"tui-capture {__version__}",
+        "fixture_contract": fixture_contract.FIXTURE_CONTRACT_PATH,
+        "fixture_binary": fixture_contract.FIXTURE_BINARY_PATH,
         "asset_policy": args.asset_policy,
         "fixtures": sorted({item["fixture"] for item in plan}),
+        "scenario_screens": {
+            fixture_id: list(fixture_contract.must_lookup(fixture_id).screens)
+            for fixture_id in sorted({item["fixture"] for item in plan})
+        },
         "screens": sorted({item["screen"] for item in plan}),
         "sizes": [f"{w}x{h}" for w, h in plan_sizes],
         "themes": plan_themes,
+        "scenario_themes": _load_scenario_themes(args.scenario_themes),
         "plan": plan,
     }
     plan_path.write_text(
@@ -935,10 +1045,14 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             "--screen",
             item["screen"],
             "--deterministic",
+            "--evidence",
+            args.evidence,
+            "--env-mode",
+            args.env_mode,
             "--formats",
             "png,svg,cells,text,ansi" if item["render_png"] else "cells,text,ansi",
-            "--env",
-            f"KURCL_FIXTURE_SCREEN={item['screen']}",
+            "--require-text",
+            fixture_contract.FIXTURE_BANNER,
             "--",
             *base_argv,
         ]
@@ -965,6 +1079,133 @@ def cmd_matrix(args: argparse.Namespace) -> int:
                 "status": "pass" if failures == 0 else "failed",
                 "plan": str(plan_path),
                 "cells": len(plan),
+                "failures": failures,
+            },
+            sort_keys=True,
+        )
+    )
+    return 0 if failures == 0 else 1
+
+
+def cmd_smoke_fixtures(args: argparse.Namespace) -> int:
+    """Readiness smoke for the root worker's `internal/tui/cmd/fixture` binary.
+
+    It is a capture-tool check, not a fixture implementation: one real-PTY
+    capture per frozen scenario/screen at a single size, requiring the visible
+    `TEST FIXTURE` label and a well-formed manifest.  It writes no PNG by
+    default so it stays cheap enough to run before the full matrix.
+    """
+    out = Path(args.out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    base_argv = list(args.argv or [])
+    if base_argv and base_argv[0] == "--":
+        base_argv = base_argv[1:]
+    if args.command_string:
+        base_argv = shlex.split(args.command_string)
+    if not base_argv:
+        raise CaptureError("smoke-fixtures requires --command or -- <argv...>")
+    width, height = _parse_sizes(args.size)[0]
+    themes = _parse_list(args.themes, [])
+    fixtures = _parse_list(args.fixtures, FIXTURES)
+    wrapper = Path(__file__).resolve().parent.parent / "tui-capture"
+    results: List[Dict[str, Any]] = []
+    failures = 0
+    for fixture in fixtures:
+        scenario = fixture_contract.must_lookup(fixture)
+        screens = _screens_for(fixture, args.screens)
+        for screen in screens:
+            if screen not in scenario.screens:
+                raise CaptureError(
+                    f"fixture {fixture} does not define screen {screen!r}"
+                )
+            theme = themes[0] if themes else "dark"
+            label = f"smoke-{fixture}-{screen}-{width}x{height}-{theme}"
+            cmd = [
+                sys.executable,
+                str(wrapper),
+                "capture",
+                "--out",
+                str(out),
+                "--label",
+                label,
+                "--width",
+                str(width),
+                "--height",
+                str(height),
+                "--theme",
+                theme,
+                "--fixture-id",
+                fixture,
+                "--screen",
+                screen,
+                "--deterministic",
+                "--evidence",
+                args.evidence,
+                "--env-mode",
+                "minimal",
+                "--formats",
+                "cells,text,ansi",
+                "--require-text",
+                fixture_contract.FIXTURE_BANNER,
+                "--",
+                *base_argv,
+            ]
+            started = time.monotonic()
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            record: Dict[str, Any] = {
+                "fixture": fixture,
+                "screen": screen,
+                "theme": theme,
+                "label": label,
+                "returncode": result.returncode,
+                "duration_ms": elapsed_ms,
+                "status": "pass" if result.returncode == 0 else "failed",
+            }
+            if result.returncode == 0:
+                try:
+                    summary = json.loads(result.stdout)
+                except json.JSONDecodeError:
+                    summary = {}
+                record["captures"] = summary.get("captures", [])
+                record["manifest"] = summary.get("manifest")
+            else:
+                failures += 1
+                record["error"] = (result.stderr or result.stdout)[-2000:]
+                if args.fail_fast:
+                    results.append(record)
+                    break
+            results.append(record)
+            print(
+                f"[{len(results)}] {label} {record['status']}",
+                file=sys.stderr,
+                flush=True,
+            )
+        if failures and args.fail_fast:
+            break
+    report = {
+        "schema": "tui-capture/fixture-smoke/v1",
+        "fixture_contract": fixture_contract.FIXTURE_CONTRACT_PATH,
+        "fixture_binary": fixture_contract.FIXTURE_BINARY_PATH,
+        "command": record_argv(base_argv),
+        "size": f"{width}x{height}",
+        "themes": themes or ["dark"],
+        "status": "pass" if failures == 0 else "failed",
+        "failures": failures,
+        "cells": len(results),
+        "results": sanitize_metadata_value(results),
+    }
+    report_path = out / "smoke-report.json"
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    print(
+        json.dumps(
+            {
+                "status": report["status"],
+                "report": str(report_path),
+                "cells": report["cells"],
                 "failures": failures,
             },
             sort_keys=True,
@@ -1014,6 +1255,8 @@ def build_parser() -> argparse.ArgumentParser:
     cap.add_argument("--manifest", default=None)
     cap.add_argument("--no-append", action="store_true")
     cap.add_argument("--deterministic", action="store_true")
+    cap.add_argument("--evidence", choices=list(EVIDENCE_CLASSES) + ["unspecified"], default="unspecified")
+    cap.add_argument("--allow-unlisted-screen", action="store_true")
     cap.add_argument("--graceful-key", default="q")
     cap.add_argument("--no-quit", action="store_true")
     cap.add_argument("argv", nargs=argparse.REMAINDER, help="command after --")
@@ -1046,12 +1289,29 @@ def build_parser() -> argparse.ArgumentParser:
     mat.add_argument("--screens", default=None)
     mat.add_argument("--sizes", default=None)
     mat.add_argument("--themes", default=None)
+    mat.add_argument("--scenario-themes", default=None)
+    mat.add_argument("--env-mode", choices=["inherit", "minimal"], default="minimal")
+    mat.add_argument("--evidence", choices=list(EVIDENCE_CLASSES), default="fixture")
     mat.add_argument("--boundary", action="store_true")
     mat.add_argument("--asset-policy", choices=["representative", "all"], default="representative")
     mat.add_argument("--dry-run", action="store_true")
     mat.add_argument("--fail-fast", action="store_true")
     mat.add_argument("--command", dest="command_string", default=None)
     mat.add_argument("argv", nargs=argparse.REMAINDER)
+
+    smoke = sub.add_parser(
+        "smoke-fixtures",
+        help="capture every frozen scenario/screen once to check fixture readiness",
+    )
+    smoke.add_argument("--out", required=True)
+    smoke.add_argument("--fixtures", default=None)
+    smoke.add_argument("--screens", default=None)
+    smoke.add_argument("--size", default="80x24")
+    smoke.add_argument("--themes", default=None)
+    smoke.add_argument("--evidence", choices=list(EVIDENCE_CLASSES), default="fixture")
+    smoke.add_argument("--fail-fast", action="store_true")
+    smoke.add_argument("--command", dest="command_string", default=None)
+    smoke.add_argument("argv", nargs=argparse.REMAINDER)
     return parser
 
 
@@ -1069,6 +1329,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return cmd_hash(args)
         if args.command == "matrix":
             return cmd_matrix(args)
+        if args.command == "smoke-fixtures":
+            return cmd_smoke_fixtures(args)
     except CaptureError as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}, sort_keys=True), file=sys.stderr)
         return 1

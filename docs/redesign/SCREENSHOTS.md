@@ -1,12 +1,16 @@
 # Redesign screenshots and visual verification
 
-Status: **toolchain implemented and tested; redesign UI captures not yet
-available.** The only images currently in `docs/screenshots/redesign/` are
-real PTY captures of a deliberately tiny Bubble Tea v2 **toolchain selftest**
-fixture. They are labelled `TEST FIXTURE` and are **not** evidence about the
-Kurcl redesign.
+Status: **capture tool aligned to the frozen fixture/page contracts; root
+fixture binary and redesign captures pending.** The only images currently in
+`docs/screenshots/redesign/` are real PTY captures of a deliberately tiny
+Bubble Tea v2 **toolchain selftest** fixture. They are labelled
+`NOT REDESIGN EVIDENCE` and `TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT
+UI`, and are not evidence about the Kurcl redesign.
 
-See `docs/redesign/capture-contract.md` for the UI owner contract.
+Authoritative fixture/page interfaces:
+`docs/redesign/FIXTURE-CONTRACT.md` and `docs/redesign/PAGE-CONTRACT.md`.
+This file covers tooling execution; `docs/redesign/capture-contract.md` covers
+the tool/fixture boundary.
 
 ## 1. Setup (no root, no display server)
 
@@ -54,7 +58,7 @@ different host or Python version.
 /tmp/opencode/tui-capture-venv/bin/python -m pytest tests/visual -q
 ```
 
-Expected: **44 passed**. The suite covers:
+Expected: **58 passed**. The suite covers:
 
 - pyte ANSI/truecolor/256-color/bold/italic/underline/reverse/wide/combining
   cells, resize, alternate screen, cursor bounds and control characters;
@@ -64,24 +68,45 @@ Expected: **44 passed**. The suite covers:
   missing-glyph reporting;
 - UUID/proxy URI/URL/token/OSC sanitization and metadata path/env redaction;
 - manifest validation/merge;
+- the frozen fixture table: F01–F15, per-scenario screens, sizes, themes,
+  unknown-fixture/screen rejection, conflicting-env rejection, bounded
+  representative PNG policy and `smoke-fixtures`;
 - an end-to-end capture of a real Bubble Tea v2 process in a real PTY with
   keys, focus, resize, multiple frames, themes, deterministic reproduction and
   sanitization failure with no raw artifacts.
 
 ## 3. Capture a screen
 
-The real command after the UI exists:
+After the root worker lands `internal/tui/cmd/fixture`:
 
 ```sh
+go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture
+
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture capture \
   --out docs/screenshots/redesign \
   --label F01-overview-120x40-dark \
   --width 120 --height 40 --theme dark \
   --fixture-id F01 --screen overview \
-  --deterministic --require-text 'TEST FIXTURE' \
+  --deterministic --evidence fixture \
+  --require-text 'TEST FIXTURE' \
   --env-mode minimal \
-  -- ./kurctctl tui
+  -- /tmp/opencode/kurcl-fixture
 ```
+
+The tool supplies the frozen environment (`KURCL_FIXTURE=1`, ID, scenario,
+screen, seed `0`, fixed clock, banner, theme, `NO_COLOR`, `TERM`) and never
+passes `--width/--height` to the fixture; the real PTY size wins.
+
+Readiness smoke before the full matrix:
+
+```sh
+/tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture smoke-fixtures \
+  --out /tmp/opencode/kurcl-fixture-smoke --size 80x24 \
+  -- /tmp/opencode/kurcl-fixture
+```
+
+It captures every frozen scenario/screen once, requires the visible
+`TEST FIXTURE` label, and writes `smoke-report.json` without PNGs.
 
 For a scripted multi-frame session use `--script`:
 
@@ -120,7 +145,7 @@ Plan only:
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture matrix \
   --out docs/screenshots/redesign \
   --dry-run --boundary \
-  -- ./kurctctl tui
+  -- /tmp/opencode/kurcl-fixture
 ```
 
 Run the representative set:
@@ -129,25 +154,34 @@ Run the representative set:
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture matrix \
   --out docs/screenshots/redesign \
   --asset-policy representative \
-  -- ./kurctctl tui
+  -- /tmp/opencode/kurcl-fixture
 ```
 
-The plan covers F01–F15, six screens, sizes 60×18, 72×24, 80×24, 100×30,
-120×40, 150×70, 40×12, optional 119/120 and 95/96 boundary widths, and themes
-dark/light/ansi/none. The representative policy renders PNG/SVG only for:
+The plan uses exactly the frozen scenario/screen pairs (for example F02 is
+overview only, F14 is nodes only), the seven required sizes 60×18, 72×24,
+80×24, 100×30, 120×40, 150×70, 40×12, optional 119/120 and 95/96 boundary
+widths, and the base theme from `--themes` (default `dark`). Pass
+`--themes dark,light,ansi,none` to run every cell in all four modes, or
+`--scenario-themes themes.json` when the fixture owner exposes each scenario's
+default theme. The representative policy renders PNG/SVG only for:
 
-- F01, F05, F06, F08, F09, F15 × six screens × 72×24, 120×40, 150×70 in dark;
+- F01, F05, F06, F08, F09, F15 × their frozen screens × 72×24, 120×40, 150×70
+  in the base theme;
 - overview at 120×40 in light, ansi and none.
 
-Every plan cell can still produce cells/text/hash for the machine manifest.
-`--asset-policy all` renders everything and is intentionally expensive.
+The default boundary plan is 341 cells (31 frozen scenario/screen pairs × 11
+sizes) with 48 representative PNG/SVG runs in the base theme. Every plan cell
+still produces cells/text/hash for the machine manifest. `--asset-policy all`
+renders everything and is intentionally expensive.
 
 ## 5. Toolchain selftest evidence (not redesign evidence)
 
 `docs/screenshots/redesign/toolchain-selftest/` contains real captures of
 `tests/visual/fixtures/bubbletea_selftest`, a tiny Bubble Tea v2 program that
 exists only to exercise the capture tool. It renders the literal label
-`TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI`.
+`TEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI`, and the capture caption
+says `NOT REDESIGN EVIDENCE`. The manifest records
+`evidence_class: "toolchain-selftest"`.
 
 Included:
 
@@ -159,7 +193,8 @@ Included:
 The manifest records the source commit, font hashes, cell dimensions,
 validation and deterministic frame hashes. These images prove the toolchain
 records a real PTY process and renders actual cells/styles. They do **not**
-prove any Kurcl redesign screen.
+prove any Kurcl redesign screen, and they are not the root worker's
+`internal/tui/cmd/fixture`.
 
 ## 6. Required redesign matrix status
 
@@ -183,12 +218,16 @@ prove any Kurcl redesign screen.
 
 Required sizes: 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12. Boundary
 resize checks: 119→120 and 95→96 while editing. Required themes: dark, light,
-ANSI-16, no-color/ASCII.
+ANSI-16, no-color/ASCII. The frozen `TERM` mapping is `xterm-256color` for
+dark/light, `xterm` for ANSI and `dumb` for no-color. `TERM=dumb` suppresses
+bold as well as color, so no-color mode must stay readable from text and ASCII
+markers.
 
 ## 7. Limitations and honest status
 
-- **No redesign screenshots yet.** The UI replacement is not implemented in
-  this task; the matrix table is pending.
+- **No redesign screenshots yet.** `internal/tui/cmd/fixture`, the fixture
+  package and the new root/pages integration are owned by the root worker and
+  are not implemented in this task; the matrix table is pending.
 - **No real-daemon redesign capture yet.** A later task must run the actual
   `kurcld` and `kurctctl tui` with isolated private paths and no user secrets.
 - The host has no CJK font. `界` is reported as a missing glyph in manifests.
@@ -201,6 +240,13 @@ ANSI-16, no-color/ASCII.
   glyph shaping are out of scope.
 - The capture grid clips naturally at terminal bounds. A valid screenshot does
   not replace UI tests that validate the Bubble Tea `View` is unclipped.
+- The tool mirrors the frozen scenario→screens table in
+  `scripts/tui_capture/fixtures.py`; an unlisted screen is a hard error rather
+  than a silent capture. If the contract changes, both files must change.
+- The tool cannot read each scenario's `DefaultTheme`; the matrix base theme is
+  explicit (`--themes`, default `dark`). Use `--scenario-themes` once the
+  fixture owner publishes that mapping, or add a `--describe` flag to the
+  fixture binary through the contract owner.
 - PNG output depends on the host font file. Font family, path and SHA-256 are
   recorded in the manifest; use the same font for byte-identical images.
 - `pyte`/`Pillow`/`fonttools` are Python tooling dependencies, not product

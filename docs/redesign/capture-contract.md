@@ -1,104 +1,107 @@
 # Kurcl TUI capture contract
 
-Status: **toolchain ready; UI implementation and real redesign captures pending.**
+Status: **toolchain aligned to the frozen fixture/page contracts; root fixture
+binary and redesign captures pending.**
 
-This document is the interface between the UI replacement work and the visual
-verification tooling. It defines how a deterministic fixture TUI is launched,
-what it must render, how a real PTY capture is recorded, and what the capture
-tool owns. It does **not** claim that any redesign screen has been rendered or
-visually verified yet.
+`docs/redesign/FIXTURE-CONTRACT.md` is authoritative for fixture activation,
+flags, the fixture binary and the scenario matrix. `docs/redesign/PAGE-CONTRACT.md`
+is authoritative for the page/root interface. This document only describes how
+the capture tool consumes that contract. It does **not** claim that any redesign
+screen has been rendered or visually verified yet.
 
 - Tooling owner: `scripts/tui-capture*`, `tests/visual/`,
   `docs/redesign/SCREENSHOTS.md`, `docs/screenshots/redesign/`.
-- UI owner: `internal/tui/`, fixture client/state, API/protobuf changes,
-  theme implementation and product tests.
+- Root/fixture owner: `internal/tui/`, `internal/tui/fixtures`,
+  `internal/tui/cmd/fixture`, fixture data and the real root model.
 - No UI product code, protobuf, `go.mod`, or daemon behavior is changed by the
-  capture tool.
+  capture tool. The tool does not implement a second fixture.
 
 ## 1. Fixture launcher contract
 
-The UI must provide a fixture mode that is selected by environment variables.
-The capture tool sets these variables; the UI must not require a daemon, a
-network, SQLite, a user config directory, or a real subscription.
+The capture tool drives the root worker's separate binary:
 
-| Variable | Required | Meaning |
-|---|---|---|
-| `KURCL_FIXTURE=1` | yes | Enter deterministic fixture mode. |
-| `KURCL_FIXTURE_ID` | yes | `F01` … `F15` from `TUI_SPEC.md` §12. |
-| `KURCL_FIXTURE_SCENARIO` | yes | Stable scenario name; may equal the fixture ID. |
-| `KURCL_FIXTURE_SCREEN` | yes | One of `overview`, `nodes`, `subscriptions`, `add-form`, `logs`, `settings-diagnostics`. |
-| `KURCL_FIXTURE_SEED=0` | yes | No randomness; all values are fixed. |
-| `KURCL_FIXTURE_CLOCK=2026-01-01T00:00:00Z` | yes | All timestamps, ages, uptimes and “next check” values derive from this fixed clock. |
-| `KURCL_FIXTURE_BANNER=TEST FIXTURE` | yes | Every screen must display this visible label. |
-| `KURCL_THEME` | yes | `dark`, `light`, `ansi`, or `none`. |
-| `NO_COLOR=1` | for `none` | No color; ASCII/text status labels remain. |
-| `TERM=xterm-256color` / `xterm` | tool-set | Terminal capability; `ansi` uses `xterm`. |
-
-The UI may also accept equivalent flags (`--fixture`, `--screen`, `--theme`) for
-manual use, but environment support is mandatory because the matrix runner uses
-it. The command line is passed without a shell; arguments are never
-interpolated.
-
-### 1.1 Command, flags and dimensions
-
-Preferred fixture command:
-
-```sh
-kurctctl tui --fixture F01 --screen overview --theme dark
+```text
+internal/tui/cmd/fixture     # built independently, never installed
 ```
 
-- `--fixture <F01…F15>` selects scenario data. If omitted but
-  `KURCL_FIXTURE_ID` is set, the environment wins.
-- `--screen <overview|nodes|subscriptions|add-form|logs|settings-diagnostics>`
-  selects the initial screen. `KURCL_FIXTURE_SCREEN` is the matrix equivalent.
-- `--theme <dark|light|ansi|none>` selects the theme. `KURCL_THEME` is the
-  matrix equivalent.
-- **Do not add required `--width`/`--height` flags.** The capture tool owns the
-  real PTY and changes its cell size with `TIOCSWINSZ`; the UI must render from
-  the actual `tea.WindowSizeMsg`. Optional debug flags may exist but must not
-  override the PTY size.
-- The fixed clock (`KURCL_FIXTURE_CLOCK`), seed (`KURCL_FIXTURE_SEED`), visible
-  banner (`KURCL_FIXTURE_BANNER`) and reduced motion are environment inputs,
-  not interactive options.
-- The only permitted smoke before the UI exists is the selftest fixture
-  (`tests/visual/fixtures/bubbletea_selftest`). Do not produce screenshots of
-  an unimplemented screen or describe a wireframe as verified.
+It is built with `go build ./internal/tui/cmd/fixture`; it is not imported by
+`cmd/kurctctl` and is not part of the release/install target. The capture tool
+never builds or patches it silently.
 
-### 1.2 Fixture mode requirements
+### 1.1 Environment (authoritative for the matrix)
 
-1. **Real Bubble Tea v2 process.** Fixture mode runs the actual root model,
-   `Update`, `View`, Bubbles components and Lip Gloss theme. It is not a
-   separate renderer, HTML page or static image generator.
-2. **No production data.** Use in-memory fake projection types. Never read or
-   write the real XDG config, SQLite, runtime socket, journal, subscriptions or
-   credentials. Never call a real daemon, Mihomo, network endpoint or clipboard.
-3. **Visible label.** Every screen must include the literal text
-   `TEST FIXTURE` (the capture tool passes `--require-text 'TEST FIXTURE'`).
-   The label must be visible at 60×18 and 40×12, not only in a hidden footer.
-4. **Determinism.** Fixed clock, fixed seed, no wall-clock text, no random
-   traffic, no spinner phase dependence. If an animation is inherent, fixture
-   mode must support reduced motion or a deterministic first frame. A stable
-   capture is required; the tool waits for a quiet terminal and repeated equal
-   grids.
-5. **Navigation.** `1`–`5` switch top-level screens; `a` opens the add form;
-   `Esc` closes a modal; `q` quits the TUI only. `Ctrl+C` exits cleanly and
-   restores the terminal. Resize must recompute layout from
-   `tea.WindowSizeMsg`.
-6. **Screen selection.** `KURCL_FIXTURE_SCREEN` selects the initial screen so
-   the matrix can capture one screen per process without relying on a
-   particular startup key sequence.
-7. **Safe content.** Fake names, fake origins, no UUIDs, no proxy URIs, no
-   credentials, no full subscription URLs. Subscription origins must be
-   `https://provider.example/…` or another `.example` host. See §4.
-8. **Terminal restoration.** Alt-screen enter/exit, cursor show/hide and
-   termios must be restored on `q`, `Ctrl+C`, error and SIGTERM.
-9. **No hidden state.** Fixture mode must not leave files, sockets or child
-   processes behind.
+| Variable | Required | Exact meaning |
+|---|---|---|
+| `KURCL_FIXTURE=1` | yes | Enter deterministic fixture mode. Must be `1`. |
+| `KURCL_FIXTURE_ID` | yes | `F01` … `F15`. Unknown ID is a startup error. |
+| `KURCL_FIXTURE_SCENARIO` | yes | Stable scenario name; may equal the ID. |
+| `KURCL_FIXTURE_SCREEN` | yes | `overview`, `nodes`, `subscriptions`, `add-form`, `logs`, `settings-diagnostics`. |
+| `KURCL_FIXTURE_SEED=0` | yes | No randomness. Any other seed is a startup error. |
+| `KURCL_FIXTURE_CLOCK=2026-01-01T00:00:00Z` | yes | RFC3339 UTC; all ages, uptimes and next-check values derive from it. |
+| `KURCL_FIXTURE_BANNER=TEST FIXTURE` | yes | Visible label on every screen, including 60×18 and 40×12. |
+| `KURCL_THEME` | yes | `dark`, `light`, `ansi`, `none`. |
+| `NO_COLOR=1` | for `none` | No color; ASCII markers/labels remain. |
+| `TERM` | tool-set | `xterm-256color` for dark/light truecolor, `xterm` for `ansi`, `dumb` for `none`. |
 
-### 1.3 Fixture scenarios
+`TERM=dumb` suppresses bold as well as color in the real Lip Gloss/Bubble Tea
+color profile. No-color mode must therefore be understandable from text and
+ASCII markers alone; the capture tool does not fake bold back in.
 
-The UI owner supplies the fixture data and interactions. The capture tool only
-records them. Required scenarios from `TUI_SPEC.md`:
+### 1.2 CLI flags and precedence
+
+The fixture binary must accept the frozen equivalent flags:
+
+```text
+--fixture-id F01
+--screen overview
+--theme dark
+--seed 0
+--clock 2026-01-01T00:00:00Z
+--banner "TEST FIXTURE"
+--width 120 --height 40      # headless fallback only; real PTY wins for captures
+--input "key:2;key:tab;resize:150x70"
+```
+
+Precedence: CLI flag overrides environment; environment overrides the scenario
+default. Missing required values are a startup error; never guess.
+
+The capture tool uses the environment form and **never passes width/height**:
+it owns the real PTY and changes the cell size with `TIOCSWINSZ`. The UI must
+render from the actual `tea.WindowSizeMsg`. `--width/--height` exist only for Go
+unit tests without a PTY. The capture tool also does not pass `--input`; it
+sends keys itself through the PTY so routing is exercised end to end.
+
+### 1.3 Fixture mode requirements
+
+1. **Real root and pages.** Fixture mode runs the real root model, pages,
+   `Update`/`View`, Bubbles widgets, Lip Gloss theme and `viewmodel.Project`.
+   It is not a second renderer, HTML mock or image generator.
+2. **Test-only imports.** `internal/tui` must not import the fixtures package;
+   only `_test.go` files and `internal/tui/cmd/fixture` may import it.
+3. **No production data.** In-memory fake `pages.Client`/`ExtendedAPI` only.
+   Never read/write real XDG config, SQLite, runtime socket, subscriptions,
+   journal or credentials, and never call a daemon, Mihomo, network or clipboard.
+4. **Visible label.** Every screen must show the literal `TEST FIXTURE` at all
+   required sizes (capture passes `--require-text 'TEST FIXTURE'`).
+5. **Determinism.** Fixed clock, seed `0`, no wall-clock text, no random
+   traffic, no animation-dependent output, stable sorting. Spinners render
+   static under reduced motion.
+6. **Navigation and lifecycle.** `1`–`5`, `Tab`/`Shift+Tab`, `a`, `Esc`, `q`,
+   `Ctrl+C` follow `PAGE-CONTRACT.md`; terminal and termios are restored.
+7. **Screen selection.** `KURCL_FIXTURE_SCREEN` sets the initial page so the
+   matrix captures one screen per process without depending on a startup key
+   sequence.
+8. **Safe content.** No UUIDs, proxy URIs, credentials, tokens, private keys or
+   full subscription URLs. Origins use `.example`; endpoints use documentation
+   ranges or `example.net`. See §4.
+9. **No hidden state.** No leftover files, sockets or child processes.
+
+### 1.4 Fixture scenarios
+
+The root worker owns the data and interaction so the capture tool only records
+them. The capture tool mirrors the frozen screen list in
+`scripts/tui_capture/fixtures.py` so it cannot plan a screen that the contract
+does not define. Required scenarios:
 
 | ID | Scenario | Screens the matrix must capture |
 |---|---|---|
@@ -118,9 +121,17 @@ records them. Required scenarios from `TUI_SPEC.md`:
 | F14 | Node disappears while selected | nodes |
 | F15 | Add/edit form pending or validation error | add-form |
 
-All six screen names are mandatory for the representative PNG set:
-`overview`, `nodes`, `subscriptions`, `add-form`, `logs`,
-`settings-diagnostics`.
+Only the screens listed for a fixture are captured for it. The matrix must not
+invent extra screens for a scenario; an unlisted screen is a hard error. The
+representative PNG set still covers all six screen names across F01/F05/F06/
+F08/F09/F15.
+
+The scenario's `DefaultTheme` is fixture data owned by the root worker and is
+not exposed to the capture tool. The matrix therefore uses an explicit base
+theme (`--themes`, default `dark`). The UI owner can pass
+`--scenario-themes themes.json` mapping each fixture to its frozen default
+theme, for example `{"F01":"dark","F11":"dark"}`. The representative set always
+adds overview at 120×40 in light, ansi and none.
 
 ## 2. Capture CLI contract
 
@@ -134,32 +145,56 @@ environment created by `scripts/tui-capture-setup`:
 ### 2.1 Single capture
 
 ```sh
+go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture
+
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture capture \
   --out docs/screenshots/redesign \
   --label F01-overview-120x40-dark \
   --width 120 --height 40 --theme dark \
   --fixture-id F01 --screen overview \
-  --deterministic --require-text 'TEST FIXTURE' \
+  --deterministic --evidence fixture \
+  --require-text 'TEST FIXTURE' \
   --env-mode minimal \
-  -- /path/to/kurctctl tui
+  -- /tmp/opencode/kurcl-fixture
 ```
 
 - `--out DIR`: artifact root. The manifest defaults to `DIR/manifest.json`.
 - `--label NAME`: safe artifact directory and run ID.
 - `--width`/`--height`: real PTY cell dimensions, never pixels.
-- `--theme dark|light|ansi|none`: sets `KURCL_THEME`, `NO_COLOR` and the
-  renderer palette.
-- `--fixture-id`, `--screen`: set fixture environment and metadata.
+- `--theme dark|light|ansi|none`: sets `KURCL_THEME`, `NO_COLOR`, `TERM` and
+  the renderer palette using the frozen mapping.
+- `--fixture-id`, `--screen`: set fixture environment and metadata. The tool
+  rejects an unknown fixture or a screen the fixture does not define.
 - `--deterministic`: fixed clock/seed and zeroed wall-clock manifest fields.
+- `--evidence fixture|toolchain-selftest|real-daemon`: recorded in the manifest
+  and in the default caption. Use `toolchain-selftest` only for the capture
+  tool's own fixture.
 - `--require-text`: fail if the text is not visible in every screenshot.
 - `--env-mode minimal|inherit`: minimal is recommended for fixtures; inherit is
   for an actual daemon session where XDG variables are supplied explicitly.
 - `--env KEY=VALUE`: repeatable; values are never recorded if the key looks
-  secret.
+  secret. An override that contradicts the frozen fixture activation (ID, seed,
+  banner, clock, theme) is rejected.
 - `--` separates the capture options from the command. No shell is used.
 - `--command "..."` is an alternative; it is split with `shlex`, not a shell.
 
-### 2.2 Scripted keys, resizes and multiple frames
+### 2.2 Fixture readiness smoke
+
+Before the full matrix, one cheap capture per frozen scenario/screen verifies
+that the root worker's binary starts, renders the label, exits cleanly and
+produces a valid grid/manifest:
+
+```sh
+/tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture smoke-fixtures \
+  --out /tmp/opencode/kurcl-fixture-smoke \
+  --size 80x24 \
+  -- /tmp/opencode/kurcl-fixture
+```
+
+It writes `smoke-report.json` with per-cell pass/fail and a merged manifest. It
+writes no PNG by default. This is a tooling check, not fixture implementation.
+
+### 2.3 Scripted keys, resizes and multiple frames
 
 ```json
 {
@@ -186,18 +221,20 @@ waits for fresh output after a key/resize and then for a quiet terminal with
 repeated equal grids. `stable: false` on a screenshot is available for an
 explicitly dynamic frame, but deterministic fixtures should not need it.
 
-### 2.3 Matrix planning and running
+### 2.4 Matrix planning and running
 
 ```sh
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture matrix \
   --out docs/screenshots/redesign \
   --dry-run --boundary \
-  -- /path/to/kurctctl tui
+  -- /tmp/opencode/kurcl-fixture
 ```
 
-The plan covers F01–F15, six screens, the seven required sizes
-`60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12`, optional boundary sizes
-`119×30, 120×30, 95×30, 96×30`, and themes `dark, light, ansi, none`.
+The plan covers exactly the frozen scenario/screen pairs for F01–F15, the seven
+required sizes `60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12`, optional
+boundary sizes `119×30, 120×30, 95×30, 96×30`, and the base theme from
+`--themes` (default `dark`) or `--scenario-themes`. Passing
+`--themes dark,light,ansi,none` runs every cell in all four modes.
 
 `--asset-policy representative` (default) writes PNG/SVG only for the
 representative set below; every plan cell can still be run for cells/text/hash.
@@ -206,9 +243,12 @@ expensive.
 
 Representative PNG set:
 
-- F01, F05, F06, F08, F09, F15 × all six screens × `72×24`, `120×40`, `150×70`
-  in dark;
+- F01, F05, F06, F08, F09, F15 × their frozen screens × `72×24`, `120×40`,
+  `150×70` in the base theme;
 - overview at `120×40` in light, ansi and none.
+
+The default boundary plan is 341 cells (31 frozen scenario/screen pairs × 11
+sizes) and 48 representative PNG/SVG runs in the base theme.
 
 This keeps the artifact payload bounded while still showing connected,
 no-loadable-nodes, core-stopped, no-subscriptions, refresh-failed and form-error
@@ -229,7 +269,9 @@ For each run `LABEL`, the tool writes:
 <out>/manifest.json                        merged machine index
 ```
 
-The manifest schema is `tui-capture/manifest/v1`. Each capture records:
+The manifest schema is `tui-capture/manifest/v1`. Each run records
+`evidence_class`, `fixture_contract`, the frozen scenario contract (screens and
+initial input) and the exact fixture environment. Each capture records:
 
 - fixture ID, scenario, screen, theme, columns, rows, cursor, title, alt-screen;
 - SHA-256 of the ANSI slice, cells JSON, text, PNG, SVG and canonical frame;
@@ -329,13 +371,17 @@ Ready now:
 - pyte cell/ANSI recording, PNG/SVG rendering, deterministic hashes;
 - sanitization before artifact writes, manifest merge/validation, matrix
   planning;
-- 44 Python unit/integration tests, including a real Bubble Tea v2 selftest
+- fixture-contract guard: unknown fixture IDs, screens a fixture does not
+  define, and conflicting `KURCL_FIXTURE_*` overrides are hard errors;
+- `smoke-fixtures` readiness command for the root worker's binary;
+- 58 Python unit/integration tests, including a real Bubble Tea v2 selftest
   process;
 - toolchain selftest evidence clearly labelled as **not** redesign UI evidence.
 
 Pending:
 
-- the redesign UI and its fixture client;
+- `internal/tui/cmd/fixture`, the fixture package, `RunWithOptions`, and the
+  real root/pages integration (root worker);
 - F01–F15 fixture data and screen implementations;
 - representative and full-matrix redesign captures;
 - a real-daemon capture.

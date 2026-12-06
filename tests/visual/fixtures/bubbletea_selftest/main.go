@@ -241,7 +241,14 @@ func (m model) nodes(w int) []string {
 		m.style("muted", false).Render(fit("   NAME                 PROTOCOL       STATE      PING", w)),
 	}
 	for i, row := range rows {
-		text := fmt.Sprintf(" %s %-20s %-14s %-10s %s", marker(i == m.focus), row.name, row.proto, row.health, row.ping)
+		mark := " "
+		if i == m.focus {
+			mark = "›"
+			if m.noColor || m.theme == "none" {
+				mark = ">"
+			}
+		}
+		text := fmt.Sprintf(" %s %-20s %-14s %-10s %s", mark, row.name, row.proto, row.health, row.ping)
 		text = fit(text, w)
 		if i == m.focus {
 			text = m.style("raised", true).Render(text)
@@ -290,13 +297,6 @@ func (m model) form(w int) []string {
 
 func (m model) footer() string {
 	return "TEST FIXTURE  ·  " + screenNames[m.screen] + "  ·  focus " + fmt.Sprint(m.focus+1) + "/5"
-}
-
-func marker(active bool) string {
-	if active {
-		return "›"
-	}
-	return " "
 }
 
 func fit(text string, width int) string {
