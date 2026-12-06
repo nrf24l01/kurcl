@@ -227,7 +227,13 @@ func TestSchedulerStandbyIntervalIsNotSuspend(t *testing.T) {
 	waitFor(t, observer.ch)
 	waitSchedulerIdle(t, s)
 
-	clock.Advance(cfg.StandbyInterval)
+	// Advance only once Run has re-armed its standby timer for the full
+	// interval. The fake clock jumps instantly; if it jumped while Run was
+	// between rebasing expectedWake on the finish wake and arming the next
+	// timer, the jump would look like a >tolerance suspend overshoot. A real
+	// clock never jumps like that, so this is a test synchronization barrier,
+	// not a production change.
+	clock.advanceWhenTimerArmed(t, clock.Now().Add(cfg.StandbyInterval), cfg.StandbyInterval)
 	waitFor(t, observer.ch)
 	waitSchedulerIdle(t, s)
 

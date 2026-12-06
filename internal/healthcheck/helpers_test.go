@@ -30,16 +30,31 @@ func (t *fakeTimer) Stop() bool {
 		return false
 	}
 	t.stopped = true
+	t.clock.signalChanged()
 	return true
 }
 
 type fakeClock struct {
-	mu     sync.Mutex
-	now    time.Time
-	timers []*fakeTimer
+	mu      sync.Mutex
+	now     time.Time
+	timers  []*fakeTimer
+	changed chan struct{}
 }
 
-func newFakeClock() *fakeClock { return &fakeClock{now: testTime()} }
+func newFakeClock() *fakeClock {
+	return &fakeClock{now: testTime(), changed: make(chan struct{}, 1)}
+}
+
+// signalChanged wakes advanceWhenTimerArmed without blocking. The buffer means
+// a state change is never lost when the waiter is between its check and its
+// receive; the waiter always re-reads the timer set, so coalesced signals are
+// harmless.
+func (c *fakeClock) signalChanged() {
+	select {
+	case c.changed <- struct{}{}:
+	default:
+	}
+}
 
 func (c *fakeClock) Now() time.Time {
 	c.mu.Lock()
@@ -56,12 +71,17 @@ func (c *fakeClock) NewTimer(d time.Duration) Timer {
 		return t
 	}
 	c.timers = append(c.timers, t)
+	c.signalChanged()
 	return t
 }
 
 func (c *fakeClock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.advanceLocked(d)
+}
+
+func (c *fakeClock) advanceLocked(d time.Duration) {
 	c.now = c.now.Add(d)
 	remaining := c.timers[:0]
 	for _, timer := range c.timers {
@@ -76,6 +96,42 @@ func (c *fakeClock) Advance(d time.Duration) {
 		remaining = append(remaining, timer)
 	}
 	c.timers = remaining
+	c.signalChanged()
+}
+
+// advanceWhenTimerArmed waits until the scheduler has armed a live (non-stopped)
+// timer for deadline, then advances the fake clock by d while still holding the
+// clock lock. Holding the lock makes the liveness check and the jump atomic with
+// respect to a concurrent timer.Stop: the scheduler stops its timer before it
+// rebases expectedWake on an early wake, so the jump can never land in the
+// window between that rebase and the next armed deadline. That window exists
+// only for an instantly jumping fake clock; a real clock never jumps without
+// the scheduler observing the overshoot as suspend.
+func (c *fakeClock) advanceWhenTimerArmed(t *testing.T, deadline time.Time, d time.Duration) {
+	t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		c.mu.Lock()
+		armed := false
+		for _, timer := range c.timers {
+			if !timer.stopped && timer.deadline.Equal(deadline) {
+				armed = true
+				break
+			}
+		}
+		if armed {
+			c.advanceLocked(d)
+			c.mu.Unlock()
+			return
+		}
+		c.mu.Unlock()
+
+		select {
+		case <-c.changed:
+		case <-timeout:
+			t.Fatalf("timed out waiting for scheduler timer at %s", deadline)
+		}
+	}
 }
 
 type probeScript struct {
@@ -233,5 +289,25 @@ func assertNoSignal[T any](t *testing.T, ch <-chan T) {
 	case value := <-ch:
 		t.Fatalf("unexpected signal: %+v", value)
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestFakeClockAdvanceWhenTimerArmedAdvancesArmedTimer(t *testing.T) {
+	clock := newFakeClock()
+	start := clock.Now()
+	timer := clock.NewTimer(30 * time.Second)
+
+	clock.advanceWhenTimerArmed(t, start.Add(30*time.Second), 30*time.Second)
+
+	if got := clock.Now(); !got.Equal(start.Add(30 * time.Second)) {
+		t.Fatalf("Now() = %s, want %s", got, start.Add(30*time.Second))
+	}
+	select {
+	case fired := <-timer.C():
+		if !fired.Equal(start.Add(30 * time.Second)) {
+			t.Fatalf("timer fired at %s, want %s", fired, start.Add(30*time.Second))
+		}
+	default:
+		t.Fatal("armed timer did not fire when the clock advanced")
 	}
 }
