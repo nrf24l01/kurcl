@@ -79,10 +79,10 @@ func TestParseHysteria2RejectsUserPassUserinfo(t *testing.T) {
 	}
 }
 
-func TestParseHysteria2RejectsPinSHA256(t *testing.T) {
+func TestParseHysteria2RejectsMalformedPinSHA256(t *testing.T) {
 	_, err := ParseURI("hy2://pass@198.51.100.72:443?sni=example.net&pinSHA256=deadbeef", DefaultOptions())
 	if err == nil {
-		t.Fatalf("ParseURI(pinSHA256) error = nil, want actionable rejection")
+		t.Fatalf("ParseURI(pinSHA256) error = nil, want actionable rejection of a malformed pin")
 	}
 	if !strings.Contains(err.Error(), "pinSHA256") {
 		t.Fatalf("error = %q, want pinSHA256 named", err)
