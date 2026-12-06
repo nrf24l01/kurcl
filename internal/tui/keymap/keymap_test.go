@@ -3,6 +3,7 @@ package keymap
 import (
 	"testing"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -166,4 +167,74 @@ func TestNodeSearchAndForceQuit(t *testing.T) {
 	if a, ok := km.MatchPage(ctrlC, PageNodes); !ok || a != ActionForceQuit {
 		t.Fatalf("ctrl+c = %q ok=%v", a, ok)
 	}
+}
+
+func TestLogsHelpDoesNotDuplicateEnd(t *testing.T) {
+	km := Default()
+	for _, focus := range []Focus{FocusPrimary, FocusNav, FocusNone} {
+		hints := km.HintsFor(Context{Page: PageLogs, Focus: focus}, nil)
+		endHints := 0
+		for _, b := range hints {
+			for _, k := range b.Keys() {
+				if k == "end" {
+					endHints++
+					if b.Help().Desc != "follow" {
+						t.Fatalf("logs focus %v advertises end as %q", focus, b.Help().Desc)
+					}
+				}
+			}
+		}
+		if endHints != 1 {
+			t.Fatalf("logs focus %v advertises end %d times: %+v", focus, endHints, bindingHelps(hints))
+		}
+		if a, ok := km.MatchPage(special(tea.KeyEnd), PageLogs); !ok || a != ActionFollow {
+			t.Fatalf("logs End = %q ok=%v, want follow", a, ok)
+		}
+	}
+	for _, group := range km.FullHelpFor(Context{Page: PageLogs, Focus: FocusPrimary}, nil) {
+		for _, b := range group {
+			for _, k := range b.Keys() {
+				if k == "end" && b.Help().Desc != "follow" {
+					t.Fatalf("logs full help advertises invalid end hint: %+v", b.Help())
+				}
+			}
+		}
+	}
+}
+
+func TestPrimaryHelpAdvertisesBothFocusDirections(t *testing.T) {
+	km := Default()
+	for _, page := range []Page{PageOverview, PageNodes, PageSubscriptions, PageLogs, PageSettings} {
+		hints := km.HintsFor(Context{Page: page, Focus: FocusPrimary}, nil)
+		if !hasKey(hints, "tab") || !hasKey(hints, "shift+tab") {
+			t.Fatalf("%s primary hints lack tab/shift+tab: %+v", page, bindingHelps(hints))
+		}
+		full := km.FullHelpFor(Context{Page: page, Focus: FocusPrimary}, nil)
+		var flat []key.Binding
+		for _, g := range full {
+			flat = append(flat, g...)
+		}
+		if !hasKey(flat, "tab") || !hasKey(flat, "shift+tab") {
+			t.Fatalf("%s primary full help lacks tab/shift+tab: %+v", page, bindingHelps(flat))
+		}
+	}
+}
+
+func hasKey(bs []key.Binding, keyName string) bool {
+	for _, b := range bs {
+		for _, k := range b.Keys() {
+			if k == keyName {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func bindingHelps(bs []key.Binding) []string {
+	out := make([]string, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, b.Help().Key+"="+b.Help().Desc)
+	}
+	return out
 }

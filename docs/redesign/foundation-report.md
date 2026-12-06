@@ -1,7 +1,7 @@
 # Kurcl TUI foundation — implementation report
 
-Status: **working foundation implemented; independent review P1/P2 fixes applied**.
-Owner: foundation subagent.
+Status: **working foundation implemented; independent review P1/P2 and P3
+closure applied**. Owner: foundation subagent.
 Scope: `internal/tui/theme`, `internal/tui/layout`, `internal/tui/components`,
 `internal/tui/keymap`, `docs/redesign/foundation-contract.md`, this report.
 
@@ -53,6 +53,15 @@ adjusted where DESIGN is authoritative:
   capped at 72×20 with internal scrolling; tiny-panel fallback sanitizes;
   steady-state `SetRows` allocates nothing; no-color active pills render
   `* ACTIVE`; `NodeColumnsCompact()` provides the compact policy.
+- P3 closure: Logs help no longer advertises a duplicate/invalid `End` (the
+  bottom action is omitted because `End` is page-owned by follow); primary,
+  default and detail help advertise both `Tab` and `Shift+Tab` (normal help may
+  truncate by width, expanded help always includes both); unparameterized
+  `WrapBlock`/`TruncateMiddle` default to ASCII `...`, with additive
+  `TruncateMiddleTail`/`TruncateMiddleTheme` for explicit
+  `Theme.Symbols.Ellipsis`; the `SetRows`
+  benchmark wording now distinguishes same-count/same-index (0 allocs) from a
+  same-count reorder (~70 allocs/update).
 
 ## 2. Public contract
 
@@ -140,32 +149,43 @@ Recorded on this machine (`i3-12100F`, linux/amd64), three runs after the
 review fixes:
 
 ```text
-BenchmarkDataTableView5k-8            996-1189   1013530-1135693 ns/op
-                                          138456 B/op   3236 allocs/op
-BenchmarkDataTableSetRows5k-8      306488-359434   3471-3520 ns/op
+BenchmarkDataTableView5k-8            956-1004   1074493-1165174 ns/op
+                                          138456-138461 B/op   3236 allocs/op
+BenchmarkDataTableSetRows5k-8      314910-346952   3986-4750 ns/op
                                           0 B/op   0 allocs/op
-BenchmarkDataTableSetRows5kResize   32335-33148   36396-39218 ns/op
+BenchmarkDataTableSetRows5kReorder   37005-43068   27732-31050 ns/op
+                                      85908 B/op   70 allocs/op
+BenchmarkDataTableSetRows5kResize   26055-27958   43918-49331 ns/op
                                      207264 B/op   51 allocs/op
 ```
 
 `View` renders only the visible 40-row window regardless of 5,000 rows; the 5k
-test asserts off-window rows are absent. `SetRows` in steady state (same count
-and selected stable ID) performs no Bubbles navigation update and allocates
-nothing; it still scans rows to restore the selected ID (O(n) time, no
-allocation). Changing the row count still costs Bubbles' transient O(n)
-navigation re-render; `BenchmarkDataTableSetRows5kResize` measures that honestly
-rather than claiming O(1).
+test asserts off-window rows are absent. `SetRows` in steady state (same count,
+same selected stable ID **and same index**) performs no Bubbles navigation
+update and allocates nothing; it still scans rows to restore the selected ID
+(O(n) time, no allocation). A same-count reorder that moves the selected ID to a
+new index calls Bubbles `SetCursor` and allocates ~86 KB/70 allocs per update
+(`BenchmarkDataTableSetRows5kReorder`). Changing the row count costs Bubbles'
+transient O(n) navigation re-render
+(`BenchmarkDataTableSetRows5kResize`). The report claims only the measured
+cases, not universal O(1).
 
 ### Whole-tree status (not foundation)
 
-At final verification `go build ./...` passes. The four foundation packages
-pass `go test -count=1`, `go test -race` and `go vet` independently. Whole-tree
-`go test ./internal/tui/...` and `go vet ./internal/tui/...` currently report
-concurrent root/fixture-owned issues outside this scope (for example the
-fixture-boundary import check and `app.go:964` self-assignment of
-`m.snap.Config`). No root/page/proto/`go.mod` file was edited by the foundation
-worker; the shared tree contains concurrent changes by other workers, and only
-foundation-owned paths are committed here.
+At final verification:
+
+```text
+go test ./internal/tui/...            PASS
+go test -race ./internal/tui/...      PASS
+go vet ./internal/tui/...             PASS
+go build ./internal/tui/...           PASS
+go build ./...                        FAILS only in internal/daemon
+```
+
+`go build ./...` is currently blocked by a concurrently edited daemon file
+outside this scope (`internal/daemon/ops.go` calls `buildNodeWithSelection`
+with the wrong arity). No daemon/root/page/proto/`go.mod` file was edited by the
+foundation worker; only foundation-owned paths are committed here.
 
 ## 4. Tests added
 
@@ -207,6 +227,12 @@ foundation-owned paths are committed here.
 - `EmptyStateSpec.Scroll` is additive. Root/pages must own the offset and route
   scroll keys; the component always reserves the action row but cannot know
   which key the root uses to change `Scroll`.
+- `TruncateMiddle` now defaults to ASCII `...` so no-color pages cannot leak a
+  generated Unicode ellipsis. Pages that want the theme glyph must call the
+  additive `TruncateMiddleTail(s, width, t.Symbols.Ellipsis)` or
+  `TruncateMiddleTheme(t, s, width)`; no global theme is used. `WrapBlock`
+  likewise defaults to ASCII; theme-aware components already call
+  `WrapBlockTail` with `t.Symbols.Ellipsis`.
 - `NodeColumnsCompact()` is additive; the default `NodeColumns()` remains the
   wide policy and pages choose compact specs at the 72–95 breakpoint.
 - Dialog bodies are capped at 20 lines. Callers that need to reveal more must

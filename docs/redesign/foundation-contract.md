@@ -319,6 +319,12 @@ Contract rules encoded by the defaults:
   actions, `FocusActions` shows action/field navigation, and modal branches own
   their keys. `FullHelpFor` applies the same `enabled` predicate to modal
   groups, so disabled/pending confirm actions never appear.
+- Primary/default and detail help advertise both `Tab` (focus next) and
+  `Shift+Tab` (focus previous); normal footer help may truncate them by width,
+  expanded help always includes both.
+- On Logs, `End` is owned by `ActionFollow`; the help groups omit
+  `ActionBottom` so they never advertise a second, invalid `End` meaning. `G`
+  still reaches bottom through `MatchPage`.
 - Settings help does not advertise `e edit` (settings are deliberately
   read-only in this release; DESIGN §8.2). Nodes help contains only the
   contract keys (`Enter`, `s`, `t`, `T`, `/`, `f`, `o`, navigation), not
@@ -349,10 +355,12 @@ func Pad(s string, width int) string
 func FitLine(s string, width int) string
 func FitBlock(s string, width, height int) string
 func Wrap(s string, width int) string
-func WrapBlock(s string, width, height, offset int) string
+func WrapBlock(s string, width, height, offset int) string // ASCII "..." tail
 func WrapBlockTail(s string, width, height, offset int, tail string) string
 func ScrollBlock(s string, width, height, offset int) string
-func TruncateMiddle(s string, width int) string
+func TruncateMiddle(s string, width int) string // ASCII "..." tail
+func TruncateMiddleTail(s string, width int, tail string) string
+func TruncateMiddleTheme(t theme.Theme, s string, width int) string // Theme.Symbols.Ellipsis
 func Lines(s string) int
 ```
 
@@ -360,6 +368,12 @@ Sanitization strips CSI/OSC/DCS/C1/C0, invalid UTF-8, bidi/zero-width
 overrides, normalises CR/CRLF, and expands tabs in multiline text. Clipping is
 grapheme/display-cell aware (`x/ansi`) and never uses byte length. CJK,
 combining marks and emoji are not split.
+
+Unparameterized `WrapBlock`/`TruncateMiddle` use the ASCII `...` tail so a
+`ProfileNone` page cannot leak a generated Unicode ellipsis. Theme-aware callers
+pass `Theme.Symbols.Ellipsis` explicitly to `WrapBlockTail`/
+`TruncateMiddleTail` or call `TruncateMiddleTheme(t, ...)`; components already
+do this. There is no global mutable theme.
 
 ### Shared components
 
@@ -523,11 +537,14 @@ missing ID falls back to the nearest surviving index. One scroll mechanism (the
 adapter's top offset) serves the table; do not nest it in another viewport.
 
 `SetRows` only updates the Bubbles navigation model when the row count changes
-or the cursor actually moves. A steady-state snapshot with unchanged count and
-selected ID allocates nothing (benchmarked 0 B/op); it still restores the cursor
-with an O(n) stable-ID scan. Changing the row count costs Bubbles' transient
-O(n) navigation re-render; that is measured by
-`BenchmarkDataTableSetRows5kResize`, not claimed as O(1).
+or the cursor actually moves. A steady-state snapshot with the same row count,
+same selected ID **and same index** allocates nothing (benchmarked 0 B/op); it
+still restores the cursor with an O(n) stable-ID scan. A same-count reorder that
+moves the selected ID to a new index calls Bubbles `SetCursor` and allocates its
+navigation window (~70 allocs/update at 5k rows,
+`BenchmarkDataTableSetRows5kReorder`). Changing the row count costs Bubbles'
+transient O(n) navigation re-render (`BenchmarkDataTableSetRows5kResize`). None
+of these are claimed as universal O(1).
 
 ### Dialogs / overlays
 

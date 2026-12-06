@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -279,7 +280,10 @@ func Wrap(s string, width int) string {
 // receives an ellipsis. Scroll offsets are owned by the caller (the root hands
 // them to a Bubbles viewport); this function is pure.
 func WrapBlock(s string, width, height, offset int) string {
-	return WrapBlockTail(s, width, height, offset, "…")
+	// Unparameterized callers may run in ProfileNone. ASCII "..." is safe in
+	// every profile; theme-aware callers pass Theme.Symbols.Ellipsis to
+	// WrapBlockTail instead.
+	return WrapBlockTail(s, width, height, offset, "...")
 }
 
 // WrapBlockTail is WrapBlock with a caller-selected truncation marker, so
@@ -296,7 +300,7 @@ func WrapBlockTail(s string, width, height, offset int, tail string) string {
 	if end < len(lines) && len(view) > 0 {
 		last := view[len(view)-1]
 		if tail == "" {
-			tail = "…"
+			tail = "..."
 		}
 		view[len(view)-1] = ClipTail(last+" "+tail, width, "")
 	}
@@ -315,24 +319,44 @@ func ScrollBlock(s string, width, height, offset int) string {
 	return FitBlock(strings.Join(lines[offset:end], "\n"), width, height)
 }
 
-// TruncateMiddle shortens a stable identifier while keeping both ends. It is
-// grapheme-aware and never uses byte length for geometry.
+// TruncateMiddle shortens a stable identifier while keeping both ends. The
+// default tail is ASCII "..." so unparameterized callers never emit a Unicode
+// mark in ProfileNone; use TruncateMiddleTail/TruncateMiddleTheme to choose a
+// theme-appropriate tail. It is grapheme-aware and never uses byte length for
+// geometry.
 func TruncateMiddle(s string, width int) string {
+	return TruncateMiddleTail(s, width, "...")
+}
+
+// TruncateMiddleTheme is the explicit theme-aware variant. It uses
+// Theme.Symbols.Ellipsis (Unicode for truecolor/ANSI, ASCII for ProfileNone);
+// there is no global mutable theme.
+func TruncateMiddleTheme(t theme.Theme, s string, width int) string {
+	return TruncateMiddleTail(s, width, t.Symbols.Ellipsis)
+}
+
+// TruncateMiddleTail is TruncateMiddle with a caller-selected tail. Theme-aware
+// callers pass Theme.Symbols.Ellipsis explicitly.
+func TruncateMiddleTail(s string, width int, tail string) string {
 	if width <= 0 {
 		return ""
 	}
 	if ansi.StringWidth(s) <= width {
 		return s
 	}
-	if width <= 3 {
+	if tail == "" {
+		tail = "..."
+	}
+	tw := ansi.StringWidth(tail)
+	if width <= tw {
 		return Clip(s, width)
 	}
-	leftW := (width - 1) / 2
-	rightW := width - 1 - leftW
+	leftW := (width - tw) / 2
+	rightW := width - tw - leftW
 	left := ansi.Truncate(s, leftW, "")
 	total := ansi.StringWidth(s)
 	right := ansi.TruncateLeft(s, total-rightW, "")
-	return left + "…" + right
+	return left + tail + right
 }
 
 // Lines returns the number of display lines in a block.

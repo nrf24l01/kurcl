@@ -519,6 +519,16 @@ var globalActions = []Action{
 	ActionPages, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit, ActionBack, ActionForceQuit,
 }
 
+// navigationForPage returns the scrolling actions advertised for a page. On
+// Logs, End is page-owned by ActionFollow, so ActionBottom (which also binds
+// End) must not be advertised a second time; G still works through MatchPage.
+func navigationForPage(page Page) []Action {
+	if page == PageLogs {
+		return []Action{ActionNavUp, ActionNavDown, ActionPageUp, ActionPageDn, ActionTop}
+	}
+	return navigationActions
+}
+
 // HintsFor builds context-sensitive help. It never returns actions that are
 // invalid for the current page, focus or modal, and never returns the old
 // Tab-switches-page binding. Focus-aware groups prevent table actions from
@@ -534,21 +544,22 @@ func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 		return helpCloseBindings(k, enabled)
 	}
 
+	nav := navigationForPage(ctx.Page)
 	var actions []Action
 	switch ctx.Focus {
 	case FocusDetail:
-		actions = append(actions, navigationActions...)
-		actions = append(actions, ActionPages, ActionBack, ActionHelp, ActionQuit)
+		actions = append(actions, nav...)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusActions:
 		actions = append(actions, pageActions[ctx.Page]...)
 		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusPrimary, FocusNav:
 		actions = append(actions, pageActions[ctx.Page]...)
-		actions = append(actions, navigationActions...)
-		actions = append(actions, ActionPages, ActionFocusNext, ActionHelp, ActionQuit)
+		actions = append(actions, nav...)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
 	default:
 		actions = append(actions, pageActions[ctx.Page]...)
-		actions = append(actions, ActionPages, ActionFocusNext, ActionHelp, ActionQuit)
+		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
 	}
 	return k.HintsEnabled(dedupeActions(actions), enabled)
 }
@@ -594,17 +605,17 @@ func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Bind
 		return nil
 	}
 
-	nav := []Action{ActionNavUp, ActionNavDown, ActionPageUp, ActionPageDn, ActionTop, ActionBottom}
+	nav := navigationForPage(ctx.Page)
 	var groups [][]Action
 	switch ctx.Focus {
 	case FocusDetail:
-		groups = [][]Action{nav, {ActionPages, ActionBack, ActionHelp, ActionQuit}}
+		groups = [][]Action{nav, {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusActions:
 		groups = [][]Action{pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusPrimary, FocusNav:
-		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionHelp, ActionQuit}}
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
 	default:
-		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionHelp, ActionQuit}}
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
 	}
 	return k.fullHelpEnabled(groups, enabled)
 }

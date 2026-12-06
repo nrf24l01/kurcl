@@ -457,3 +457,45 @@ func bindingHelps(bs []key.Binding) []string {
 	}
 	return out
 }
+
+func TestReviewHelpersASCIIByDefault(t *testing.T) {
+	if got := TruncateMiddle("abcdefghijklmnopqrstuvwxyz", 10); strings.ContainsRune(got, '…') {
+		t.Fatalf("TruncateMiddle default leaked Unicode ellipsis: %q", got)
+	}
+	if got := TruncateMiddle("abcdefghijklmnopqrstuvwxyz", 10); CellWidth(got) != 10 {
+		t.Fatalf("TruncateMiddle width = %d (%q)", CellWidth(got), got)
+	}
+	msg := "one two three four five six seven eight nine ten eleven twelve"
+	if got := WrapBlock(msg, 12, 2, 0); strings.ContainsRune(got, '…') {
+		t.Fatalf("WrapBlock default leaked Unicode ellipsis: %q", got)
+	}
+	// Explicit theme-aware tails remain available and are the caller's choice.
+	if got := TruncateMiddleTail("abcdefghijklmnopqrstuvwxyz", 10, "…"); !strings.ContainsRune(got, '…') {
+		t.Fatalf("explicit tail not used: %q", got)
+	}
+	if got := TruncateMiddleTail("abcdefghijklmnopqrstuvwxyz", 10, "..."); CellWidth(got) != 10 {
+		t.Fatalf("explicit ASCII tail width = %d (%q)", CellWidth(got), got)
+	}
+	// No-color theme ellipsis is ASCII, so theme-aware callers stay ASCII.
+	if got := theme.NoColorTheme(theme.ModeDark).Symbols.Ellipsis; got != "..." {
+		t.Fatalf("no-color ellipsis = %q, want ...", got)
+	}
+	// External Unicode content is still clipped by grapheme width, not bytes.
+	if got := TruncateMiddle("你好世界abcdef", 8); CellWidth(got) > 8 {
+		t.Fatalf("CJK TruncateMiddle width = %d (%q)", CellWidth(got), got)
+	}
+}
+
+func TestReviewTruncateMiddleThemeExplicit(t *testing.T) {
+	dark := theme.DarkTheme()
+	if got := TruncateMiddleTheme(dark, "abcdefghijklmnopqrstuvwxyz", 10); !strings.ContainsRune(got, '…') {
+		t.Fatalf("truecolor theme tail not used: %q", got)
+	}
+	none := theme.NoColorTheme(theme.ModeDark)
+	if got := TruncateMiddleTheme(none, "abcdefghijklmnopqrstuvwxyz", 10); strings.ContainsRune(got, '…') {
+		t.Fatalf("no-color theme leaked Unicode ellipsis: %q", got)
+	}
+	if got := TruncateMiddleTheme(none, "abcdefghijklmnopqrstuvwxyz", 10); CellWidth(got) != 10 {
+		t.Fatalf("theme-aware width = %d (%q)", CellWidth(got), got)
+	}
+}
