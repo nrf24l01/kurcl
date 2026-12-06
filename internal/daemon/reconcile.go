@@ -55,6 +55,12 @@ func (s *Service) startRound(preferred node.ID) {
 	s.roundActive = true
 	s.roundCancel = cancel
 	s.mu.Unlock()
+
+	// A confirmed selection is only valid until a new round begins. Clear the
+	// reported selection in memory so Status.Selection never names a node the
+	// selector/core no longer has active. The next successful round re-publishes.
+	s.clearSelectionInMemory()
+
 	s.roundWG.Add(1)
 	go s.runRound(ctx, revision, preferred)
 }
@@ -278,7 +284,10 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 			// reload and preserve scheduler state.
 			return eligible, nil
 		}
-		if err := s.core.Reload(ctx, cfg); err != nil {
+		reloadCtx, cancelReload := context.WithTimeout(ctx, s.cfg.CoreReloadTimeout)
+		err := s.core.Reload(reloadCtx, cfg)
+		cancelReload()
+		if err != nil {
 			s.failClosedDetached()
 			return nil, err
 		}
@@ -415,6 +424,10 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 	}
 	eligible, err := s.ensureCore(ctx, pool)
 	if err != nil {
+		// Fail-closed cleanup already ran inside ensureCore; also clear the
+		// daemon's reported selection so status never names a removed/disabled
+		// node while production is rejected.
+		s.clearSelection(ctx)
 		s.setError(StateCoreError, err.Error())
 		s.bumpRetry()
 		return
@@ -722,13 +735,23 @@ func (s *Service) stopCoreQuietly() {
 // clearSelection clears the confirmed selection and persists the cleared value on
 // a bounded detached context so a canceled caller cannot skip it.
 func (s *Service) clearSelection(ctx context.Context) {
-	s.mu.Lock()
-	s.selection = nil
-	s.mu.Unlock()
-	s.publishSelection("", 0)
+	s.clearSelectionInMemory()
 	writeCtx, cancel := s.persistCtx(ctx)
 	_ = s.store.SetLastSelectedNode(writeCtx, "")
 	cancel()
+}
+
+// clearSelectionInMemory clears the confirmed selection in memory and publishes
+// the change without storage I/O. It is used when a round starts (the previous
+// selection is no longer confirmed) so status never reports a stale selection.
+func (s *Service) clearSelectionInMemory() {
+	s.mu.Lock()
+	wasSet := s.selection != nil
+	s.selection = nil
+	s.mu.Unlock()
+	if wasSet {
+		s.publishSelection("", 0)
+	}
 }
 
 // setSelection records the confirmed active node, publishes the change and

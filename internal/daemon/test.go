@@ -267,10 +267,12 @@ func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.Log
 		}
 		out := make(chan LogRecord, len(records))
 		for _, record := range records {
-			if !logMatches(record.Value, min, source) {
+			value := record.Value
+			value.Sequence = record.Sequence
+			if !logMatches(value, min, source) {
 				continue
 			}
-			out <- record.Value
+			out <- value
 		}
 		close(out)
 		return out, nil

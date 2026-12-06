@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/Technik12345/kurcl/internal/core"
@@ -64,17 +63,27 @@ func (s *Service) Disconnect(ctx context.Context) (Status, error) {
 		s.cancelRound()
 
 		// Fail closed on a detached bounded context: caller cancellation must not
-		// leave the core routing traffic after an explicit disconnect.
+		// leave the core routing traffic after an explicit disconnect. A
+		// core.Status error must NOT skip cleanup: a transient controller-status
+		// failure can occur while the core is still routing. Only a definitive
+		// "not ready" status proves there is nothing to fail closed; any other
+		// result (ready, or unknown because Status failed) attempts Invalidate.
 		cleanupCtx, cancelCleanup := s.detachedOp()
-		rejectFailed := false
-		if status, statusErr := s.core.Status(cleanupCtx); statusErr == nil && status.State.Ready() {
-			if rejectErr := s.sel.Invalidate(cleanupCtx); rejectErr != nil {
-				rejectFailed = true
-			}
-		}
+		status, statusErr := s.core.Status(cleanupCtx)
 		cancelCleanup()
-		if rejectFailed {
-			s.stopCoreFailClosed(errors.New("disconnect could not verify fail-closed state"))
+		definitelyStopped := statusErr == nil && !status.State.Ready()
+
+		rejectErr := error(nil)
+		if !definitelyStopped {
+			cleanupCtx, cancelCleanup := s.detachedOp()
+			rejectErr = s.sel.Invalidate(cleanupCtx)
+			cancelCleanup()
+		}
+		if rejectErr != nil {
+			// Fail-closed could not be verified: stop the core and keep
+			// CORE_ERROR. Never report IDLE in this case.
+			opErr = rejectErr
+			s.stopCoreFailClosed(rejectErr)
 			return
 		}
 

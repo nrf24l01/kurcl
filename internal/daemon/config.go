@@ -37,11 +37,12 @@ type Config struct {
 	RetryInitial time.Duration
 	RetryMax     time.Duration
 
-	// CoreStartTimeout bounds a Start, CoreStopTimeout bounds a Stop and
-	// CoreOpTimeout bounds Reload/Reject cleanup.
-	CoreStartTimeout time.Duration
-	CoreStopTimeout  time.Duration
-	CoreOpTimeout    time.Duration
+	// CoreStartTimeout bounds a Start, CoreStopTimeout bounds a Stop,
+	// CoreReloadTimeout bounds a Reload and CoreOpTimeout bounds Reject/cleanup.
+	CoreStartTimeout  time.Duration
+	CoreStopTimeout   time.Duration
+	CoreReloadTimeout time.Duration
+	CoreOpTimeout     time.Duration
 
 	// EventCapacity and EventQueue bound the sequenced event hub.
 	EventCapacity int
@@ -65,6 +66,7 @@ func DefaultConfig() Config {
 		RetryMax:                 30 * time.Second,
 		CoreStartTimeout:         30 * time.Second,
 		CoreStopTimeout:          15 * time.Second,
+		CoreReloadTimeout:        30 * time.Second,
 		CoreOpTimeout:            5 * time.Second,
 		EventCapacity:            1024,
 		EventQueue:               256,
@@ -101,6 +103,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.CoreStopTimeout <= 0 {
 		c.CoreStopTimeout = defaults.CoreStopTimeout
+	}
+	if c.CoreReloadTimeout <= 0 {
+		c.CoreReloadTimeout = defaults.CoreReloadTimeout
 	}
 	if c.CoreOpTimeout <= 0 {
 		c.CoreOpTimeout = defaults.CoreOpTimeout
@@ -209,7 +214,7 @@ func (c Config) Validate() error {
 	if c.RetryInitial <= 0 || c.RetryMax < c.RetryInitial {
 		return errors.New("daemon: retry backoff bounds are invalid")
 	}
-	if c.CoreStartTimeout <= 0 || c.CoreStopTimeout <= 0 || c.CoreOpTimeout <= 0 {
+	if c.CoreStartTimeout <= 0 || c.CoreStopTimeout <= 0 || c.CoreReloadTimeout <= 0 || c.CoreOpTimeout <= 0 {
 		return errors.New("daemon: core timeouts must be positive")
 	}
 	if c.EventCapacity < 1 || c.EventQueue < 1 {

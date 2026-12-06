@@ -26,7 +26,8 @@ svc, err := daemon.New(daemon.Config{
     RetryMax:                 30 * time.Second,
     CoreStartTimeout:         30 * time.Second,
     CoreStopTimeout:          15 * time.Second,
-    CoreOpTimeout:            5 * time.Second,
+    CoreReloadTimeout:        30 * time.Second, // bounds a membership Reload on the loop
+    CoreOpTimeout:            5 * time.Second,  // bounds Reject/cleanup and fail-closed
     EventCapacity:            1024,
     EventQueue:               256,
     AppVersion:               version,
@@ -231,12 +232,24 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
   in a cancellable worker; newer commands bump a revision token and cancel the
   obsolete round, which can never publish a selection.
 - The global state mutex is never held during network, core or storage I/O.
+- `Status.Selection` is the **confirmed** selection only. It is cleared in memory
+  as soon as a new selection round starts and whenever the active node is
+  invalidated, so it never names a node the selector/core no longer has active.
 - `Reject`/`Invalidate` failure always stops the core (fail-closed) and leaves
   desired connectivity unchanged; the retry loop restarts the core later.
+  `Disconnect` always attempts fail-closed cleanup on a detached bounded context,
+  even if `core.Status` fails; if fail-closed cannot be verified it stops the
+  core and reports `CORE_ERROR`, never `IDLE`.
+- A membership `Reload` on the control loop is bounded by `CoreReloadTimeout`; a
+  membership reload failure fails closed (detached `Invalidate`, stop on failure)
+  and clears the reported selection. An unresponsive core therefore cannot freeze
+  the control loop indefinitely.
 - Backend/core faults are `CORE_ERROR` + bounded restart, never
   `NO_AVAILABLE_NODES`, and never cool down a healthy remote node.
 - Periodic subscription refresh (default 6h per source, 30s tick) and health
   scheduling (active 10s / standby 120s) run on the daemon's injected clock.
+- Finite log replay (`WatchLogs(follow=false)`) stamps each record's monotonic
+  `Sequence` so the returned cursor is usable.
 
 ## Test helpers (Stage 7 may mirror)
 

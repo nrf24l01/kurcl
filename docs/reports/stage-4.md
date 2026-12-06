@@ -242,8 +242,10 @@ ok   github.com/Technik12345/kurcl/internal/selector
 
 ## Review remediation (docs/reports/stage-4-review.md)
 
-All blocking P0/P1 findings were fixed, with regression tests authored to fail
-before the fix where practical.
+The blocking P0/P1 findings were fixed, and the residual re-review findings
+(`docs/reports/stage-4-rereview.md`) were then also fixed; see
+"Re-review remediation" below for the current, verified status. Regression tests
+were authored to fail before each fix where practical.
 
 | ID | Fix | Regression test |
 |---|---|---|
@@ -289,6 +291,45 @@ call after the first cycle by caching checks and warnings; health exposes an
 independent `InProgress` flag. `TestNodes` rejects an empty request instead of
 probing every node. `WatchTraffic` documents that its interval is advisory.
 
+## Re-review remediation (docs/reports/stage-4-rereview.md)
+
+The independent re-review found one remaining blocking P1 (R-3) and four P2
+residuals (R-1, R-2, R-4, R-5). All are fixed in this round; the earlier report
+claim that "all blocking P0/P1 findings were fixed" was too strong until R-3 was
+resolved and is corrected here.
+
+| ID | Fix | Regression test |
+|---|---|---|
+| R-3 (P1, blocking) | `Disconnect` always attempts `sel.Invalidate` on a detached bounded context, even when `core.Status` errors. A definitive "not ready" status (nil error, not ready) is the only case that skips reject. If fail-closed cannot be verified it stops the core and reports `CORE_ERROR` with the error chain, never `IDLE`; desired disconnect is still persisted first. | `TestDisconnectStatusErrorStillFailsClosed`, `TestDisconnectRejectFailureStopsCoreAndKeepsCoreError` |
+| R-1 (P2) | Membership reload failure now clears the daemon selection (and `NodeView.Active`) in addition to the existing fail-closed reject, so status never names a removed/disabled node while production is rejected. | `TestReloadFailureClearsStatusSelection` |
+| R-2 (P2) | A new selection round clears the in-memory confirmed selection immediately (`clearSelectionInMemory`), so `Status.Selection` matches `sel.Active()`/`core.Selected()` during a reconnect; it is re-published only on a successful round. | `TestReconnectStartClearsStatusSelection` |
+| R-4 (P2) | Finite log replay (`follow=false`) stamps each record's monotonic `Sequence` (same as the live path), so the returned cursor is usable. | `TestFiniteLogReplayPreservesSequence` |
+| R-5 (P2) | Membership `Reload` on the control loop is bounded by a new `CoreReloadTimeout` (default 30s); an unresponsive core can no longer freeze commands/observations/retries indefinitely. `Stop`/`Reject` remain bounded by `CoreStopTimeout`/`CoreOpTimeout`. | `TestUnresponsiveReloadIsBounded` |
+
+`CoreReloadTimeout` is additive to `daemon.Config` (zero ⇒ default 30s); the
+composition root need not set it. `daemon-contract.md` documents the bounded
+reload, the "confirmed selection only" rule, and the finite-log-sequence rule.
+
+Re-review verification (committed tree via `git archive HEAD`):
+
+```text
+$ go test -count=1 -timeout 120s -run \
+    'TestDisconnectStatusErrorStillFailsClosed|TestDisconnectRejectFailureStopsCoreAndKeepsCoreError|TestReloadFailureClearsStatusSelection|TestReconnectStartClearsStatusSelection|TestFiniteLogReplayPreservesSequence|TestUnresponsiveReloadIsBounded' \
+    ./internal/daemon
+ok   github.com/Technik12345/kurcl/internal/daemon
+
+$ go test -race -count=1 -timeout 180s ./internal/daemon ./internal/events
+ok   github.com/Technik12345/kurcl/internal/daemon
+ok   github.com/Technik12345/kurcl/internal/events
+
+$ go test -count=3 -timeout 150s ./internal/daemon ./internal/events
+ok   github.com/Technik12345/kurcl/internal/daemon
+ok   github.com/Technik12345/kurcl/internal/events
+
+$ go vet ./internal/daemon ./internal/events
+exit 0 (no output)
+```
+
 ### Re-verification after the fixes
 
 The fixes were re-verified against the committed tree exported with
@@ -322,13 +363,20 @@ by the reviewer). No temporary repro files were present in the tree.
 - `Status`/`publishStatus` still performs a live `core.Status` call, which for a
   real adapter is a bounded controller request; it is not under the state lock,
   but it does run on the control loop. A future improvement is to cache core
-  status from lifecycle events.
+  status from lifecycle events. (The membership `Reload` path is now bounded by
+  `CoreReloadTimeout`, so an unresponsive core no longer freezes the loop
+  indefinitely; the live `Status` call remains bounded by the adapter's own
+  timeout.)
 - `contract.Health` has no in-progress field, so although the daemon exposes
   `Health.InProgress`, the RPC adapter cannot surface it without a contract
   change. This is a Stage 5/7 contract concern.
 - Config reload of core type / selector policy / listener address cannot be
   applied live; the daemon reports it via `ReloadResult.RestartRequired` and the
   composition controller must set `Applied=false` in that case.
+- Membership reconciliation still performs `store.Pool`/`core.Supports` on the
+  control loop; storage is local and fast, and `Reload` is bounded, but a future
+  improvement is to move the whole membership reconcile off-loop with a revision
+  token (as scheduled refresh now is).
 
 ## Known limitations
 
