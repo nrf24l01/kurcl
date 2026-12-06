@@ -160,7 +160,29 @@ reviews the script/manifest contract first, then C4 regenerates once.
 - The human reviewer inspects the PNGs; passing metadata is not visual
   approval.
 
-## 7. Non-claims
+## 7. Tooling smoke (not closure evidence)
+
+A targeted smoke, not the matrix, was run against one binary built from the
+committed revision `2243aea` (tree
+`1cb17a80705a99e49053944f027cdc12de3d99ff`, binary SHA-256
+`5dd0de41fda26ad06b49a160f9f76f77db6c657427bb87946e76be5584783542`):
+
+- 10 runs / 25 frames: F10 overview and logs at 72×24, 120×40, 150×70
+  (initial/offline/recovered each), F14 nodes at the same three sizes
+  (before/after), and F15 40×12;
+- every run passed, `timed_out=false`, terminal restored;
+- every manifest recorded the same HEAD/tree/binary hash;
+- transition runs recorded `same_process=true` with 2 signals for F10 and 1 for
+  F14, and the F15 frame showed `TEST FIXTURE` plus `http(s) URL` with a masked
+  value.
+
+Artifacts are in `/tmp/opencode/c2-final/out` and are deliberately **not**
+published into `docs/screenshots`. This smoke proves the tooling/script
+contract against C1's committed fixture; it does not prove 868-cell coverage,
+the full representative PNG set, a real-daemon capture or human visual
+acceptance.
+
+## 8. Non-claims
 
 - This document does not claim C1's live fixture behavior is implemented.
 - It does not claim the historical 507-capture matrix is current.
