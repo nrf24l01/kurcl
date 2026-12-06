@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/Technik12345/kurcl/internal/tui/fixtures"
 	"github.com/Technik12345/kurcl/internal/tui/keymap"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestOverviewDisconnectConfirmRendersInRoot proves the x confirmation is a root
