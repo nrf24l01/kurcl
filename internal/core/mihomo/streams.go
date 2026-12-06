@@ -110,6 +110,88 @@ func parseLogLine(line string, redactor func(string) string) (core.LogEntry, boo
 	return core.LogEntry{At: time.Now(), Level: level, Source: "mihomo", Message: message}, true
 }
 
+// trafficLine is the pinned Mihomo v1.19.34 /traffic JSON shape
+// (hub/route/server.go `Traffic`). `up`/`down` are 1-second statistic blips from
+// an independent ticker and are NOT deltas between emissions; `upTotal`/
+// `downTotal` are the cumulative counters (tunnel/statistic manager Total()).
+// Pointer totals distinguish "key absent" (older/unsupported) from a real 0.
+type trafficLine struct {
+	Up        int64  `json:"up"`
+	Down      int64  `json:"down"`
+	UpTotal   *int64 `json:"upTotal"`
+	DownTotal *int64 `json:"downTotal"`
+}
+
+// trafficDiffer converts cumulative native totals into true per-interval
+// deltas per docs/redesign/TRAFFIC-CONTRACT.md. It primes on the first sample
+// (emitting a metadata-only sample with zero deltas and Interval 0, never the
+// process lifetime total), derives the interval from the real sample
+// timestamps, treats a counter decrease as a reset with a fresh baseline and a
+// new CounterEpoch (no unsigned underflow), and skips samples whose totals are
+// absent or negative instead of guessing zero.
+type trafficDiffer struct {
+	primed   bool
+	prevUp   uint64
+	prevDown uint64
+	prevAt   time.Time
+	epoch    uint64
+}
+
+// sample returns a traffic sample and whether it should be emitted.
+func (d *trafficDiffer) sample(line trafficLine, at time.Time) (core.TrafficSample, bool) {
+	if line.UpTotal == nil || line.DownTotal == nil || *line.UpTotal < 0 || *line.DownTotal < 0 {
+		return core.TrafficSample{}, false
+	}
+	up, down := uint64(*line.UpTotal), uint64(*line.DownTotal)
+	if !d.primed {
+		d.primed = true
+		d.prevUp, d.prevDown, d.prevAt = up, down, at
+		return core.TrafficSample{
+			At:           at,
+			HasTotals:    true,
+			UpTotal:      up,
+			DownTotal:    down,
+			CounterEpoch: d.epoch,
+		}, true
+	}
+	interval := at.Sub(d.prevAt)
+	if interval < 0 {
+		interval = 0
+	}
+	reset := false
+	var deltaUp, deltaDown uint64
+	if up >= d.prevUp {
+		deltaUp = up - d.prevUp
+	} else {
+		// Native counter reset (core restart or ResetStatistic): the new value
+		// is bytes accumulated since the reset, within this interval.
+		deltaUp = up
+		reset = true
+	}
+	if down >= d.prevDown {
+		deltaDown = down - d.prevDown
+	} else {
+		deltaDown = down
+		reset = true
+	}
+	if reset {
+		d.epoch++
+	}
+	sample := core.TrafficSample{
+		At:           at,
+		UpBytes:      deltaUp,
+		DownBytes:    deltaDown,
+		Interval:     interval,
+		HasTotals:    true,
+		UpTotal:      up,
+		DownTotal:    down,
+		CounterReset: reset,
+		CounterEpoch: d.epoch,
+	}
+	d.prevUp, d.prevDown, d.prevAt = up, down, at
+	return sample, true
+}
+
 // WatchTraffic implements core.Core using Mihomo's /traffic stream. Stream
 // setup is asynchronous; the channel closes on context cancellation, core stop
 // or stream failure.
@@ -142,20 +224,15 @@ func (c *Core) WatchTraffic(ctx context.Context) (<-chan core.TrafficSample, err
 		defer body.Close()
 		scanner := bufio.NewScanner(body)
 		scanner.Buffer(make([]byte, 4096), maxStreamLineBytes)
+		differ := &trafficDiffer{}
 		for scanner.Scan() {
-			var raw struct {
-				Up   int64 `json:"up"`
-				Down int64 `json:"down"`
-			}
-			if err := json.Unmarshal(scanner.Bytes(), &raw); err != nil {
+			var line trafficLine
+			if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
 				continue
 			}
-			sample := core.TrafficSample{At: time.Now()}
-			if raw.Up > 0 {
-				sample.UpBytes = uint64(raw.Up)
-			}
-			if raw.Down > 0 {
-				sample.DownBytes = uint64(raw.Down)
+			sample, ok := differ.sample(line, time.Now())
+			if !ok {
+				continue
 			}
 			select {
 			case channel <- sample:
