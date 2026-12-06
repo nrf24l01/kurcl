@@ -92,13 +92,135 @@ def present_coverage_cells(captures: list[dict]) -> set[tuple[str, str, str, str
     }
 
 
+def run_provenance(runs: list[dict]) -> dict:
+    """Summarise revision provenance.
+
+    All runs (fixture and real-daemon) must share the committed HEAD/tree. The
+    fixture binary hash is checked only across fixture runs: a real-daemon
+    capture legitimately uses the `kurctctl` binary, not the fixture binary.
+    """
+    fixture_runs = [
+        run for run in runs if (run.get("evidence_class") or "fixture") == "fixture"
+    ]
+    real_daemon_runs = [
+        run for run in runs if run.get("evidence_class") == "real-daemon"
+    ]
+    heads = sorted(
+        {
+            str(run.get("code_revision", {}).get("head"))
+            for run in runs
+            if run.get("code_revision", {}).get("head")
+        }
+    )
+    trees = sorted(
+        {
+            str(run.get("code_revision", {}).get("tree"))
+            for run in runs
+            if run.get("code_revision", {}).get("tree")
+        }
+    )
+    binary_hashes = sorted(
+        {
+            str(run.get("binary", {}).get("sha256"))
+            for run in fixture_runs
+            if run.get("binary", {}).get("sha256")
+        }
+    )
+    real_daemon_binary_hashes = sorted(
+        {
+            str(run.get("binary", {}).get("sha256"))
+            for run in real_daemon_runs
+            if run.get("binary", {}).get("sha256")
+        }
+    )
+    return {
+        "heads": heads,
+        "trees": trees,
+        "binary_sha256": binary_hashes,
+        "real_daemon_binary_sha256": real_daemon_binary_hashes,
+        "fixture_runs": len(fixture_runs),
+        "real_daemon_runs": len(real_daemon_runs),
+        "consistent": len(heads) <= 1
+        and len(trees) <= 1
+        and len(binary_hashes) <= 1,
+    }
+
+
+def load_build_record(path: Path) -> dict:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    isolation = value.get("build_isolation") or {}
+    binary = value.get("binary") or {}
+    return {
+        "path": str(path),
+        "head": value.get("head") or isolation.get("head"),
+        "tree": value.get("tree") or isolation.get("tree"),
+        "binary_sha256": binary.get("sha256") or value.get("binary_sha256"),
+        "method": isolation.get("method"),
+        "source_worktree_used": isolation.get("source_worktree_used"),
+    }
+
+
+def provenance_issues(
+    runs: list[dict],
+    *,
+    expected_head: str | None = None,
+    expected_tree: str | None = None,
+    expected_binary_sha: str | None = None,
+) -> tuple[list[str], dict]:
+    issues: list[str] = []
+    prov = run_provenance(runs)
+    if not prov["heads"]:
+        issues.append("no run recorded code_revision.head")
+    if len(prov["heads"]) > 1:
+        issues.append("mixed code_revision.head across runs: " + ", ".join(prov["heads"]))
+    if len(prov["trees"]) > 1:
+        issues.append("mixed code_revision.tree across runs: " + ", ".join(prov["trees"]))
+    if len(prov["binary_sha256"]) > 1:
+        issues.append(
+            "mixed binary.sha256 across runs: " + ", ".join(prov["binary_sha256"])
+        )
+    if expected_head and prov["heads"] != [expected_head]:
+        issues.append(
+            f"run heads do not match build-record head {expected_head}: "
+            + ", ".join(prov["heads"])
+        )
+    if expected_tree and prov["trees"] != [expected_tree]:
+        issues.append(
+            f"run trees do not match build-record tree {expected_tree}: "
+            + ", ".join(prov["trees"])
+        )
+    if expected_binary_sha and prov["binary_sha256"] != [expected_binary_sha]:
+        issues.append(
+            "run binary hashes do not match build-record binary: "
+            + ", ".join(prov["binary_sha256"])
+        )
+    return issues, prov
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     parser.add_argument("--binary", required=True)
     parser.add_argument("--head", default=None)
+    parser.add_argument("--build-record", default=None)
     args = parser.parse_args(argv)
     out = Path(args.out)
+    build_record = load_build_record(Path(args.build_record)) if args.build_record else None
+    expected_head = (build_record or {}).get("head") or args.head
+    expected_tree = (build_record or {}).get("tree")
+    expected_binary_sha = (build_record or {}).get("binary_sha256")
+    if args.head and build_record and build_record.get("head") != args.head:
+        raise SystemExit(
+            json.dumps(
+                {
+                    "status": "failed",
+                    "error": "aggregate --head conflicts with --build-record head",
+                    "head": args.head,
+                    "build_record_head": build_record.get("head"),
+                },
+                sort_keys=True,
+            )
+        )
     runs_dir = out / ".runs"
     manifests = sorted(runs_dir.glob("*.json"))
     if not manifests:
@@ -161,6 +283,29 @@ def main(argv=None) -> int:
 
     captures = manifest.get("captures", [])
     runs = manifest.get("runs", [])
+    try:
+        invocation_binary_sha = sha256_file(Path(args.binary))
+    except OSError:
+        invocation_binary_sha = None
+    run_binary_expected = expected_binary_sha or invocation_binary_sha
+    prov_issues, run_prov = provenance_issues(
+        runs,
+        expected_head=expected_head,
+        expected_tree=expected_tree,
+        expected_binary_sha=run_binary_expected,
+    )
+    if invocation_binary_sha is None:
+        prov_issues.append("aggregate --binary is missing or unreadable")
+    elif expected_binary_sha and invocation_binary_sha != expected_binary_sha:
+        prov_issues.append(
+            "aggregate --binary hash does not match the build-record binary"
+        )
+    effective_head = expected_head or (
+        run_prov["heads"][0] if len(run_prov["heads"]) == 1 else None
+    )
+    effective_tree = expected_tree or (
+        run_prov["trees"][0] if len(run_prov["trees"]) == 1 else None
+    )
     by_id = {c["id"]: c for c in captures}
 
     def png_for(fixture: str, screen: str, size: str, theme: str = "dark") -> str | None:
@@ -334,12 +479,17 @@ def main(argv=None) -> int:
             counts[key] = plan.get("cells")
             counts[key + "_passed"] = plan.get("completed", plan.get("passed"))
             counts[key + "_failed"] = plan.get("failures", plan.get("failed"))
-    pass_overall = not issues and not failures and not gaps
+    pass_overall = (
+        not issues and not failures and not gaps and not prov_issues
+    )
     index = {
         "schema": "tui-capture/final-index/v1",
         "status": "pass" if pass_overall else "failed",
         "verdict": "PASS" if pass_overall else "FAIL",
         "manifest_issues": issues,
+        "provenance_issues": prov_issues,
+        "run_provenance": run_prov,
+        "build_record": build_record,
         "counts": counts,
         "sizes": SIZES,
         "themes": ["dark", "light", "ansi", "none"],
@@ -373,20 +523,21 @@ def main(argv=None) -> int:
     )
 
     worktree = revisionlib.git_revision(REPO)
-    build_head = args.head or worktree["head"]
-    build_tree = git("rev-parse", f"{build_head}^{{tree}}")
+    build_head = effective_head
+    build_tree = effective_tree
     post_build = []
-    for line in git("log", "--format=%H%x09%s", f"{build_head}..HEAD").splitlines():
-        sha, _, subject = line.partition("\t")
-        files = git("show", "--name-only", "--format=", sha).splitlines()
-        post_build.append(
-            {
-                "sha": sha,
-                "subject": subject,
-                "files": files,
-                "affects_tui": any(f.startswith("internal/tui/") for f in files),
-            }
-        )
+    if build_head:
+        for line in git("log", "--format=%H%x09%s", f"{build_head}..HEAD").splitlines():
+            sha, _, subject = line.partition("\t")
+            files = git("show", "--name-only", "--format=", sha).splitlines()
+            post_build.append(
+                {
+                    "sha": sha,
+                    "subject": subject,
+                    "files": files,
+                    "affects_tui": any(f.startswith("internal/tui/") for f in files),
+                }
+            )
     provenance = {
         "schema": "tui-capture/final-provenance/v1",
         "kind": "FINAL VISUAL MATRIX (development fixture + real daemon)",
@@ -399,18 +550,25 @@ def main(argv=None) -> int:
             "Commits listed in post_build_commits are NOT in the binary. User-owned "
             "untracked files are allowed; dirty or untracked source files are not."
         ),
+        "run_provenance": run_prov,
+        "provenance_issues": prov_issues,
+        "build_record": build_record,
         "worktree": {
             "clean_source": worktree["clean_source"],
             "tracked_dirty_source": worktree["tracked_dirty_source"],
             "untracked_source": worktree["untracked_source"],
             "tracked_dirty_other": worktree["tracked_dirty_other"],
             "untracked_user": worktree["untracked_user"],
+            "untracked_generated": worktree["untracked_generated"],
             "untracked_other": worktree["untracked_other"],
         },
         "fixture_binary": {
             "path": args.binary,
-            "sha256": sha256_file(Path(args.binary)),
-            "build_command": "go build -trimpath -o <path> ./internal/tui/cmd/fixture",
+            "sha256": invocation_binary_sha,
+            "build_command": (
+                "go build -trimpath -buildvcs=false -o <path> "
+                "./internal/tui/cmd/fixture (cwd: private git-archive export)"
+            ),
         },
         "tool": tool,
         "fonts": {
@@ -463,6 +621,7 @@ def main(argv=None) -> int:
                 "gaps": len(gaps),
                 "failures": len(failures),
                 "manifest_issues": len(issues),
+                "provenance_issues": len(prov_issues),
             },
             sort_keys=True,
         )

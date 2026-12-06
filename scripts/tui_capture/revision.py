@@ -16,10 +16,12 @@ No network, no product code and no daemon access is involved.
 from __future__ import annotations
 
 import hashlib
-import os
+import io
+import re
 import shutil
 import subprocess
-from pathlib import Path
+import tarfile
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Sequence
 
 SOURCE_PREFIXES = (
@@ -43,6 +45,10 @@ USER_UNTRACKED_PATTERNS = (
     "docs/redesign/reviews/",
     "docs/redesign/progress.md",
 )
+
+
+class RevisionError(RuntimeError):
+    """A committed-tree export or safe extraction failed."""
 
 
 def _git(repo_root: Path, *args: str) -> Optional[str]:
@@ -74,6 +80,80 @@ def _is_user_untracked(path: str) -> bool:
         path == pattern.rstrip("/") or path.startswith(pattern)
         for pattern in USER_UNTRACKED_PATTERNS
     )
+
+
+def _validate_archive_member(member: tarfile.TarInfo) -> None:
+    name = member.name
+    if not name or "\x00" in name:
+        raise RevisionError("archive contains an empty or NUL member name")
+    path = PurePosixPath(name)
+    if path.is_absolute() or name.startswith("/"):
+        raise RevisionError(f"archive member is absolute: {name!r}")
+    if any(part == ".." for part in path.parts):
+        raise RevisionError(f"archive member escapes the destination: {name!r}")
+    if member.issym() or member.islnk():
+        raise RevisionError(f"archive member is a link: {name!r}")
+    if not (member.isfile() or member.isdir()):
+        raise RevisionError(f"archive member is not a regular file/directory: {name!r}")
+
+
+def safe_extract_tar(archive_bytes: bytes, destination: Path) -> int:
+    """Extract a trusted git-archive tar without allowing path escapes."""
+    destination.mkdir(parents=True, exist_ok=True)
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:")
+    except tarfile.TarError as exc:
+        raise RevisionError(f"invalid tar archive: {exc}") from exc
+    with archive:
+        members = archive.getmembers()
+        for member in members:
+            _validate_archive_member(member)
+        try:
+            archive.extractall(path=str(destination), members=members, filter="data")
+        except TypeError:  # pragma: no cover - older Python without extraction filters
+            archive.extractall(path=str(destination), members=members)
+    for path in destination.rglob("*"):
+        if path.is_symlink():
+            raise RevisionError(f"extracted a symlink: {path}")
+    return len(members)
+
+
+def export_git_archive(repo_root: Path, head: str, destination: Path) -> Dict[str, Any]:
+    """Export exactly one committed HEAD via `git archive`, never the worktree."""
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head or ""):
+        raise RevisionError("head must be an exact full commit hash")
+    resolved = _git(repo_root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    if resolved != head:
+        raise RevisionError(
+            f"head {head!r} does not resolve to the same committed revision "
+            f"({resolved!r})"
+        )
+    tree = _git(repo_root, "rev-parse", f"{head}^{{tree}}")
+    if not tree:
+        raise RevisionError(f"cannot read tree for commit {head}")
+    try:
+        result = subprocess.run(
+            ["git", "archive", "--format=tar", head],
+            cwd=str(repo_root),
+            capture_output=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RevisionError(f"git archive failed: {type(exc).__name__}: {exc}") from exc
+    if result.returncode != 0:
+        raise RevisionError(
+            "git archive failed: "
+            + (result.stderr or result.stdout).decode("utf-8", "replace")[-1000:]
+        )
+    members = safe_extract_tar(result.stdout, destination)
+    return {
+        "method": "git-archive",
+        "head": head,
+        "tree": tree,
+        "archive_sha256": hashlib.sha256(result.stdout).hexdigest(),
+        "archive_bytes": len(result.stdout),
+        "members": members,
+    }
 
 
 def _parse_status(status: str) -> List[Dict[str, str]]:

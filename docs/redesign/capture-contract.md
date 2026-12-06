@@ -505,9 +505,12 @@ through this tool.
 
 ## 8. Matrix revision and provenance
 
-Build **one** fixture binary from a clean committed revision. Do not build from
-a worktree with dirty or untracked source files, and do not rebuild halfway
-through a matrix.
+Build **one** fixture binary from a clean committed revision. The builder never
+compiles in the live worktree: it exports the exact recorded HEAD with
+`git archive` into a private temporary directory under `/tmp/opencode`, safely
+extracts that trusted archive, and runs `go build` with that export as the
+working directory. Ignored/untracked source and `go.work` in the worktree
+therefore cannot enter the binary. Do not rebuild halfway through a matrix.
 
 ```sh
 TOOL=/tmp/opencode/tui-capture-venv/bin/python
@@ -519,9 +522,12 @@ TOOL=/tmp/opencode/tui-capture-venv/bin/python
 $TOOL scripts/tui-capture revision --repo .
 
 # 2. Build once and write revision.json (HEAD, tracked tree hash, binary SHA-256,
-#    worktree classification). This command refuses dirty source.
+#    worktree classification and build isolation). This command refuses dirty
+#    source and exports the recorded HEAD with `git archive`; it does not
+#    checkout/reset or build in the live worktree.
 $TOOL tests/visual/scripts/build_fixture_revision.py \
-  --repo . --binary /tmp/opencode/kurcl-fixture-c4 --out /tmp/opencode/c4
+  --repo . --binary /tmp/opencode/kurcl-fixture-c4 --out /tmp/opencode/c4 \
+  --tmp-root /tmp/opencode
 
 # 3. Every capture run records its own code_revision and binary hash in the
 #    manifest, so a mixed-run matrix is detectable.
@@ -536,12 +542,34 @@ $TOOL scripts/tui-capture matrix --out "$OUT" --boundary \
 # 5. Representative PNGs plus the signal-transition frames.
 $TOOL tests/visual/scripts/run_final_pngs.py --binary "$BINARY" --out "$OUT" --jobs 3
 
-# 6. Aggregate/validate. aggregate_final.py writes coverage_requirements,
-#    transition coverage, semantics and provenance; it fails on any missing
-#    required cell, transition frame or failing plan item.
-$TOOL tests/visual/scripts/aggregate_final.py --out "$OUT" --binary "$BINARY"
+# 6. Aggregate/validate. Pass the build record, not the current HEAD: the
+#    documented command is
+#      aggregate_final.py --out "$OUT" --binary "$BINARY" \
+#        --build-record /tmp/opencode/c4/revision.json
+#    (--head <recorded-head> is the fallback when no record exists).
+#    aggregate_final.py writes coverage_requirements, transition coverage,
+#    semantics and provenance; it fails on any missing required cell,
+#    transition frame, failing plan item, or inconsistent run/build
+#    HEAD/tree/binary provenance.
+$TOOL tests/visual/scripts/aggregate_final.py --out "$OUT" --binary "$BINARY" \
+  --build-record /tmp/opencode/c4/revision.json
 $TOOL scripts/tui-capture validate --manifest "$OUT/manifest.json" --check-files
 ```
+
+Build isolation and hermetic environment:
+
+- `build_isolation.method` is `git-archive`; it records the archived `head`,
+  `tree`, `archive_sha256`, `archive_bytes`, `members` and
+  `source_worktree_used=false`;
+- the build and `go version` both run with `cwd` set to the private export, not
+  the live repository;
+- `GOWORK=off`, `GOENV=off`, `GO111MODULE=on`, `CGO_ENABLED=0`,
+  `SOURCE_DATE_EPOCH=0` and an explicit `GOFLAGS=-mod=readonly` are set. An
+  inherited `GOFLAGS` (including `-overlay`/`-modfile`/`-mod=mod`) is replaced,
+  not extended. Approved cache/toolchain variables such as `GOCACHE`,
+  `GOMODCACHE`, `GOROOT`, `GOTOOLCHAIN`, `GOPATH` and `GOTMPDIR` are preserved;
+- the private export is removed after success or failure;
+- the output binary path is resolved absolute before changing `cwd`.
 
 Provenance rules:
 
@@ -551,6 +579,9 @@ Provenance rules:
 - `tracked_dirty_other`, `untracked_user`, `untracked_generated` and
   `untracked_other` are reported separately; only user-owned untracked material
   and generated Python bytecode (`__pycache__/`, `*.pyc`) are acceptable;
+- every run must agree on one HEAD, tree and binary SHA-256. `aggregate_final.py`
+  cross-checks all runs against the build record and the actual `--binary`; a
+  mixed or mismatched matrix is a failure, not a warning;
 - old `docs/screenshots/redesign/final/` artifacts stay untouched until C4
   regenerates them. Never crop, relabel or present an old frame as new
   evidence.

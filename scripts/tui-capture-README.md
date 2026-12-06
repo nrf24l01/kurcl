@@ -70,6 +70,17 @@ tracked tree hash, the binary SHA-256 and a worktree classification. The build
 script refuses dirty/untracked source files but allows user-owned untracked
 `TUI_SPEC.md`, reports and the local `fixture` binary.
 
+The build itself never runs in the live worktree. It exports the recorded HEAD
+with `git archive` into a private temporary directory under `--tmp-root`
+(default `/tmp/opencode`), safely extracts that trusted archive, and builds
+there with `GOWORK=off`, `GOENV=off` and an explicit `GOFLAGS=-mod=readonly`
+(inherited `-overlay`/`-modfile`/`-mod=mod` is replaced). Approved cache and
+toolchain variables are preserved. Ignored/untracked source and `go.work` in
+the worktree therefore cannot enter the binary. `revision.json` records
+`build_isolation` (`method`, archived head/tree, archive SHA-256, member count,
+`source_worktree_used=false`), and `aggregate_final.py --build-record <file>`
+cross-checks every run against that record instead of using the current HEAD.
+
 ## Tests
 
 ```sh

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -57,3 +60,115 @@ def test_required_coverage_is_every_pair_at_seven_sizes_and_four_themes() -> Non
         ]
     )
     assert present == {("F10", "overview", "120x40", "dark")}
+
+
+def test_provenance_crosscheck_detects_mixed_runs() -> None:
+    runs = [
+        {
+            "id": "a",
+            "code_revision": {"head": "a" * 40, "tree": "b" * 40},
+            "binary": {"sha256": "c" * 64},
+        },
+        {
+            "id": "b",
+            "code_revision": {"head": "d" * 40, "tree": "e" * 40},
+            "binary": {"sha256": "f" * 64},
+        },
+    ]
+    issues, prov = aggregate_final.provenance_issues(
+        runs,
+        expected_head="a" * 40,
+        expected_tree="b" * 40,
+        expected_binary_sha="c" * 64,
+    )
+    assert prov["consistent"] is False
+    assert any("mixed code_revision.head" in issue for issue in issues)
+    assert any("mixed code_revision.tree" in issue for issue in issues)
+    assert any("mixed binary.sha256" in issue for issue in issues)
+    assert any("do not match build-record head" in issue for issue in issues)
+
+
+def test_real_daemon_binary_is_not_confused_with_fixture_binary() -> None:
+    runs = [
+        {
+            "id": "fixture",
+            "evidence_class": "fixture",
+            "code_revision": {"head": "a" * 40, "tree": "b" * 40},
+            "binary": {"sha256": "c" * 64},
+        },
+        {
+            "id": "real",
+            "evidence_class": "real-daemon",
+            "code_revision": {"head": "a" * 40, "tree": "b" * 40},
+            "binary": {"sha256": "d" * 64},
+        },
+    ]
+    issues, prov = aggregate_final.provenance_issues(
+        runs, expected_head="a" * 40, expected_tree="b" * 40,
+        expected_binary_sha="c" * 64,
+    )
+    assert issues == []
+    assert prov["binary_sha256"] == ["c" * 64]
+    assert prov["real_daemon_binary_sha256"] == ["d" * 64]
+    assert prov["consistent"] is True
+
+
+def test_aggregate_cli_uses_build_record_and_crosschecks_runs(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    runs_dir = out / ".runs"
+    runs_dir.mkdir(parents=True)
+    binary = tmp_path / "fixture"
+    binary.write_bytes(b"fixture binary")
+    binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest()
+    head = "1" * 40
+    tree = "2" * 40
+    run_manifest = {
+        "schema": "tui-capture/manifest/v1",
+        "tool": {},
+        "runs": [
+            {
+                "id": "run",
+                "code_revision": {"head": head, "tree": tree},
+                "binary": {"sha256": binary_sha},
+            }
+        ],
+        "captures": [],
+    }
+    (runs_dir / "run.json").write_text(json.dumps(run_manifest), encoding="utf-8")
+    build_record = tmp_path / "revision.json"
+    build_record.write_text(
+        json.dumps(
+            {
+                "head": head,
+                "tree": tree,
+                "binary": {"sha256": binary_sha},
+                "build_isolation": {"method": "git-archive"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    script = REPO / "tests" / "visual" / "scripts" / "aggregate_final.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--out",
+            str(out),
+            "--binary",
+            str(binary),
+            "--build-record",
+            str(build_record),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    # Empty captures produce coverage gaps, so the aggregate correctly fails;
+    # provenance itself must be clean and come from the build record.
+    assert result.returncode == 1
+    index = json.loads((out / "index.json").read_text())
+    assert index["provenance_issues"] == []
+    assert index["run_provenance"]["heads"] == [head]
+    assert index["run_provenance"]["trees"] == [tree]
+    assert index["build_record"]["head"] == head
+    assert index["build_record"]["method"] == "git-archive"

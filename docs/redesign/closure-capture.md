@@ -126,7 +126,7 @@ BINARY=/tmp/opencode/kurcl-fixture-c4
 
 $TOOL scripts/tui-capture revision --repo .
 $TOOL tests/visual/scripts/build_fixture_revision.py \
-  --repo . --binary "$BINARY" --out /tmp/opencode/c4
+  --repo . --binary "$BINARY" --out /tmp/opencode/c4 --tmp-root /tmp/opencode
 
 $TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/c4/smoke \
   --size 80x24 -- "$BINARY"
@@ -138,9 +138,18 @@ $TOOL scripts/tui-capture matrix --out "$OUT" --boundary \
 
 $TOOL tests/visual/scripts/run_final_pngs.py --binary "$BINARY" --out "$OUT" --jobs 3
 $TOOL tests/visual/scripts/run_real_daemon.py --out "$OUT"
-$TOOL tests/visual/scripts/aggregate_final.py --out "$OUT" --binary "$BINARY"
+$TOOL tests/visual/scripts/aggregate_final.py --out "$OUT" --binary "$BINARY" \
+  --build-record /tmp/opencode/c4/revision.json
 $TOOL scripts/tui-capture validate --manifest "$OUT/manifest.json" --check-files
 ```
+
+The builder exports the recorded HEAD with `git archive` into a private
+temporary directory and builds there, so ignored/untracked source and `go.work`
+cannot enter the binary; `GOWORK=off`, `GOENV=off` and an explicit
+`GOFLAGS=-mod=readonly` replace inherited module/overlay flags while approved
+cache/toolchain variables are preserved. `aggregate_final.py` is given the
+build record (not the current HEAD) and cross-checks every run's
+HEAD/tree/binary against it.
 
 Do not run this full matrix as part of the tooling change itself. The parent
 reviews the script/manifest contract first, then C4 regenerates once.
@@ -154,9 +163,12 @@ reviews the script/manifest contract first, then C4 regenerates once.
 - F14 has before/after frames from one run with one advance; the after frame
   proves 18→17, removed row absent and focus on the nearest survivor.
 - F15 40×12 has the banner and URL-validation text.
-- Provenance records `head`, tracked tree hash, binary SHA-256 and a clean
-  source worktree; user-untracked `TUI_SPEC.md`/reports are distinguished from
-  dirty source files.
+- Provenance records `head`, tracked tree hash, binary SHA-256, a clean source
+  worktree and `build_isolation.method=git-archive` with
+  `source_worktree_used=false`; user-untracked `TUI_SPEC.md`/reports are
+  distinguished from dirty source files. Every run agrees on the same
+  HEAD/tree/binary, and the aggregate is invoked with the build record rather
+  than the current HEAD.
 - The human reviewer inspects the PNGs; passing metadata is not visual
   approval.
 
