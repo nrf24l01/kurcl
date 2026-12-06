@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/events"
@@ -166,6 +165,21 @@ func (s *Service) probeConnectivity(ctx context.Context, n node.Node, kind core.
 	if err != nil {
 		return TestResult{}, err
 	}
+	// The shared connectivity cycle runs fallback only after a failed primary.
+	// When the primary succeeded, an explicit fallback test was not needed; that
+	// is not a failure.
+	if kind == core.ProbeFallbackConnect && !outcome.FallbackRan {
+		return TestResult{
+			NodeID:         n.ID,
+			Kind:           kind,
+			Status:         selector.HealthUnknown,
+			Outcome:        core.CheckNotNeeded,
+			At:             outcome.At,
+			ExpectedStatus: s.cfg.Health.FallbackConnect.ExpectedStatus,
+			Target:         s.cfg.Health.FallbackConnect.URL,
+			FailureCode:    core.Reason{Code: core.ReasonPrimarySucceeded},
+		}, nil
+	}
 	probe := outcome.Primary
 	expected := s.cfg.Health.VPNConnect.ExpectedStatus
 	if kind == core.ProbeFallbackConnect {
@@ -246,11 +260,12 @@ func (s *Service) GetCoreCapabilities(ctx context.Context) (string, string, core
 // MonitorCapabilities reports which optional streams are available. Daemon logs
 // are always available; core log support is reported separately.
 func (s *Service) MonitorCapabilities(ctx context.Context) (MonitorCapabilities, error) {
+	diagnostics, _ := s.CoreDiagnostics(ctx)
 	caps, err := s.core.Capabilities(ctx)
 	if err != nil {
-		return s.monitorCapabilitiesWith(ctx, core.Capabilities{})
+		return s.monitorCapabilitiesWith(ctx, core.Capabilities{}, diagnostics)
 	}
-	return s.monitorCapabilitiesWith(ctx, caps)
+	return s.monitorCapabilitiesWith(ctx, caps, diagnostics)
 }
 
 // WatchEvents subscribes to the sequenced event stream, replaying after the
@@ -356,53 +371,7 @@ func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.Log
 	return out, nil
 }
 
-// WatchTraffic forwards core traffic samples and adds daemon-coherent session
-// counters and the actual elapsed interval. It returns core.ErrUnsupported when
-// the backend does not support traffic streams, never fabricated data.
-func (s *Service) WatchTraffic(ctx context.Context, interval time.Duration) (<-chan core.TrafficSample, error) {
-	caps, err := s.core.Capabilities(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !caps.Streams.Traffic {
-		return nil, core.NewError(core.ErrorKindUnsupported, "daemon.WatchTraffic", nil, "core does not support traffic streams")
-	}
-	raw, err := s.core.WatchTraffic(ctx)
-	if err != nil {
-		return nil, err
-	}
-	_ = interval
-	out := make(chan core.TrafficSample, 16)
-	go func() {
-		defer close(out)
-		var previous time.Time
-		var sessionUp, sessionDown uint64
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case sample, ok := <-raw:
-				if !ok {
-					return
-				}
-				if !previous.IsZero() && sample.At.After(previous) {
-					sample.Interval = sample.At.Sub(previous)
-				}
-				previous = sample.At
-				sessionUp += sample.UpBytes
-				sessionDown += sample.DownBytes
-				sample.SessionUpBytes = sessionUp
-				sample.SessionDownBytes = sessionDown
-				select {
-				case out <- sample:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}
-	}()
-	return out, nil
-}
+// WatchTraffic is implemented in traffic.go using one daemon-owned pump.
 
 func bufferOrDefault(buffer uint32) int {
 	if buffer == 0 {

@@ -27,8 +27,11 @@ type Fake struct {
 	SubscriptionsValue []subscription.SubscriptionView
 	CoreStatusValue    core.Status
 	CapabilitiesValue  core.Capabilities
-	ConfigValue        contract.ConfigView
-	MonitorCapsValue   contract.MonitorCapabilities
+	// DiagnosticsValue, when set, is returned by GetCoreDiagnostics. Otherwise a
+	// minimal ready diagnostics value is derived from CoreStatusValue.
+	DiagnosticsValue *core.Diagnostics
+	ConfigValue      contract.ConfigView
+	MonitorCapsValue contract.MonitorCapabilities
 
 	Errors map[string]error
 	Calls  []string
@@ -480,6 +483,9 @@ func (f *Fake) GetCoreDiagnostics(context.Context) (core.Diagnostics, error) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.DiagnosticsValue != nil {
+		return *f.DiagnosticsValue, nil
+	}
 	return core.Diagnostics{
 		CoreID:           f.CoreStatusValue.CoreID,
 		InstalledVersion: f.CoreStatusValue.Version,

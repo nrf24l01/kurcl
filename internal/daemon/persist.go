@@ -65,6 +65,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		SamplesTotal:   int(primary.SamplesTotal),
 		SamplesFailed:  int(primary.SamplesFailed),
 		FailureReason:  result.Failure,
+		FailureCode:    string(primary.FailureCode.Code),
 	})
 
 	fallbackState := selector.HealthUnknown
@@ -120,6 +121,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		SamplesTotal:   int(fallback.SamplesTotal),
 		SamplesFailed:  int(fallback.SamplesFailed),
 		FailureReason:  fallbackReason,
+		FailureCode:    string(fallback.FailureCode.Code),
 	})
 
 	pingAt := result.Ping.At
@@ -160,7 +162,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		ping.Latency = &lat
 	}
 	if ping.FailureReason != "" {
-		ping.FailureCode = core.Reason{Code: core.ReasonCheckNotRun, Message: ping.FailureReason}
+		ping.FailureCode = core.Reason{Code: core.ReasonProbeUnavailable, Message: ping.FailureReason}
 	}
 	_ = s.store.RecordHealth(ctx, storage.HealthRecord{
 		NodeID:         result.NodeID,
@@ -173,6 +175,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		ExpectedStatus: ping.ExpectedStatus,
 		Target:         pingTarget,
 		FailureReason:  result.Ping.Failure,
+		FailureCode:    string(ping.FailureCode.Code),
 		SamplesTotal:   result.Ping.SamplesTotal,
 		SamplesFailed:  result.Ping.SamplesFailed,
 	})

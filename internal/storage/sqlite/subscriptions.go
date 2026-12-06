@@ -138,8 +138,7 @@ func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.S
 	defer tx.Rollback()
 
 	var currentRevision uint64
-	var currentURL string
-	if err := tx.QueryRowContext(ctx, `SELECT revision, url FROM subscriptions WHERE id = ?`, id).Scan(&currentRevision, &currentURL); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM subscriptions WHERE id = ?`, id).Scan(&currentRevision); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return storage.Subscription{}, storage.ErrNotFound
 		}
@@ -152,7 +151,9 @@ func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.S
 
 	sets := []string{"revision = revision + 1", "updated_at = ?"}
 	args := []any{formatTime(time.Now())}
+	editable := false
 	if patch.Name != nil {
+		editable = true
 		sets = append(sets, "name = ?")
 		args = append(args, strings.TrimSpace(*patch.Name))
 	}
@@ -163,10 +164,12 @@ func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.S
 		if err := validateSubscriptionURL(*patch.URL); err != nil {
 			return storage.Subscription{}, err
 		}
+		editable = true
 		sets = append(sets, "url = ?", "url_hash = ?")
 		args = append(args, strings.TrimSpace(*patch.URL), urlHash(strings.TrimSpace(*patch.URL)))
 	}
 	if patch.Enabled != nil {
+		editable = true
 		sets = append(sets, "enabled = ?")
 		args = append(args, boolInt(*patch.Enabled))
 	}
@@ -174,6 +177,7 @@ func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.S
 		if *patch.RefreshInterval <= 0 {
 			return storage.Subscription{}, fmt.Errorf("%w: refresh interval must be positive", storage.ErrInvalid)
 		}
+		editable = true
 		sets = append(sets, "refresh_interval_ns = ?")
 		args = append(args, patch.RefreshInterval.Nanoseconds())
 	}
@@ -181,16 +185,31 @@ func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.S
 		if err := validateFetchMode(*patch.FetchMode); err != nil {
 			return storage.Subscription{}, err
 		}
+		editable = true
 		sets = append(sets, "fetch_mode = ?")
 		args = append(args, *patch.FetchMode)
 	}
-	args = append(args, id)
-	query := `UPDATE subscriptions SET ` + strings.Join(sets, ", ") + ` WHERE id = ?`
-	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+	if !editable {
+		// A no-op edit must not invalidate other editors by bumping the revision.
+		_ = tx.Rollback()
+		return db.GetSubscription(ctx, id)
+	}
+	args = append(args, id, patch.ExpectedRevision)
+	query := `UPDATE subscriptions SET ` + strings.Join(sets, ", ") + ` WHERE id = ? AND revision = ?`
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
 		if isUniqueViolation(err) {
 			return storage.Subscription{}, fmt.Errorf("%w: subscription URL already exists", storage.ErrConflict)
 		}
 		return storage.Subscription{}, fmt.Errorf("sqlite: edit subscription: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return storage.Subscription{}, fmt.Errorf("sqlite: edit subscription rows: %w", err)
+	}
+	if affected == 0 {
+		// The row was changed concurrently between the read and the CAS update.
+		return storage.Subscription{}, fmt.Errorf("%w: subscription revision changed concurrently", storage.ErrRevisionConflict)
 	}
 	if patch.Enabled != nil {
 		if _, err := clearLastSelectedIfNotInPool(ctx, tx); err != nil {

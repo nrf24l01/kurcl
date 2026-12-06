@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/node"
@@ -196,13 +197,23 @@ func unknownCapability(name string, reason core.Reason) core.CapabilityStatus {
 
 // monitorCapabilitiesWith builds stream availability without conflating daemon
 // logs with core logs.
-func (s *Service) monitorCapabilitiesWith(ctx context.Context, caps core.Capabilities) (MonitorCapabilities, error) {
+func (s *Service) monitorCapabilitiesWith(ctx context.Context, caps core.Capabilities, diagnostics core.Diagnostics) (MonitorCapabilities, error) {
 	status, err := s.core.Status(ctx)
 	if err != nil {
 		status = core.Status{State: core.StateError, LastError: err.Error()}
 	}
-	diagnostics := core.Diagnostics{ProcessState: status.State, LastStartError: status.LastError}
-	diagnostics.VersionCheck = core.CapabilityStatus{Name: "version_check", Support: core.SupportUnknown, Availability: core.AvailabilityUnknown}
+	if diagnostics.ProcessState == "" {
+		diagnostics.ProcessState = status.State
+	}
+	if diagnostics.LastStartError == "" {
+		diagnostics.LastStartError = status.LastError
+	}
+	if diagnostics.VersionCheck.Support == "" {
+		diagnostics.VersionCheck = core.CapabilityStatus{
+			Name: "version_check", Support: core.SupportUnknown, Availability: core.AvailabilityUnknown,
+			Reason: core.Reason{Code: core.ReasonDiagnosticsUnavailable},
+		}
+	}
 
 	traffic := statusForCapability("traffic", caps.Streams.Traffic, diagnostics, "")
 	logs := core.CapabilityStatus{Name: "logs", Support: core.SupportSupported, Availability: core.AvailabilityReady, Reason: core.Reason{Code: core.ReasonNone}}
@@ -274,7 +285,19 @@ func (s *Service) markSocksVerified() {
 
 func (s *Service) markSocksFailure(code core.ReasonCode, message string) {
 	s.mu.Lock()
+	s.socksVerifiedAt = time.Time{}
 	s.socksLastResult = core.CheckFail
+	s.socksLastReason = core.Reason{Code: code, Message: message}
+	s.mu.Unlock()
+}
+
+// invalidateSocks clears any previously verified production path. It is called
+// whenever selection is cleared, the daemon stops or a fail-closed path runs, so
+// a stale VERIFIED/PASS can never be projected after the proxy stopped routing.
+func (s *Service) invalidateSocks(code core.ReasonCode, message string) {
+	s.mu.Lock()
+	s.socksVerifiedAt = time.Time{}
+	s.socksLastResult = core.CheckNotRun
 	s.socksLastReason = core.Reason{Code: code, Message: message}
 	s.mu.Unlock()
 }

@@ -189,6 +189,10 @@ func (s *Service) ListNodes(ctx context.Context, opts ListNodesOptions) ([]NodeV
 		return nil, err
 	}
 	selection := s.currentSelection()
+	projection, projErr := s.eligibilityForRecords(ctx, records)
+	if projErr != nil {
+		projection = newEligibilityProjection()
+	}
 	out := make([]NodeView, 0, len(records))
 	for _, record := range records {
 		if opts.SubscriptionID != "" && !hasSource(record.Node, opts.SubscriptionID) {
@@ -197,7 +201,7 @@ func (s *Service) ListNodes(ctx context.Context, opts ListNodesOptions) ([]NodeV
 		if opts.Search != "" && !matchesSearch(record.Node, opts.Search) {
 			continue
 		}
-		out = append(out, s.buildNodeWithSelection(ctx, record, selection))
+		out = append(out, s.buildNodeWithSelection(ctx, record, selection, projection))
 	}
 	return out, nil
 }
@@ -208,7 +212,11 @@ func (s *Service) GetNode(ctx context.Context, id string) (NodeView, error) {
 	if err != nil {
 		return NodeView{}, err
 	}
-	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), nil
+	projection, projErr := s.eligibilityForPool(ctx)
+	if projErr != nil {
+		projection = newEligibilityProjection()
+	}
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection(), projection), nil
 }
 
 // AddNode imports a manual node URI, persists it and notifies reconciliation.
@@ -218,7 +226,11 @@ func (s *Service) AddNode(ctx context.Context, uri string) (NodeView, bool, erro
 		return NodeView{}, false, err
 	}
 	s.signal(signal{kind: signalMembershipChanged})
-	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), created, nil
+	projection, projErr := s.eligibilityForPool(ctx)
+	if projErr != nil {
+		projection = newEligibilityProjection()
+	}
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection(), projection), created, nil
 }
 
 // NotifyPoolChanged tells the daemon that subscription or node membership
@@ -248,7 +260,11 @@ func (s *Service) setNodeEnabled(ctx context.Context, id string, enabled bool) (
 		return NodeView{}, err
 	}
 	s.signal(signal{kind: signalMembershipChanged})
-	return s.buildNodeWithSelection(ctx, record, s.currentSelection()), nil
+	projection, projErr := s.eligibilityForPool(ctx)
+	if projErr != nil {
+		projection = newEligibilityProjection()
+	}
+	return s.buildNodeWithSelection(ctx, record, s.currentSelection(), projection), nil
 }
 
 func hasSource(n node.Node, subscriptionID string) bool {

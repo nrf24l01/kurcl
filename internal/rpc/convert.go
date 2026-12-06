@@ -631,7 +631,7 @@ func coreStatusToProto(status contract.CoreStatus) *kurclv1.CoreStatus {
 func snapshotToProto(snapshot contract.Snapshot) *kurclv1.GetSnapshotResponse {
 	response := &kurclv1.GetSnapshotResponse{
 		Status:           statusToProto(snapshot.Status),
-		CoreCapabilities: capabilitiesToProto(snapshot.CoreCapabilities),
+		CoreCapabilities: capabilitiesToProtoWithDiagnostics(snapshot.CoreCapabilities, snapshot.CoreDiagnostics),
 		Pool:             poolToProto(snapshot.Pool),
 		Socks5:           socks5ToProto(snapshot.Status.SOCKS5),
 		Operations:       operationsToProto(snapshot.Operations),
@@ -804,39 +804,53 @@ func capabilitiesToProto(capabilities core.Capabilities) *kurclv1.CoreCapabiliti
 }
 
 func capabilitiesToProtoWithDiagnostics(capabilities core.Capabilities, diagnostics core.Diagnostics) *kurclv1.CoreCapabilities {
+	known := diagnosticsCapabilityMap(diagnostics)
+	status := func(name string, supported bool, message string) core.CapabilityStatus {
+		return resolveCapability(name, supported, diagnostics, known, message)
+	}
+
+	reload := status("reload", capabilities.Reload.Supported, capabilities.Reload.Reason)
+	streamTraffic := status("traffic", capabilities.Streams.Traffic, "")
+	streamLogs := status("logs", capabilities.Streams.Logs, "")
+	streamLifecycle := status("lifecycle", capabilities.Streams.Lifecycle, "")
+	probe := status("probe", capabilities.Probe.Supported, capabilities.Probe.Reason)
+	selectStatus := status("select", capabilities.Select, "")
+	reject := status("reject", capabilities.Reject.Supported, capabilities.Reject.Reason)
+	udp := status("udp_associate", capabilities.UDPAssociate, "")
+
 	message := &kurclv1.CoreCapabilities{
 		Reload: &kurclv1.ReloadCapability{
-			Supported:        capabilities.Reload.Supported,
+			Supported:        reload.Support == core.SupportSupported,
 			Atomic:           capabilities.Reload.Atomic,
 			DisruptsSessions: capabilities.Reload.DisruptsSessions,
 			Reason:           sanitizeMessage(capabilities.Reload.Reason),
-			Status:           capabilityStatusFor(capabilities.Reload.Supported, diagnostics, capabilities.Reload.Reason),
+			Status:           capabilityStatusToProto(reload),
 		},
 		Streams: &kurclv1.StreamCapabilities{
-			Traffic:         capabilities.Streams.Traffic,
-			Logs:            capabilities.Streams.Logs,
-			Lifecycle:       capabilities.Streams.Lifecycle,
-			TrafficStatus:   capabilityStatusFor(capabilities.Streams.Traffic, diagnostics, ""),
-			LogsStatus:      capabilityStatusFor(capabilities.Streams.Logs, diagnostics, ""),
-			LifecycleStatus: capabilityStatusFor(capabilities.Streams.Lifecycle, diagnostics, ""),
+			Traffic:         streamTraffic.Support == core.SupportSupported,
+			Logs:            streamLogs.Support == core.SupportSupported,
+			Lifecycle:       streamLifecycle.Support == core.SupportSupported,
+			TrafficStatus:   capabilityStatusToProto(streamTraffic),
+			LogsStatus:      capabilityStatusToProto(streamLogs),
+			LifecycleStatus: capabilityStatusToProto(streamLifecycle),
 		},
 		Probe: &kurclv1.ProbeCapabilities{
-			Supported:       capabilities.Probe.Supported,
+			Supported:       probe.Support == core.SupportSupported,
 			ExactHttpStatus: capabilities.Probe.ExactHTTPStatus,
 			Latency:         capabilities.Probe.Latency,
 			Reason:          sanitizeMessage(capabilities.Probe.Reason),
-			Status:          capabilityStatusFor(capabilities.Probe.Supported, diagnostics, capabilities.Probe.Reason),
+			Status:          capabilityStatusToProto(probe),
 		},
-		Select:       capabilities.Select,
-		SelectStatus: capabilityStatusFor(capabilities.Select, diagnostics, ""),
+		Select:       selectStatus.Support == core.SupportSupported,
+		SelectStatus: capabilityStatusToProto(selectStatus),
 		Reject: &kurclv1.RejectCapability{
-			Supported:     capabilities.Reject.Supported,
+			Supported:     reject.Support == core.SupportSupported,
 			StopsListener: capabilities.Reject.StopsListener,
 			Reason:        sanitizeMessage(capabilities.Reject.Reason),
-			Status:        capabilityStatusFor(capabilities.Reject.Supported, diagnostics, capabilities.Reject.Reason),
+			Status:        capabilityStatusToProto(reject),
 		},
-		UdpAssociate: capabilities.UDPAssociate,
-		UdpStatus:    capabilityStatusFor(capabilities.UDPAssociate, diagnostics, ""),
+		UdpAssociate: udp.Support == core.SupportSupported,
+		UdpStatus:    capabilityStatusToProto(udp),
 		MaxNodes:     uint32(capabilities.MaxNodes),
 	}
 	protocols := make([]node.Protocol, 0, len(capabilities.Protocols))
@@ -846,51 +860,87 @@ func capabilitiesToProtoWithDiagnostics(capabilities core.Capabilities, diagnost
 	sort.Slice(protocols, func(i, j int) bool { return protocols[i] < protocols[j] })
 	for _, protocol := range protocols {
 		capability := capabilities.Protocols[protocol]
+		protocolStatus := status("protocol:"+string(protocol), capability.Supported, capability.Reason)
 		message.Protocols = append(message.Protocols, &kurclv1.ProtocolCapability{
 			Protocol:  protocolToProto(protocol),
-			Supported: capability.Supported,
+			Supported: protocolStatus.Support == core.SupportSupported,
 			Reason:    sanitizeMessage(capability.Reason),
 			Missing:   append([]string(nil), capability.Missing...),
-			Status:    capabilityStatusFor(capability.Supported, diagnostics, capability.Reason),
+			Status:    capabilityStatusToProto(protocolStatus),
 		})
 	}
 	return message
 }
 
-func capabilityStatusFor(supported bool, diagnostics core.Diagnostics, message string) *kurclv1.CapabilityStatus {
+// diagnosticsCapabilityMap indexes the adapter's truthful capability inventory
+// by name. It is the single source that keeps GetDiagnostics, CoreService and
+// GetSnapshot.CoreCapabilities consistent.
+func diagnosticsCapabilityMap(diagnostics core.Diagnostics) map[string]core.CapabilityStatus {
+	out := make(map[string]core.CapabilityStatus, len(diagnostics.Capabilities))
+	for _, capability := range diagnostics.Capabilities {
+		if capability.Name == "" {
+			continue
+		}
+		out[capability.Name] = capability
+	}
+	return out
+}
+
+func resolveCapability(name string, supported bool, diagnostics core.Diagnostics, known map[string]core.CapabilityStatus, message string) core.CapabilityStatus {
+	if status, ok := known[name]; ok {
+		if status.Support == "" {
+			status.Support = core.SupportUnknown
+		}
+		if status.Availability == "" {
+			status.Availability = core.AvailabilityUnknown
+		}
+		if status.Name == "" {
+			status.Name = name
+		}
+		return status
+	}
+	return fallbackCapabilityStatus(name, supported, diagnostics, message)
+}
+
+// fallbackCapabilityStatus is used only when the adapter does not provide a
+// truthful inventory. It never maps a supported capability that is merely
+// starting/stopping to CAPABILITY_UNSUPPORTED.
+func fallbackCapabilityStatus(name string, supported bool, diagnostics core.Diagnostics, message string) core.CapabilityStatus {
 	support := core.SupportUnsupported
 	if supported {
 		support = core.SupportSupported
 	}
 	availability := core.AvailabilityUnknown
-	if support == core.SupportUnsupported {
-		availability = core.AvailabilityBlocked
-	} else {
-		switch diagnostics.ProcessState {
-		case core.StateReady, core.StateDegraded:
-			availability = core.AvailabilityReady
-		case core.StateStopped:
-			availability = core.AvailabilityStopped
-		case core.StateStarting, core.StateStopping:
-			availability = core.AvailabilityBlocked
-		case core.StateError:
-			availability = core.AvailabilityError
-		}
-	}
 	reason := core.Reason{}
-	switch availability {
-	case core.AvailabilityBlocked:
+	switch {
+	case support == core.SupportUnsupported:
+		availability = core.AvailabilityBlocked
 		reason = core.Reason{Code: core.ReasonCapabilityUnsupported, Message: message}
-	case core.AvailabilityStopped:
-		reason = core.Reason{Code: core.ReasonCoreStopped}
-	case core.AvailabilityError:
-		reason = core.Reason{Code: core.ReasonCoreError, Message: diagnostics.LastStartError}
-	case core.AvailabilityReady:
+	case diagnostics.VersionCheck.Availability == core.AvailabilityBlocked:
+		availability = core.AvailabilityBlocked
+		reason = diagnostics.VersionCheck.Reason
+		if reason.Code == "" {
+			reason = core.Reason{Code: core.ReasonVersionMismatch}
+		}
+	case diagnostics.ProcessState == core.StateReady || diagnostics.ProcessState == core.StateDegraded:
+		availability = core.AvailabilityReady
 		reason = core.Reason{Code: core.ReasonNone}
+	case diagnostics.ProcessState == core.StateStopped:
+		availability = core.AvailabilityStopped
+		reason = core.Reason{Code: core.ReasonCoreStopped}
+	case diagnostics.ProcessState == core.StateStarting:
+		availability = core.AvailabilityBlocked
+		reason = core.Reason{Code: core.ReasonCoreStarting}
+	case diagnostics.ProcessState == core.StateStopping:
+		availability = core.AvailabilityBlocked
+		reason = core.Reason{Code: core.ReasonCoreStopped}
+	case diagnostics.ProcessState == core.StateError:
+		availability = core.AvailabilityError
+		reason = core.Reason{Code: core.ReasonCoreError, Message: diagnostics.LastStartError}
 	default:
 		reason = core.Reason{Code: core.ReasonCapabilityUnknown}
 	}
-	return capabilityStatusToProto(core.CapabilityStatus{Support: support, Availability: availability, Reason: reason})
+	return core.CapabilityStatus{Name: name, Support: support, Availability: availability, Reason: reason}
 }
 
 func diagnosticsToProto(diagnostics core.Diagnostics) *kurclv1.CoreDiagnostics {

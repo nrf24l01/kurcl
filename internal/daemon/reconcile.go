@@ -274,6 +274,7 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 // failure is failed closed so a rolled-back config can never route traffic to a
 // removed or disabled node.
 func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node, error) {
+	s.pruneNodeState(pool)
 	eligible, excluded, warnings, err := s.filterSupported(ctx, pool)
 	if err != nil {
 		return nil, err
@@ -402,62 +403,31 @@ func (s *Service) failClosedReconcile(ctx context.Context, cause error) {
 }
 
 // filterSupported returns the nodes the core can load, deterministically limited
-// by its advertised capacity and the configured maximum. It also caches per-node
-// warnings so status paths avoid a core.Supports call per node.
+// by its advertised capacity and the configured maximum. It stores the runtime
+// exclusion projection for reconciliation and caches per-node warnings so status
+// paths avoid a core.Supports call per node. Snapshot reads use a separate pure
+// projection and never depend on these cached maps.
 func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node.Node, map[node.ID]string, map[node.ID][]string, error) {
-	capCtx, cancelCaps := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
-	capabilities, err := s.core.Capabilities(capCtx)
-	cancelCaps()
+	projection, err := s.evaluateEligibility(ctx, pool)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	diagnostics, _ := s.CoreDiagnostics(ctx)
-	versionBlocked := diagnostics.VersionCheck.Support == core.SupportUnknown ||
-		diagnostics.VersionCheck.Availability == core.AvailabilityBlocked ||
-		diagnostics.VersionCheck.Availability == core.AvailabilityUnknown
-	excluded := make(map[node.ID]string)
-	excludedState := make(map[node.ID]core.SupportState)
-	warnings := make(map[node.ID][]string, len(pool))
-	eligible := make([]node.Node, 0, len(pool))
+	eligible := make([]node.Node, 0, len(projection.eligible))
+	excluded := make(map[node.ID]string, len(projection.excludedReason))
 	for _, n := range pool {
-		result := s.core.Supports(n)
-		if !result.Supported {
-			reason := result.Reason
-			if reason == "" {
-				reason = "incompatible with the configured core"
-			}
-			excluded[n.ID] = reason
-			excludedState[n.ID] = core.SupportUnsupported
-			if versionBlocked {
-				// A closed version/capability gate is not proof that the node is
-				// incompatible. Keep the exclusion but report UNKNOWN.
-				excludedState[n.ID] = core.SupportUnknown
-			}
-			warnings[n.ID] = append([]string(nil), result.Warnings...)
+		if _, ok := projection.eligible[n.ID]; ok {
+			eligible = append(eligible, n)
 			continue
 		}
-		if len(result.Warnings) > 0 {
-			warnings[n.ID] = append([]string(nil), result.Warnings...)
+		if reason, ok := projection.excludedReason[n.ID]; ok {
+			excluded[n.ID] = reason.Message
 		}
-		eligible = append(eligible, n)
 	}
 	sort.Slice(eligible, func(i, j int) bool { return eligible[i].ID < eligible[j].ID })
-
-	limit := capabilities.MaxNodes
-	if s.cfg.MaxNodes > 0 && (limit <= 0 || s.cfg.MaxNodes < limit) {
-		limit = s.cfg.MaxNodes
-	}
-	if limit > 0 && len(eligible) > limit {
-		for _, n := range eligible[limit:] {
-			excluded[n.ID] = fmt.Sprintf("excluded: core node capacity reached (%d nodes)", limit)
-			excludedState[n.ID] = core.SupportSupported
-		}
-		eligible = eligible[:limit]
-	}
 	s.mu.Lock()
-	s.excludedState = excludedState
+	s.excludedState = projection.excludedState
 	s.mu.Unlock()
-	return eligible, excluded, warnings, nil
+	return eligible, excluded, projection.warnings, nil
 }
 
 func (s *Service) nextRuntimeConfig(nodes []node.Node) core.RuntimeConfig {
@@ -491,6 +461,10 @@ func (s *Service) updateSchedulerActive(active node.ID) {
 func (s *Service) handleMembershipChanged(ctx context.Context) {
 	s.publishSubscriptionsChanged(nil, true)
 	s.publishNodesChanged(nil, true)
+	// Any membership change invalidates cached pool-generation exclusions, even
+	// while disconnected or restart-suppressed, so a later snapshot cannot reuse
+	// a stale capacity/incompatibility decision.
+	s.clearEligibility()
 	if s.isClosing() || !s.desiredConnected() {
 		return
 	}
@@ -851,6 +825,7 @@ func (s *Service) clearSelectionInMemory() {
 	wasSet := s.selection != nil
 	s.selection = nil
 	s.mu.Unlock()
+	s.invalidateSocks(core.ReasonCoreStopped, "production selection cleared; SOCKS path is not verified")
 	if wasSet {
 		s.publishSelection("", 0)
 	}

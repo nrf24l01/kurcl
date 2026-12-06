@@ -28,8 +28,8 @@ func (db *DB) RecordHealth(ctx context.Context, record storage.HealthRecord) err
 	if record.InProgress {
 		_, err := db.sql.ExecContext(ctx, `INSERT INTO health_in_progress
 			(node_id, check_type, state, outcome, at, duration_ns, latency_ns, status_code, expected_status, error_category, target,
-			 samples_total, samples_failed, failure_reason)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 failure_code, samples_total, samples_failed, failure_reason)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(node_id, check_type) DO UPDATE SET
 				state = excluded.state,
 				outcome = excluded.outcome,
@@ -40,12 +40,14 @@ func (db *DB) RecordHealth(ctx context.Context, record storage.HealthRecord) err
 				expected_status = excluded.expected_status,
 				error_category = excluded.error_category,
 				target = excluded.target,
+				failure_code = excluded.failure_code,
 				samples_total = excluded.samples_total,
 				samples_failed = excluded.samples_failed,
 				failure_reason = excluded.failure_reason`,
 			string(record.NodeID), record.CheckType, record.State, record.Outcome, formatTime(record.At),
 			record.Duration.Nanoseconds(), latency, record.StatusCode, record.ExpectedStatus,
-			record.ErrorCategory, record.Target, record.SamplesTotal, record.SamplesFailed, record.FailureReason)
+			record.ErrorCategory, record.Target, record.FailureCode,
+			record.SamplesTotal, record.SamplesFailed, record.FailureReason)
 		if err != nil {
 			if isForeignKeyViolation(err) {
 				return storage.ErrNotFound
@@ -62,8 +64,8 @@ func (db *DB) RecordHealth(ctx context.Context, record storage.HealthRecord) err
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO health_results
 		(node_id, check_type, state, outcome, at, duration_ns, latency_ns, status_code, expected_status, error_category, target,
-		 in_progress, samples_total, samples_failed, failure_reason)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+		 failure_code, in_progress, samples_total, samples_failed, failure_reason)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
 		ON CONFLICT(node_id, check_type) DO UPDATE SET
 			state = excluded.state,
 			outcome = excluded.outcome,
@@ -74,13 +76,15 @@ func (db *DB) RecordHealth(ctx context.Context, record storage.HealthRecord) err
 			expected_status = excluded.expected_status,
 			error_category = excluded.error_category,
 			target = excluded.target,
+			failure_code = excluded.failure_code,
 			in_progress = 0,
 			samples_total = excluded.samples_total,
 			samples_failed = excluded.samples_failed,
 			failure_reason = excluded.failure_reason`,
 		string(record.NodeID), record.CheckType, record.State, record.Outcome, formatTime(record.At),
 		record.Duration.Nanoseconds(), latency, record.StatusCode, record.ExpectedStatus,
-		record.ErrorCategory, record.Target, record.SamplesTotal, record.SamplesFailed, record.FailureReason); err != nil {
+		record.ErrorCategory, record.Target, record.FailureCode,
+		record.SamplesTotal, record.SamplesFailed, record.FailureReason); err != nil {
 		if isForeignKeyViolation(err) {
 			return storage.ErrNotFound
 		}
@@ -101,13 +105,13 @@ func (db *DB) RecordHealth(ctx context.Context, record storage.HealthRecord) err
 // InProgress.
 func (db *DB) ListHealth(ctx context.Context, nodeID node.ID) ([]storage.HealthRecord, error) {
 	completed, err := db.queryHealth(ctx, `SELECT node_id, check_type, state, outcome, at, duration_ns, latency_ns,
-		status_code, expected_status, error_category, target, 0, samples_total, samples_failed, failure_reason
+		status_code, expected_status, error_category, target, failure_code, 0, samples_total, samples_failed, failure_reason
 		FROM health_results WHERE node_id = ? ORDER BY check_type`, nodeID)
 	if err != nil {
 		return nil, err
 	}
 	inProgress, err := db.queryHealth(ctx, `SELECT node_id, check_type, state, outcome, at, duration_ns, latency_ns,
-		status_code, expected_status, error_category, target, 1, samples_total, samples_failed, failure_reason
+		status_code, expected_status, error_category, target, failure_code, 1, samples_total, samples_failed, failure_reason
 		FROM health_in_progress WHERE node_id = ? ORDER BY check_type`, nodeID)
 	if err != nil {
 		return nil, err
@@ -136,7 +140,7 @@ func (db *DB) queryHealth(ctx context.Context, query string, nodeID node.ID) ([]
 		var latencyNS sql.NullInt64
 		var inProgress int
 		if err := rows.Scan(&id, &record.CheckType, &record.State, &record.Outcome, &at, &durationNS, &latencyNS,
-			&record.StatusCode, &record.ExpectedStatus, &record.ErrorCategory, &record.Target, &inProgress,
+			&record.StatusCode, &record.ExpectedStatus, &record.ErrorCategory, &record.Target, &record.FailureCode, &inProgress,
 			&record.SamplesTotal, &record.SamplesFailed, &record.FailureReason); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("sqlite: list health: %w", err)

@@ -81,12 +81,16 @@ Parser mapping:
 | XHTTP download-settings `client-fingerprint` | browser fingerprint |
 
 `pinSHA256` remains rejected for URI schemes that do not define a certificate
-pin. A key that is present but empty/whitespace-only is rejected at every import
-boundary (URI, Clash, XHTTP download-settings); empty means absent only at the
-node normalizer. Duplicate/ambiguous pin aliases (repeated query parameter,
-duplicate nested JSON key) are rejected. A Clash `fingerprint: chrome` error
-suggests `client-fingerprint`. `fingerprint` and `client-fingerprint` are
-distinct and may coexist.
+pin. A top-level `pinSHA256`/Clash `fingerprint` that is present but
+empty/whitespace-only is rejected by the parser; empty means absent only at the
+node normalizer. A nested XHTTP `download-settings.fingerprint` is generic
+opaque data in the node model (no backend schema imported), so an empty or
+malformed nested value is accepted by the parser and rejected by the Mihomo
+adapter in `Supports`/`planNode`, filtering the node fail-closed before a core
+can run it; no empty pin is rendered. Duplicate/ambiguous pin aliases (repeated
+query parameter, duplicate Clash key, duplicate parser-decoded nested JSON key)
+are rejected. A Clash `fingerprint: chrome` error suggests `client-fingerprint`.
+`fingerprint` and `client-fingerprint` are distinct and may coexist.
 
 Adapter rendering (pinned v1.19.34, source-verified):
 
@@ -199,21 +203,28 @@ core pin enforcement and raised P1–P5. This follow-up closes them in the owned
 `internal/node`, `internal/subscription/parser` and `internal/core/mihomo`
 files; no RPC/daemon/UI/proto files were edited.
 
-- **P1 (explicit empty pin fail-open) — fixed.** A present `pinSHA256`,
-  `fingerprint` or XHTTP `download-settings.fingerprint` that is empty or
-  whitespace-only is now rejected at the import boundary; empty remains
-  "absent" only at `node.NormalizeCertificateSHA256`. Duplicate `pinSHA256`
-  query parameters and duplicate nested JSON keys are rejected instead of
-  silently collapsing. Regression tests cover URI empty/whitespace, Clash
-  empty/whitespace, XHTTP nested empty/whitespace, and duplicate nested JSON.
-- **P2 (XHTTP nested pin not redacted) — fixed.** `Node.Redacted()` now performs
-  backend-neutral structured redaction of opaque `ProtocolOptions.Extra` values:
-  pin-shaped scalars and generic pin keys are replaced inside nested JSON while
-  useful non-secret fields and the browser `client-fingerprint` are preserved.
-  Because `internal/rpc/convert.go` serializes `Node.Redacted()`, the pin no
-  longer reaches `NodeDetail.ProtocolOptions`. Node-level regression test
-  marshals the redacted node and asserts the pin is absent. A converter-level
-  RPC regression test remains owned by the API worker (no RPC edit here).
+- **P1 (explicit empty pin fail-open) — closed.** Top-level `pinSHA256` and
+  Clash `fingerprint` values that are empty or whitespace-only are now rejected
+  by the parser; empty remains "absent" only at
+  `node.NormalizeCertificateSHA256`. A nested XHTTP
+  `download-settings.fingerprint` is opaque generic data in the node model, so
+  the parser still stores it and the Mihomo adapter rejects an empty/malformed
+  nested value in `Supports`/`planNode`, filtering the node fail-closed before
+  it can reach a running core (R1 in the re-review). Duplicate `pinSHA256`
+  query parameters, duplicate Clash YAML keys, and duplicate parser-decoded
+  nested JSON keys are rejected instead of silently collapsing. Regression
+  tests cover URI empty/whitespace, Clash empty/whitespace, adapter
+  nested-empty/whitespace, and duplicate nested JSON.
+- **P2 (XHTTP nested pin not redacted) — closed.** `Node.Redacted()` now
+  performs backend-neutral structured redaction of opaque
+  `ProtocolOptions.Extra` values: pin-shaped scalars and generic pin keys are
+  replaced inside nested JSON while useful non-secret fields and the browser
+  `client-fingerprint` are preserved. Because `internal/rpc/convert.go`
+  serializes `Node.Redacted()`, the pin no longer reaches
+  `NodeDetail.ProtocolOptions`. The node-level regression test marshals the
+  redacted node and asserts the pin is absent. A converter-level RPC regression
+  test is assigned to the API/RPC owner and is **not yet added**; this report
+  does not claim it exists.
 - **P3 (adapter rendered raw pin) — fixed.** `planNode` normalizes the typed pin
   before rendering; a colon/uppercase input renders canonical lowercase 64-hex.
 - **P4 (core-log scrubber missing pin) — fixed.** `newRedactor` now includes

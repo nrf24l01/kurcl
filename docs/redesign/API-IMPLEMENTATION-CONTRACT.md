@@ -243,6 +243,17 @@ typed resync API.
 
 - A snapshot carries one revision. `Status.Revision`, `GetSnapshotResponse.revision`
   and the cursor sequence are consistent. Events after that revision are newer.
+- Eligibility is computed fresh for every snapshot from one
+  capabilities/diagnostics read; it never reuses a previous pool generation's
+  exclusions and never mutates reconciliation state. A closed version gate
+  yields `UNKNOWN` with `VERSION_MISMATCH`, not `INCOMPATIBLE`.
+- Capability statuses in `GetDiagnostics`, `GetSnapshot.CoreCapabilities` and
+  `CoreService.Status/Capabilities` derive from the same adapter diagnostics.
+  A version-gated capability is `SUPPORTED/BLOCKED VERSION_MISMATCH`; a
+  supported capability while the process starts/stops is not `UNSUPPORTED`.
+- Fallback after a successful primary is `NOT_NEEDED` with
+  `PRIMARY_SUCCEEDED`, both when streamed by a manual test and when rebuilt from
+  persistence.
 - `NodeSummary.eligibility`/`load_state` are explicit; imported != eligible !=
   loaded != tested. Incompatibility reasons are typed; a blocked/unknown core
   diagnostics state does not make every node `INCOMPATIBLE`.

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
@@ -89,6 +90,7 @@ func (s *Service) socksStatus(coreStatus CoreStatus, verifiedAt time.Time, lastR
 	if lastResult == "" {
 		status.LastResult = core.CheckNotRun
 	}
+	ready := coreStatus.State == core.StateReady || coreStatus.State == core.StateDegraded
 	switch coreStatus.State {
 	case core.StateReady, core.StateDegraded:
 		status.State = core.ListenerStateListening
@@ -99,13 +101,21 @@ func (s *Service) socksStatus(coreStatus CoreStatus, verifiedAt time.Time, lastR
 	default:
 		status.State = core.ListenerStateUnknown
 	}
+	// A daemon-verified production path is VERIFIED even when the adapter does not
+	// populate listener verification. A failure/invalidation clears verifiedAt, so
+	// this can never resurrect a stale PASS.
+	if ready && !verifiedAt.IsZero() && lastResult == core.CheckPass {
+		status.State = core.ListenerStateVerified
+	}
 	for _, listener := range coreStatus.Listeners {
 		if listener.Name != "socks5" {
 			continue
 		}
 		if listener.Listening {
-			status.State = core.ListenerStateListening
-			if !listener.VerifiedAt.IsZero() {
+			if status.State != core.ListenerStateVerified {
+				status.State = core.ListenerStateListening
+			}
+			if !listener.VerifiedAt.IsZero() && (lastResult == core.CheckPass || lastResult == "") {
 				status.State = core.ListenerStateVerified
 				status.VerifiedAt = listener.VerifiedAt
 			}
@@ -132,22 +142,17 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	// While explicitly disconnected, no selection round has run. Still evaluate
-	// static eligibility so imported != eligible remains observable without
-	// starting the core or changing sticky/fail-closed behavior.
-	if !s.desiredConnected() && len(records) > 0 {
-		pool := make([]node.Node, 0, len(records))
-		for _, record := range records {
-			if record.Node.Enabled && record.InPool {
-				pool = append(pool, record.Node)
-			}
-		}
-		_, _, _, _ = s.filterSupported(ctx, pool)
+	// Evaluate static eligibility once from one capabilities/diagnostics read.
+	// This is a pure projection: it never mutates runtime reconciliation state,
+	// so a status read cannot change selection or fail-closed behaviour.
+	projection, projErr := s.eligibilityForRecords(ctx, records)
+	if projErr != nil {
+		projection = newEligibilityProjection()
 	}
 	selection := status.Selection
 	nodes := make([]NodeView, 0, len(records))
 	for _, record := range records {
-		nodes = append(nodes, s.buildNodeWithSelection(ctx, record, selection))
+		nodes = append(nodes, s.buildNodeWithSelection(ctx, record, selection, projection))
 	}
 	subs, err := s.subs.ListSubscriptions(ctx)
 	if err != nil {
@@ -155,7 +160,7 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	capabilities, _ := s.core.Capabilities(ctx)
 	diagnostics, _ := s.CoreDiagnostics(ctx)
-	monitor, _ := s.monitorCapabilitiesWith(ctx, capabilities)
+	monitor, _ := s.monitorCapabilitiesWith(ctx, capabilities, diagnostics)
 	status.TrafficStream = monitor.TrafficStatus
 	status.LogStream = monitor.LogStatus
 	status.LogSources = cloneLogSources(monitor.LogSources)
@@ -174,17 +179,25 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 }
 
 // buildNodeWithSelection builds a node view using the caller-supplied selection
-// snapshot as the single source of truth for the active marker.
-func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.NodeRecord, selection *Selection) NodeView {
+// snapshot and eligibility projection. The projection is computed once per
+// snapshot, so per-node projection is O(1) and cannot mix fresh and stale
+// exclusion decisions.
+func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.NodeRecord, selection *Selection, projection eligibilityProjection) NodeView {
 	active := selection != nil && selection.NodeID == record.Node.ID
 	s.mu.Lock()
-	excludedReason, excluded := s.excluded[record.Node.ID]
-	excludedState := s.excludedState[record.Node.ID]
-	eligibleSet := nodeSet(s.eligible)
-	_, eligible := eligibleSet[record.Node.ID]
 	loaded := s.loaded[record.Node.ID]
-	warnings := append([]string(nil), s.warnings[record.Node.ID]...)
 	s.mu.Unlock()
+
+	_, eligible := projection.eligible[record.Node.ID]
+	excludedReason, excluded := projection.excludedReason[record.Node.ID]
+	excludedState, hasExcludedState := projection.excludedState[record.Node.ID]
+	if !hasExcludedState {
+		excludedState = core.SupportUnsupported
+	}
+	warnings := append([]string(nil), projection.warnings[record.Node.ID]...)
+	if excluded && excludedReason.Message != "" {
+		warnings = mergeStrings(warnings, []string{excludedReason.Message})
+	}
 
 	view := NodeView{
 		Node:      record.Node,
@@ -192,50 +205,58 @@ func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.Nod
 		SourceIDs: append([]string(nil), record.Node.Metadata.SubscriptionIDs...),
 		Active:    active,
 		Health:    s.healthFor(ctx, record.Node),
-		Warnings:  mergeStrings(warnings, s.nodeWarnings(record.Node)),
+		Warnings:  warnings,
 		InPool:    record.InPool,
 		Loaded:    loaded,
 	}
-	if !record.Node.Enabled {
+	switch {
+	case !record.Node.Enabled:
 		view.Eligibility = EligibilityDisabled
 		view.EligibilityReason = core.Reason{Code: core.ReasonNodeDisabled, Message: "node is administratively disabled"}
-	} else if !record.InPool {
+	case !record.InPool:
 		view.Eligibility = EligibilityNotInPool
 		view.EligibilityReason = core.Reason{Code: core.ReasonNodeNotInPool, Message: "node is not referenced by an enabled source"}
-	} else if excluded {
-		reasonCode := core.ReasonNodeIncompatible
+	case excluded:
+		view.EligibilityReason = excludedReason
 		switch excludedState {
 		case core.SupportUnknown:
 			view.Eligibility = EligibilityUnknown
-			reasonCode = core.ReasonCapabilityUnknown
 		case core.SupportSupported:
 			view.Eligibility = EligibilityCapacityExcluded
-			reasonCode = core.ReasonNodeCapacityExceeded
 		default:
 			view.Eligibility = EligibilityIncompatible
 		}
-		view.EligibilityReason = core.Reason{Code: reasonCode, Message: excludedReason}
-	} else if eligible {
+	case eligible:
 		view.Eligibility = EligibilityEligible
 		view.EligibilityReason = core.Reason{Code: core.ReasonNone}
-	} else {
+	default:
 		view.Eligibility = EligibilityUnknown
 		view.EligibilityReason = core.Reason{Code: core.ReasonCapabilityUnknown, Message: "eligibility has not been evaluated"}
 	}
 
-	support := s.core.Supports(record.Node)
+	support, haveSupport := projection.support[record.Node.ID]
+	if !haveSupport {
+		support = s.core.Supports(record.Node)
+	}
 	compat := core.CapabilityStatus{Name: "node", Support: core.SupportUnknown}
-	if support.Supported {
+	switch {
+	case support.Supported:
 		compat.Support = core.SupportSupported
 		compat.Reason = core.Reason{Code: core.ReasonNone}
-	} else {
-		compat.Support = core.SupportUnsupported
-		if excludedState == core.SupportUnknown {
-			compat.Support = core.SupportUnknown
+	case excluded && excludedState == core.SupportUnknown:
+		// A closed version/capability gate is not proof of incompatibility.
+		compat.Support = core.SupportUnknown
+		compat.Reason = excludedReason
+		if compat.Reason.Code == "" {
+			compat.Reason = core.Reason{Code: core.ReasonCapabilityUnknown, Message: support.Reason}
 		}
-		compat.Reason = core.Reason{Code: core.ReasonNodeIncompatible, Message: support.Reason}
-	}
-	if !support.Supported && !excluded {
+	case excluded:
+		compat.Support = core.SupportUnsupported
+		compat.Reason = excludedReason
+		if compat.Reason.Code == "" {
+			compat.Reason = core.Reason{Code: core.ReasonNodeIncompatible, Message: support.Reason}
+		}
+	default:
 		// Supports is not authoritative before the adapter version check has
 		// run. Do not claim UNSUPPORTED without a completed capability decision.
 		compat.Support = core.SupportUnknown
@@ -325,10 +346,42 @@ func inferCheckOutcome(result HealthResult) core.CheckOutcome {
 	case selector.HealthIncompatible:
 		return core.CheckUnsupported
 	}
+	reason := strings.ToLower(result.FailureReason)
+	if strings.HasPrefix(reason, "not needed:") || strings.HasPrefix(reason, "not_run:") ||
+		strings.HasPrefix(reason, "not run:") {
+		return core.CheckNotNeeded
+	}
 	if result.FailureReason != "" {
 		return core.CheckFail
 	}
 	return core.CheckNotRun
+}
+
+// deriveFailureCode reconstructs a typed failure code for legacy rows that did
+// not persist one. It never turns an unknown legacy row into CHECK_PASS.
+func deriveFailureCode(result HealthResult) core.Reason {
+	if result.Outcome == core.CheckNotNeeded {
+		return core.Reason{Code: core.ReasonPrimarySucceeded, Message: result.FailureReason}
+	}
+	switch result.Outcome {
+	case core.CheckPass:
+		return core.Reason{Code: core.ReasonNone}
+	case core.CheckNotRun, core.CheckSkipped, core.CheckUnsupported, core.CheckChecking:
+		return core.Reason{Code: core.ReasonCheckNotRun, Message: result.FailureReason}
+	}
+	switch result.ErrorCategory {
+	case string(core.ProbeFailureTimeout), string(core.ProbeFailureNetwork), string(core.ProbeFailureDNS),
+		string(core.ProbeFailureTLS), string(core.ProbeFailureHTTPStatus), string(core.ProbeFailureCore):
+		return core.Reason{Code: core.ReasonProbeUnavailable, Message: result.FailureReason}
+	case string(core.ProbeFailureRejected):
+		return core.Reason{Code: core.ReasonProbeUnsupported, Message: result.FailureReason}
+	case string(core.ProbeFailureCanceled):
+		return core.Reason{Code: core.ReasonCheckNotRun, Message: result.FailureReason}
+	}
+	if result.FailureReason != "" {
+		return core.Reason{Code: core.ReasonProbeUnavailable, Message: result.FailureReason}
+	}
+	return core.Reason{Code: core.ReasonNone}
 }
 
 // applyPersistedHealth reconstructs health from persisted records with explicit
@@ -355,8 +408,10 @@ func (s *Service) applyPersistedHealth(health *Health, records []storage.HealthR
 		if result.Outcome == "" {
 			result.Outcome = inferCheckOutcome(result)
 		}
-		if result.FailureReason != "" {
-			result.FailureCode = core.Reason{Code: core.ReasonCheckNotRun, Message: result.FailureReason}
+		if record.FailureCode != "" {
+			result.FailureCode = core.Reason{Code: core.ReasonCode(record.FailureCode), Message: result.FailureReason}
+		} else {
+			result.FailureCode = deriveFailureCode(result)
 		}
 		if record.HasLatency && record.Latency > 0 {
 			latency := record.Latency

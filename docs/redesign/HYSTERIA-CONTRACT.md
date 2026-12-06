@@ -76,16 +76,27 @@ never be persisted, hashed into an ID, or rendered.
 | Clash/Mihomo proxy | `client-fingerprint` | `Security.Fingerprint` (browser identity) |
 | VLESS/VMess/Trojan URI | `fp` | `Security.Fingerprint` (browser identity) |
 
-A malformed `pinSHA256`/`fingerprint` is rejected at parse time. A key that is
-**present but empty or whitespace-only** is also rejected: an explicitly
-requested pin must never silently degrade to "no pin". Empty means absent only
-at the node-normalizer level, where a programmatically constructed connection
-may legitimately omit the field. Duplicate/ambiguous pin aliases (for example a
-repeated `pinSHA256` query parameter or duplicate nested JSON `fingerprint`
-keys) are rejected rather than resolved silently. `pinSHA256` remains rejected
-for URI schemes that do not define a certificate pin (only Hysteria2 defines it
-in this model). `client-fingerprint` and `fingerprint` are distinct keys and may
-coexist.
+Pin validation happens at two distinct boundaries, and the node model stays
+backend-neutral:
+
+- **Top-level import parsers** (`internal/subscription/parser`): a malformed
+  `pinSHA256` (Hysteria2 URI) or top-level Clash `fingerprint`, and a key that is
+  **present but empty or whitespace-only**, are rejected at parse time. Empty
+  means absent only at the node-normalizer level, where a programmatically
+  constructed connection may legitimately omit the field.
+- **Nested opaque options** (for example XHTTP `download-settings`): the generic
+  node model stores these as opaque `ProtocolOptions.Extra` and does not import
+  backend schema. A nested empty/malformed `download-settings.fingerprint` is
+  therefore *not* rejected by the parser; the Mihomo adapter rejects it in
+  `Supports`/`planNode`, so the node is reported incompatible and filtered
+  fail-closed before it can reach a running core. No empty pin is ever rendered.
+
+Duplicate/ambiguous aliases are rejected where the layer can see them: a
+repeated `pinSHA256` query parameter, a duplicate Clash YAML key, and duplicate
+keys inside parser-decoded nested JSON (strict decoding). `pinSHA256` remains
+rejected for URI schemes that do not define a certificate pin (only Hysteria2
+defines it in this model). `client-fingerprint` and `fingerprint` are distinct
+keys and may coexist.
 
 ## Adapter rendering (pinned Mihomo v1.19.34, source-verified)
 
@@ -147,13 +158,16 @@ not modify `.proto`, `internal/rpc`, `internal/daemon`, `internal/app`,
    becomes `client-fingerprint`.
 3. Unpinned node IDs are unchanged (literal regression vectors).
 4. A changed pin changes the ID; case/colon variants do not.
-5. Malformed pins are rejected by node validation, the parser and the adapter.
-6. A present-but-empty or whitespace-only pin is rejected at the URI, Clash and
-   XHTTP `download-settings` boundaries; it never silently becomes "no pin".
-7. Duplicate/ambiguous pin aliases (repeated query parameter, duplicate nested
-   JSON key) are rejected.
+5. Malformed pins are rejected by node validation, the top-level parser, or the
+   adapter for nested opaque options.
+6. A present-but-empty or whitespace-only pin is rejected at the top-level URI
+   and Clash parser boundaries, and by the adapter for XHTTP
+   `download-settings`; no empty pin is rendered ("no pin" is never silently
+   substituted for an explicitly present pin).
+7. Duplicate/ambiguous pin aliases (repeated query parameter, duplicate Clash
+   key, duplicate parser-decoded nested JSON key) are rejected.
 8. A correct pin works end to end against a local pinned-Mihomo Hysteria2
    inbound even with `insecure=1`.
-7. A wrong pin fails even with `insecure=1`, and no traffic reaches the target.
-8. The real provided Hysteria2 endpoint is verified only in an opt-in test that
-   reads a private credential file; no secret is printed, committed or logged.
+9. A wrong pin fails even with `insecure=1`, and no traffic reaches the target.
+10. The real provided Hysteria2 endpoint is verified only in an opt-in test that
+    reads a private credential file; no secret is printed, committed or logged.

@@ -16,25 +16,20 @@ const maxAppOperations = 32
 
 func (r *Runtime) beginAppOperation(kind daemon.OperationKind, entityIDs []string, requestedID string) daemon.Operation {
 	now := time.Now()
-	id := requestedID
-	if id == "" {
-		id = newAppOperationID()
-	}
 	op := daemon.Operation{
-		ID:         id,
+		ID:         requestedID,
 		Kind:       kind,
 		State:      daemon.OperationAccepted,
 		EntityIDs:  append([]string(nil), entityIDs...),
 		AcceptedAt: now,
 	}
 	r.opMu.Lock()
-	r.operations[id] = op
-	r.operationOrder = append(r.operationOrder, id)
-	for len(r.operationOrder) > maxAppOperations {
-		oldest := r.operationOrder[0]
-		delete(r.operations, oldest)
-		r.operationOrder = r.operationOrder[1:]
+	if op.ID == "" || r.operations[op.ID].ID != "" {
+		op.ID = newAppOperationID(kind)
 	}
+	r.operations[op.ID] = op
+	r.operationOrder = append(r.operationOrder, op.ID)
+	r.evictAppOperationsLocked()
 	r.opMu.Unlock()
 	return op
 }
@@ -43,7 +38,11 @@ func (r *Runtime) updateAppOperation(id string, state daemon.OperationState, pro
 	now := time.Now()
 	r.opMu.Lock()
 	defer r.opMu.Unlock()
-	op := r.operations[id]
+	op, exists := r.operations[id]
+	if !exists {
+		op = daemon.Operation{ID: id, State: daemon.OperationAccepted, AcceptedAt: now}
+		r.operationOrder = append(r.operationOrder, id)
+	}
 	op.ID = id
 	op.State = state
 	op.Progress = progress
@@ -53,18 +52,50 @@ func (r *Runtime) updateAppOperation(id string, state daemon.OperationState, pro
 	if state == daemon.OperationSucceeded || state == daemon.OperationFailed || state == daemon.OperationCanceled {
 		op.CompletedAt = now
 	}
-	if reason.Code != "" {
+	if reason.Code != "" || reason.Message != "" {
 		op.Error = reason
 	}
 	r.operations[id] = op
+	r.evictAppOperationsLocked()
 	return op
+}
+
+func (r *Runtime) evictAppOperationsLocked() {
+	excess := len(r.operationOrder) - maxAppOperations
+	if excess <= 0 {
+		return
+	}
+	kept := make([]string, 0, len(r.operationOrder))
+	for _, id := range r.operationOrder {
+		if excess > 0 {
+			op, ok := r.operations[id]
+			if !ok {
+				excess--
+				continue
+			}
+			if op.State != daemon.OperationSucceeded && op.State != daemon.OperationFailed && op.State != daemon.OperationCanceled {
+				kept = append(kept, id)
+				continue
+			}
+			delete(r.operations, id)
+			excess--
+			continue
+		}
+		kept = append(kept, id)
+	}
+	r.operationOrder = kept
 }
 
 func (r *Runtime) appOperations() []contract.Operation {
 	r.opMu.Lock()
 	defer r.opMu.Unlock()
 	ops := make([]daemon.Operation, 0, len(r.operations))
+	seen := make(map[string]struct{}, len(r.operationOrder))
 	for _, id := range r.operationOrder {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
 		if op, ok := r.operations[id]; ok {
 			op.EntityIDs = append([]string(nil), op.EntityIDs...)
 			ops = append(ops, op)
@@ -79,10 +110,14 @@ func (r *Runtime) appOperations() []contract.Operation {
 	return operationsFromDaemon(ops)
 }
 
-func newAppOperationID() string {
+func newAppOperationID(kind daemon.OperationKind) string {
 	var buf [12]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return fmt.Sprintf("op-%d", time.Now().UnixNano())
+	suffix := ""
+	if kind != "" {
+		suffix = "-" + string(kind)
 	}
-	return "op-" + hex.EncodeToString(buf[:])
+	if _, err := rand.Read(buf[:]); err != nil {
+		return fmt.Sprintf("op%s-%d", suffix, time.Now().UnixNano())
+	}
+	return "op" + suffix + "-" + hex.EncodeToString(buf[:])
 }

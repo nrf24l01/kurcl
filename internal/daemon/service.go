@@ -95,6 +95,19 @@ type Service struct {
 	pendingFault      *healthcheck.Fault
 	pendingMembership bool
 
+	// trafficMu guards the single daemon-owned traffic pump and its session
+	// counters. Session counters persist across subscriber churn and reset only
+	// when the daemon process restarts.
+	trafficMu          sync.Mutex
+	trafficSubs        map[uint64]chan core.TrafficSample
+	trafficNext        uint64
+	trafficRunning     bool
+	trafficCancel      context.CancelFunc
+	trafficPrev        time.Time
+	trafficHasPrev     bool
+	trafficSessionUp   uint64
+	trafficSessionDown uint64
+
 	// managedStops is replaced by a generation-tagged expected-stop credit.
 	expectedStopGen uint64
 	expectedStopSet bool
@@ -210,6 +223,7 @@ func New(cfg Config, deps Deps) (*Service, error) {
 		lastChecks:    make(map[node.ID][]HealthResult),
 		loaded:        make(map[node.ID]bool),
 		operations:    make(map[string]Operation),
+		trafficSubs:   make(map[uint64]chan core.TrafficSample),
 		commands:      make(chan *request),
 		signals:       make(chan signal, 64),
 		observations:  make(chan healthcheck.CycleResult, 64),
@@ -319,6 +333,7 @@ func (s *Service) stop(ctx context.Context) error {
 	cancel := s.runCancel
 	s.mu.Unlock()
 
+	s.invalidateSocks(core.ReasonCoreStopped, "daemon stopping; SOCKS path is not verified")
 	s.publishStatus()
 	if cancel != nil {
 		cancel()

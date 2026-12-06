@@ -152,10 +152,13 @@ type HealthRecord struct {
 	ExpectedStatus int
 	ErrorCategory  string
 	Target         string
-	InProgress     bool
-	SamplesTotal   int
-	SamplesFailed  int
-	FailureReason  string
+	// FailureCode is the persisted typed reason code (e.g. PROBE_UNAVAILABLE).
+	// Empty for legacy rows; consumers derive it from outcome/state/category.
+	FailureCode   string
+	InProgress    bool
+	SamplesTotal  int
+	SamplesFailed int
+	FailureReason string
 }
 
 // Store is the persistence contract used by the subscription service and the

@@ -121,10 +121,11 @@ func (r *Runtime) DisableSubscription(ctx context.Context, id string) (subscript
 	return view, nil
 }
 
-// RefreshSubscriptions streams real progress. Per-source failures are reported
-// in Done events with sanitized messages; successful sources still commit.
-// Operation acceptance is emitted before any network work and completion only
-// after the real result, so clients never infer accepted == completed.
+// RefreshSubscriptions streams real progress. Per-source result events are
+// progress-only (Done=false); the stream always ends with one Done event whose
+// operation carries the terminal SUCCEEDED/FAILED/CANCELED state and the real
+// completed/total count. Partial failures report the actual completed count, not
+// a fabricated 100%.
 func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.RefreshRequest, emit func(contract.RefreshEvent) error) error {
 	entities := []string{req.SubscriptionID}
 	if req.All {
@@ -136,11 +137,12 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 		event.Operation = &copied
 		return emit(event)
 	}
+
 	if req.All {
 		views, err := r.manager.ListSubscriptions(ctx)
 		if err != nil {
-			op := r.updateAppOperation(operation.ID, daemon.OperationFailed, daemon.Progress{}, core.Reason{Code: core.ReasonCheckNotRun, Message: err.Error()})
-			_ = emitOp(contract.RefreshEvent{Error: err.Error(), Done: true}, op)
+			final := r.updateAppOperation(operation.ID, daemon.OperationFailed, daemon.Progress{}, core.Reason{Message: err.Error()})
+			_ = emitOp(contract.RefreshEvent{Error: err.Error(), Done: true}, final)
 			return err
 		}
 		var total uint32
@@ -155,8 +157,9 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 			return emitErr
 		}
 		operation = r.updateAppOperation(operation.ID, daemon.OperationRunning, daemon.Progress{Total: total}, core.Reason{})
+
 		var completed uint32
-		result, err := r.manager.RefreshAll(ctx, func(progress subscription.RefreshProgress) {
+		result, refreshErr := r.manager.RefreshAll(ctx, func(progress subscription.RefreshProgress) {
 			completed = uint32(progress.Completed)
 			operation = r.updateAppOperation(operation.ID, daemon.OperationRunning,
 				daemon.Progress{Completed: completed, Total: uint32(progress.Total)}, core.Reason{})
@@ -165,19 +168,31 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 				Progress:       contract.Progress{Completed: uint32(progress.Completed), Total: uint32(progress.Total)},
 			}, operation)
 		})
-		if err != nil {
-			final := r.updateAppOperation(operation.ID, daemon.OperationFailed,
-				daemon.Progress{Completed: completed, Total: total}, core.Reason{Message: err.Error()})
-			_ = emitOp(contract.RefreshEvent{Progress: contract.Progress{Completed: completed, Total: total}, Error: err.Error(), Done: true}, final)
-			return nil
+
+		state := daemon.OperationSucceeded
+		aggregateErr := ""
+		finalReason := core.Reason{Code: core.ReasonNone}
+		switch {
+		case refreshErr != nil && ctx.Err() != nil:
+			state = daemon.OperationCanceled
+			aggregateErr = ctx.Err().Error()
+			finalReason = core.Reason{Message: aggregateErr}
+		case refreshErr != nil:
+			state = daemon.OperationFailed
+			aggregateErr = refreshErr.Error()
+			finalReason = core.Reason{Message: aggregateErr}
+		case len(result.Failures) > 0:
+			state = daemon.OperationFailed
+			aggregateErr = result.Failures[0].Error
+			finalReason = core.Reason{Message: aggregateErr}
 		}
+
 		for _, item := range result.Results {
 			view := item.Subscription
 			_ = emitOp(contract.RefreshEvent{
 				SubscriptionID: view.ID,
 				Progress:       contract.Progress{Completed: completed, Total: total},
 				Subscription:   &view,
-				Done:           true,
 			}, operation)
 		}
 		for _, failure := range result.Failures {
@@ -187,17 +202,15 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 				Progress:       contract.Progress{Completed: completed, Total: total},
 				Subscription:   &view,
 				Error:          failure.Error,
-				Done:           true,
 			}, operation)
 		}
-		if len(result.Results) == 0 && len(result.Failures) == 0 {
-			_ = emitOp(contract.RefreshEvent{Progress: contract.Progress{Completed: 0, Total: total}, Done: true}, operation)
-		}
-		state := daemon.OperationSucceeded
-		if len(result.Failures) > 0 {
-			state = daemon.OperationFailed
-		}
-		r.updateAppOperation(operation.ID, state, daemon.Progress{Completed: completed, Total: total}, core.Reason{})
+
+		final := r.updateAppOperation(operation.ID, state, daemon.Progress{Completed: completed, Total: total}, finalReason)
+		_ = emitOp(contract.RefreshEvent{
+			Progress: contract.Progress{Completed: completed, Total: total},
+			Error:    aggregateErr,
+			Done:     true,
+		}, final)
 	} else {
 		if strings.TrimSpace(req.SubscriptionID) == "" {
 			return storage.ErrInvalid
@@ -211,20 +224,26 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 		result, err := r.manager.Refresh(ctx, req.SubscriptionID)
 		if err != nil {
 			view, _ := r.manager.GetSubscription(ctx, req.SubscriptionID)
-			final := r.updateAppOperation(operation.ID, daemon.OperationFailed,
-				daemon.Progress{Completed: 1, Total: 1}, core.Reason{Message: sanitizeSubscriptionError(err)})
+			state := daemon.OperationFailed
+			message := sanitizeSubscriptionError(err)
+			if ctx.Err() != nil {
+				state = daemon.OperationCanceled
+				message = ctx.Err().Error()
+			}
+			final := r.updateAppOperation(operation.ID, state,
+				daemon.Progress{Completed: 1, Total: 1}, core.Reason{Message: message})
 			_ = emitOp(contract.RefreshEvent{
 				SubscriptionID: req.SubscriptionID,
 				Progress:       contract.Progress{Completed: 1, Total: 1},
 				Subscription:   &view,
-				Error:          sanitizeSubscriptionError(err),
+				Error:          message,
 				Done:           true,
 			}, final)
 			r.service.NotifyPoolChanged()
 			return nil
 		}
 		view := result.Subscription
-		operation = r.updateAppOperation(operation.ID, daemon.OperationSucceeded, daemon.Progress{Completed: 1, Total: 1}, core.Reason{})
+		operation = r.updateAppOperation(operation.ID, daemon.OperationSucceeded, daemon.Progress{Completed: 1, Total: 1}, core.Reason{Code: core.ReasonNone})
 		_ = emitOp(contract.RefreshEvent{
 			SubscriptionID: req.SubscriptionID,
 			Progress:       contract.Progress{Completed: 1, Total: 1},
@@ -232,8 +251,8 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 			Done:           true,
 		}, operation)
 	}
+
 	if ctx.Err() != nil {
-		r.updateAppOperation(operation.ID, daemon.OperationCanceled, operation.Progress, core.Reason{Message: ctx.Err().Error()})
 		return ctx.Err()
 	}
 	r.service.NotifyPoolChanged()

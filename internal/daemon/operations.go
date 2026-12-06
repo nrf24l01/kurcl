@@ -14,25 +14,22 @@ const maxTrackedOperations = 32
 
 func (s *Service) beginOperation(kind OperationKind, entityIDs []string, requestedID string) Operation {
 	now := s.clock.Now()
-	id := requestedID
-	if id == "" {
-		id = newOperationID()
-	}
 	op := Operation{
-		ID:         id,
+		ID:         requestedID,
 		Kind:       kind,
 		State:      OperationAccepted,
 		EntityIDs:  append([]string(nil), entityIDs...),
 		AcceptedAt: now,
 	}
 	s.mu.Lock()
-	s.operations[id] = op
-	s.operationOrder = append(s.operationOrder, id)
-	for len(s.operationOrder) > maxTrackedOperations {
-		oldest := s.operationOrder[0]
-		delete(s.operations, oldest)
-		s.operationOrder = s.operationOrder[1:]
+	if op.ID == "" || s.operations[op.ID].ID != "" {
+		// Never overwrite an existing operation. A colliding client-supplied ID
+		// gets a fresh stable ID that is reported in every event.
+		op.ID = newOperationID(kind)
 	}
+	s.operations[op.ID] = op
+	s.operationOrder = append(s.operationOrder, op.ID)
+	s.evictOperationsLocked()
 	s.mu.Unlock()
 	return op
 }
@@ -41,7 +38,13 @@ func (s *Service) updateOperation(id string, state OperationState, progress Prog
 	now := s.clock.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	op := s.operations[id]
+	op, exists := s.operations[id]
+	if !exists {
+		// An evicted operation may still complete. Re-register it so the entry is
+		// visible and evictable instead of leaking invisibly.
+		op = Operation{ID: id, State: OperationAccepted, AcceptedAt: now}
+		s.operationOrder = append(s.operationOrder, id)
+	}
 	op.ID = id
 	op.State = state
 	op.Progress = progress
@@ -51,10 +54,11 @@ func (s *Service) updateOperation(id string, state OperationState, progress Prog
 	if completedState(state) {
 		op.CompletedAt = now
 	}
-	if reason.Code != "" {
+	if reason.Code != "" || reason.Message != "" {
 		op.Error = reason
 	}
 	s.operations[id] = op
+	s.evictOperationsLocked()
 	return op
 }
 
@@ -62,11 +66,47 @@ func (s *Service) completeOperation(id string, state OperationState, progress Pr
 	return s.updateOperation(id, state, progress, reason)
 }
 
+// evictOperationsLocked removes the oldest completed operations. Running
+// operations are never evicted, so a long-running stream cannot be dropped from
+// the projection mid-flight.
+func (s *Service) evictOperationsLocked() {
+	excess := len(s.operationOrder) - maxTrackedOperations
+	if excess <= 0 {
+		return
+	}
+	kept := make([]string, 0, len(s.operationOrder))
+	for _, id := range s.operationOrder {
+		if excess > 0 {
+			op, ok := s.operations[id]
+			if !ok {
+				// Stale order entry without a map entry: drop it.
+				excess--
+				continue
+			}
+			if !completedState(op.State) {
+				// Never evict a running operation.
+				kept = append(kept, id)
+				continue
+			}
+			delete(s.operations, id)
+			excess--
+			continue
+		}
+		kept = append(kept, id)
+	}
+	s.operationOrder = kept
+}
+
 func (s *Service) listOperations() []Operation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Operation, 0, len(s.operations))
+	seen := make(map[string]struct{}, len(s.operationOrder))
 	for _, id := range s.operationOrder {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
 		if op, ok := s.operations[id]; ok {
 			op.EntityIDs = append([]string(nil), op.EntityIDs...)
 			out = append(out, op)
@@ -89,10 +129,14 @@ func completedState(state OperationState) bool {
 	return false
 }
 
-func newOperationID() string {
+func newOperationID(kind OperationKind) string {
 	var buf [12]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return fmt.Sprintf("op-%d", time.Now().UnixNano())
+	suffix := ""
+	if kind != "" {
+		suffix = "-" + string(kind)
 	}
-	return "op-" + hex.EncodeToString(buf[:])
+	if _, err := rand.Read(buf[:]); err != nil {
+		return fmt.Sprintf("op%s-%d", suffix, time.Now().UnixNano())
+	}
+	return "op" + suffix + "-" + hex.EncodeToString(buf[:])
 }

@@ -234,9 +234,10 @@ func (r *Runtime) WatchLogs(ctx context.Context, after contract.EventCursor, min
 }
 
 // WatchTraffic streams real core traffic samples. UpBytes/DownBytes are byte
-// deltas since the previous sample (internal/core.TrafficSample), passed through
-// unchanged: the daemon and app adapter must not accumulate them into totals.
-// Clients (CLI/TUI) derive a rate from the delta over elapsed time.
+// deltas since the previous sample (internal/core.TrafficSample). The daemon
+// owns one shared pump that adds the actual interval and coherent session
+// counters; the app adapter passes them through unchanged. Clients derive a
+// rate from the delta over the reported interval.
 func (r *Runtime) WatchTraffic(ctx context.Context, interval time.Duration) (<-chan core.TrafficSample, error) {
 	return r.service.WatchTraffic(ctx, interval)
 }
