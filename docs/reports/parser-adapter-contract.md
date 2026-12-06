@@ -2,13 +2,23 @@
 
 Status: authoritative for Stage 3 parser output and Stage 2 Mihomo adapter
 acceptance. Source of truth for the neutral node fields each parser maps and the
-exact `ProtocolOptions.Extra` keys/types the adapter must render. A parser must
-not emit an option outside this contract; the adapter must not accept a node it
-cannot render (`Supports` implies `Validate`/render success).
+exact normalized `ProtocolOptions.Extra` keys/types. A parser must not emit an
+option outside this contract. For every normalized option the adapter either
+renders it or reports the specific node as `INCOMPATIBLE` with an actionable
+`Supports` reason; it never silently drops the option. The daemon must exclude
+only that incompatible candidate, not fail the whole configuration.
 
 This document is the cross-package handoff. Stage 3 tests encode it in
 `internal/subscription/parser/contract_test.go` without importing the concrete
 adapter (architecture boundary). Stage 2 owns the matching adapter tests.
+
+**Normalized ≠ currently supported.** This document separates:
+
+- **Normalized effective fields**: parsed, preserved and identity-bearing because
+  they may affect connectivity/security. They may be usable by a future core.
+- **Current Mihomo adapter support**: what the pinned adapter can actually render.
+  Options it cannot honor are reported per node as `INCOMPATIBLE` via
+  `Core.Supports`; they are not parser errors unless intrinsically invalid.
 
 ## Neutral model fields (typed, always mapped)
 
@@ -50,6 +60,9 @@ Current Mihomo adapter (`internal/core/mihomo`) support is narrower:
 - Supported transports: `tcp`, `ws`, `grpc`, `xhttp` (VLESS only).
 - Unsupported by the adapter and therefore reported as `INCOMPATIBLE` by
   `Core.Supports` (never silently dropped): `http`, `h2`, `quic`, `kcp`.
+- Normalized extras the adapter cannot honor and therefore reports as
+  `INCOMPATIBLE` **for that node only** (the rest of the pool stays valid):
+  `dialer-proxy` on every protocol, and VLESS `spx`.
 - Semantic combinations the adapter rejects (for example XHTTP without TLS,
   `stream-one` with h3) remain valid neutral nodes and are surfaced as
   `INCOMPATIBLE` with an actionable reason.
@@ -86,14 +99,18 @@ TUIC and Hysteria2 are represented as `Transport.Type = tcp` because the pinned
 Mihomo adapter has no transport selector for those protocols. Parsed TUIC/Hysteria2
 nodes must not use `quic`.
 
-## `ProtocolOptions.Extra` keys (adapter must render or reject explicitly)
+## `ProtocolOptions.Extra` keys (normalized effective options)
 
 Keys are canonical lowercase except the parser-preserved casing shown. Values are
-strings in the neutral model; the adapter parses the declared type.
+strings in the neutral model; the adapter parses the declared type. The
+“Current Mihomo adapter” column is truthful for the pinned adapter: an entry
+marked **INCOMPATIBLE** is normalized/preserved by the parser but reported as
+`INCOMPATIBLE` per node by `Supports`, never silently dropped or treated as a
+config-wide failure.
 
 ### Common (all protocols unless stated)
 
-| Key | Type | Adapter mapping |
+| Key | Type | Current Mihomo adapter |
 |---|---|---|
 | `udp` | bool | `udp: true` for VLESS/VMess/Trojan/Shadowsocks; Hysteria2/TUIC always UDP, so `udp=false` is rejected |
 | `tfo` | bool | `tfo: true` |
@@ -101,17 +118,17 @@ strings in the neutral model; the adapter parses the declared type.
 | `ip-version` | enum | `dual`, `ipv4`, `ipv6`, `ipv4-prefer`, `ipv6-prefer` |
 | `interface-name` | string | `interface-name` |
 | `routing-mark` | non-negative int | `routing-mark` |
-| `dialer-proxy` | non-empty string | `dialer-proxy` |
+| `dialer-proxy` | non-empty string | **INCOMPATIBLE** for the current adapter: provider proxy references cannot be rendered (only `k_<node-id>` names exist), so the node is rejected with an actionable reason. Normalized and preserved for other backends. |
 
 ### VLESS
 
-| Key | Type | Adapter mapping |
+| Key | Type | Current Mihomo adapter |
 |---|---|---|
-| `spx` | string | REALITY spider-x; preserved in the node with a warning; not rendered by pinned Mihomo. Accepted from URI `spx` and Clash `reality-opts.spx`. |
-| `packetEncoding` | non-empty string | `packet-encoding` |
+| `spx` | string | **INCOMPATIBLE** for the current adapter: REALITY spider-x is not applied by pinned Mihomo, so the node is rejected with an actionable reason. Normalized and preserved for other backends. Accepted from URI `spx` and Clash `reality-opts.spx`. |
+| `packetEncoding` | non-empty string | `packet-encoding` (enum-validated) |
 | `name-cert-verify` | non-empty string | `name-cert-verify`; requires TLS or REALITY |
-| `quic.security`, `quic.key`, `quic.header` | string | QUIC transport options; only VLESS `quic` transport |
-| `kcp.seed`, `kcp.header` | string | KCP transport options; only VLESS `kcp` transport |
+| `quic.security`, `quic.key`, `quic.header` | string | QUIC transport options; only VLESS `quic` transport (**INCOMPATIBLE** transport for current adapter) |
+| `kcp.seed`, `kcp.header` | string | KCP transport options; only VLESS `kcp` transport (**INCOMPATIBLE** transport for current adapter) |
 | `xhttp.*` | see below | `xhttp-opts.*`; only VLESS XHTTP |
 
 ### VMess
@@ -175,9 +192,11 @@ password is representable.
 ## Node limit handoff
 
 `subscriptions.max_nodes` (parser/storage bound, default 5000) and
-`core.max_nodes` (runtime adapter cap, default 128) are distinct. The stored pool
-may exceed the core cap; the daemon must partition/prioritize candidates instead
-of failing the entire valid pool. `internal/core/mihomo` advertises its cap via
+`core.max_nodes` (runtime adapter cap, default 128, hard 512 under the current
+one-probe-listener resource contract) are distinct. Values above 512 are
+rejected explicitly, never silently clamped. The stored pool may exceed the core
+cap; the daemon must partition/prioritize candidates instead of failing the
+entire valid pool. `internal/core/mihomo` advertises its cap via
 `Capabilities.MaxNodes`; the composition root passes `core.max_nodes` into
 `core.FactoryConfig`/adapter construction (Stage 2/app wiring).
 
@@ -188,5 +207,7 @@ of failing the entire valid pool. `internal/core/mihomo` advertises its cap via
   outside this contract.
 - Stage 2: adapter tests must assert `Supports(node) == true` implies
   `buildProxy(node)`/`Validate` success for each fixture-derived node, including
-  `udp`, `packetEncoding`, `spx`, XHTTP extras, Hysteria2 advanced options and
-  TUIC options.
+  `udp`, `packetEncoding`, XHTTP extras, Hysteria2 advanced options and TUIC
+  options. Nodes carrying normalized-but-currently-incompatible fields such as
+  `spx` or `dialer-proxy` must report `Supports=false` with an actionable
+  per-node reason and must not invalidate unrelated nodes or the whole config.
