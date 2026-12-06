@@ -1,7 +1,7 @@
 # TUI redesign — progress ledger
 
-Status: **Implementation and scoped code reviews complete; final visual
-acceptance remains open.** This is the architect-owned coordination ledger.
+Status: **Implementation, independent reviews and architect visual acceptance
+complete.** See `ACCEPTANCE.md`. This is the architect-owned coordination ledger.
 Current closure work below supersedes the older phase-checkpoint notes.
 An item is `DONE` only with linked tests, review, or reproducible evidence.
 
@@ -13,11 +13,13 @@ No remote credential changes, daemon/core redesign, or history rewrites.
 
 | Card | Outcome / scope | Dependencies | State / owner |
 |---|---|---|---|
-| C1 | Real PTY F10 offline-to-online and F14 node-removal transitions; visible tiny-screen fixture banner; commit the two existing permanent TUI regression tests | — | RUNNING / `ses_db325c668ffeL00PPdi9dg3YvB` |
-| C2 | Capture-script transition controls and assertions; remove the F15 exclusion; maintain strict provenance checks | — | RUNNING / `ses_db32549d0ffe3qqgV2sOWoEE3k` |
-| C3 | Independent review of C1/C2 at their exact integrated revision | C1, C2 | BLOCKED / reviewer |
-| C4 | HEAD-exact full size/theme matrix and actual-daemon captures; architect image inspection | C3 | BLOCKED / capture worker + architect |
-| C5 | Fresh full gates, evidence/README/status reconciliation and scoped artifact commits | C4 | BLOCKED / architect |
+| C1 | Real PTY F10 offline-to-online and F14 node-removal transitions; visible tiny-screen fixture banner; commit the two existing permanent TUI regression tests | — | DONE / `7368f0d`, `725fb38`; accepted through C3/C4; `closure-fixtures.md` |
+| C2 | Capture-script transition controls and assertions; remove the F15 exclusion; maintain strict provenance checks | — | DONE at `c8cf412`; C3 approved; architect Python suite 117 PASS |
+| C3 | Independent review of C1/C2 at their exact integrated revision | C1, C2 | APPROVED at `c8cf412`; `reviews/acceptance-closure-review.md` |
+| C4 | HEAD-exact full size/theme matrix and actual-daemon captures; architect image inspection | C3, C7 | DONE `b0ca091` from reviewed `3060193`; 868 required + 496 boundary PASS; architect inspected representative PNGs |
+| C5 | Fresh full gates, evidence/README/status reconciliation and scoped artifact commits | C4, C6, C7 | DONE / architect; `ACCEPTANCE.md`, final build/test/vet/race PASS, Python117 PASS, manifest zero issues |
+| C6 | Diagnose fresh standby scheduler race-run failure without changing frozen capture source | — | DONE `abf583d`; test-only; independent approval; fresh full normal/race/vet/build/pinned-core PASS after integration |
+| C7 | Real-daemon missing-core traffic capability must agree with typed Diagnostics, never label supported-but-unavailable as unsupported | — | DONE `3060193`; independent APPROVED `reviews/traffic-capability-review.md`; architect full build/test/vet/race/module/pinned-core PASS |
 
 Shared contract: the dedicated fixture binary may handle `SIGUSR1` solely to
 advance F10/F14 test-client phases. The PTY driver may send this signal only in
@@ -35,6 +37,47 @@ Review policy: one scoped independent review after C1/C2, then regenerate
 evidence from a committed source revision. Do not relabel old captures as new.
 All commits use `git commit --only` with explicit owned paths. The old
 24 MB `fixture` binary is not source and must never be staged.
+
+Architect-run verification during C3 (source revision `64ce6e6`; the following
+`f8c0965` changes documentation only):
+
+- `go build ./cmd/kurcld ./cmd/kurctctl`: PASS.
+- `go test -count=1 -timeout 240s ./...`: PASS.
+- `go vet ./...`: PASS.
+- `go test -race -count=1 -timeout 300s ./...`: PASS.
+- Python visual-tool tests: 106 PASS.
+- Verified pinned archive SHA-256
+  `223fab877e5795ce780ba39902e5f0b1113c1256ae244a7160f1165e017e9ccc`;
+  actual binary reports Mihomo v1.19.34.
+- `MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo go test -race -count=1
+  -timeout 240s ./internal/core/mihomo`: PASS.
+
+These are implementation gates, not visual acceptance. C4 must still regenerate
+and inspect evidence; C1/C2 targeted PTY smoke does not replace the full matrix.
+
+Additional architect gates from isolated `git archive f8c0965` export:
+`go mod verify` PASS; pinned protoc 36.1 regeneration matches `api/gen` exactly;
+staged `make install` PASS with executable modes 0755, unit mode 0644 and
+`ExecStart=/usr/local/bin/kurcld`. Both installed version subcommands report the
+staged version and commit. No host installation or service activation occurred.
+
+Fresh frozen-revision `c8cf412` run during C4: build, normal full tests, vet,
+module verification and pinned-core race integration PASS. Full `-race` run
+FAILED `internal/healthcheck.TestSchedulerStandbyIntervalIsNotSuspend`:
+`generation changed on a normal standby interval: 1 -> 2`.
+Log: `/tmp/opencode/kurcl-c8cf-race-tests.log`.
+Do not supersede this failure with the earlier successful race run.
+C6 diagnosis is required before final acceptance; no source changes while
+C4's committed-revision capture is running.
+
+C6 is integrated as `abf583d`; full race checks passed afterward.
+C7 `3060193` corrects typed traffic support after version-detection errors and
+renders unknown/error availability explicitly. Architect fresh full tests,
+race tests, build, vet, module verification and pinned-core integration PASS.
+An isolated archive of `3060193` regenerates identical proto bindings and passes
+staged install with correct modes, version output and service ExecStart.
+No host install/service activation occurred. Final capture regeneration must
+use the reviewed C7 source rather than retain the incorrect real-daemon frame.
 
 Date: 2026-12-06
 Baseline: `1c671d9`; client `kurctctl`; `TUI_SPEC.md` is user-owned and remains
@@ -57,7 +100,7 @@ state why).
 | P3 | Overview + Nodes | architect | CODE / REVIEW COMPLETE | `reviews/root-review.md`; final live-fixture evidence still C1/C4 |
 | P4 | Subscriptions | architect | CODE / REVIEW COMPLETE | `reviews/subscriptions-review.md`; final tiny-screen fixture evidence still C1/C4 |
 | P5 | Logs + Settings/Diagnostics | architect | CODE / REVIEW COMPLETE | `reviews/logs-settings-review.md` |
-| P6 | Verification, perf, screenshots, docs | architect | IN PROGRESS | C1–C5 above; previous matrix 506/507, not final acceptance |
+| P6 | Verification, perf, screenshots, docs | architect | DONE | C1–C7 and `ACCEPTANCE.md`; old 506/507 matrix superseded |
 
 Phase gates:
 

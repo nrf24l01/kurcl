@@ -21,10 +21,9 @@ Kurcl never requires root, TUN, firewall or routing changes.
 > The client executable is **`kurctctl`** and the daemon is **`kurcld`**. No
 > client alias is shipped.
 
-> **Current status:** the baseline proxy and terminal UI are implemented and the
-> code-level checks pass, but the redesigned TUI's final visual acceptance is
-> still open. See [STATUS.md](STATUS.md) for the exact evidence, limitations and
-> remaining capture work.
+> **Current status:** the proxy and redesigned terminal UI are implemented,
+> verified and architect-accepted. See [STATUS.md](STATUS.md) and
+> [acceptance evidence](docs/redesign/ACCEPTANCE.md) for scope and limitations.
 
 ---
 

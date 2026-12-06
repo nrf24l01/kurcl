@@ -1,9 +1,11 @@
 # Kurcl project status
 
-**As of:** 2026-12-06 18:47 UTC  
-**Repository HEAD:** `7062dd2`  
-**Latest source change:** `6152e03` (the visual-matrix commit `7062dd2` changed evidence/assets, not product code)  
-**Overall status:** working implementation; **full TUI visual acceptance is not complete**
+**As of:** 2026-12-07
+
+**Reviewed product-source revision:** `3060193`
+
+**Overall status:** implemented, independently code-reviewed and architect-accepted.
+Final evidence: `b0ca091`; acceptance: `docs/redesign/ACCEPTANCE.md`.
 
 This document is the current status summary. It supersedes the earlier
 "ACCEPT at `4cc3367`" wording in `docs/implementation-progress.md` for the
@@ -52,7 +54,7 @@ malformed or explicitly empty pins are rejected rather than silently dropped.
 
 ## 2. Verification on the current working tree
 
-Commands were run directly on this tree at the timestamp above, with
+Commands were run directly at reviewed revision `3060193`, with
 `TMPDIR=/tmp/opencode/k` to keep Unix-socket paths within limits.
 
 | Command | Result |
@@ -61,11 +63,19 @@ Commands were run directly on this tree at the timestamp above, with
 | `go test -count=1 -timeout 240s ./...` | **PASS** (all packages, exit 0) |
 | `go vet ./...` | **PASS** (exit 0) |
 | `go test -race -count=1 -timeout 300s ./...` | **PASS** (all packages, exit 0) |
+| `go mod verify` | **PASS** |
+| `MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo go test -race -count=1 -timeout 240s ./internal/core/mihomo` | **PASS**, verified v1.19.34 |
+| Isolated `git archive 3060193` proto regeneration | **PASS**, identical committed bindings |
+| Isolated staged `make install` | **PASS**, modes, both version commands and unit ExecStart verified; no host installation |
+| Python visual-tool tests | **117 PASS** before corrected-source recapture |
 
-The passing run includes the two currently untracked regression tests
+The passing run includes the now-committed permanent regression tests
 `internal/tui/detail_age_refresh_test.go` and
-`internal/tui/viewmodel/project_extended_test.go`. They are real tests, not
-probes, and must be committed by their owner before the tree is complete.
+`internal/tui/viewmodel/project_extended_test.go`.
+A fake-clock synchronization failure exposed during fresh race verification
+was reproduced and fixed without changing production scheduler behavior:
+`abf583d`; independent review approved; the target passed 1,000 race-enabled
+repetitions and the final full race suite passed afterward.
 
 Earlier evidence additionally includes:
 
@@ -78,37 +88,24 @@ Earlier evidence additionally includes:
 - Real isolated-daemon PTY captures with concurrent `kurctctl status --json`,
   a clean TUI quit and clean daemon SIGTERM.
 
-## 3. TUI visual acceptance — incomplete
+## 3. TUI visual acceptance
 
-The final real-PTY matrix is recorded in
-`docs/screenshots/redesign/final/`. Its own verdict is
-`PASS_WITH_DOCUMENTED_DEFECT`: **506 of 507 captures passed**.
+The old 506/507 evidence is superseded. F15 retains its in-terminal fixture
+banner at 40×12 without weakening guards; F10 reconnects through the real root
+loop; F14 removes a row through a typed event and resnapshot without selecting
+a production node. Capture scripts prove both sides in one owned PTY process.
+The fixture builder now exports a committed tree with `git archive`, and
+aggregation rejects missing or mixed source/binary provenance.
 
-| Block | Planned | Passed | Failed |
-|---|---:|---:|---:|
-| Frozen dark matrix (31 scenario/screen pairs × 11 sizes) | 341 | 340 | 1 |
-| Theme matrix (31 pairs × 120×40 × light/ANSI/no-color) | 93 | 93 | 0 |
-| Representative PNG plan | 70 | 70 | 0 |
-| Real daemon | 3 | 3 | 0 |
-| **Total** | **507** | **506** | **1** |
-
-Open visual-evidence gaps:
-
-1. **F15 add-form at 40×12 is a capture-contract failure.** The form itself is
-   visible and usable in its fullscreen modal, but the fixture banner is hidden,
-   so the capture tool correctly rejects the frame as evidence. The frozen
-   capture contract needs an explicit decision for fullscreen overlays, or the
-   overlay must retain a visible fixture banner.
-2. **F10 only captures the offline/stale phase.** The fixture never simulates
-   the reconnect-to-online transition required by scenario F10.
-3. **F14 captures the initial 18-node pool.** The actual row-disappearance
-   transition is only exercised by headless tests, not by a live PTY capture.
-4. **The capture binary is not HEAD-exact.** It was built at `b440b81` with six
-   dirty files; `15bc4f3`, `1556aef`, `a468956` and `6152e03` landed afterward.
-   A HEAD-exact recapture is required before final visual sign-off.
-5. The PNGs have not been accepted by the human reviewer as the final visual
-   deliverable. Passing cell-bound/metadata checks is not the same as visual
-   approval.
+The first regenerated matrix passed all 868 required size/theme cells and
+496 boundary cells. Architect PNG inspection then found a real missing-core
+traffic capability mismatch, fixed and independently approved in `3060193`.
+The corrected-source recapture passed: 868/868 required cells, 496 boundary
+cells, 78/78 PNG-plan cells, 24 transition frames and three real-daemon captures.
+There are 96 PNGs and 1,460 frames overall; manifest validation reports zero
+issues, and provenance agrees on `3060193`. The architect directly inspected
+representative final PNGs, including the corrected real-daemon state.
+See `docs/redesign/ACCEPTANCE.md` for the precise inspection scope and limits.
 
 ## 4. Known limitations and unverified items
 
@@ -133,32 +130,23 @@ Open visual-evidence gaps:
   dropped.
 - The real-daemon capture is an idle/first-run case (configured core missing),
   not a screenshot of a live connected proxy.
-- `TUI_SPEC.md`, `docs/redesign/reviews/`, and the root `fixture` build artifact
-  are untracked. `fixture` is a 24 MB local ELF binary and should not be
-  committed. The review artifacts and permanent regression tests should be
-  committed separately by their owners.
+- User-owned `TUI_SPEC.md` and the root `fixture` local ELF artifact are not
+  included in implementation commits. No publishing or history rewrite is
+  authorized by this delivery.
 - The wider Mihomo adapter accepts only pinned v1.19.34. Other versions are
   reported as version-blocked with the detected version and reason rather than
   being silently treated as unsupported.
 
-## 5. Remaining work, in priority order
+## 5. Remaining delivery gates and user decisions
 
-1. **Resolve the F15 40×12 fixture-banner/capture contract** without faking the
-   overlay or weakening provenance.
-2. **Implement live F10 reconnect and F14 row-disappearance fixtures/scripts**
-   and capture their intended final states.
-3. **Rebuild from the final HEAD and rerun the full required matrix** (7 sizes,
-   119/120/95/96 boundaries, all themes, representative PNGs and real daemon).
-   Then have the human reviewer inspect the images.
-4. **Commit the two untracked permanent regression tests** and the review
-   artifacts; do not commit the `fixture` binary or `TUI_SPEC.md` without the
-   user's decision.
-5. Rerun final project gates on the committed tree: build, full tests, vet,
-   race, `go mod verify`, isolated proto regeneration, staged installation and
-   verified pinned-Mihomo integration.
-6. Confirm any remaining optional limitations with the user, especially remote
-   protocol credentials and the certificate-pin mismatch on the supplied HY2
-   endpoint.
+1. No remaining implementation or visual-evidence blockers are known for this
+   delivered redesign. User review of the screenshots is welcome but is not
+   represented as already obtained.
+2. Remote provider pin/endpoint correction remains a user/provider decision;
+   the mismatching HY2 certificate is not bypassed.
+3. Before any publishing, resolve the previously documented history/privacy
+   decision concerning a certificate fingerprint replaced by synthetic data.
+   No push, deployment or history rewrite has occurred.
 
 ## 6. Evidence links
 
@@ -180,12 +168,11 @@ Open visual-evidence gaps:
 scripts/tui-capture-setup
 /tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts
 
-GOCACHE=/tmp/opencode/tui-capture-build/cache \
-GOTMPDIR=/tmp/opencode/tui-capture-build/tmp GOFLAGS=-mod=readonly \
-  go build -trimpath -o /tmp/opencode/kurcl-fixture-final ./internal/tui/cmd/fixture
-
 TOOL=/tmp/opencode/tui-capture-venv/bin/python
 OUT=docs/screenshots/redesign/final
+
+$TOOL tests/visual/scripts/build_fixture_revision.py --repo . \
+  --binary /tmp/opencode/kurcl-fixture-final --out /tmp/opencode/final-build
 
 $TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/final/smoke \
   --size 80x24 -- /tmp/opencode/kurcl-fixture-final
@@ -193,5 +180,5 @@ $TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/final/smoke \
 $TOOL scripts/tui-capture validate --manifest $OUT/manifest.json --check-files
 ```
 
-The exact matrix and real-daemon capture commands are in
-`docs/screenshots/redesign/final/README.md` §7.
+The exact matrix, transitions, build-record aggregation and real-daemon capture
+commands are in `docs/redesign/closure-capture.md` §5.
