@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                     RPC ● online   PROXY stopped
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  Diagnostics                                                                    Read-only
+╭──────────────────────╮ ╭───────────────────────────────────────────────────────────────────────╮
+│ Categories           │ │ Diagnostics                                                           │
+│   General            │ │ Runtime                                                               │
+│   SOCKS5             │ │ Adapter                 mihomo                                        │
+│   Core               │ │ Executable              /opt/kurcl/bin/mihomo                         │
+│   Selection          │ │ Installed version       Unknown                                       │
+│   Health checks      │ │ Required version        1.19.34                                       │
+│   Subscriptions      │ │ Process                 STOPPED                                       │
+│   Logging            │ │ Version check           UNKNOWN / BLOCKED                             │
+│ › Diagnostics        │ │ Gate reason             BINARY_NOT_FOUND: core executable not found   │
+│   Raw config         │ │ Detection error         exec: no such file or directory               │
+│                      │ │ Last validation         None reported                                 │
+│                      │ │ Last start error        None reported                                 │
+│                      │ │                                                                       │
+│                      │ │ Pool                                                                  │
+│                      │ │ Imported                0                                             │
+│                      │ │ Eligible                0                                             │
+│                      │ │ Loaded                  0                                             │
+│                      │ │ Tested                  0                                             │
+│                      │ │ Health counts           healthy 0 · degraded 0 · failed 0             │
+│                      │ │ Rejected / incompatible 0                                             │
+│                      │ │ Read-only · L reload · C restart                                      │
+╰──────────────────────╯ ╰───────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Core error — see Settings diagnostics
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 … CORE ERROR · v0.1.0-fixture

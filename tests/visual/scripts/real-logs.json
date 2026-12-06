@@ -1,0 +1,12 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 25000},
+    {"action": "key", "key": "4"},
+    {"action": "wait", "ms": 1200},
+    {"action": "screenshot", "name": "logs", "stable": false},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

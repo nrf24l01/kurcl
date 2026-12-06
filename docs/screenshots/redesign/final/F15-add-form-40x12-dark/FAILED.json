@@ -1,0 +1,15 @@
+{
+  "artifacts_written": false,
+  "error": {
+    "message": "required text 'TEST FIXTURE' is not visible in capture 'frame'",
+    "type": "CaptureError"
+  },
+  "label": "F15-add-form-40x12-dark",
+  "sanitization": {
+    "status": "not_run",
+    "violations": []
+  },
+  "schema": "tui-capture/failure/v1",
+  "status": "failed",
+  "steps_executed": 0
+}

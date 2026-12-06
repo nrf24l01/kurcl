@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                    RPC ● online   PROXY ● ok
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (18)  Filter: all · Sort: latency ↑ · / Search
+╭─────────────────────────────────────────────────────────────╮ ╭────────────────────────────╮
+│ Node pool                                                   │ │ Node details · Finland 3 · │
+│    NAME                                STATE           PING │ │ Finland 3 · main           │
+│ ›● Finland 3 · main                    HEALTHY        24 ms │ │ ● ACTIVE  HEALTHY          │
+│    Finland 3 · alt                     HEALTHY        31 ms │ │                            │
+│    Netherlands 1                       HEALTHY        41 ms │ │ Stable I n-f...main        │
+│    Sweden 3                            HEALTHY        68 ms │ │ Issuer   Personal          │
+│    Germany 1                           DEGRADED       88 ms │ │ Endpoint 198.51.100.10:443 │
+│    Denmark 1                           HEALTHY        90 ms │ │ Protocol VLESS/XHTTP       │
+│    Norway 2                            HEALTHY       103 ms │ │ Security TLS               │
+│    France 3                            HEALTHY       116 ms │ │ Admin    enabled           │
+│    Spain 4                             HEALTHY       129 ms │ │ Eligibil ELIGIBLE          │
+│    Italy 5                             HEALTHY       142 ms │ │ Load sta LOADED            │
+│    Japan 6                             HEALTHY       155 ms │ │ Compat   SUPPORTED         │
+│    Canada 7                            HEALTHY       168 ms │ │ Health   HEALTHY           │
+│    Brazil 8                            HEALTHY       181 ms │ │ Latency  24 ms             │
+│    India 9                             HEALTHY       194 ms │ │ Checked  3s ago            │
+│    Australia 10                        HEALTHY       207 ms │ │                            │
+│    Austria 2                           FAILED             — │ │ Checks                     │
+│    Poland 1                            INCOMPAT           — │ │ VPN connect  PASS  24 ms   │
+│    Switzerland 2                       DISABLED           — │ │   expected HTTP 204        │
+│ 18 matching / 18 total                                      │ │ Fallback  NOT NEEDED  3s a │
+╰─────────────────────────────────────────────────────────────╯ ╰────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  s select node  t test  T test all … CONNECTED · v0.1.0-fixture

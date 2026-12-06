@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ✗ offline   PRO…
+Overview                         R Retry
+DAEMON UNREACHABLE
+
+Resize for full dashboard.
+
+
+
+
+
+
+? help  q quit UI  c c… UNKNOWN · kurcld

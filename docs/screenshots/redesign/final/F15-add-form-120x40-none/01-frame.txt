@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                     a Add   r Refresh   R Refresh all
++-------------------------------------------------------------------------------+ +----------------------------------+
+| > Sources                                                                     | | Subscription                     |
+|    NAME                           STATE       NODES   LAST REFRESH ERROR      | | Name         Personal            |
+| >  Personal                       ENABLED        12         4m ago            | | Source                           |
+|    Backup                         ENABLED         8         4m ago            | | https://provider.example         |
+|                                                                               | | Enabled      ENABLED             |
+|                       +----------------------------------------------------------------------+ 12                  |
+|                       | > Add subscription                                                   | 2                   |
+|                       |   Display name (optional)                                            | 10                  |
+|                       |   > Personal                                                         | 6h                  |
+|                       | ┃ Source URL                                                         | Direct              |
+|                       | ┃ Full URL; credentials stay private and are never shown.            | 4m ago · 23:56:00   |
+|                       | ┃ > *********                                                        | 4m ago · 23:56:00   |
+|                       |   Fetch mode                                                         | in 5h 56m           |
+|                       |   Through proxy uses the verified SOCKS5 path.                       | 2026-01-01 05:56:00 |
+|                       |   > Direct                                                           | None                |
+|                       |     Through active proxy                                             |                     |
+|                       |   Refresh interval                                                   |                     |
+|                       |   > 6h                                                               |                     |
+|                       |   Enabled                                                            |                     |
+|                       |                                                                      |                     |
+|                       |    Yes  No                                                           |                     |
+|                       |                                                                      |                     |
+|                       | enter a single-line http(s) URL with a host                          |                     |
+|                       |  [ Cancel ]   [ Add subscription ]                                   |                     |
+|                       +----------------------------------------------------------------------+                     |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | | e edit  r refresh  space disable |
++-------------------------------------------------------------------------------+ +----------------------------------+
+------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

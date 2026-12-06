@@ -1,0 +1,183 @@
+{
+  "counts": {
+    "captures": 507,
+    "fixture_runs": 504,
+    "matrix_dark_cells": null,
+    "matrix_dark_cells_failed": 1,
+    "matrix_dark_cells_passed": 341,
+    "matrix_theme_cells": null,
+    "matrix_theme_cells_failed": 0,
+    "matrix_theme_cells_passed": 93,
+    "png_frames": 74,
+    "png_plan_cells": 70,
+    "png_plan_cells_failed": 0,
+    "png_plan_cells_passed": 70,
+    "real_daemon_runs": 3,
+    "runs": 507,
+    "svg_frames": 32
+  },
+  "coverage": {
+    "base:logs": {
+      "100x30": "P-F06-logs-100x30-dark/01-frame.png",
+      "120x40": "P-F06-logs-120x40-dark/01-frame.png",
+      "150x70": "P-F06-logs-150x70-dark/01-frame.png",
+      "40x12": "P-F06-logs-40x12-dark/01-frame.png",
+      "60x18": "P-F06-logs-60x18-dark/01-frame.png",
+      "72x24": "P-F06-logs-72x24-dark/01-frame.png",
+      "80x24": "P-F06-logs-80x24-dark/01-frame.png"
+    },
+    "base:nodes": {
+      "100x30": "P-F01-nodes-100x30-dark/01-frame.png",
+      "120x40": "P-F01-nodes-120x40-dark/01-frame.png",
+      "150x70": "P-F01-nodes-150x70-dark/01-frame.png",
+      "40x12": "P-F01-nodes-40x12-dark/01-frame.png",
+      "60x18": "P-F01-nodes-60x18-dark/01-frame.png",
+      "72x24": "P-F01-nodes-72x24-dark/01-frame.png",
+      "80x24": "P-F01-nodes-80x24-dark/01-frame.png"
+    },
+    "base:overview": {
+      "100x30": "P-F01-overview-100x30-dark/01-frame.png",
+      "120x40": "P-F01-overview-120x40-dark/01-frame.png",
+      "150x70": "P-F01-overview-150x70-dark/01-frame.png",
+      "40x12": "P-F01-overview-40x12-dark/01-frame.png",
+      "60x18": "P-F01-overview-60x18-dark/01-frame.png",
+      "72x24": "P-F01-overview-72x24-dark/01-frame.png",
+      "80x24": "P-F01-overview-80x24-dark/01-frame.png"
+    },
+    "base:settings-diagnostics": {
+      "100x30": "P-F07-settings-diagnostics-100x30-dark/01-diagnostics.png",
+      "120x40": "P-F07-settings-diagnostics-120x40-dark/01-diagnostics.png",
+      "150x70": "P-F07-settings-diagnostics-150x70-dark/01-diagnostics.png",
+      "40x12": "P-F07-settings-diagnostics-40x12-dark/01-diagnostics.png",
+      "60x18": "P-F07-settings-diagnostics-60x18-dark/01-diagnostics.png",
+      "72x24": "P-F07-settings-diagnostics-72x24-dark/01-diagnostics.png",
+      "80x24": "P-F07-settings-diagnostics-80x24-dark/01-diagnostics.png"
+    },
+    "base:subscriptions": {
+      "100x30": "P-F01-subscriptions-100x30-dark/01-frame.png",
+      "120x40": "P-F01-subscriptions-120x40-dark/01-frame.png",
+      "150x70": "P-F01-subscriptions-150x70-dark/01-frame.png",
+      "40x12": "P-F01-subscriptions-40x12-dark/01-frame.png",
+      "60x18": "P-F01-subscriptions-60x18-dark/01-frame.png",
+      "72x24": "P-F01-subscriptions-72x24-dark/01-frame.png",
+      "80x24": "P-F01-subscriptions-80x24-dark/01-frame.png"
+    },
+    "variant:add-form": {
+      "100x30": "P-F15-add-form-100x30-dark/01-frame.png",
+      "120x40": "P-F15-add-form-120x40-dark/01-frame.png",
+      "150x70": "P-F15-add-form-150x70-dark/01-frame.png",
+      "40x12": null,
+      "60x18": "P-F15-add-form-60x18-dark/01-frame.png",
+      "72x24": "P-F15-add-form-72x24-dark/01-frame.png",
+      "80x24": "P-F15-add-form-80x24-dark/01-frame.png"
+    },
+    "variant:core-stopped-diagnostics": {
+      "100x30": "P-F06-settings-diagnostics-100x30-dark/01-diagnostics.png",
+      "120x40": "P-F06-settings-diagnostics-120x40-dark/01-diagnostics.png",
+      "150x70": "P-F06-settings-diagnostics-150x70-dark/01-diagnostics.png",
+      "40x12": "P-F06-settings-diagnostics-40x12-dark/01-diagnostics.png",
+      "60x18": "P-F06-settings-diagnostics-60x18-dark/01-diagnostics.png",
+      "72x24": "P-F06-settings-diagnostics-72x24-dark/01-diagnostics.png",
+      "80x24": "P-F06-settings-diagnostics-80x24-dark/01-diagnostics.png"
+    },
+    "variant:no-loadable": {
+      "100x30": "P-F05-overview-100x30-dark/01-frame.png",
+      "120x40": "P-F05-overview-120x40-dark/01-frame.png",
+      "150x70": "P-F05-overview-150x70-dark/01-frame.png",
+      "40x12": "P-F05-overview-40x12-dark/01-frame.png",
+      "60x18": "P-F05-overview-60x18-dark/01-frame.png",
+      "72x24": "P-F05-overview-72x24-dark/01-frame.png",
+      "80x24": "P-F05-overview-80x24-dark/01-frame.png"
+    },
+    "variant:unicode": {
+      "100x30": "P-F11-nodes-100x30-dark/01-frame.png",
+      "120x40": "P-F11-nodes-120x40-dark/01-frame.png",
+      "150x70": "P-F11-nodes-150x70-dark/01-frame.png",
+      "40x12": "P-F11-nodes-40x12-dark/01-frame.png",
+      "60x18": "P-F11-nodes-60x18-dark/01-frame.png",
+      "72x24": "P-F11-nodes-72x24-dark/01-frame.png",
+      "80x24": "P-F11-nodes-80x24-dark/01-frame.png"
+    }
+  },
+  "failures": [
+    {
+      "diagnostic": "{\"error\": \"required text 'TEST FIXTURE' is not visible in capture 'frame'\", \"status\": \"failed\"}\n",
+      "fixture": "F15",
+      "label": "F15-add-form-40x12-dark",
+      "screen": "add-form",
+      "size": "40x12",
+      "source": "matrix-plan-dark.json",
+      "status": "failed",
+      "theme": "dark"
+    }
+  ],
+  "gaps": [
+    {
+      "fixture": "F15",
+      "kind": "variant",
+      "reason": "known defect: fullscreen modal hides TEST FIXTURE banner",
+      "screen": "add-form",
+      "size": "40x12",
+      "variant": "add-form"
+    }
+  ],
+  "manifest_issues": [],
+  "real_daemon": {
+    "core": "CORE_LIFECYCLE_STATE_STOPPED (configured binary missing)",
+    "desired": "DESIRED_CONNECTIVITY_DISCONNECTED",
+    "evidence_class": "real-daemon",
+    "port": 18081,
+    "runs": [
+      "D-REAL-logs-120x40",
+      "D-REAL-overview-120x40",
+      "D-REAL-settings-diagnostics-120x40"
+    ],
+    "socket_mode": "0600",
+    "state": "DAEMON_STATE_IDLE"
+  },
+  "schema": "tui-capture/final-index/v1",
+  "semantics": {
+    "F01_activity": "Recent activity shows real typed WatchEvents history (3 entries), not static text",
+    "F05_no_loadable": "CORE VERSION BLOCKED; 4 imported · 0 eligible · 0 loaded · 0 tested; no fabricated ping",
+    "F10_rpc_offline": "RPC offline + stale markers + 'reconnecting' footer; the fixture client is permanently stale so the reconnect-to-online phase is NOT simulated — limitation, not a pass claim",
+    "F11_unicode": "CJK, regional-indicator emoji, combining marks and a malicious OSC/CSI node name all render; the control payload is neutralized to 'Evil node'",
+    "F14_row_disappears": "Fixture exposes the transition only via SnapshotCount(); the PTY root does not re-snapshot, so the frame shows the initial 18-node pool — limitation, not a pass claim",
+    "F15_url_validation": "Real Source URL field error visible at 60x18..150x70 with the typed value masked; 40x12 fails the TEST FIXTURE banner contract (documented defect)",
+    "v2_defects": "Activity panel bottom border closes at 100x30/120x40/150x70; Diagnostics Gate reason appears once; pool counts are spaced"
+  },
+  "sizes": [
+    "60x18",
+    "72x24",
+    "80x24",
+    "100x30",
+    "120x40",
+    "150x70",
+    "40x12"
+  ],
+  "status": "failed",
+  "theme_pngs": {
+    "ansi": {
+      "nodes": "P-F01-nodes-120x40-ansi/01-frame.png",
+      "overview": "P-F01-overview-120x40-ansi/01-frame.png"
+    },
+    "dark": {
+      "nodes": "P-F01-nodes-120x40-dark/01-frame.png",
+      "overview": "P-F01-overview-120x40-dark/01-frame.png"
+    },
+    "light": {
+      "nodes": "P-F01-nodes-120x40-light/01-frame.png",
+      "overview": "P-F01-overview-120x40-light/01-frame.png"
+    },
+    "none": {
+      "nodes": "P-F01-nodes-120x40-none/01-frame.png",
+      "overview": "P-F01-overview-120x40-none/01-frame.png"
+    }
+  },
+  "themes": [
+    "dark",
+    "light",
+    "ansi",
+    "none"
+  ],
+  "verdict": "PASS_WITH_DOCUMENTED_DEFECT"
+}

@@ -1,0 +1,137 @@
+{
+  "captures": [
+    "F03-overview-60x18-dark/01-frame"
+  ],
+  "command": [
+    "$TMP/opencode/kurcl-fixture-final"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "29eaf5539b49428b715e4f190d12f7483c70f83000a85e231d5c1115401800b8"
+    ],
+    "quiet_ms": 300,
+    "sha256": "3daddc57bf47a64aee118ab5390e16eeb490f90e85fe5fabe842501c2ecda3b8",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F03",
+    "KURCL_FIXTURE_SCENARIO": "F03",
+    "KURCL_FIXTURE_SCREEN": "overview",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "dark",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F03",
+  "id": "F03-overview-60x18-dark",
+  "label": "F03-overview-60x18-dark",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F03",
+  "scenario_contract": {
+    "id": "F03",
+    "initial_input": "key:2",
+    "name": "Primary failed, fallback passed",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes"
+    ]
+  },
+  "screen": "overview",
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 2739,
+    "path": "F03-overview-60x18-dark/session.ansi",
+    "sha256": "8cb603e17de4caa7acf2d38158c5c107fd620d7077ee1499ae858cdbd873c2b0"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 60,
+    "no_color": false,
+    "rows": 18,
+    "term": "xterm-256color"
+  },
+  "theme": "dark"
+}

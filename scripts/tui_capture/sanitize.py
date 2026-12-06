@@ -64,6 +64,10 @@ _JWT_RE = re.compile(
 )
 _PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _LONG_BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/])")
+# A slash-separated run of path-safe segments is a filesystem path, not a
+# base64 secret. Paths share the base64 alphabet, so they must be excluded
+# explicitly or every absolute path would be flagged.
+_PATH_SHAPED_RE = re.compile(r"/?(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+")
 _ASSIGNMENT_RE = re.compile(
     r"(?i)\b[\"']?(password|passwd|token|secret|api[_-]?key|access[_-]?key|"
     r"private[_-]?key|uuid)[\"']?\s*[:=]\s*[\"']?([^\s,;}\"']+)"
@@ -191,6 +195,9 @@ def scan_text(
         token = match.group(0)
         if re.fullmatch(r"[0-9a-fA-F]+", token):
             # A long hex string may be a stable node ID, not a secret.
+            continue
+        if "/" in token and _PATH_SHAPED_RE.fullmatch(token):
+            # Filesystem path (config/data/socket paths are shown by design).
             continue
         violations.append(Violation("long_base64", context, _preview(token)))
     for match in _ASSIGNMENT_RE.finditer(text):

@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                               RPC ✗ offline   PROXY unknown
+1 Over  2 Nodes  3 Subs  [ 4 Logs ]  5 Set
+───────────────────────────────────────────────────────────────────────────────────────────────
+Logs  Source [All]   Level [INFO+]   FOLLOW                                              live
+! RPC reconnecting
+Search: / filter messages
+Disconnected from daemon
+
+Reconnecting automatically. Retained entries remain visible when available. Live logs from
+now.
+
+journal fallback: journalctl --user -u kurcld.service -f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+Daemon unreachable — live actions disabled, reconnecting
+? help  q quit UI  / search  f source  l level  space pause  end follow  1–5 … UNKNOWN · kurcld

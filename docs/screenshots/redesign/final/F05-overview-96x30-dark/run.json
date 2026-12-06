@@ -1,0 +1,138 @@
+{
+  "captures": [
+    "F05-overview-96x30-dark/01-frame"
+  ],
+  "command": [
+    "$TMP/kurcl-fixture-final"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "a330d5510bffff62a06d0016b86bda48e2a57686a089f2905013336693aac852"
+    ],
+    "quiet_ms": 300,
+    "sha256": "39bb91901ca2e94b1d11482ac2d50b1b8ffac0375282f273d49cc24c03e79283",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F05",
+    "KURCL_FIXTURE_SCENARIO": "F05",
+    "KURCL_FIXTURE_SCREEN": "overview",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "dark",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F05",
+  "id": "F05-overview-96x30-dark",
+  "label": "F05-overview-96x30-dark",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F05",
+  "scenario_contract": {
+    "id": "F05",
+    "initial_input": "key:2",
+    "name": "Four VLESS/XHTTP nodes imported, none loadable",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes",
+      "settings-diagnostics"
+    ]
+  },
+  "screen": "overview",
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 4603,
+    "path": "F05-overview-96x30-dark/session.ansi",
+    "sha256": "92a8b123f0646f83bac21cdaef6b1a34493e94c0cf12bddc84e6d8f2b7924d1f"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 96,
+    "no_color": false,
+    "rows": 30,
+    "term": "xterm-256color"
+  },
+  "theme": "dark"
+}

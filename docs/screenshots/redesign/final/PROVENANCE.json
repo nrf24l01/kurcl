@@ -1,0 +1,134 @@
+{
+  "build_worktree_dirty": [
+    "docs/redesign/api-progress.md",
+    "internal/app/subscription_impact_test.go",
+    "internal/daemon/reconcile.go",
+    "internal/tui/pages/subscriptions/page.go",
+    "internal/tui/pages/subscriptions/subscriptions_test.go",
+    "internal/tui/render_once.go"
+  ],
+  "concurrency": {
+    "fixture_matrix_jobs": 3,
+    "real_daemon_jobs": 1
+  },
+  "dirty_at_write": [
+    "M scripts/tui_capture/cli.py",
+    " M scripts/tui_capture/render.py",
+    " M scripts/tui_capture/sanitize.py",
+    " M tests/visual/test_sanitize.py",
+    "?? TUI_SPEC.md",
+    "?? docs/redesign/reviews/",
+    "?? docs/screenshots/redesign/final/",
+    "?? fixture",
+    "?? internal/tui/detail_age_refresh_test.go",
+    "?? internal/tui/viewmodel/project_extended_test.go",
+    "?? scripts/tui_capture/__pycache__/",
+    "?? tests/visual/__pycache__/",
+    "?? tests/visual/scripts/aggregate_final.py",
+    "?? tests/visual/scripts/real-logs.json",
+    "?? tests/visual/scripts/real-settings.json",
+    "?? tests/visual/scripts/run_final_pngs.py",
+    "?? tests/visual/scripts/run_real_daemon.py"
+  ],
+  "environment": {
+    "TERM": {
+      "ansi": "xterm",
+      "dark": "xterm-256color",
+      "light": "xterm-256color",
+      "none": "dumb"
+    },
+    "clock": "2026-01-01T00:00:00Z",
+    "deterministic": true,
+    "fixture_env_mode": "minimal",
+    "seed": 0
+  },
+  "fixture_binary": {
+    "build_command": "go build -trimpath -o <path> ./internal/tui/cmd/fixture",
+    "path": "/tmp/opencode/kurcl-fixture-final",
+    "sha256": "ed1f6a817ce497cb5e3ab64a014a7f518d8a0d5deeadf9c2e390a547ffdaa7c1"
+  },
+  "fonts": {
+    "pinned": {
+      "NotoColorEmoji.ttf": {
+        "license": "SIL Open Font License 1.1",
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "url": "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts/NotoColorEmoji.ttf"
+      },
+      "NotoSansCJKsc-Regular.otf": {
+        "license": "SIL Open Font License 1.1",
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "url": "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@Sans2.004/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
+      }
+    },
+    "primary": "JetBrains Mono Regular 15px (unpatched)"
+  },
+  "head_at_build": "b440b81",
+  "head_at_write": "6152e03e580c75155f5109d7ed94aab66e79e96b",
+  "kind": "FINAL VISUAL MATRIX (development fixture + real daemon)",
+  "notes": [
+    "All fixture frames are real PTY captures, not render-once.",
+    "Real daemon frames come from the actual kurcld/kurctctl with private 0700 XDG paths, socket 0600, port 18081.",
+    "No user credentials, subscription URLs or provider endpoints are used."
+  ],
+  "post_build_caveat": "The fixture binary was built once at head_at_build. Commits listed in post_build_commits landed during the capture run and are NOT in the binary; frames reflect head_at_build plus the worktree files that were dirty at build time.",
+  "post_build_commits": [
+    {
+      "affects_tui": false,
+      "files": [
+        "docs/redesign/api-progress.md",
+        "internal/app/subscription_impact_test.go",
+        "internal/daemon/reconcile.go",
+        "internal/daemon/selection_invariant_test.go"
+      ],
+      "sha": "6152e03e580c75155f5109d7ed94aab66e79e96b",
+      "subject": "fix(api): CONNECTED always names selection after membership reconcile"
+    },
+    {
+      "affects_tui": true,
+      "files": [
+        "docs/redesign/root-review-closure.md",
+        "internal/tui/app.go",
+        "internal/tui/session.go"
+      ],
+      "sha": "a468956e397c6434a733d9f8314c64748bc1bd20",
+      "subject": "fix(tui): make the age-stale active-detail refresh reachable"
+    },
+    {
+      "affects_tui": true,
+      "files": [
+        "docs/redesign/root-review-closure.md",
+        "internal/tui/render_once.go",
+        "internal/tui/render_once_test.go"
+      ],
+      "sha": "1556aeff42655d19444d764353e0bb52b9ac2504",
+      "subject": "fix(tui): bound headless RenderOnce so a blocking command cannot hang the tool"
+    },
+    {
+      "affects_tui": true,
+      "files": [
+        "docs/redesign/subscriptions-report.md",
+        "internal/tui/pages/subscriptions/page.go",
+        "internal/tui/pages/subscriptions/subscriptions_test.go"
+      ],
+      "sha": "15bc4f38124fe2aa991de20f0bff47d8114dc836",
+      "subject": "refactor(tui): root modal host is the sole MutationResult/snapshot deliverer"
+    }
+  ],
+  "schema": "tui-capture/final-provenance/v1",
+  "tool": {
+    "dependencies": {
+      "fonttools": "4.59.2",
+      "pillow": "13.0.0",
+      "pyte": "0.8.2",
+      "wcwidth": "0.9.6"
+    },
+    "name": "tui-capture",
+    "python": "3.14.10",
+    "schema": "tui-capture/v1",
+    "source_commit": "6152e03e580c75155f5109d7ed94aab66e79e96b",
+    "source_dirty": true,
+    "version": "0.1.0"
+  }
+}

@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Settings  Diagnostics          Read-only
+╭──────────────────────────────────────╮
+│ Categories                           │
+│   Logging                            │
+│ › Diagnostics                        │
+│   Raw config                         │
+│                                      │
+│                                      │
+│                                      │
+╰──────────────────────────────────────╯
+? help  q q… CORE ERROR · v0.1.0-fixture

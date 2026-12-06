@@ -1,0 +1,13 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2J[38;5;69;1mKURCL[m  [38;5;214mTEST FIXTURE[m[72X[1;92H[38;5;203mRPC ✗ offline[m   [38;5;241mPROXY unknown[m
+[38;5;241m1 Overview[m  [38;5;241m2 Nodes[m  [38;5;241m3 Subscriptions[m  [38;5;69;48;5;236;1;4m[[22m [1m4[22m [1mLogs[22m [1m][m  [38;5;241m5 Settings[m
+[38;5;241m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;5;69;1mLogs[m  [38;5;241mSource [All]   Level [INFO+]   FOLLOW[m[71X[71C[38;5;241mlive[m
+[38;5;203m! RPC reconnecting[m
+[38;5;241mSearch: / filter messages[m
+[38;5;203;1mDisconnected from daemon[m
+
+Reconnecting automatically. Retained entries remain visible when available. Live logs from now.
+
+journal fallback: journalctl --user -u kurcld.service -f[38d[38;5;241m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;5;214mDaemon unreachable — live actions disabled, reconnecting[m
+[38;5;252;1m?[m [38;5;241mhelp[m  [38;5;252;1mq[m [38;5;241mquit UI[m  [38;5;252;1m/[m [38;5;241msearch[m  [38;5;252;1mf[m [38;5;241msource[m  [38;5;252;1ml[m [38;5;241mlevel[m  [38;5;252;1mspace[m [38;5;241mpause[m  [38;5;252;1mend[m [38;5;241mfollow[m  [38;5;252;1m1–5[m [38;5;241mtabs[m[23X[40;105H[38;5;241mUNKNOWN · kurcl[?7ld[?7h[m[>4m[<1u[?1049l[?25h[?2004l[c

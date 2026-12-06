@@ -1,0 +1,20 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 25000},
+    {"action": "key", "key": "5"},
+    {"action": "wait", "ms": 600},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "wait", "ms": 1500},
+    {"action": "screenshot", "name": "settings", "stable": false},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

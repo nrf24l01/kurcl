@@ -1,0 +1,33 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Overview                                                                   x Disconnect   R Reconnect   y Copy SOCKS
++------------------------------------------------------------------------+ +-----------------------------------------+
+| > Connection                                                           | | Proxy pool                              |
+| * CONNECTED                                                            | | Imported         18 Eligible         16 |
+| Finland 3 · main — a very long node name that must be clipped wi 24 ms | | Loaded           16 Tested           16 |
+| SOCKS5 127.0.0.1:1080                                                  | | Healthy          14 Degraded          1 |
+| up 18m 42s · mihomo 1.19.34                                            | | Failed            1 Untested          2 |
+| VLESS/XHTTP · TLS                                                      | | Incompat          1 Disabled          1 |
+|                                                                        | | Sources   2 subscriptions · sticky      |
++------------------------------------------------------------------------+ +-----------------------------------------+
++------------------------------------------------------------------------+ +-----------------------------------------+
+| Live traffic                                                           | | Active node checks                      |
+| Measuring traffic… (first sample)                                      | | VPN connect                 PASS  24 ms |
+|                                                                        | | Fallback                     NOT NEEDED |
+| Session v 0 B   ^ 0 B                                                  | | Ping (median)               PASS  24 ms |
+|                                                                        | | Checked 3s ago                          |
+|                                                                        | |                                         |
++------------------------------------------------------------------------+ +-----------------------------------------+
++--------------------------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                                    |
+| 00:00:00 INFO proxy core ready                                                                                     |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
++--------------------------------------------------------------------------------------------------------------------+[8B------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs           CONNECTED · v0.1.0-fixtur[?7le[?7h[16;3Hv 0 B/s    ^ 0 B/s               [17;69H%@% [18;13H73.2 KiB   ^ 3.9 KiB[25;3H00:00:00 INFO initial probe completed: 12 healthy / 18 nodes
+| 00:00:00 INFO selected Finland 3 · main (24 ms)[16;5H22.5 KiB/s    ^ 1.2 KiB/s[17;63H#%% +@ =##[18;13H183.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[22B[?1049l[?25h[?2004l[c

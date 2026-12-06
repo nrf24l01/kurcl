@@ -690,23 +690,81 @@ def render_svg(
     family = _xml(font_set.family)
     sources: Dict[str, int] = {}
     for y, line in enumerate(grid.lines):
+        y0 = y * font_set.cell_height
+        # Backgrounds: merge consecutive cells that share a non-default colour.
+        bg_start = None
+        bg_key = None
         for x, cell in enumerate(line):
             if cell.continuation:
                 continue
-            fg, bg = _resolve_cell_colors(cell, palette)
+            _fg, bg = _resolve_cell_colors(cell, palette)
+            width_cells = 2 if cell.width == 2 else 1
+            if bg != default_bg:
+                if bg_key == bg and bg_start is not None:
+                    bg_cells = bg_cells + width_cells
+                else:
+                    if bg_start is not None:
+                        parts.append(
+                            f'<rect x="{bg_start}" y="{y0}" width="{bg_cells * font_set.cell_width}" '
+                            f'height="{font_set.cell_height}" fill="{_svg_color(bg_key)}"/>'
+                        )
+                    bg_start = x * font_set.cell_width
+                    bg_key = bg
+                    bg_cells = width_cells
+            elif bg_start is not None:
+                parts.append(
+                    f'<rect x="{bg_start}" y="{y0}" width="{bg_cells * font_set.cell_width}" '
+                    f'height="{font_set.cell_height}" fill="{_svg_color(bg_key)}"/>'
+                )
+                bg_start = None
+                bg_key = None
+        if bg_start is not None:
+            parts.append(
+                f'<rect x="{bg_start}" y="{y0}" width="{bg_cells * font_set.cell_width}" '
+                f'height="{font_set.cell_height}" fill="{_svg_color(bg_key)}"/>'
+            )
+
+        # Text: merge runs of single-width cells that share a font/colour/style.
+        run_text: list[str] = []
+        run_attrs: tuple | None = None
+        run_x = 0
+
+        def flush_run() -> None:
+            nonlocal run_text, run_attrs, run_x
+            if not run_text or run_attrs is None:
+                run_text = []
+                run_attrs = None
+                return
+            fg_c, face_c, bold_c, italic_c = run_attrs
+            attrs = [
+                f'x="{run_x}"',
+                f'y="{y0 + font_set.ascent}"',
+                f'fill="{_svg_color(fg_c)}"',
+                f'font-family="{_xml(face_c.family)}, monospace"',
+                f'font-size="{font_set.size}"',
+                'style="white-space:pre"',
+            ]
+            if bold_c and face_c is font_set.primary_face:
+                attrs.append('font-weight="bold"')
+            if italic_c and face_c is font_set.primary_face:
+                attrs.append('font-style="italic"')
+            parts.append(f"<text {' '.join(attrs)}>{_xml(''.join(run_text))}</text>")
+            run_text = []
+            run_attrs = None
+
+        for x, cell in enumerate(line):
+            if cell.continuation:
+                continue
+            fg, _bg = _resolve_cell_colors(cell, palette)
             width_cells = 2 if cell.width == 2 else 1
             x0 = x * font_set.cell_width
-            y0 = y * font_set.cell_height
-            if bg != default_bg:
-                parts.append(
-                    f'<rect x="{x0}" y="{y0}" width="{width_cells * font_set.cell_width}" '
-                    f'height="{font_set.cell_height}" fill="{_svg_color(bg)}"/>'
-                )
             if not cell.text:
+                flush_run()
                 continue
             face = font_set.face_for(cell.text)
             if face is None:
                 sources["missing"] = sources.get("missing", 0) + 1
+                flush_run()
                 continue
             source_key = (
                 "primary"
@@ -714,31 +772,45 @@ def render_svg(
                 else f"fallback:{face.family}"
             )
             sources[source_key] = sources.get(source_key, 0) + 1
-            attrs = [
-                f'x="{x0}"',
-                f'y="{y0 + font_set.ascent}"',
-                f'fill="{_svg_color(fg)}"',
-                f'font-family="{_xml(face.family)}, monospace"',
-                f'font-size="{font_set.size}"',
-                'style="white-space:pre"',
-            ]
-            if cell.bold and face is font_set.primary_face:
-                attrs.append('font-weight="bold"')
-            if cell.italics and face is font_set.primary_face:
-                attrs.append('font-style="italic"')
-            parts.append(f"<text {' '.join(attrs)}>{_xml(cell.text)}</text>")
+            key = (fg, face, cell.bold, cell.italics)
+            if width_cells == 1 and run_text and run_attrs == key:
+                run_text.append(cell.text)
+            else:
+                flush_run()
+                if width_cells == 1:
+                    run_text = [cell.text]
+                    run_attrs = key
+                    run_x = x0
+                else:
+                    # Wide glyph: emit alone so its 2-cell advance is explicit.
+                    attrs = [
+                        f'x="{x0}"',
+                        f'y="{y0 + font_set.ascent}"',
+                        f'fill="{_svg_color(fg)}"',
+                        f'font-family="{_xml(face.family)}, monospace"',
+                        f'font-size="{font_set.size}"',
+                        'style="white-space:pre"',
+                    ]
+                    if cell.bold and face is font_set.primary_face:
+                        attrs.append('font-weight="bold"')
+                    if cell.italics and face is font_set.primary_face:
+                        attrs.append('font-style="italic"')
+                    parts.append(f"<text {' '.join(attrs)}>{_xml(cell.text)}</text>")
             if cell.underscore:
+                flush_run()
                 parts.append(
                     f'<line x1="{x0}" y1="{y0 + font_set.ascent + 1}" '
                     f'x2="{x0 + width_cells * font_set.cell_width - 1}" '
                     f'y2="{y0 + font_set.ascent + 1}" stroke="{_svg_color(fg)}"/>'
                 )
             if cell.strikethrough:
+                flush_run()
                 parts.append(
                     f'<line x1="{x0}" y1="{y0 + font_set.cell_height // 2}" '
                     f'x2="{x0 + width_cells * font_set.cell_width - 1}" '
                     f'y2="{y0 + font_set.cell_height // 2}" stroke="{_svg_color(fg)}"/>'
                 )
+        flush_run()
     if not grid.cursor_hidden and 0 <= grid.cursor_y < grid.rows and 0 <= grid.cursor_x < grid.columns:
         x0 = grid.cursor_x * font_set.cell_width
         y0 = grid.cursor_y * font_set.cell_height

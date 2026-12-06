@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC ● online   PROXY listening
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                   c Connect   R Reconnect
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ FAILOVER                                                   │ │ Proxy pool                      │
+│ Active node failed both connectivity targets. Selecting th │ │ 18 imported · 16 eligible       │
+│ Testing 7/18 eligible nodes                                │ │ 16 loaded · 16 tested           │
+│ Retry in 8s (attempt 2)                                    │ │ 13 healthy · 1 degraded         │
+│                                                            │ │ 2 untested · 2 failed           │
+│                                                            │ │ 1 incompat · 1 disabled         │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ Live traffic                                               │ │ Active node checks              │
+│ Traffic unavailable — core not running                     │ │ VPN connect                FAIL │
+│                                                            │ │ Fallback                   FAIL │
+│                                                            │ │ Ping (median)              FAIL │
+│                                                            │ │ Checked 3s ago                  │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                │
+│ No meaningful state changes yet.                                                               │
+│                                                                                                │
+│                                                                                                │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Failover in progress — sticky lowest latency
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect… FAILOVER · v0.1.0-fixture

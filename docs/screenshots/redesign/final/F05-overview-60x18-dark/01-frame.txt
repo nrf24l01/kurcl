@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE             RPC ● online   PROXY stopped
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────
+Overview                   2 Inspect nodes   5 Diagnostics
+╭────────────────────────────────────────────────────────╮
+│ CORE VERSION BLOCKED                                   │
+│ Proxy core is not usable; no node can be loaded.       │
+│ 4 imported · 0 eligible · 0 loaded · 0 tested · Instal │
+╰────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────╮
+│ Proxy pool                                             │
+│ 4 imp · 0 elig · 0 ld · 0 tst · 0 ok · 0 deg · 0 fail  │
+│ 4 unt · 4 inc · 0 dis                                  │
+╰────────────────────────────────────────────────────────╯
+
+────────────────────────────────────────────────────────────
+? help  q quit UI  c co… NO AVAILABLE NODES · v0.1.0-fixture

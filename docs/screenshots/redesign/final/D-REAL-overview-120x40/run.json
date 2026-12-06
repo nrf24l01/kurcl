@@ -1,0 +1,126 @@
+{
+  "captures": [
+    "D-REAL-overview-120x40/01-frame"
+  ],
+  "command": [
+    "$TMP/opencode/final/daemon/bin/kurctctl",
+    "--socket",
+    "$TMP/opencode/final/daemon/run/kurcl/daemon.sock",
+    "tui"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": false,
+    "frame_hashes": [
+      "689175b762c551a467d0ce3f29954724f35218b9f4bd692e37525ff979bb6faa"
+    ],
+    "quiet_ms": 300,
+    "sha256": "3becf9b5a76bca7c3d5323e2fd5f0e1d23ed1d8159644431f5889006dcdd429b",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 2214,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_THEME": "dark",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_CONFIG_HOME": "$TMP/opencode/final/daemon/xdg/config",
+    "XDG_DATA_HOME": "$TMP/opencode/final/daemon/xdg/data",
+    "XDG_RUNTIME_DIR": "$TMP/opencode/final/daemon/run",
+    "XDG_STATE_HOME": "$TMP/opencode/final/daemon/xdg/state"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "real-daemon",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 1181,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": "2026-12-06T16:29:32Z",
+  "fixture_contract": null,
+  "fixture_id": null,
+  "id": "D-REAL-overview-120x40",
+  "label": "D-REAL-overview-120x40",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": null,
+  "scenario_contract": null,
+  "screen": null,
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 7331,
+    "path": "D-REAL-overview-120x40/session.ansi",
+    "sha256": "f917be8eea9847ad38fa40c80cd7d89b771d42cbc818f8e3a8207d43bb8037d2"
+  },
+  "started_at": "2026-12-06T16:29:30Z",
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 120,
+    "no_color": false,
+    "rows": 40,
+    "term": "xterm-256color"
+  },
+  "theme": "dark"
+}

@@ -63,6 +63,15 @@ def test_long_hex_is_not_treated_as_a_secret() -> None:
     assert "long_base64" not in rules("0123456789abcdef" * 4)
 
 
+def test_long_filesystem_paths_are_not_base64_secrets() -> None:
+    path = "/tmp/opencode/final/daemon/xdg/config/kurcl/config.yaml"
+    assert "long_base64" not in rules(path)
+    assert "long_base64" not in rules(f"config path {path} (0600)")
+    # A real base64 secret is still caught.
+    assert "long_base64" in rules("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=")
+    assert "long_base64" in rules("QUJDREVGR0hJSktMTU5PUFFSU1RVVldY")
+
+
 def test_sanitize_text_replaces_and_does_not_leak() -> None:
     secret = "11111111-1111-4111-8111-111111111111"
     clean, violations = sanitize_text(f"node {secret} failed")

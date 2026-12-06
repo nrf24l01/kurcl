@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE             RPC ● online   PROXY stopped
+1 Over  2 Nodes  3 Subs  [ 4 Logs ]  5 Set
+────────────────────────────────────────────────────────────
+Logs  Source [All]   Level [INFO+]   FOLLOW   128 retained
+Search: / filter messages
+Waiting for daemon log entries
+
+Daemon logs are independent of the proxy core.
+
+journal fallback: journalctl --user -u kurcld.service -f
+
+
+
+
+
+
+────────────────────────────────────────────────────────────
+? help  q quit UI  / se… NO AVAILABLE NODES · v0.1.0-fixture

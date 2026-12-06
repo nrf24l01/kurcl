@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Nodes (18)  Filter: all · Sort: latency…
+╭──────────────────────────────────────╮
+│ Node pool                            │
+│    NAME              STATE      PING │
+│ ›● Finland 3 · main  HEALTHY   24 ms │
+│    日本 · 東京ノード HEALTHY   31 ms │
+│    Flag 🇫🇮 emoji nam HEALTHY   41 m│
+│    Evil node         HEALTHY   68 ms │
+│ 18 matching / 18 total               │
+╰──────────────────────────────────────╯
+? help  q qu… CONNECTED · v0.1.0-fixture

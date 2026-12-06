@@ -1,0 +1,136 @@
+{
+  "captures": [
+    "F04-overview-120x40-ansi/01-frame"
+  ],
+  "command": [
+    "$TMP/kurcl-fixture-final"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "9801bb8c84c3b9c880e9c355da760ed5a10c329567406e1a398f718ecdf599a8"
+    ],
+    "quiet_ms": 300,
+    "sha256": "4aa7cc3a2851b27e22b3bfb72a6a29219c7f9872047e798f2312eced4780ac0f",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F04",
+    "KURCL_FIXTURE_SCENARIO": "F04",
+    "KURCL_FIXTURE_SCREEN": "overview",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "ansi",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F04",
+  "id": "F04-overview-120x40-ansi",
+  "label": "F04-overview-120x40-ansi",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F04",
+  "scenario_contract": {
+    "id": "F04",
+    "initial_input": "key:2",
+    "name": "Active node fails both checks",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes"
+    ]
+  },
+  "screen": "overview",
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 6518,
+    "path": "F04-overview-120x40-ansi/session.ansi",
+    "sha256": "4fc0871bcac3253fa987bf043076e8ddb7b5041ccffce608a6199a4ad0710193"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": null,
+    "columns": 120,
+    "no_color": false,
+    "rows": 40,
+    "term": "xterm"
+  },
+  "theme": "ansi"
+}

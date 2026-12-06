@@ -1,0 +1,126 @@
+{
+  "captures": [
+    "D-REAL-logs-120x40/01-logs"
+  ],
+  "command": [
+    "$TMP/final/daemon/bin/kurctctl",
+    "--socket",
+    "$TMP/final/daemon/run/kurcl/daemon.sock",
+    "tui"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": false,
+    "frame_hashes": [
+      "5083dbbcea9b4794d49fa5b101481161e5e073c3303a2ec98df54a1c7c9fdff5"
+    ],
+    "quiet_ms": 300,
+    "sha256": "b16b3b4f0d97c8f6a032ce05ef07086145b115b1614e41610788f84a488469f1",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 2680,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_THEME": "dark",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_CONFIG_HOME": "$TMP/final/daemon/xdg/config",
+    "XDG_DATA_HOME": "$TMP/final/daemon/xdg/data",
+    "XDG_RUNTIME_DIR": "$TMP/final/daemon/run",
+    "XDG_STATE_HOME": "$TMP/final/daemon/xdg/state"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "real-daemon",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 1724,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": "2026-12-06T16:29:35Z",
+  "fixture_contract": null,
+  "fixture_id": null,
+  "id": "D-REAL-logs-120x40",
+  "label": "D-REAL-logs-120x40",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": null,
+  "scenario_contract": null,
+  "screen": null,
+  "script": {
+    "source": "$HOME/vscodeprojects/kurcl/tests/visual/scripts/real-logs.json"
+  },
+  "session_ansi": {
+    "bytes": 8364,
+    "path": "D-REAL-logs-120x40/session.ansi",
+    "sha256": "dd8486731ef0430e0fa4d64c4afad817c09d057b4fcfe6e48be33e878f4564d1"
+  },
+  "started_at": "2026-12-06T16:29:32Z",
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 120,
+    "no_color": false,
+    "rows": 40,
+    "term": "xterm-256color"
+  },
+  "theme": "dark"
+}

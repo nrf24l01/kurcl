@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Settings  General              Read-only
+╭──────────────────────────────────────╮
+│ Categories                           │
+│ › General                            │
+│   SOCKS5                             │
+│   Core                               │
+│   Selection                          │
+│   Health checks                      │
+│   Subscriptions                      │
+╰──────────────────────────────────────╯
+? help  q q… CORE ERROR · v0.1.0-fixture

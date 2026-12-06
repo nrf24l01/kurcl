@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                        RPC ✗ offline   PROXY unknown
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                                                       R Retry
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ DAEMON UNREACHABLE                                                     │ │ Proxy pool                              │
+│ RPC is disconnected. Last known state is marked stale; live actions ar │ │ Imported          0 Eligible          0 │
+│ Start or check the daemon:                                             │ │ Loaded            0 Tested            0 │
+│ systemctl --user status kurcld                                         │ │ Healthy           0 Degraded          0 │
+│                                                                        │ │ Failed            0 Untested          0 │
+│                                                                        │ │ Incompat          0 Disabled          0 │
+│                                                                        │ │ Sources   0 subscriptions · sticky      │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Live traffic                                                           │ │ Active node checks                      │
+│ Traffic paused — daemon unreachable                                    │ │ No check results for the active node ye │
+│                                                                        │ │ Press 2 to inspect the pool and run a t │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                                    │
+│ No meaningful state changes yet.                                                                                   │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Daemon unreachable — live actions disabled, reconnecting
+? help  q quit UI  c connect  a add  1–5 tabs                                                           UNKNOWN · kurcld

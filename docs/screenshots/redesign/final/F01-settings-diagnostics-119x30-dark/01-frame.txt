@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                                           RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  General                                                                                           Read-only
+╭───────────────────────────╮ ╭─────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ General                                                                             │
+│ › General                 │ │ Daemon                                                                              │
+│   SOCKS5                  │ │ State                      CONNECTED                                                │
+│   Core                    │ │ Desired connectivity       AUTO                                                     │
+│   Selection               │ │ RPC                        Online                                                   │
+│   Health checks           │ │ Uptime                     18m                                                      │
+│   Subscriptions           │ │ App version                v0.1.0-fixture                                           │
+│   Logging                 │ │ Config path                /home/user/.config/kurcl/config.yaml                     │
+│   Diagnostics             │ │                                                                                     │
+│   Raw config              │ │ Configuration                                                                       │
+│                           │ │ Config projection          Not loaded yet                                           │
+│                           │ │ Auto connect (configured)  Not reported by daemon                                   │
+│                           │ │                                                                                     │
+│                           │ │ Pool                                                                                │
+│                           │ │ Imported                   18                                                       │
+│                           │ │ Eligible                   16                                                       │
+│                           │ │ Loaded                     16                                                       │
+│                           │ │ Tested                     16                                                       │
+│                           │ │                                                                                     │
+│                           │ │ Read-only in the TUI — edit /home/user/.config/kurcl/config.yaml, then run          │
+│                           │ │ Read-only · L reload · C restart                                                    │
+╰───────────────────────────╯ ╰─────────────────────────────────────────────────────────────────────────────────────╯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 tabs                  CONNECTED · v0.1.0-fixture

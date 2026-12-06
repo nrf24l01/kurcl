@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Settings  Diagnostics          Read-only
+╭──────────────────────────────────────╮
+│ Categories                           │
+│   Logging                            │
+│ › Diagnostics                        │
+│   Raw config                         │
+│                                      │
+│                                      │
+│                                      │
+╰──────────────────────────────────────╯
+? h… NO AVAILABLE NODES · v0.1.0-fixture

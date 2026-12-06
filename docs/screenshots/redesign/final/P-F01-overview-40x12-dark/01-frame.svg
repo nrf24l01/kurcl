@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="296" viewBox="0 0 360 296" role="img">
+<title>F01 frame</title>
+<desc>Rendered from recorded terminal cells by tui-capture; not a mockup.</desc>
+<rect x="0" y="0" width="360" height="296" fill="#11151c"/>
+<text x="0" y="16" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">KURCL</text>
+<text x="45" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="63" y="16" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">TEST FIXTURE</text>
+<text x="171" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="180" y="16" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">RPC ● online</text>
+<text x="288" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   </text>
+<text x="315" y="16" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">PROX…</text>
+<text x="0" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                        </text>
+<text x="0" y="58" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">CONNECTED</text>
+<text x="81" y="58" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                               </text>
+<text x="0" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Finland 3 · main  24 ms                 </text>
+<text x="0" y="100" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">VLESS/XHTTP</text>
+<text x="99" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                             </text>
+<text x="0" y="121" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">SOCKS5 127.0.0.1:1080</text>
+<text x="189" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                   </text>
+<text x="0" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                        </text>
+<text x="0" y="163" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Resize for full dashboard.</text>
+<text x="234" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">              </text>
+<text x="0" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                        </text>
+<text x="0" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                        </text>
+<text x="0" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                        </text>
+<text x="0" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">?</text>
+<text x="9" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="247" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">help</text>
+<text x="54" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="72" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">q</text>
+<text x="81" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="90" y="247" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">qu…</text>
+<text x="117" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="126" y="247" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">CONNECTED · v0.1.0-fixture</text>
+<rect x="0" y="252" width="360" height="44" fill="#11151c"/>
+<text x="9" y="267" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">TEST FIXTURE F01 · overview · frame · 40x12 · dark</text>
+<text x="9" y="285" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">label: P-F01-overview-40x12-dark · rendered from recorded terminal cells, not a mockup</text>
+</svg>

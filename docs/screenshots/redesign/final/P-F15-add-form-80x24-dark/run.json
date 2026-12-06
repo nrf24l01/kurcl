@@ -1,0 +1,136 @@
+{
+  "captures": [
+    "P-F15-add-form-80x24-dark/01-frame"
+  ],
+  "command": [
+    "$TMP/opencode/kurcl-fixture-final"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "ea4a16fe92df73a5284edf0479618bf48ade6195d6ea582b8f684f9519a86120"
+    ],
+    "quiet_ms": 300,
+    "sha256": "8f548f9311003058ae285979ee37ace30530d801859e339e8275b6589722714d",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F15",
+    "KURCL_FIXTURE_SCENARIO": "F15",
+    "KURCL_FIXTURE_SCREEN": "add-form",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "dark",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": true
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F15",
+  "id": "P-F15-add-form-80x24-dark",
+  "label": "P-F15-add-form-80x24-dark",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F15",
+  "scenario_contract": {
+    "id": "F15",
+    "initial_input": "key:a;type:not-a-url",
+    "name": "Add/edit form pending or validation error",
+    "notes": "",
+    "screens": [
+      "add-form"
+    ]
+  },
+  "screen": "add-form",
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 10139,
+    "path": "P-F15-add-form-80x24-dark/session.ansi",
+    "sha256": "5c74b02058d08d3fc5ab244cc5484c572f7a4dbd2435d6b9a61b4642c5120b40"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 80,
+    "no_color": false,
+    "rows": 24,
+    "term": "xterm-256color"
+  },
+  "theme": "dark"
+}

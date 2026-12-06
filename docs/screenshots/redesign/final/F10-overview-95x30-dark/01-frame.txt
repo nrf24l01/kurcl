@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                               RPC ✗ offline   PROXY unknown
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+───────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                              R Retry
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ DAEMON UNREACHABLE                                                                        │
+│ RPC is disconnected. Last known state is marked stale; live actions are disabled.         │
+│ Start or check the daemon: · systemctl --user status kurcld                               │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                                                │
+│ 0 imported · 0 eligible · 0 loaded · 0 tested · 0 healthy · 0 degraded · 0 failed         │
+│ 0 untested · 0 incompat · 0 disabled                                                      │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                                        │
+│ Not tested yet · 2 Nodes · t test                                                         │
+│                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+Traffic paused — daemon unreachable
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+Daemon unreachable — live actions disabled, reconnecting
+? help  q quit UI  c connect  a add  1–5 tabs                                  UNKNOWN · kurcld

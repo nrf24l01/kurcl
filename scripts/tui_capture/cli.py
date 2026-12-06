@@ -123,9 +123,8 @@ def _parse_formats(value: str) -> Set[str]:
     unknown = formats - FORMATS
     if unknown:
         raise CaptureError(f"unknown formats: {', '.join(sorted(unknown))}")
-    if "cells" not in formats:
-        # The manifest and golden tooling need the cell grid.
-        formats.add("cells")
+    if not formats:
+        raise CaptureError("at least one format is required")
     return formats
 
 
@@ -429,6 +428,7 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                         "name": name,
                         "screen": step.get("screen") or options.screen,
                         "grid": grid,
+                        "missing_glyphs": font_set.missing_glyphs(grid),
                         "ansi_start": captures[-1]["ansi_end"] if captures else 0,
                         "ansi_end": len(raw_now),
                         "step_index": index,
@@ -544,15 +544,20 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
         hashes: Dict[str, str] = {}
         render_result = None
 
-        path = capture_dir / f"{prefix}.ansi"
-        path.write_bytes(ansi_slice)
-        files["ansi"] = _rel(path, options.out)
-        hashes["ansi"] = sha256_file(path)
+        hashes["ansi"] = sha256_bytes(ansi_slice)
+        if "ansi" in options.formats:
+            path = capture_dir / f"{prefix}.ansi"
+            path.write_bytes(ansi_slice)
+            files["ansi"] = _rel(path, options.out)
 
-        cells_path = capture_dir / f"{prefix}.cells.json"
-        cells_path.write_text(cells_value + "\n", encoding="utf-8")
-        files["cells"] = _rel(cells_path, options.out)
-        hashes["cells"] = sha256_file(cells_path)
+        # The canonical cell grid is always hashed.  The file itself is only
+        # written when requested: the full matrix keeps text/metadata to stay
+        # within an artifact budget, while representative frames keep cells.
+        hashes["cells"] = sha256_bytes(cells_value.encode("utf-8"))
+        if "cells" in options.formats:
+            cells_path = capture_dir / f"{prefix}.cells.json"
+            cells_path.write_text(cells_value + "\n", encoding="utf-8")
+            files["cells"] = _rel(cells_path, options.out)
 
         text_path = capture_dir / f"{prefix}.txt"
         text_path.write_text(text_value, encoding="utf-8")
@@ -648,21 +653,15 @@ def run_capture(options: CaptureOptions) -> Dict[str, Any]:
                     "size": font_set.size,
                     "cell_width": font_set.cell_width,
                     "cell_height": font_set.cell_height,
-                    "missing_glyphs": render_result.missing_glyphs if render_result else [],
+                    "missing_glyphs": capture["missing_glyphs"],
                     "glyph_sources": render_result.glyph_sources if render_result else {},
                 },
                 "unicode": {
                     "required": options.require_unicode,
                     "required_categories": required,
-                    "categories": render_result.unicode_categories
-                    if render_result
-                    else {},
-                    "missing_glyphs": render_result.missing_glyphs
-                    if render_result
-                    else [],
-                    "status": "pass"
-                    if render_result and not render_result.missing_glyphs
-                    else ("missing" if render_result else "not_rendered"),
+                    "categories": fontlib.coverage_dict(font_set.coverage),
+                    "missing_glyphs": capture["missing_glyphs"],
+                    "status": "pass" if not capture["missing_glyphs"] else "missing",
                 },
                 "render": render_result.to_dict() if render_result else None,
                 "sanitization": {"status": "pass", "violations": []},
@@ -1196,10 +1195,14 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     if args.command_string:
         base_argv = shlex.split(args.command_string)
     wrapper = Path(__file__).resolve().parent.parent / "tui-capture"
-    failures = 0
-    for index, item in enumerate(plan, start=1):
-        if item["status"] != "pending":
-            continue
+    jobs = max(1, min(4, int(getattr(args, "jobs", 1) or 1)))
+    cell_formats = getattr(args, "cell_formats", "text,ansi") or "text,ansi"
+    png_formats = getattr(args, "png_formats", "png,svg,cells,text,ansi") or "png,svg,cells,text,ansi"
+    runs_dir = out / ".runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+
+    def run_item(index: int, item: Dict[str, Any]) -> Dict[str, Any]:
+        run_manifest = runs_dir / f"{safe_component(item['label'])}.json"
         cmd = [
             sys.executable,
             str(wrapper),
@@ -1224,36 +1227,104 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             "--env-mode",
             args.env_mode,
             "--formats",
-            "png,svg,cells,text,ansi" if item["render_png"] else "cells,text,ansi",
+            png_formats if item["render_png"] else cell_formats,
             "--require-text",
             fixture_contract.FIXTURE_BANNER,
+            "--manifest",
+            str(run_manifest),
+            "--no-append",
             "--",
             *base_argv,
         ]
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=args.run_timeout
+            )
+        except subprocess.TimeoutExpired:
+            item["status"] = "timeout"
+            item["stderr_tail"] = f"capture exceeded {args.run_timeout}s"
+            return item
         item["status"] = "pass" if result.returncode == 0 else "failed"
         item["returncode"] = result.returncode
         if result.returncode != 0:
-            failures += 1
-            item["stderr_tail"] = result.stderr[-2000:]
-            if args.fail_fast:
+            item["stderr_tail"] = (result.stderr or result.stdout)[-2000:]
+        return item
+
+    failures = 0
+    completed = 0
+    pending = [item for item in plan if item["status"] == "pending"]
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = {
+            pool.submit(run_item, index, item): (index, item)
+            for index, item in enumerate(pending, start=1)
+        }
+        for future in as_completed(futures):
+            index, item = futures[future]
+            try:
+                item = future.result()
+            except Exception as exc:  # pragma: no cover - defensive
+                item["status"] = "failed"
+                item["stderr_tail"] = f"{type(exc).__name__}: {exc}"
+            completed += 1
+            if item["status"] != "pass":
+                failures += 1
+            plan_record["completed"] = completed
+            plan_record["failures"] = failures
+            plan_path.write_text(
+                json.dumps(plan_record, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            print(
+                f"[{completed}/{len(pending)}] {item['label']} {item['status']}",
+                file=sys.stderr,
+                flush=True,
+            )
+            if failures and args.fail_fast:
+                for f in futures:
+                    f.cancel()
                 break
-        plan_path.write_text(
-            json.dumps(plan_record, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        print(
-            f"[{index}/{len(plan)}] {item['label']} {item['status']}",
-            file=sys.stderr,
-            flush=True,
-        )
+
+    # Aggregate the per-run manifests into one index.  Runs are merged
+    # sequentially so the shared manifest file is never written concurrently.
+    tool = tool_info(Path.cwd())
+    for item in plan:
+        run_manifest = runs_dir / f"{safe_component(item['label'])}.json"
+        if not run_manifest.is_file():
+            continue
+        try:
+            single = json.loads(run_manifest.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        for run in single.get("runs", []):
+            merge_manifest(
+                out / "manifest.json",
+                tool=tool,
+                run=run,
+                captures=[
+                    c for c in single.get("captures", []) if c.get("run_id") == run.get("id")
+                ],
+                replace_label=True,
+            )
+    plan_record["jobs"] = jobs
+    plan_record["cell_formats"] = cell_formats
+    plan_record["png_formats"] = png_formats
+    plan_record["completed"] = completed
+    plan_record["failures"] = failures
+    plan_path.write_text(
+        json.dumps(plan_record, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     print(
         json.dumps(
             {
                 "status": "pass" if failures == 0 else "failed",
                 "plan": str(plan_path),
                 "cells": len(plan),
+                "completed": completed,
                 "failures": failures,
+                "jobs": jobs,
             },
             sort_keys=True,
         )
@@ -1487,6 +1558,10 @@ def build_parser() -> argparse.ArgumentParser:
     mat.add_argument("--evidence", choices=list(EVIDENCE_CLASSES), default="fixture")
     mat.add_argument("--boundary", action="store_true")
     mat.add_argument("--asset-policy", choices=["representative", "all"], default="representative")
+    mat.add_argument("--jobs", type=int, default=1, help="bounded parallel captures (1-4)")
+    mat.add_argument("--cell-formats", default="text,ansi")
+    mat.add_argument("--png-formats", default="png,svg,cells,text,ansi")
+    mat.add_argument("--run-timeout", type=int, default=120)
     mat.add_argument("--dry-run", action="store_true")
     mat.add_argument("--fail-fast", action="store_true")
     mat.add_argument("--command", dest="command_string", default=None)

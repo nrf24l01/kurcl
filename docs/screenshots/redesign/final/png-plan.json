@@ -1,0 +1,1141 @@
+{
+  "cells": 70,
+  "failed": 0,
+  "jobs": 3,
+  "passed": 70,
+  "results": [
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 30,
+      "label": "P-F01-nodes-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-nodes-120x40-ansi",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "ansi",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-nodes-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-nodes-120x40-light",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "light",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-nodes-120x40-none",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "none",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 70,
+      "label": "P-F01-nodes-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 12,
+      "label": "P-F01-nodes-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 18,
+      "label": "P-F01-nodes-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-nodes-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-nodes-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 30,
+      "label": "P-F01-overview-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-overview-120x40-ansi",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "ansi",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-overview-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-overview-120x40-light",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "light",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-overview-120x40-none",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "none",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 70,
+      "label": "P-F01-overview-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 12,
+      "label": "P-F01-overview-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 18,
+      "label": "P-F01-overview-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-overview-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-overview-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "CONNECTED"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 30,
+      "label": "P-F01-subscriptions-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 40,
+      "label": "P-F01-subscriptions-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 70,
+      "label": "P-F01-subscriptions-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 12,
+      "label": "P-F01-subscriptions-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 18,
+      "label": "P-F01-subscriptions-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-subscriptions-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F01",
+      "height": 24,
+      "label": "P-F01-subscriptions-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Subscriptions (2)"
+      ],
+      "returncode": 0,
+      "screen": "subscriptions",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 30,
+      "label": "P-F05-overview-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 40,
+      "label": "P-F05-overview-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 70,
+      "label": "P-F05-overview-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 12,
+      "label": "P-F05-overview-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 18,
+      "label": "P-F05-overview-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 24,
+      "label": "P-F05-overview-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F05",
+      "height": 24,
+      "label": "P-F05-overview-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "NO AVAILABLE NODES"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 30,
+      "label": "P-F06-logs-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 40,
+      "label": "P-F06-logs-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 70,
+      "label": "P-F06-logs-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 12,
+      "label": "P-F06-logs-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 18,
+      "label": "P-F06-logs-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 24,
+      "label": "P-F06-logs-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 24,
+      "label": "P-F06-logs-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Logs"
+      ],
+      "returncode": 0,
+      "screen": "logs",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 30,
+      "label": "P-F06-settings-diagnostics-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 40,
+      "label": "P-F06-settings-diagnostics-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 70,
+      "label": "P-F06-settings-diagnostics-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 12,
+      "label": "P-F06-settings-diagnostics-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 18,
+      "label": "P-F06-settings-diagnostics-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 24,
+      "label": "P-F06-settings-diagnostics-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F06",
+      "height": 24,
+      "label": "P-F06-settings-diagnostics-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 30,
+      "label": "P-F07-settings-diagnostics-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 40,
+      "label": "P-F07-settings-diagnostics-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 70,
+      "label": "P-F07-settings-diagnostics-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Runtime",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 12,
+      "label": "P-F07-settings-diagnostics-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 18,
+      "label": "P-F07-settings-diagnostics-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 24,
+      "label": "P-F07-settings-diagnostics-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F07",
+      "height": 24,
+      "label": "P-F07-settings-diagnostics-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Diagnostics"
+      ],
+      "returncode": 0,
+      "screen": "settings-diagnostics",
+      "script": "/home/Technik12345/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json",
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F10",
+      "height": 40,
+      "label": "P-F10-overview-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "disconnected"
+      ],
+      "returncode": 0,
+      "screen": "overview",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 30,
+      "label": "P-F11-nodes-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 40,
+      "label": "P-F11-nodes-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 70,
+      "label": "P-F11-nodes-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 12,
+      "label": "P-F11-nodes-40x12-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 40
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 18,
+      "label": "P-F11-nodes-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 24,
+      "label": "P-F11-nodes-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F11",
+      "height": 24,
+      "label": "P-F11-nodes-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "日本",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F14",
+      "height": 40,
+      "label": "P-F14-nodes-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "Nodes (18)"
+      ],
+      "returncode": 0,
+      "screen": "nodes",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 30,
+      "label": "P-F15-add-form-100x30-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 100
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 40,
+      "label": "P-F15-add-form-120x40-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 120
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 70,
+      "label": "P-F15-add-form-150x70-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 150
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 18,
+      "label": "P-F15-add-form-60x18-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 60
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 24,
+      "label": "P-F15-add-form-72x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 72
+    },
+    {
+      "diagnostic": null,
+      "fixture": "F15",
+      "height": 24,
+      "label": "P-F15-add-form-80x24-dark",
+      "required": [
+        "TEST FIXTURE",
+        "http(s) URL"
+      ],
+      "returncode": 0,
+      "screen": "add-form",
+      "script": null,
+      "status": "pass",
+      "theme": "dark",
+      "width": 80
+    }
+  ],
+  "schema": "tui-capture/final-png-plan/v1"
+}

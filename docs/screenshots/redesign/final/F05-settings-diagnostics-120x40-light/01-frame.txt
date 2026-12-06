@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                         RPC ● online   PROXY stopped
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  General                                                                                            Read-only
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ General                                                                              │
+│ › General                 │ │ Daemon                                                                               │
+│   SOCKS5                  │ │ State                      NO_AVAILABLE_NODES                                        │
+│   Core                    │ │ Desired connectivity       AUTO                                                      │
+│   Selection               │ │ RPC                        Online                                                    │
+│   Health checks           │ │ Uptime                     1m                                                        │
+│   Subscriptions           │ │ App version                v0.1.0-fixture                                            │
+│   Logging                 │ │ Config path                /home/user/.config/kurcl/config.yaml                      │
+│   Diagnostics             │ │ Last error                 no nodes are loadable by the configured core              │
+│   Raw config              │ │                                                                                      │
+│                           │ │ Configuration                                                                        │
+│                           │ │ Config projection          Not loaded yet                                            │
+│                           │ │ Auto connect (configured)  Not reported by daemon                                    │
+│                           │ │                                                                                      │
+│                           │ │ Pool                                                                                 │
+│                           │ │ Imported                   4                                                         │
+│                           │ │ Eligible                   0                                                         │
+│                           │ │ Loaded                     0                                                         │
+│                           │ │ Tested                     0                                                         │
+│                           │ │                                                                                      │
+│                           │ │ Read-only in the TUI — edit /home/user/.config/kurcl/config.yaml, then run "kurctctl │
+│                           │ │ config reload".                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │ Read-only · L reload · C restart                                                     │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 tabs          NO AVAILABLE NODES · v0.1.0-fixture

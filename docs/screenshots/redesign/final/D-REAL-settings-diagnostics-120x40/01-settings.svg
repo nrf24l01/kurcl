@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="884" viewBox="0 0 1080 884" role="img">
+<title>Kurcl settings</title>
+<desc>Rendered from recorded terminal cells by tui-capture; not a mockup.</desc>
+<rect x="0" y="0" width="1080" height="884" fill="#11151c"/>
+<text x="0" y="16" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">KURCL</text>
+<text x="45" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                                       </text>
+<text x="828" y="16" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">RPC ● online</text>
+<text x="936" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   </text>
+<text x="963" y="16" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">PROXY stopped</text>
+<rect x="414" y="21" width="126" height="21" fill="#1b2330"/>
+<text x="0" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">1 Overview</text>
+<text x="90" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="108" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">2 Nodes</text>
+<text x="171" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="189" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">3 Subscriptions</text>
+<text x="324" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="342" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">4 Logs</text>
+<text x="396" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="414" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">[</text>
+<line x1="414" y1="38" x2="422" y2="38" stroke="#81b7ff"/>
+<text x="423" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="423" y1="38" x2="431" y2="38" stroke="#81b7ff"/>
+<text x="432" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">5</text>
+<line x1="432" y1="38" x2="440" y2="38" stroke="#81b7ff"/>
+<text x="441" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="441" y1="38" x2="449" y2="38" stroke="#81b7ff"/>
+<text x="450" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">S</text>
+<line x1="450" y1="38" x2="458" y2="38" stroke="#81b7ff"/>
+<text x="459" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">e</text>
+<line x1="459" y1="38" x2="467" y2="38" stroke="#81b7ff"/>
+<text x="468" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">t</text>
+<line x1="468" y1="38" x2="476" y2="38" stroke="#81b7ff"/>
+<text x="477" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">t</text>
+<line x1="477" y1="38" x2="485" y2="38" stroke="#81b7ff"/>
+<text x="486" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">i</text>
+<line x1="486" y1="38" x2="494" y2="38" stroke="#81b7ff"/>
+<text x="495" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">n</text>
+<line x1="495" y1="38" x2="503" y2="38" stroke="#81b7ff"/>
+<text x="504" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">g</text>
+<line x1="504" y1="38" x2="512" y2="38" stroke="#81b7ff"/>
+<text x="513" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">s</text>
+<line x1="513" y1="38" x2="521" y2="38" stroke="#81b7ff"/>
+<text x="522" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="522" y1="38" x2="530" y2="38" stroke="#81b7ff"/>
+<text x="531" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">]</text>
+<line x1="531" y1="38" x2="539" y2="38" stroke="#81b7ff"/>
+<text x="540" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                            </text>
+<text x="0" y="58" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="0" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Settings</text>
+<text x="72" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="90" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Diagnostics</text>
+<text x="189" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                                        </text>
+<text x="981" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Read-only</text>
+<text x="1062" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="100" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╭───────────────────────────╮</text>
+<text x="261" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="100" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╭──────────────────────────────────────────────────────────────────────────────────────╮</text>
+<text x="1062" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="121" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="121" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Categories</text>
+<text x="108" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                </text>
+<text x="252" y="121" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="121" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Diagnostics</text>
+<text x="387" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                          </text>
+<text x="1053" y="121" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="142" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   General                 </text>
+<text x="252" y="142" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="142" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Runtime</text>
+<text x="351" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                              </text>
+<text x="1053" y="142" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="163" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   SOCKS5                  </text>
+<text x="252" y="163" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="163" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="163" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Adapter</text>
+<text x="351" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                    mihomo                                                    </text>
+<text x="1053" y="163" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="184" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Core                    </text>
+<text x="252" y="184" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="184" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="184" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Executable</text>
+<text x="378" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                 /opt/kurcl/bin/mihomo                                     </text>
+<text x="1053" y="184" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="205" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Selection               </text>
+<text x="252" y="205" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="205" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="205" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Installed version</text>
+<text x="441" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">          </text>
+<text x="531" y="205" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Unknown</text>
+<text x="594" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                   </text>
+<text x="1053" y="205" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="226" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Health checks           </text>
+<text x="252" y="226" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="226" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="226" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Required version</text>
+<text x="432" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">           1.19.34                                                   </text>
+<text x="1053" y="226" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="247" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Subscriptions           </text>
+<text x="252" y="247" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="247" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="247" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Process</text>
+<text x="351" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                    </text>
+<text x="531" y="247" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">STOPPED</text>
+<text x="594" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                   </text>
+<text x="1053" y="247" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="268" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Logging                 </text>
+<text x="252" y="268" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="268" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="268" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Version check</text>
+<text x="405" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">              </text>
+<text x="531" y="268" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">UNKNOWN / ERROR</text>
+<text x="666" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                           </text>
+<text x="1053" y="268" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="289" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> › </text>
+<text x="36" y="289" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Diagnostics</text>
+<text x="135" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">             </text>
+<text x="252" y="289" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="289" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="289" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Gate reason</text>
+<text x="387" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                </text>
+<text x="531" y="289" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">VERSION_DETECTION_FAILED: mihomo.VersionCheck:</text>
+<text x="945" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">            </text>
+<text x="1053" y="289" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="310" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   Raw config              </text>
+<text x="252" y="310" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="310" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                            </text>
+<text x="531" y="310" fill="#ff818b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">unavailable: mihomo -v failed</text>
+<text x="792" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                             </text>
+<text x="1053" y="310" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="331" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="331" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="331" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="331" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Last validation</text>
+<text x="423" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">            </text>
+<text x="531" y="331" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">None reported</text>
+<text x="648" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                             </text>
+<text x="1053" y="331" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="352" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="352" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="352" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="352" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Last start error</text>
+<text x="432" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">           </text>
+<text x="531" y="352" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">None reported</text>
+<text x="648" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                             </text>
+<text x="1053" y="352" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="373" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="373" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="373" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                                      </text>
+<text x="1053" y="373" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="394" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="394" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="394" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Pool</text>
+<text x="324" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                                 </text>
+<text x="1053" y="394" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="415" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="415" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="415" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="415" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">ImporImported</text>
+<text x="405" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">              0                                                         </text>
+<text x="1053" y="415" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="436" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="436" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="436" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="436" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Eligible</text>
+<text x="360" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                   0                                                         </text>
+<text x="1053" y="436" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="457" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="457" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="457" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="457" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="457" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="457" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="457" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Loaded</text>
+<text x="342" y="457" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                     0                                                         </text>
+<text x="1053" y="457" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="457" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="478" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="478" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="478" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="478" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Tested</text>
+<text x="342" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                     0                                                         </text>
+<text x="1053" y="478" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="499" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="499" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="499" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Health counts</text>
+<text x="405" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">              </text>
+<text x="531" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">healthy 0 · degraded 0 · failed 0</text>
+<text x="828" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                         </text>
+<text x="1053" y="499" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="520" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="520" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="520" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="520" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="520" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="520" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="520" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Rejected / incompatible</text>
+<text x="495" y="520" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">    </text>
+<text x="531" y="520" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">0</text>
+<text x="540" y="520" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                            </text>
+<text x="0" y="541" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="541" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="541" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="541" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="541" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="541" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="541" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">then </text>
+<text x="333" y="541" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                                </text>
+<text x="1053" y="541" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="541" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="562" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="562" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="562" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Capabilities</text>
+<text x="396" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                         </text>
+<text x="1053" y="562" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="562" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="583" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="583" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="583" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="583" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">FEATURE</text>
+<text x="351" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                </text>
+<text x="495" y="583" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">SUPPORT</text>
+<text x="558" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">     </text>
+<text x="603" y="583" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">AVAILABILITY</text>
+<text x="711" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="720" y="583" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">REASON</text>
+<text x="774" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                               </text>
+<text x="1053" y="583" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="583" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="604" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="604" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="604" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="604" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="604" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="604" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> select                 SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="604" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="604" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="625" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="625" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="625" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="625" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="625" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="625" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> probe                  SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="625" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="625" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="646" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="646" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="646" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="646" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="646" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="646" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> reload                 SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="646" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="646" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="667" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="667" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="667" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="667" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="667" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="667" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> reject                 SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="667" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="667" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="688" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="688" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="688" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="688" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="688" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="688" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> traffic                SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="688" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="688" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="709" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="709" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="709" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="709" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="709" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="709" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> logs                   SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="709" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="709" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="730" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="730" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="730" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="730" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="730" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="730" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> lifecycle              SUPPORTED   UNKNOWN      VERSION_DETECTION_FAILED: mihomo.V…  </text>
+<text x="1053" y="730" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="730" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="751" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="751" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                           </text>
+<text x="252" y="751" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="261" y="751" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="751" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="279" y="751" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="288" y="751" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Read-only · L reload · C restart</text>
+<text x="576" y="751" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                     </text>
+<text x="1053" y="751" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="1062" y="751" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="772" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╰───────────────────────────╯</text>
+<text x="261" y="772" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="270" y="772" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╰──────────────────────────────────────────────────────────────────────────────────────╯</text>
+<text x="1062" y="772" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="793" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="0" y="814" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Disconnected (manual) — proxy is not routing                                                                            </text>
+<text x="0" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">?</text>
+<text x="9" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">help</text>
+<text x="54" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="72" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">q</text>
+<text x="81" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="90" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">quit UI</text>
+<text x="153" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="171" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">enter</text>
+<text x="216" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="225" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">inspect</text>
+<text x="288" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="306" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">L</text>
+<text x="315" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="324" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">reload config</text>
+<text x="441" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="459" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">C</text>
+<text x="468" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="477" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">restart core</text>
+<text x="585" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="603" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">1–5</text>
+<text x="630" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="639" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">tabs</text>
+<text x="675" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                   </text>
+<text x="990" y="835" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">IDLE · dev</text>
+<rect x="0" y="840" width="1080" height="44" fill="#11151c"/>
+<text x="9" y="855" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">REAL DAEMON (isolated, private XDG, core missing)</text>
+<text x="9" y="873" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">settings-diagnostics · 120x40 · actual kurcld + kurctctl, no fixture data</text>
+</svg>

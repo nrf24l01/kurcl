@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Subscriptions (2)
+› Personal  ENABLED  12 nodes
+a Add · r Refresh · Enter details · ? H…
+
+
+
+
+
+
+
+? help  q qu… CONNECTED · v0.1.0-fixture

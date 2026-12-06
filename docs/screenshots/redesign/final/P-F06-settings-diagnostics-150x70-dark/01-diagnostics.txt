@@ -1,0 +1,70 @@
+KURCL  TEST FIXTURE                                                                                                       RPC ● online   PROXY stopped
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  Diagnostics                                                                                                                      Read-only
+╭────────────────────────────╮ ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                 │ │ Diagnostics                                                                                                       │
+│   General                  │ │ Runtime                                                                                                           │
+│   SOCKS5                   │ │ Adapter                    mihomo                                                                                 │
+│   Core                     │ │ Executable                 /usr/bin/mihomo                                                                        │
+│   Selection                │ │ Installed version          1.19.34                                                                                │
+│   Health checks            │ │ Required version           1.19.34                                                                                │
+│   Subscriptions            │ │ Process                    STOPPED                                                                                │
+│   Logging                  │ │ Version check              SUPPORTED / READY                                                                      │
+│ › Diagnostics              │ │ Gate reason                —                                                                                      │
+│   Raw config               │ │ Last validation            None reported                                                                          │
+│                            │ │ Last start error           None reported                                                                          │
+│                            │ │                                                                                                                   │
+│                            │ │ Pool                                                                                                              │
+│                            │ │ Imported                   4                                                                                      │
+│                            │ │ Eligible                   4                                                                                      │
+│                            │ │ Loaded                     4                                                                                      │
+│                            │ │ Tested                     4                                                                                      │
+│                            │ │ Health counts              healthy 4 · degraded 0 · failed 0                                                      │
+│                            │ │ Rejected / incompatible    0                                                                                      │
+│                            │ │                                                                                                                   │
+│                            │ │ Capabilities                                                                                                      │
+│                            │ │ FEATURE                SUPPORT     AVAILABILITY REASON                                                            │
+│                            │ │ Traffic stream         SUPPORTED   STOPPED                                                                        │
+│                            │ │ Daemon log stream      SUPPORTED   READY                                                                          │
+│                            │ │ Core logs              SUPPORTED   READY                                                                          │
+│                            │ │                                                                                                                   │
+│                            │ │ Last reload                                                                                                       │
+│                            │ │ Config                     Not loaded                                                                             │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │                                                                                                                   │
+│                            │ │ Read-only · L reload · C restart                                                                                  │
+╰────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 tabs                                        NO AVAILABLE NODES · v0.1.0-fixture

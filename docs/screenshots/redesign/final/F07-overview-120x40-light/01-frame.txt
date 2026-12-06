@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                         RPC ● online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                               2 Inspect nodes   5 Diagnostics
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ CORE NOT FOUND                                                         │ │ Proxy pool                              │
+│ Proxy core is not usable; no node can be loaded.                       │ │ Imported          0 Eligible          0 │
+│ 0 imported · 0 eligible · 0 loaded · 0 tested                          │ │ Loaded            0 Tested            0 │
+│ Installed  —  required 1.19.34                                         │ │ Healthy           0 Degraded          0 │
+│ Binary     /opt/kurcl/bin/mihomo                                       │ │ Failed            0 Untested          0 │
+│ exec: no such file or directory                                        │ │ Incompat          0 Disabled          0 │
+│ core executable not found                                              │ │ Sources   1 subscriptions · sticky      │
+│ [ 5 Core diagnostics ]  [ R Retry ]                                    │ │                                         │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Live traffic                                                           │ │ Active node checks                      │
+│ Traffic unavailable — core not running                                 │ │ No check results for the active node ye │
+│                                                                        │ │ Press 2 to inspect the pool and run a t │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                                    │
+│ No meaningful state changes yet.                                                                                   │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Core error — see Settings diagnostics
+? help  q quit UI  c connect  C restart core  a add  y copy SOCKS  1–5 tabs                  CORE ERROR · v0.1.0-fixture

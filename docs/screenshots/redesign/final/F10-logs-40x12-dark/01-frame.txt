@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ✗ offline   PRO…
+Logs  Source [All]   Level [INFO+]… live
+! RPC reconnecting
+/ search
+Disconnected from daemon
+
+Reconnecting automatically. Retained
+entries remain visible when available.
+Live logs from now.
+
+journal fallback: journalctl --user -u …
+? help  q quit UI  / s… UNKNOWN · kurcld
