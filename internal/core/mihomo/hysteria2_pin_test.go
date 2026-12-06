@@ -226,6 +226,24 @@ func TestMihomoHysteria2CertificatePinEndToEnd(t *testing.T) {
 		}
 	}()
 
+	diagnostics, err := coreImpl.Diagnostics(ctx)
+	if err != nil {
+		t.Fatalf("Diagnostics: %v", err)
+	}
+	if diagnostics.InstalledVersion != "1.19.34" {
+		t.Fatalf("Diagnostics.InstalledVersion = %q, want 1.19.34", diagnostics.InstalledVersion)
+	}
+	if diagnostics.VersionCheck.Availability != core.AvailabilityReady {
+		t.Fatalf("Diagnostics.VersionCheck = %+v, want READY", diagnostics.VersionCheck)
+	}
+	if diagnostics.ProcessState != core.StateReady && diagnostics.ProcessState != core.StateDegraded {
+		t.Fatalf("Diagnostics.ProcessState = %q", diagnostics.ProcessState)
+	}
+	hy2Capability := capabilityByName(t, diagnostics.Capabilities, "protocol:hysteria2")
+	if hy2Capability.Support != core.SupportSupported || hy2Capability.Availability != core.AvailabilityReady {
+		t.Fatalf("Diagnostics hysteria2 capability = %+v, want SUPPORTED/READY", hy2Capability)
+	}
+
 	// The local inbound may need a moment before its QUIC listener accepts.
 	if err := coreImpl.Select(ctx, correct.ID); err != nil {
 		t.Fatalf("Select(correct): %v", err)
