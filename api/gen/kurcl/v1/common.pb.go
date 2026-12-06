@@ -3819,19 +3819,31 @@ func (x *DaemonStatus) GetLogSources() []*LogSourceStatus {
 // counters, matching internal/core.TrafficSample. Clients derive a rate from
 // the delta over the elapsed time and must not assume monotonic totals.
 type TrafficSample struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	At                *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
-	UpBytes           uint64                 `protobuf:"varint,2,opt,name=up_bytes,json=upBytes,proto3" json:"up_bytes,omitempty"`
-	DownBytes         uint64                 `protobuf:"varint,3,opt,name=down_bytes,json=downBytes,proto3" json:"down_bytes,omitempty"`
-	ActiveConnections uint32                 `protobuf:"varint,4,opt,name=active_connections,json=activeConnections,proto3" json:"active_connections,omitempty"`
-	// Actual elapsed interval since the previous sample, when known.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	At    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	// True byte delta since the previously emitted sample. Adapters must not
+	// forward a 1-second source blip as a delta.
+	UpBytes           uint64 `protobuf:"varint,2,opt,name=up_bytes,json=upBytes,proto3" json:"up_bytes,omitempty"`
+	DownBytes         uint64 `protobuf:"varint,3,opt,name=down_bytes,json=downBytes,proto3" json:"down_bytes,omitempty"`
+	ActiveConnections uint32 `protobuf:"varint,4,opt,name=active_connections,json=activeConnections,proto3" json:"active_connections,omitempty"`
+	// Actual elapsed interval since the previous sample. Unset means unknown (for
+	// example the first sample after a stream restart); it must not be treated as
+	// 1 ms.
 	Interval *durationpb.Duration `protobuf:"bytes,5,opt,name=interval,proto3" json:"interval,omitempty"`
-	// Daemon-coherent session counters accumulated from deltas. They reset when
-	// the daemon restarts and are never derived by the UI.
+	// Daemon-coherent session counters. They reset when the daemon restarts and
+	// are never derived by the UI.
 	SessionUpBytes   uint64 `protobuf:"varint,6,opt,name=session_up_bytes,json=sessionUpBytes,proto3" json:"session_up_bytes,omitempty"`
 	SessionDownBytes uint64 `protobuf:"varint,7,opt,name=session_down_bytes,json=sessionDownBytes,proto3" json:"session_down_bytes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Source-native monotonic counters, when the adapter can provide them.
+	HasTotals bool   `protobuf:"varint,8,opt,name=has_totals,json=hasTotals,proto3" json:"has_totals,omitempty"`
+	UpTotal   uint64 `protobuf:"varint,9,opt,name=up_total,json=upTotal,proto3" json:"up_total,omitempty"`
+	DownTotal uint64 `protobuf:"varint,10,opt,name=down_total,json=downTotal,proto3" json:"down_total,omitempty"`
+	// CounterReset marks a sample where the source counters restarted; the daemon
+	// re-bases session accounting and never adds repeated totals.
+	CounterReset  bool   `protobuf:"varint,11,opt,name=counter_reset,json=counterReset,proto3" json:"counter_reset,omitempty"`
+	CounterEpoch  uint64 `protobuf:"varint,12,opt,name=counter_epoch,json=counterEpoch,proto3" json:"counter_epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TrafficSample) Reset() {
@@ -3909,6 +3921,41 @@ func (x *TrafficSample) GetSessionUpBytes() uint64 {
 func (x *TrafficSample) GetSessionDownBytes() uint64 {
 	if x != nil {
 		return x.SessionDownBytes
+	}
+	return 0
+}
+
+func (x *TrafficSample) GetHasTotals() bool {
+	if x != nil {
+		return x.HasTotals
+	}
+	return false
+}
+
+func (x *TrafficSample) GetUpTotal() uint64 {
+	if x != nil {
+		return x.UpTotal
+	}
+	return 0
+}
+
+func (x *TrafficSample) GetDownTotal() uint64 {
+	if x != nil {
+		return x.DownTotal
+	}
+	return 0
+}
+
+func (x *TrafficSample) GetCounterReset() bool {
+	if x != nil {
+		return x.CounterReset
+	}
+	return false
+}
+
+func (x *TrafficSample) GetCounterEpoch() uint64 {
+	if x != nil {
+		return x.CounterEpoch
 	}
 	return 0
 }
@@ -4747,7 +4794,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\vlog_history\x18\x14 \x01(\v2\x14.kurcl.v1.LogHistoryR\n" +
 	"logHistory\x12:\n" +
 	"\vlog_sources\x18\x15 \x03(\v2\x19.kurcl.v1.LogSourceStatusR\n" +
-	"logSources\"\xb3\x02\n" +
+	"logSources\"\xd6\x03\n" +
 	"\rTrafficSample\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x19\n" +
 	"\bup_bytes\x18\x02 \x01(\x04R\aupBytes\x12\x1d\n" +
@@ -4756,7 +4803,15 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x12active_connections\x18\x04 \x01(\rR\x11activeConnections\x125\n" +
 	"\binterval\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\binterval\x12(\n" +
 	"\x10session_up_bytes\x18\x06 \x01(\x04R\x0esessionUpBytes\x12,\n" +
-	"\x12session_down_bytes\x18\a \x01(\x04R\x10sessionDownBytes\"\xe6\x02\n" +
+	"\x12session_down_bytes\x18\a \x01(\x04R\x10sessionDownBytes\x12\x1d\n" +
+	"\n" +
+	"has_totals\x18\b \x01(\bR\thasTotals\x12\x19\n" +
+	"\bup_total\x18\t \x01(\x04R\aupTotal\x12\x1d\n" +
+	"\n" +
+	"down_total\x18\n" +
+	" \x01(\x04R\tdownTotal\x12#\n" +
+	"\rcounter_reset\x18\v \x01(\bR\fcounterReset\x12#\n" +
+	"\rcounter_epoch\x18\f \x01(\x04R\fcounterEpoch\"\xe6\x02\n" +
 	"\bLogEntry\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12(\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x12.kurcl.v1.LogLevelR\x05level\x12\x16\n" +

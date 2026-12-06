@@ -23,9 +23,12 @@ Owner: API/backend worker. Scope is the additive backend/API support for
 
 ## API review fixes (P1/P2)
 
-All P1/P2 findings from `docs/redesign/reviews/api-review.md` are fixed in the
-owned proto/neutral-daemon/app/rpc/client/storage/subscription surface. No field
-numbers changed; one additive migration was added.
+All prior P1 findings from `docs/redesign/reviews/api-review.md` are closed in
+the owned proto/neutral-daemon/app/rpc/client/storage/subscription surface.
+P2-1 and P2-3..P2-7 are closed; P2-2 is partially closed with two new traffic
+residuals; P2-8 is partial. No field numbers changed; one additive migration was
+added. The re-review of the current tree (below) records the evidence and the
+two new traffic P2 findings.
 
 | ID | Fix | Regression test |
 |---|---|---|
@@ -34,78 +37,157 @@ numbers changed; one additive migration was added.
 | P1-3 | Manual fallback after primary success is `NOT_NEEDED` + `PRIMARY_SUCCEEDED`; no synthetic failure. | `TestManualFallbackTestAfterPrimarySuccessIsNotNeeded` |
 | P1-4 | `0005_health_outcome_backfill.sql` backfills legacy outcome/failure-code from stored state/category/reason, never inventing `PASS` or an expected status; `failure_code` is persisted and reconstructed. | `TestLegacyHealthRowsAreBackfilledOnUpgrade`, `TestPersistedPrimarySuccessFallbackIsNotNeededInSnapshot` |
 | P2-1 | Eligible ID set built once per snapshot; per-node projection is map-lookup only. | `BenchmarkSnapshot5000Nodes` |
-| P2-2 | One daemon-owned traffic pump fans out samples. Session counters and interval are coherent across subscribers, survive one client cancelling, and reset only on daemon restart. The daemon does not derive a rate. | `TestTrafficSessionCountersAreSharedAcrossSubscribers` |
+| P2-2 | One daemon-owned traffic pump fans out samples. Session counters and interval are coherent across subscribers, survive one client cancelling, and reset only on daemon restart. The daemon does not derive a rate. **Re-review: partial — see P2-A/P2-B.** | `TestTrafficSessionCountersAreSharedAcrossSubscribers` |
 | P2-3 | Operations never overwrite a client ID, never evict running entries, re-register evicted completions, stay bounded, and keep message-only errors. Generated IDs include the operation kind. | `TestOperationsAreBoundedAndNeverEvictRunning` |
 | P2-4 | Refresh-all emits progress events then exactly one terminal `Done` carrying `SUCCEEDED/FAILED/CANCELED`, real progress and error detail; cancellation is terminal too. | `TestRefreshAllEmitsTerminalOperationWithRealProgress`, `TestRefreshAllCancellationEmitsTerminalCanceled`, `TestTestNodesCancellationEmitsTerminalCanceled` |
 | P2-5 | Subscription edit is a SQL CAS `WHERE id = ? AND revision = ?`; `RowsAffected==0 -> ErrRevisionConflict -> ABORTED/REVISION_CONFLICT`; no-op edits do not bump revision; masked URL retention/replacement unchanged. | `TestConcurrentSubscriptionEditConflictsAreTyped`, `TestNoOpSubscriptionEditDoesNotBumpRevision` |
 | P2-6 | SOCKS verification is invalidated on selection clear, disconnect, stop, failover, reload failure and core faults. A daemon-verified path promotes `VERIFIED` even without adapter listener metadata. | `TestDisconnectInvalidatesSocksVerification` |
 | P2-7 | Compatibility reason for `UNKNOWN` support is the version/unknown reason, never `NODE_INCOMPATIBLE`. | `TestSnapshotVersionGateReasonIsVersionMismatch` |
-| P2-8 | Per-node `lastChecks`, `lastHealth` and `loaded` maps are pruned to the current pool each reconciliation. | `TestMembershipChangePrunesNodeState` |
+| P2-8 | Per-node `lastChecks`, `lastHealth` and `loaded` maps are pruned to the current pool each reconciliation. **Re-review: partial — disconnected/restart-suppressed changes do not reach `ensureCore`.** | `TestMembershipChangePrunesNodeState` |
 | node redaction | Narrow `internal/rpc` regression using the real `nodeDetailToProto` converter and protojson: synthetic typed + nested `xhttp.download-settings` pins absent, non-secret path/host/mode/header/REALITY public key preserved. No node/adapter edits; synthetic pins only. | `TestNodeDetailProtoJSONRedactsNestedPins` |
 
-### Raw traffic source check
+### Re-review closure (current tree)
 
-`internal/core/mihomo/streams.go` maps `/traffic` `up`/`down` to per-interval
-deltas (`core.TrafficSample.UpBytes/DownBytes`), matching the neutral contract.
-The adapter leaves `Interval` and session counters for the daemon pump, so no
-adapter fix is required. Re-check only if a future adapter emits cumulative
-counters: it must diff them before emitting.
+Re-reviewed after `b9375f2` + `7c8014f` + `ae07ebf`. `b9375f2` is labelled
+“docs” but its diff also carries the API code and migration; this ledger keys
+off the diff, not the label. Full details and line citations are in
+`docs/redesign/reviews/api-review.md`.
 
-## Verification
+| Prior ID | Status | Evidence / residual |
+|---|---|---|
+| P1-1 | Closed | `internal/daemon/eligibility.go`; pure per-snapshot projection; cached exclusions cleared on membership change. |
+| P1-2 | Closed | `internal/rpc/convert.go` diagnostics-aware capability conversion; `TestCapabilityStatusIsConsistentAcrossDiagnosticsAndSnapshot`, `TestStartingSupportedCapabilityIsNotUnsupported`. |
+| P1-3 | Closed | `internal/daemon/test.go` returns `NOT_NEEDED`/`PRIMARY_SUCCEEDED`; `TestManualFallbackTestAfterPrimarySuccessIsNotNeeded`. |
+| P1-4 | Closed | `migrations/0005_health_outcome_backfill.sql`; persisted `failure_code`; `TestLegacyHealthRowsAreBackfilledOnUpgrade`. |
+| P2-1 | Closed | Eligible set built once; `BenchmarkSnapshot5000Nodes` = 10,173,875 ns/op, 15,368,112 B/op, 4,201 allocs/op (linear). |
+| P2-2 | **Partial / regression** | Shared pump and counters work across subscribers, but the pump does not close subscribers when the core stream ends (P2-A below), and the source-unit assumption is imprecise (P2-B below). |
+| P2-3 | Closed | Collision-safe IDs, running entries never evicted, message-only errors retained; `TestOperationsAreBoundedAndNeverEvictRunning`. |
+| P2-4 | Closed | Progress-only events then one terminal `Done`; `TestRefreshAllEmitsTerminalOperationWithRealProgress`, `TestRefreshAllCancellationEmitsTerminalCanceled`, `TestTestNodesCancellationEmitsTerminalCanceled`. |
+| P2-5 | Closed | SQL CAS `WHERE id = ? AND revision = ?`; `RowsAffected==0 -> ErrRevisionConflict`; no-op edits do not bump revision. |
+| P2-6 | Closed | `invalidateSocks` on selection clear/stop; `TestDisconnectInvalidatesSocksVerification`. |
+| P2-7 | Closed | `UNKNOWN` support carries the version/unknown reason; `TestSnapshotVersionGateReasonIsVersionMismatch`. |
+| P2-8 | **Partial** | `pruneNodeState` runs only from `ensureCore`; disconnected/restart-suppressed membership changes return before it. |
+| NodeDetail nested pin | Closed | Real `nodeDetailToProto` + protojson with synthetic pins; `TestNodeDetailProtoJSONRedactsNestedPins`. |
 
-Owned gates were run unpiped against the current working tree, with full
+New findings from the re-review:
+
+- **P2-A (traffic lifecycle):** `internal/daemon/traffic.go:95-147` does not
+  close `trafficSubs` when the core `/traffic` stream ends. `WatchTraffic`
+  subscribers (and therefore the gRPC stream) hang instead of returning EOF, so
+  the TUI freezes and never reconnects. Reproduced with an overlay test:
+  `traffic subscriber did not close after the core traffic stream ended`
+  (`/tmp/opencode/apireview2/traffic-overlay.log`, exit 1). Fix: close all
+  subscriber channels and clear the map on pump exit, and make removal
+  idempotent.
+- **P2-B (traffic units):** pinned Mihomo `v1.19.34` `/traffic` `up`/`down` are
+  the last **1-second statistic blip**, not a delta from the previous emission
+  and not a cumulative counter. Source: `hub/route/server.go:371-405` (1s
+  ticker, `t.Now()`, also emits `upTotal`/`downTotal`) and
+  `tunnel/statistic/manager.go:71-73,115-121` (`handle` swaps temp counters into
+  blip every 1s). The adapter discards the totals (`streams.go:146-159`), so
+  summing blips into session counters can drift from `upTotal`/`downTotal` on
+  duplicate/skipped blips, and `UpBytes/Interval` is only correct while
+  `Interval` is ~1s. Use the totals with reset handling, or document 1s buckets
+  and divide by 1s. The fake-counter test cannot detect this.
+
+P3 residuals (not changed in this pass; classification in the review): `GetStatus`
+extra fields, `PoolSummary` reason breakdown, config reload
+`VALIDATION_FAILED`/active-status conflation, typed subscription/resync reason
+misuse, `dropped_before`, remove-impact false negative, `TestNodes(All)`
+eligibility filter, partial `lastChecks` prune, SOCKS invalidate reason, monitor
+starting/stopping reason, dead `capabilitiesToProto`, invalid-refresh operation
+leak, and adapter `LastValidationError`. The remove-impact and test-all items are
+mandatory TUI_SPEC behaviors; the rest are nice-to-have/cleanup.
+
+### Raw traffic source check (corrected)
+
+`internal/core/mihomo/streams.go` maps `/traffic` `up`/`down` into
+`core.TrafficSample.UpBytes/DownBytes`. Source verification against the pinned
+`v1.19.34` shows those fields are **bytes in the last 1-second statistic
+window**, not a delta from the previous `/traffic` emission; the source also
+provides `upTotal`/`downTotal`, which the adapter currently discards. The daemon
+pump sets `Interval` from receipt time and sums the blips into session counters.
+This is approximately correct at a steady 1 Hz but can drift on duplicate/skipped
+blips and under-report a rate when `Interval` is not ~1s. The adapter/daemon
+should diff `upTotal`/`downTotal` with reset handling (or document the 1s-bucket
+semantics and use `UpBytes/1s`); an opt-in real-`/traffic` test or a
+duplicate/skip fixture is required before calling the counters exact.
+
+## Verification (re-review, current tree)
+
+Owned gates were re-run unpiped against the current working tree, with full
 stdout+stderr redirected per command and the exit code captured separately
-(logs under `/tmp/opencode/apireview/`).
+(logs under `/tmp/opencode/apireview2/`).
 
-| Gate | Exit |
-|---|---|
-| `go build ./cmd/kurcld` | 0 |
-| `go build ./...` | 0 |
-| `go test -count=1` on daemon, app, rpc, rpc/contract, storage/sqlite, subscription, subscription/parser, pkg/client, api, core, events, healthcheck | 0 (each) |
-| `go test -race -count=1` on daemon, app, rpc, rpc/contract, storage/sqlite, subscription, pkg/client, api | 0 (each) |
-| `go vet` on owned packages and core/events/healthcheck/contract | 0 |
+| Gate | Exit | Log |
+|---|---|---|
+| `go build ./cmd/kurcld` | 0 | `build-kurcld.log` / `.exit` |
+| `go build ./...` | 0 | `build-all.log` / `.exit` |
+| `go test -count=1` on daemon, app, rpc, rpc/contract, storage/sqlite, subscription, subscription/parser, pkg/client, api, core, events, healthcheck | 0 (each) | `test-*.log`, `test-exits.txt` |
+| `go test -race -count=1` on daemon, app, rpc, rpc/contract, storage/sqlite, subscription, pkg/client, api | 0 (each) | `race-*.log`, `race-exits.txt` |
+| `go test -race -count=1` on core, events, healthcheck | 0 (each) | `race2-*.log`, `race2-exits.txt` |
+| `go vet` on owned packages and core/events/healthcheck/contract | 0 | `vet.log` / `.exit` |
+| Targeted new regressions (daemon, app, rpc, sqlite) | 0 | `new-*-tests.log`, `redact-test.log` |
+| `BenchmarkSnapshot5000Nodes -benchtime 20x` | 0 | `bench.log` |
+| `MIHOMO_BINARY=/usr/bin/mihomo go test -race -count=2 -run TestMihomoHysteria2CertificatePinEndToEnd ./internal/core/mihomo` | 0 (2 PASS) | `hy2-pin-race.log` |
 
 No PASS is inferred from filtered or piped output. Every gate above was run
 unpiped with full output redirected to a log and a separate exit-code capture.
 
-Measured benchmark on the committed tree (`-benchtime 20x`):
+Measured benchmark on the current tree (`-benchtime 20x -benchmem`):
 
 ```text
-BenchmarkSnapshot5000Nodes-8   20   7,525,228 ns/op   15,368,104 B/op   4,201 allocs/op
+BenchmarkSnapshot5000Nodes-8   20   10,173,875 ns/op   15,368,112 B/op   4,201 allocs/op
 ```
 
 That is linear in node count (per-read projection plus one clone per node), well
-inside the "5,000 imported nodes with bounded memory" requirement.
+inside the "5,000 imported nodes with bounded memory" requirement. The earlier
+7.5 ms reading is retained as a prior-machine/sample observation; the current
+run is the recorded one.
 
 ### Full-tree status (recorded, not inferred)
 
-`go test -count=1 ./...` currently exits **1** with exactly one failing package:
+`go test -count=1 ./...` currently exits **1** with one failing package:
 
 ```text
-FAIL github.com/Technik12345/kurcl/internal/tui/pages/subscriptions
-     (TestServerErrorTextCannotLeakFullSubscriptionURL)
+FAIL github.com/Technik12345/kurcl/internal/tui
+     (TestZZProbeRootRealFormTabAndTyping, zz_probe_test.go: form focus/Tab)
 ```
 
-That package is page-rendering code owned by the TUI/pages worker and is under
-active edit in the working tree; it is outside this worker's API scope and was
-not modified here. `tests/integration`, `tests/visual` and all API-owned
-packages pass on the same run. This is recorded rather than claimed green.
+`internal/tui/pages/subscriptions` passes on this run. The failing file is a
+UI-owned probe and was not present in the committed tree at review time; this is
+not an API finding. The earlier
+`TestServerErrorTextCannotLeakFullSubscriptionURL` failure in
+`internal/tui/pages/subscriptions` is owned by the TUI/pages worker and is not
+re-flagged here. `tests/integration` passes on the same run. `tests/visual` is a
+pytest suite (no Go tests) and is outside `go test ./...`; it was not run here.
 
 ## Deliberate limits
 
 - Settings are read-only (`read_only=true`) with typed categories; there is no
   writable full-policy RPC. Reload reports `RESTART_REQUIRED`.
-- Operation tracking is bounded in memory (32 entries; running entries are never
-  evicted) and is not persisted across daemon restarts.
-- Session traffic counters reset on daemon restart.
-- The concrete Mihomo adapter diagnostics implementation is owned by the adapter
-  worker; this worker defines/consumes `core.DiagnosticsProvider`. An adapter
-  without it yields `UNKNOWN` + `DIAGNOSTICS_UNAVAILABLE`.
+- Operation tracking is bounded in memory (32 completed entries; running entries
+  are never evicted, so concurrent long-running streams can exceed 32 by design)
+  and is not persisted across daemon restarts.
+- Session traffic counters reset on daemon restart and persist across subscriber
+  churn and core-stream restarts. Known residuals: they are currently derived
+  from Mihomo 1s statistic blips, not from `upTotal`/`downTotal` (P2-B), and
+  subscribers are not closed when the core stream ends (P2-A). These are
+  findings, not intended limits.
+- The concrete Mihomo adapter diagnostics implementation is committed
+  (`internal/core/mihomo/diagnostics.go`, `b045691`) and compile-asserts
+  `core.DiagnosticsProvider`. This worker defines/consumes the optional
+  interface; an adapter without it yields `UNKNOWN` +
+  `DIAGNOSTICS_UNAVAILABLE`. `LastValidationError` is not populated by the
+  adapter.
 - No selection policy, sticky behavior or fail-closed rule changed.
 - P3 findings (pool reason breakdown, `GetStatus` extra fields, config reload
   conflation, typed subscription/resync reason misuse, `dropped_before`,
-  remove-impact nuance, test-all eligibility filter, no-op display) were
-  intentionally not changed in this P1/P2 pass.
+  remove-impact nuance, test-all eligibility filter) were intentionally not
+  changed in this P1/P2 pass. The re-review classifies remove-impact and
+  test-all eligibility as mandatory TUI_SPEC behaviors (fix or derive in the
+  UI); the rest are nice-to-have/cleanup. No-op edit revision bumping is fixed
+  (`TestNoOpSubscriptionEditDoesNotBumpRevision`).
 
 ## Ownership and history note (coordination incident)
 
@@ -128,3 +210,25 @@ Evidence (`git show --stat b9375f2`) includes:
 Residual review work is committed separately with explicit paths only
 (`git commit --only ... -- <paths>`); no other index entries are touched.
 Future commits from this worker follow that rule.
+
+## Second re-review remediation (P2-A, P2-B, mandatory TUI_SPEC)
+
+All P1s remain closed. This pass fixes the two P2 traffic findings, the P2-8
+residual, and the two mandatory TUI_SPEC behaviours, plus a small refresh
+operation edge case. No UI, root/pages or concrete-adapter edits.
+
+| Finding | Fix | Regression test |
+|---|---|---|
+| P2-A traffic stream end | `stopTrafficPump` marks the pump stopped, cancels its context and closes/clears **all** subscriber channels under the pump lock; `removeTrafficSubscriber` is idempotent. RPC handlers now return EOF and clients resubscribe instead of freezing. A later subscriber starts a new pump. | `TestTrafficSubscribersCloseWhenCoreStreamEnds`, `TestTrafficConcurrentCancelAndStreamEnd`, `TestTrafficPumpRestartsAndResumesRealData` |
+| P2-B source units | Neutral `core.TrafficSample` gains `HasTotals`, `UpTotal`, `DownTotal`, `CounterReset`, `CounterEpoch` (wire fields 8–12). The daemon derives session counters from totals when present (difference, reset re-basing, repeated totals add zero) and only falls back to deltas for legacy sources. `UpBytes/DownBytes` stay true adapter-provided deltas; `Interval` is preserved from the adapter and only filled from sample timestamps when unknown. First totals sample primes (session unchanged, interval 0). Exact adapter hand-off is frozen in `docs/redesign/TRAFFIC-CONTRACT.md`; the adapter owner must parse `upTotal/downTotal`. | `TestTrafficTotalsAccountingHandlesDuplicateSkipAndReset`, `TestTrafficPumpRestartsAndResumesRealData`, `TestTrafficSamplesCarryRealIntervalAndSessionCounters` |
+| P2-8 residual | Pruning runs on every membership change, including disconnected/restart-suppressed, bounded to all stored nodes. | `TestMembershipChangePrunesNodeStateWhileDisconnected` |
+| Remove impact false negative | Impact is computed from the actual post-removal effective membership (`manual` or at least one enabled source), not “sole source”. New `active_node_impact_known`; unknown is reported as unknown, never false. | `TestRemoveSubscriptionReportsImpactWhenOtherSourceDisabled`, `TestRemoveSubscriptionNoImpactWithEnabledRemainingSource` |
+| Test all eligible | `TestNodes(All)` probes only enabled + in-pool + compatible nodes. Disabled/orphaned/incompatible nodes emit typed `SKIPPED`/`UNSUPPORTED` results with reason codes outside the real probe totals; manual incompatible tests return the exact typed reason immediately and never call the adapter. Recovery cooldown does not block a manual test (it does not touch selection). Unknown node IDs are typed not-found errors. | `TestNodesAllProbesOnlyEligibleAndReportsTypedSkips`, `TestNodesManualIncompatibleReportsTypedReasonWithoutProbe`, `TestNodesUnknownIDIsTypedNotFound` |
+| Invalid refresh operation | A blank single-refresh target returns `storage.ErrInvalid` before creating an operation, so no permanently pending entry exists. | `TestRefreshInvalidTargetCreatesNoOperation` |
+
+### Adapter coordination
+
+The adapter-side change (parse `upTotal`/`downTotal`, emit true deltas, prime the
+first sample, set `CounterReset`/`CounterEpoch`) is owned by the Mihomo adapter
+worker. The neutral fields and exact semantics are frozen in
+`docs/redesign/TRAFFIC-CONTRACT.md`; no adapter file was edited here.

@@ -32,14 +32,20 @@ func newEligibilityProjection() eligibilityProjection {
 }
 
 // versionUncertain reports whether the adapter's version/capability gate has not
-// produced a trustworthy static-support decision. A closed gate must not be
-// projected as a node incompatibility.
+// produced a trustworthy static-support decision. Only a real version gate
+// (blocked availability, or an explicit version mismatch/unverified/detection
+// failure) qualifies; a missing diagnostics provider is not a version gate and
+// must not hide a definitive Supports=false.
 func versionUncertain(diagnostics core.Diagnostics) bool {
-	if diagnostics.VersionCheck.Support == core.SupportSupported &&
-		diagnostics.VersionCheck.Availability == core.AvailabilityReady {
-		return false
+	check := diagnostics.VersionCheck
+	if check.Availability == core.AvailabilityBlocked {
+		return true
 	}
-	return diagnostics.VersionCheck.Support != core.SupportUnsupported
+	switch check.Reason.Code {
+	case core.ReasonVersionMismatch, core.ReasonVersionUnverified, core.ReasonVersionDetectionFailed:
+		return true
+	}
+	return false
 }
 
 func versionReason(diagnostics core.Diagnostics) core.Reason {
@@ -153,6 +159,25 @@ func (s *Service) pruneNodeState(pool []node.Node) {
 	for _, n := range pool {
 		keep[n.ID] = struct{}{}
 	}
+	s.pruneNodeStateIDs(keep)
+}
+
+// pruneNodeStateToAll bounds per-node state to every stored node, including
+// disabled/orphaned records still visible in the UI. It is safe to call while
+// disconnected or restart-suppressed.
+func (s *Service) pruneNodeStateToAll(ctx context.Context) {
+	records, err := s.store.ListNodes(ctx, true)
+	if err != nil {
+		return
+	}
+	keep := make(map[node.ID]struct{}, len(records))
+	for _, record := range records {
+		keep[record.Node.ID] = struct{}{}
+	}
+	s.pruneNodeStateIDs(keep)
+}
+
+func (s *Service) pruneNodeStateIDs(keep map[node.ID]struct{}) {
 	s.mu.Lock()
 	for id := range s.lastHealth {
 		if _, ok := keep[id]; !ok {

@@ -184,9 +184,19 @@ Existing messages gain:
 - `CoreCapabilities`: typed `status` on protocol/reload/probe/reject entries,
   `traffic_status`/`logs_status`/`lifecycle_status`, `select_status`,
   `udp_status`. Legacy booleans remain.
-- `TrafficSample`: `interval`, `session_up_bytes`, `session_down_bytes`.
-  `up_bytes`/`down_bytes` remain per-sample deltas. Session counters are
-  daemon-coherent and reset on daemon restart; clients must not synthesize them.
+- `TrafficSample`: `interval`, `session_up_bytes`, `session_down_bytes`,
+  `has_totals`, `up_total`, `down_total`, `counter_reset`, `counter_epoch`.
+  `up_bytes`/`down_bytes` remain true per-sample deltas (never a 1 s source
+  blip). Session counters are daemon-coherent and reset on daemon restart;
+  clients must not synthesize them. See `TRAFFIC-CONTRACT.md` for the exact
+  adapter/daemon split and reset/epoch rules.
+- `RemoveSubscriptionResponse`: `active_node_affected` is the actual
+  post-removal impact; `active_node_impact_known=false` means the impact could
+  not be determined and the UI must warn rather than assume none.
+- `TestEvent`: `TestNodes(All)` probes only enabled, in-pool, compatible nodes.
+  Disabled/orphaned/incompatible nodes produce typed `SKIPPED`/`UNSUPPORTED`
+  results with reason codes outside the probe totals; an incompatible manual
+  test returns the exact reason immediately without calling the adapter.
 - `LogEntry`: `truncated`, `dropped_before`.
 - `TestEvent`/`RefreshEvent`: `operation` with id/state/progress/accepted and
   completion timestamps.

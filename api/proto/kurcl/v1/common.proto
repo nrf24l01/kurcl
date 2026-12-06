@@ -530,15 +530,27 @@ message DaemonStatus {
 // the delta over the elapsed time and must not assume monotonic totals.
 message TrafficSample {
   google.protobuf.Timestamp at = 1;
+  // True byte delta since the previously emitted sample. Adapters must not
+  // forward a 1-second source blip as a delta.
   uint64 up_bytes = 2;
   uint64 down_bytes = 3;
   uint32 active_connections = 4;
-  // Actual elapsed interval since the previous sample, when known.
+  // Actual elapsed interval since the previous sample. Unset means unknown (for
+  // example the first sample after a stream restart); it must not be treated as
+  // 1 ms.
   google.protobuf.Duration interval = 5;
-  // Daemon-coherent session counters accumulated from deltas. They reset when
-  // the daemon restarts and are never derived by the UI.
+  // Daemon-coherent session counters. They reset when the daemon restarts and
+  // are never derived by the UI.
   uint64 session_up_bytes = 6;
   uint64 session_down_bytes = 7;
+  // Source-native monotonic counters, when the adapter can provide them.
+  bool has_totals = 8;
+  uint64 up_total = 9;
+  uint64 down_total = 10;
+  // CounterReset marks a sample where the source counters restarted; the daemon
+  // re-bases session accounting and never adds repeated totals.
+  bool counter_reset = 11;
+  uint64 counter_epoch = 12;
 }
 
 message LogEntry {

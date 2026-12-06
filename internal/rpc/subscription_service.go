@@ -86,10 +86,11 @@ func (s *subscriptionServer) Remove(ctx context.Context, req *kurclv1.RemoveSubs
 		return nil, statusError(ctx, "SubscriptionService.Remove", err)
 	}
 	return &kurclv1.RemoveSubscriptionResponse{
-		Removed:            result.Removed,
-		RemovedNodes:       result.RemovedNodes,
-		ActiveNodeAffected: result.ActiveNodeAffected,
-		ActiveNodeId:       result.ActiveNodeID,
+		Removed:               result.Removed,
+		RemovedNodes:          result.RemovedNodes,
+		ActiveNodeAffected:    result.ActiveNodeAffected,
+		ActiveNodeId:          result.ActiveNodeID,
+		ActiveNodeImpactKnown: result.ActiveNodeImpactKnown,
 	}, nil
 }
 

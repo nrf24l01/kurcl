@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Technik12345/kurcl/internal/core"
@@ -71,33 +72,41 @@ func (r *Runtime) EditSubscription(ctx context.Context, req contract.EditSubscri
 }
 
 // RemoveSubscription removes a source and notifies the daemon. Manual nodes
-// remain per TASK pool semantics. It reports whether the active node would be
-// removed with this source, without pretending to know more than the daemon
-// does.
+// remain per TASK pool semantics. It reports the actual post-removal impact on
+// the active node (not a pre-removal guess): a node still referenced by a
+// manual import or an enabled source remains; otherwise it is invalidated.
 func (r *Runtime) RemoveSubscription(ctx context.Context, id string, keepManual bool) (contract.RemoveSubscriptionResult, error) {
 	activeID := ""
 	if status, statusErr := r.service.Status(ctx); statusErr == nil && status.Selection != nil {
 		activeID = string(status.Selection.NodeID)
 	}
-	activeAffected := false
-	if activeID != "" {
-		if record, err := r.store.GetNode(ctx, node.ID(activeID)); err == nil {
-			sources := record.Node.Metadata.SubscriptionIDs
-			if !record.Manual && len(sources) == 1 && sources[0] == id {
-				activeAffected = true
-			}
-		}
-	}
 	result, err := r.manager.RemoveSubscription(ctx, id, keepManual)
 	if err != nil {
 		return contract.RemoveSubscriptionResult{}, err
 	}
+	affected := false
+	known := true
+	if activeID != "" {
+		record, getErr := r.store.GetNode(ctx, node.ID(activeID))
+		switch {
+		case getErr == nil:
+			// InPool is the effective membership after the removal: manual or at
+			// least one enabled source. A disabled remaining source does not keep
+			// the node in the pool, so the active node is invalidated.
+			affected = !record.InPool
+		case errors.Is(getErr, storage.ErrNotFound):
+			affected = true
+		default:
+			known = false
+		}
+	}
 	r.service.NotifyPoolChanged()
 	return contract.RemoveSubscriptionResult{
-		Removed:            result.Removed,
-		RemovedNodes:       uint32(result.RemovedNodes),
-		ActiveNodeAffected: activeAffected,
-		ActiveNodeID:       activeID,
+		Removed:               result.Removed,
+		RemovedNodes:          uint32(result.RemovedNodes),
+		ActiveNodeAffected:    affected,
+		ActiveNodeImpactKnown: known,
+		ActiveNodeID:          activeID,
 	}, nil
 }
 
@@ -127,6 +136,11 @@ func (r *Runtime) DisableSubscription(ctx context.Context, id string) (subscript
 // completed/total count. Partial failures report the actual completed count, not
 // a fabricated 100%.
 func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.RefreshRequest, emit func(contract.RefreshEvent) error) error {
+	if !req.All && strings.TrimSpace(req.SubscriptionID) == "" {
+		// Validate before creating an operation: an invalid request must not
+		// leave an ACCEPTED entry that is never emitted or completed.
+		return storage.ErrInvalid
+	}
 	entities := []string{req.SubscriptionID}
 	if req.All {
 		entities = []string{"all"}
@@ -216,9 +230,6 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 			Done:     true,
 		}, final)
 	} else {
-		if strings.TrimSpace(req.SubscriptionID) == "" {
-			return storage.ErrInvalid
-		}
 		operation = r.updateAppOperation(operation.ID, daemon.OperationAccepted, daemon.Progress{Total: 1}, core.Reason{})
 		if emitErr := emitOp(contract.RefreshEvent{SubscriptionID: req.SubscriptionID, Progress: contract.Progress{Total: 1}}, operation); emitErr != nil {
 			r.updateAppOperation(operation.ID, daemon.OperationCanceled, daemon.Progress{Total: 1}, core.Reason{Message: emitErr.Error()})

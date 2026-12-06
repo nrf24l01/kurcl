@@ -1077,6 +1077,11 @@ func trafficToProto(sample core.TrafficSample) *kurclv1.TrafficSample {
 		Interval:          duration(sample.Interval),
 		SessionUpBytes:    sample.SessionUpBytes,
 		SessionDownBytes:  sample.SessionDownBytes,
+		HasTotals:         sample.HasTotals,
+		UpTotal:           sample.UpTotal,
+		DownTotal:         sample.DownTotal,
+		CounterReset:      sample.CounterReset,
+		CounterEpoch:      sample.CounterEpoch,
 	}
 }
 

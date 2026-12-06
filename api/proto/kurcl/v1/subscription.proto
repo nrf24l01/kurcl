@@ -61,8 +61,11 @@ message RemoveSubscriptionRequest {
 message RemoveSubscriptionResponse {
   bool removed = 1;
   uint32 removed_nodes = 2;
+  // Actual post-removal impact on the active node. When impact_known is false
+  // the impact could not be determined and the UI must warn, not assume none.
   bool active_node_affected = 3;
   string active_node_id = 4;
+  bool active_node_impact_known = 5;
 }
 
 message EnableSubscriptionRequest {

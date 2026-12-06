@@ -498,3 +498,48 @@ func TestMembershipChangePrunesNodeState(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// P2-8 residual: pruning also happens on membership change while disconnected,
+// so removed nodes cannot accumulate in-memory history in that state.
+func TestMembershipChangePrunesNodeStateWhileDisconnected(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	svc, store := newDisconnectedService(t, []node.Node{a, b}, fake.New(fake.Config{ID: "fake", Version: "fake-1"}))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := svc.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	defer func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stopCancel()
+		_ = svc.Stop(stopCtx)
+	}()
+
+	svc.mu.Lock()
+	svc.lastChecks[b.ID] = []HealthResult{{NodeID: b.ID, Check: core.ProbePing}}
+	svc.lastHealth[b.ID] = healthcheck.NodeHealth{NodeID: b.ID, Status: selector.HealthHealthy}
+	svc.loaded[b.ID] = true
+	svc.mu.Unlock()
+
+	if _, err := store.DeleteNode(ctx, b.ID); err != nil {
+		t.Fatalf("DeleteNode() error = %v", err)
+	}
+	svc.NotifyPoolChanged()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		svc.mu.Lock()
+		_, checks := svc.lastChecks[b.ID]
+		_, health := svc.lastHealth[b.ID]
+		_, loaded := svc.loaded[b.ID]
+		svc.mu.Unlock()
+		if !checks && !health && !loaded {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("disconnected node state not pruned: checks=%t health=%t loaded=%t", checks, health, loaded)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

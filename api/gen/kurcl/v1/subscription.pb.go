@@ -433,13 +433,16 @@ func (x *RemoveSubscriptionRequest) GetKeepManualNodes() bool {
 }
 
 type RemoveSubscriptionResponse struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Removed            bool                   `protobuf:"varint,1,opt,name=removed,proto3" json:"removed,omitempty"`
-	RemovedNodes       uint32                 `protobuf:"varint,2,opt,name=removed_nodes,json=removedNodes,proto3" json:"removed_nodes,omitempty"`
-	ActiveNodeAffected bool                   `protobuf:"varint,3,opt,name=active_node_affected,json=activeNodeAffected,proto3" json:"active_node_affected,omitempty"`
-	ActiveNodeId       string                 `protobuf:"bytes,4,opt,name=active_node_id,json=activeNodeId,proto3" json:"active_node_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Removed      bool                   `protobuf:"varint,1,opt,name=removed,proto3" json:"removed,omitempty"`
+	RemovedNodes uint32                 `protobuf:"varint,2,opt,name=removed_nodes,json=removedNodes,proto3" json:"removed_nodes,omitempty"`
+	// Actual post-removal impact on the active node. When impact_known is false
+	// the impact could not be determined and the UI must warn, not assume none.
+	ActiveNodeAffected    bool   `protobuf:"varint,3,opt,name=active_node_affected,json=activeNodeAffected,proto3" json:"active_node_affected,omitempty"`
+	ActiveNodeId          string `protobuf:"bytes,4,opt,name=active_node_id,json=activeNodeId,proto3" json:"active_node_id,omitempty"`
+	ActiveNodeImpactKnown bool   `protobuf:"varint,5,opt,name=active_node_impact_known,json=activeNodeImpactKnown,proto3" json:"active_node_impact_known,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RemoveSubscriptionResponse) Reset() {
@@ -498,6 +501,13 @@ func (x *RemoveSubscriptionResponse) GetActiveNodeId() string {
 		return x.ActiveNodeId
 	}
 	return ""
+}
+
+func (x *RemoveSubscriptionResponse) GetActiveNodeImpactKnown() bool {
+	if x != nil {
+		return x.ActiveNodeImpactKnown
+	}
+	return false
 }
 
 type EnableSubscriptionRequest struct {
@@ -893,12 +903,13 @@ const file_kurcl_v1_subscription_proto_rawDesc = "" +
 	"\fsubscription\x18\x01 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\"p\n" +
 	"\x19RemoveSubscriptionRequest\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12*\n" +
-	"\x11keep_manual_nodes\x18\x02 \x01(\bR\x0fkeepManualNodes\"\xb3\x01\n" +
+	"\x11keep_manual_nodes\x18\x02 \x01(\bR\x0fkeepManualNodes\"\xec\x01\n" +
 	"\x1aRemoveSubscriptionResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x01(\bR\aremoved\x12#\n" +
 	"\rremoved_nodes\x18\x02 \x01(\rR\fremovedNodes\x120\n" +
 	"\x14active_node_affected\x18\x03 \x01(\bR\x12activeNodeAffected\x12$\n" +
-	"\x0eactive_node_id\x18\x04 \x01(\tR\factiveNodeId\"D\n" +
+	"\x0eactive_node_id\x18\x04 \x01(\tR\factiveNodeId\x127\n" +
+	"\x18active_node_impact_known\x18\x05 \x01(\bR\x15activeNodeImpactKnown\"D\n" +
 	"\x19EnableSubscriptionRequest\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\"X\n" +
 	"\x1aEnableSubscriptionResponse\x12:\n" +

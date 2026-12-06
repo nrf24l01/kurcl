@@ -10,8 +10,13 @@ import (
 // WatchTraffic returns a stream fed by one daemon-owned traffic pump. Every
 // subscriber observes the same daemon-coherent session counters and the same
 // actual sample interval. A slow subscriber drops samples instead of blocking
-// the pump; other subscribers are unaffected. Session counters persist across
-// subscriber churn and reset only when the daemon restarts.
+// the pump; other subscribers are unaffected.
+//
+// When the core traffic stream ends (or the pump exits), every subscriber
+// channel is closed under the pump lock so RPC handlers return EOF and clients
+// resubscribe with bounded backoff instead of freezing on a dead stream. A
+// later subscriber starts a new pump. Session counters persist across subscriber
+// churn and pump restarts and reset only when the daemon restarts.
 func (s *Service) WatchTraffic(ctx context.Context, interval time.Duration) (<-chan core.TrafficSample, error) {
 	caps, err := s.core.Capabilities(ctx)
 	if err != nil {
@@ -85,6 +90,9 @@ func (s *Service) ensureTrafficPump() error {
 	}
 	s.trafficRunning = true
 	s.trafficCancel = cancel
+	// A new stream may restart its own interval measurement; keep totals so a
+	// continuing source gap is counted once, but do not synthesize an interval
+	// from the gap between streams.
 	s.trafficHasPrev = false
 	s.trafficMu.Unlock()
 
@@ -93,7 +101,7 @@ func (s *Service) ensureTrafficPump() error {
 }
 
 func (s *Service) runTrafficPump(ctx context.Context, raw <-chan core.TrafficSample) {
-	defer s.markTrafficStopped()
+	defer s.stopTrafficPump()
 	for {
 		select {
 		case <-ctx.Done():
@@ -107,18 +115,49 @@ func (s *Service) runTrafficPump(ctx context.Context, raw <-chan core.TrafficSam
 	}
 }
 
+// deliverTraffic enriches one sample with coherent session counters and an
+// actual interval, then fans it out. Totals are authoritative when present:
+// repeated or skipped source blips can never inflate the session counters.
 func (s *Service) deliverTraffic(sample core.TrafficSample) {
 	s.trafficMu.Lock()
 	defer s.trafficMu.Unlock()
-	if s.trafficHasPrev && sample.At.After(s.trafficPrev) {
+
+	if sample.Interval <= 0 && s.trafficHasPrev && sample.At.After(s.trafficPrev) {
 		sample.Interval = sample.At.Sub(s.trafficPrev)
 	}
 	s.trafficPrev = sample.At
 	s.trafficHasPrev = true
-	s.trafficSessionUp += sample.UpBytes
-	s.trafficSessionDown += sample.DownBytes
+
+	if sample.HasTotals {
+		switch {
+		case !s.trafficHaveTotals:
+			// Prime: the source total covers its whole lifetime, not this session.
+			s.trafficHaveTotals = true
+			s.trafficEpoch = sample.CounterEpoch
+			s.trafficLastUpTotal = sample.UpTotal
+			s.trafficLastDownTotal = sample.DownTotal
+		case sample.CounterReset || sample.CounterEpoch != s.trafficEpoch ||
+			sample.UpTotal < s.trafficLastUpTotal || sample.DownTotal < s.trafficLastDownTotal:
+			// Source counters restarted: the new total is bytes since reset.
+			s.trafficSessionUp += sample.UpTotal
+			s.trafficSessionDown += sample.DownTotal
+			s.trafficEpoch = sample.CounterEpoch
+			s.trafficLastUpTotal = sample.UpTotal
+			s.trafficLastDownTotal = sample.DownTotal
+		default:
+			s.trafficSessionUp += sample.UpTotal - s.trafficLastUpTotal
+			s.trafficSessionDown += sample.DownTotal - s.trafficLastDownTotal
+			s.trafficLastUpTotal = sample.UpTotal
+			s.trafficLastDownTotal = sample.DownTotal
+		}
+	} else {
+		// Legacy/fake source without totals: the delta is the only accounting.
+		s.trafficSessionUp += sample.UpBytes
+		s.trafficSessionDown += sample.DownBytes
+	}
 	sample.SessionUpBytes = s.trafficSessionUp
 	sample.SessionDownBytes = s.trafficSessionDown
+
 	for _, sub := range s.trafficSubs {
 		select {
 		case sub <- sample:
@@ -127,6 +166,8 @@ func (s *Service) deliverTraffic(sample core.TrafficSample) {
 	}
 }
 
+// removeTrafficSubscriber closes and removes one subscriber. It is idempotent
+// and safe to call after the pump has already closed every subscriber.
 func (s *Service) removeTrafficSubscriber(id uint64) {
 	s.trafficMu.Lock()
 	if sub, ok := s.trafficSubs[id]; ok {
@@ -136,12 +177,32 @@ func (s *Service) removeTrafficSubscriber(id uint64) {
 	s.trafficMu.Unlock()
 }
 
-func (s *Service) markTrafficStopped() {
+// stopTrafficPump ends the current pump: it marks it stopped, cancels its
+// context and closes every subscriber channel exactly once. Closing under the
+// pump lock makes this race-free with deliver/remove and guarantees clients see
+// EOF instead of a frozen live-looking stream.
+func (s *Service) stopTrafficPump() {
 	s.trafficMu.Lock()
+	if !s.trafficRunning {
+		s.trafficMu.Unlock()
+		return
+	}
 	s.trafficRunning = false
 	if s.trafficCancel != nil {
 		s.trafficCancel()
 		s.trafficCancel = nil
 	}
+	for id, sub := range s.trafficSubs {
+		delete(s.trafficSubs, id)
+		close(sub)
+	}
+	s.trafficSubs = make(map[uint64]chan core.TrafficSample)
 	s.trafficMu.Unlock()
+}
+
+// trafficSubscriberCount is a test/diagnostic helper.
+func (s *Service) trafficSubscriberCount() int {
+	s.trafficMu.Lock()
+	defer s.trafficMu.Unlock()
+	return len(s.trafficSubs)
 }

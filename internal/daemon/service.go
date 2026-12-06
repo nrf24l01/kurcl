@@ -98,15 +98,19 @@ type Service struct {
 	// trafficMu guards the single daemon-owned traffic pump and its session
 	// counters. Session counters persist across subscriber churn and reset only
 	// when the daemon process restarts.
-	trafficMu          sync.Mutex
-	trafficSubs        map[uint64]chan core.TrafficSample
-	trafficNext        uint64
-	trafficRunning     bool
-	trafficCancel      context.CancelFunc
-	trafficPrev        time.Time
-	trafficHasPrev     bool
-	trafficSessionUp   uint64
-	trafficSessionDown uint64
+	trafficMu            sync.Mutex
+	trafficSubs          map[uint64]chan core.TrafficSample
+	trafficNext          uint64
+	trafficRunning       bool
+	trafficCancel        context.CancelFunc
+	trafficPrev          time.Time
+	trafficHasPrev       bool
+	trafficSessionUp     uint64
+	trafficSessionDown   uint64
+	trafficHaveTotals    bool
+	trafficEpoch         uint64
+	trafficLastUpTotal   uint64
+	trafficLastDownTotal uint64
 
 	// managedStops is replaced by a generation-tagged expected-stop credit.
 	expectedStopGen uint64

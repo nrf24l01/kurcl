@@ -3,21 +3,29 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/events"
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/Technik12345/kurcl/internal/storage"
 )
 
-// TestNodes runs explicit per-check probes for the requested nodes and reports
-// real progress and results. It never changes production selection, so a test of
-// a standby node can never preempt a healthy active node. Checks default to all
-// three logical checks. The callback runs on the caller's goroutine and a
-// callback error stops work promptly.
+// TestNodes runs explicit per-check probes and reports real progress and
+// results. It never changes production selection, so a test of a standby node
+// can never preempt a healthy active node. Checks default to all three logical
+// checks. The callback runs on the caller's goroutine and a callback error stops
+// work promptly.
+//
+// Only enabled, in-pool, statically compatible nodes are probed. Disabled,
+// orphaned, incompatible or version-unknown nodes are reported as typed skips
+// (SKIPPED/UNSUPPORTED with a reason code) and are not counted in the probe
+// total; they are never fabricated as FAIL. Recovery cooldown does not block a
+// manual test because a test does not touch production selection.
 //
 // A request must name nodes or set All; an empty request is rejected instead of
-// silently probing every node (including disabled ones).
+// silently probing every node.
 func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(TestEvent) error) error {
 	if emit == nil {
 		emit = func(TestEvent) error { return nil }
@@ -29,21 +37,9 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 	if err != nil {
 		return err
 	}
-	selected := make([]node.Node, 0, len(records))
-	if req.All {
-		for _, record := range records {
-			selected = append(selected, record.Node)
-		}
-	} else {
-		wanted := make(map[node.ID]struct{}, len(req.NodeIDs))
-		for _, id := range req.NodeIDs {
-			wanted[id] = struct{}{}
-		}
-		for _, record := range records {
-			if _, ok := wanted[record.Node.ID]; ok {
-				selected = append(selected, record.Node)
-			}
-		}
+	probe, skips, err := s.planNodeTests(ctx, records, req)
+	if err != nil {
+		return err
 	}
 	entityIDs := make([]string, 0, len(req.NodeIDs))
 	for _, id := range req.NodeIDs {
@@ -53,16 +49,12 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 		entityIDs = []string{"all"}
 	}
 	operation := s.beginOperation(OperationTest, entityIDs, req.OperationID)
-	if len(selected) == 0 {
-		done := s.completeOperation(operation.ID, OperationSucceeded, Progress{}, core.Reason{Code: core.ReasonNone})
-		return emit(TestEvent{Done: true, Operation: &done})
-	}
 
 	checks := req.Checks
 	if len(checks) == 0 {
 		checks = []core.ProbeKind{core.ProbeVPNConnect, core.ProbeFallbackConnect, core.ProbePing}
 	}
-	total := uint32(len(selected) * len(checks))
+	total := uint32(len(probe) * len(checks))
 	completed := uint32(0)
 	operation = s.updateOperation(operation.ID, OperationAccepted, Progress{Total: total}, core.Reason{})
 	accepted := operation
@@ -72,15 +64,24 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 	}
 	operation = s.updateOperation(operation.ID, OperationRunning, Progress{Total: total}, core.Reason{})
 
-	for _, n := range selected {
+	// Typed skips are reported once per node, outside the probe totals.
+	for _, skip := range skips {
+		event := TestEvent{NodeID: skip.node.ID, Result: skip.result(), Operation: operationCopy(operation)}
+		if emitErr := emit(event); emitErr != nil {
+			s.completeOperation(operation.ID, OperationFailed, Progress{Completed: completed, Total: total}, core.Reason{Message: emitErr.Error()})
+			return emitErr
+		}
+	}
+
+	for _, n := range probe {
 		if err := ctx.Err(); err != nil {
-			canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone, Message: err.Error()})
+			canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Message: err.Error()})
 			_ = emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &canceled})
 			return err
 		}
 		for _, check := range checks {
 			if err := ctx.Err(); err != nil {
-				canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone, Message: err.Error()})
+				canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Message: err.Error()})
 				_ = emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &canceled})
 				return err
 			}
@@ -88,10 +89,9 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 			completed++
 			event.Progress = Progress{Completed: completed, Total: total}
 			operation = s.updateOperation(operation.ID, OperationRunning, event.Progress, core.Reason{})
-			opCopy := operation
-			event.Operation = &opCopy
+			event.Operation = operationCopy(operation)
 			if emitErr := emit(event); emitErr != nil {
-				s.completeOperation(operation.ID, OperationFailed, event.Progress, core.Reason{Code: core.ReasonCapabilityUnknown, Message: emitErr.Error()})
+				s.completeOperation(operation.ID, OperationFailed, event.Progress, core.Reason{Message: emitErr.Error()})
 				return emitErr
 			}
 		}
@@ -100,6 +100,117 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 	// per-check event already reported Done=false.
 	done := s.completeOperation(operation.ID, OperationSucceeded, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone})
 	return emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &done})
+}
+
+type nodeTestSkip struct {
+	node    node.Node
+	reason  core.Reason
+	outcome core.CheckOutcome
+}
+
+func (skip nodeTestSkip) result() *TestResult {
+	status := selector.HealthIncompatible
+	if skip.outcome == core.CheckSkipped {
+		status = selector.HealthDisabled
+	}
+	return &TestResult{
+		NodeID:      skip.node.ID,
+		Status:      status,
+		Outcome:     skip.outcome,
+		Failure:     skip.reason.Message,
+		FailureCode: skip.reason,
+	}
+}
+
+func operationCopy(op Operation) *Operation {
+	copied := op
+	copied.EntityIDs = append([]string(nil), op.EntityIDs...)
+	return &copied
+}
+
+// planNodeTests decides which records are actually probed and which are reported
+// as typed skips. It never calls a probe for an ineligible node.
+func (s *Service) planNodeTests(ctx context.Context, records []storage.NodeRecord, req TestRequest) ([]node.Node, []nodeTestSkip, error) {
+	wanted := make(map[node.ID]struct{}, len(req.NodeIDs))
+	if !req.All {
+		for _, id := range req.NodeIDs {
+			wanted[id] = struct{}{}
+		}
+		found := make(map[node.ID]struct{}, len(req.NodeIDs))
+		for _, record := range records {
+			if _, ok := wanted[record.Node.ID]; ok {
+				found[record.Node.ID] = struct{}{}
+			}
+		}
+		for _, id := range req.NodeIDs {
+			if _, ok := found[id]; !ok {
+				return nil, nil, fmt.Errorf("%w: node %s", storage.ErrNotFound, id)
+			}
+		}
+	}
+
+	projection, projErr := s.eligibilityForRecords(ctx, records)
+	projOK := projErr == nil
+	fallbackSupport := make(map[node.ID]core.SupportResult, len(records))
+	uncertain := false
+	if !projOK {
+		if diagnostics, err := s.CoreDiagnostics(ctx); err == nil {
+			uncertain = versionUncertain(diagnostics)
+		}
+		for _, record := range records {
+			fallbackSupport[record.Node.ID] = s.core.Supports(record.Node)
+		}
+	}
+
+	probe := make([]node.Node, 0, len(records))
+	skips := make([]nodeTestSkip, 0)
+	for _, record := range records {
+		if !req.All {
+			if _, ok := wanted[record.Node.ID]; !ok {
+				continue
+			}
+		}
+		reason, outcome, skip := nodeTestDecision(record, projection, projOK, fallbackSupport, uncertain)
+		if skip {
+			skips = append(skips, nodeTestSkip{node: record.Node, reason: reason, outcome: outcome})
+			continue
+		}
+		probe = append(probe, record.Node)
+	}
+	return probe, skips, nil
+}
+
+func nodeTestDecision(record storage.NodeRecord, projection eligibilityProjection, projOK bool, fallback map[node.ID]core.SupportResult, uncertain bool) (core.Reason, core.CheckOutcome, bool) {
+	if !record.Node.Enabled {
+		return core.Reason{Code: core.ReasonNodeDisabled, Message: "node is administratively disabled"}, core.CheckSkipped, true
+	}
+	if !record.InPool {
+		return core.Reason{Code: core.ReasonNodeNotInPool, Message: "node is not referenced by an enabled source"}, core.CheckSkipped, true
+	}
+	if projOK {
+		if _, ok := projection.eligible[record.Node.ID]; ok {
+			return core.Reason{}, "", false
+		}
+		if reason, ok := projection.excludedReason[record.Node.ID]; ok {
+			if reason.Code == "" {
+				reason = core.Reason{Code: core.ReasonNodeIncompatible, Message: "node is not loadable by the configured core"}
+			}
+			return reason, core.CheckUnsupported, true
+		}
+		return core.Reason{Code: core.ReasonCapabilityUnknown, Message: "eligibility has not been evaluated"}, core.CheckUnsupported, true
+	}
+	result, ok := fallback[record.Node.ID]
+	if !ok || result.Supported {
+		return core.Reason{}, "", false
+	}
+	if uncertain {
+		return core.Reason{Code: core.ReasonCapabilityUnknown, Message: result.Reason}, core.CheckUnsupported, true
+	}
+	message := result.Reason
+	if message == "" {
+		message = "incompatible with the configured core"
+	}
+	return core.Reason{Code: core.ReasonNodeIncompatible, Message: message}, core.CheckUnsupported, true
 }
 
 func (s *Service) runOneTest(ctx context.Context, n node.Node, check core.ProbeKind) TestEvent {

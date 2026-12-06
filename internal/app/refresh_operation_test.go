@@ -12,6 +12,7 @@ import (
 	"github.com/Technik12345/kurcl/internal/core/fake"
 	"github.com/Technik12345/kurcl/internal/daemon"
 	"github.com/Technik12345/kurcl/internal/rpc/contract"
+	"github.com/Technik12345/kurcl/internal/storage"
 	"github.com/Technik12345/kurcl/internal/storage/sqlite"
 	"github.com/Technik12345/kurcl/internal/subscription"
 )
@@ -157,5 +158,20 @@ func TestRefreshAllCancellationEmitsTerminalCanceled(t *testing.T) {
 	}
 	if last.Operation.Progress.Completed == last.Operation.Progress.Total && last.Operation.Progress.Total != 0 {
 		t.Fatalf("canceled operation reported fake full progress: %+v", last.Operation.Progress)
+	}
+}
+
+// An invalid single-refresh request returns a typed error before creating an
+// operation, so the UI never shows a permanently pending operation.
+func TestRefreshInvalidTargetCreatesNoOperation(t *testing.T) {
+	rt := &Runtime{operations: make(map[string]daemon.Operation)}
+	err := rt.RefreshSubscriptions(context.Background(), contract.RefreshRequest{SubscriptionID: "  "}, func(contract.RefreshEvent) error {
+		return nil
+	})
+	if !errors.Is(err, storage.ErrInvalid) {
+		t.Fatalf("RefreshSubscriptions(invalid) error = %v, want storage.ErrInvalid", err)
+	}
+	if ops := rt.appOperations(); len(ops) != 0 {
+		t.Fatalf("invalid refresh created %d operations", len(ops))
 	}
 }

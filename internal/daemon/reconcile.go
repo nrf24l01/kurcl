@@ -463,8 +463,10 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 	s.publishNodesChanged(nil, true)
 	// Any membership change invalidates cached pool-generation exclusions, even
 	// while disconnected or restart-suppressed, so a later snapshot cannot reuse
-	// a stale capacity/incompatibility decision.
+	// a stale capacity/incompatibility decision. Per-node state is pruned here
+	// too, so removed nodes cannot accumulate history in those states.
 	s.clearEligibility()
+	s.pruneNodeStateToAll(ctx)
 	if s.isClosing() || !s.desiredConnected() {
 		return
 	}

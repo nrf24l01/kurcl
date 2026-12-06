@@ -261,13 +261,16 @@ type EditSubscriptionRequest struct {
 	ReplaceURL       bool
 }
 
-// RemoveSubscriptionResult reports source removal, orphan collection and
-// whether the current active node would be impacted.
+// RemoveSubscriptionResult reports source removal, orphan collection and the
+// actual post-removal impact on the active node. ActiveNodeImpactKnown is false
+// when the impact could not be determined; clients must then warn instead of
+// showing "no impact".
 type RemoveSubscriptionResult struct {
-	Removed            bool
-	RemovedNodes       uint32
-	ActiveNodeAffected bool
-	ActiveNodeID       string
+	Removed               bool
+	RemovedNodes          uint32
+	ActiveNodeAffected    bool
+	ActiveNodeImpactKnown bool
+	ActiveNodeID          string
 }
 
 // RefreshRequest identifies one or all subscriptions.
