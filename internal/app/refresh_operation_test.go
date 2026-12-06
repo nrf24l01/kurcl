@@ -119,3 +119,43 @@ func TestRefreshAllEmitsTerminalOperationWithRealProgress(t *testing.T) {
 		}
 	}
 }
+
+// P2-4: a canceled refresh-all still emits exactly one terminal CANCELED Done
+// with the actual progress and no fabricated completion.
+func TestRefreshAllCancellationEmitsTerminalCanceled(t *testing.T) {
+	ctxStore := context.Background()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	store, err := sqlite.Open(ctxStore, filepath.Join(dir, "state.db"), sqlite.Options{})
+	if err != nil {
+		t.Fatalf("sqlite.Open() error = %v", err)
+	}
+	defer store.Close()
+	manager, err := subscription.New(store, selectiveFetcher{}, subscription.Options{})
+	if err != nil {
+		t.Fatalf("subscription.New() error = %v", err)
+	}
+	rt := &Runtime{manager: manager, store: store, operations: make(map[string]daemon.Operation)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var events []contract.RefreshEvent
+	err = rt.RefreshSubscriptions(ctx, contract.RefreshRequest{All: true}, func(event contract.RefreshEvent) error {
+		events = append(events, event)
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("RefreshSubscriptions(canceled) error = %v, want context.Canceled", err)
+	}
+	if len(events) == 0 {
+		t.Fatal("no events emitted")
+	}
+	last := events[len(events)-1]
+	if !last.Done || last.Operation == nil || last.Operation.State != string(daemon.OperationCanceled) {
+		t.Fatalf("terminal event = %+v, want Done+CANCELED", last)
+	}
+	if last.Operation.Progress.Completed == last.Operation.Progress.Total && last.Operation.Progress.Total != 0 {
+		t.Fatalf("canceled operation reported fake full progress: %+v", last.Operation.Progress)
+	}
+}

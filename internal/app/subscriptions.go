@@ -141,7 +141,11 @@ func (r *Runtime) RefreshSubscriptions(ctx context.Context, req contract.Refresh
 	if req.All {
 		views, err := r.manager.ListSubscriptions(ctx)
 		if err != nil {
-			final := r.updateAppOperation(operation.ID, daemon.OperationFailed, daemon.Progress{}, core.Reason{Message: err.Error()})
+			state := daemon.OperationFailed
+			if ctx.Err() != nil {
+				state = daemon.OperationCanceled
+			}
+			final := r.updateAppOperation(operation.ID, state, daemon.Progress{}, core.Reason{Message: err.Error()})
 			_ = emitOp(contract.RefreshEvent{Error: err.Error(), Done: true}, final)
 			return err
 		}
