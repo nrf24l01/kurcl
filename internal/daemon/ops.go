@@ -170,9 +170,8 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 			s.setError(StateCoreError, "fail-closed state could not be verified; stopping core: "+invalidateErr.Error())
 		}
 
-		s.noteManagedStop()
 		stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-		stopErr := s.core.Stop(stopCtx)
+		stopErr := s.managedStop(stopCtx)
 		cancelStop()
 		if stopErr != nil {
 			opErr = stopErr

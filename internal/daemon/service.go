@@ -87,11 +87,10 @@ type Service struct {
 	pendingFault      *healthcheck.Fault
 	pendingMembership bool
 
-	// managedStops is an expected-stop credit. Each deliberate core.Stop()
-	// registers one; the matching LifecycleStopped event consumes it. An
-	// unmatched LifecycleStopped (credit 0) is an unexpected stop and is treated
-	// as a core error. Unexpected crashes use LifecycleExited and are unaffected.
-	managedStops int
+	// managedStops is replaced by a generation-tagged expected-stop credit.
+	expectedStopGen uint64
+	expectedStopSet bool
+	appliedGen      uint64
 	// restartSuppressed holds implicit reselection while the core is stopped by
 	// an explicit RestartCore(restore=false). Only an explicit Connect/Reconnect
 	// clears it. A daemon process restart does not inherit it.
@@ -330,9 +329,8 @@ func (s *Service) stop(ctx context.Context) error {
 	_ = s.sel.Invalidate(cleanupCtx)
 	cancelCleanup()
 
-	s.noteManagedStop()
 	stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-	coreErr := s.core.Stop(stopCtx)
+	coreErr := s.managedStop(stopCtx)
 	cancelStop()
 
 	s.hub.Close()

@@ -25,6 +25,7 @@ type fakeStore struct {
 	// store lock held.
 	beforeListNodes  func()
 	beforeSetDesired func(storage.DesiredConnectivity)
+	poolErr          error
 }
 
 func newFakeStore() *fakeStore {
@@ -211,6 +212,12 @@ func (s *fakeStore) ListNodes(_ context.Context, includeDisabled bool) ([]storag
 }
 
 func (s *fakeStore) Pool(ctx context.Context) ([]node.Node, error) {
+	s.mu.Lock()
+	poolErr := s.poolErr
+	s.mu.Unlock()
+	if poolErr != nil {
+		return nil, poolErr
+	}
 	records, err := s.ListNodes(ctx, false)
 	if err != nil {
 		return nil, err

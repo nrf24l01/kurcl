@@ -258,13 +258,25 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
 - One serialized control loop applies all state transitions. Selection rounds run
   in a cancellable worker; newer commands bump a revision token and cancel the
   obsolete round, which can never publish a selection.
-- Deliberate core stops register an expected-stop credit that consumes the
-  matching `LifecycleStopped`; an unmatched `LifecycleStopped` is an unexpected
-  stop (`CORE_ERROR`), and crashes (`LifecycleExited`) are always surfaced.
+- Deliberate core stops register a **generation-tagged** expected-stop credit that
+  consumes only the matching `LifecycleStopped`. A no-op stop (core already
+  `StateStopped`) records no credit, a failed stop discards its credit, and a
+  successful (re)start clears outstanding credits — so a stale credit can never
+  mask a later unexpected stop. An unmatched `LifecycleStopped` is an unexpected
+  stop (`CORE_ERROR`); a delayed stop from an older generation is ignored; crashes
+  (`LifecycleExited`) are always surfaced.
 - The global state mutex is never held during network, core or storage I/O.
 - `Status.Selection` is the **confirmed** selection only. It is cleared in memory
   as soon as a new selection round starts and whenever the active node is
   invalidated, so it never names a node the selector/core no longer has active.
+- **Fail-closed on any reconciliation pipeline failure.** A failure after the
+  effective pool may have changed — `Pool`/`List`/`Get`, `Capabilities`,
+  `Supports`, `Validate`, `Reload`, or `Start` — runs one recovery path:
+  clear the reported selection, reject production on a detached bounded context,
+  and stop the core if rejection cannot be confirmed. It never reports
+  `CORE_ERROR` while leaving traffic on a just-disabled/removed node. A failed
+  *subscription fetch* is not a pipeline failure: it retains the last-known-good
+  pool and keeps a healthy active node sticky.
 - `Reject`/`Invalidate` failure always stops the core (fail-closed) and leaves
   desired connectivity unchanged; the retry loop restarts the core later.
   `Disconnect` always attempts fail-closed cleanup on a detached bounded context.
@@ -275,9 +287,9 @@ it reflects the core's log-stream capability, and `WatchLogs` returns
   confirmed and is therefore never treated as stopped. If fail-closed cannot be
   verified, the daemon clears its reported selection, stops the core and reports
   `CORE_ERROR` (with the error chain), never `IDLE`.
-- A membership `Reload` on the control loop is bounded by `CoreReloadTimeout`; a
-  membership reload failure fails closed (detached `Invalidate`, stop on failure)
-  and clears the reported selection. An unresponsive core therefore cannot freeze
+- A membership `Reload` on the control loop is bounded by `CoreReloadTimeout` and
+  the `Capabilities` query is bounded by `CoreOpTimeout`; any reload failure fails
+  closed via the recovery path above. An unresponsive core therefore cannot freeze
   the control loop indefinitely.
 - Backend/core faults are `CORE_ERROR` + bounded restart, never
   `NO_AVAILABLE_NODES`, and never cool down a healthy remote node.

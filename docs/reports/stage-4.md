@@ -418,6 +418,43 @@ live. `TestDisconnectFailClosedErrorChain` proves the error wraps the typed core
 failure. The `StateError` + live-selection row was confirmed **red** on the old
 `!Ready` condition and is now **green** on `== StateStopped`.
 
+## Final re-review R-6 / R-7 remediation
+
+The stage-4 re-review (`docs/reports/stage-4-rereview.md`) found two more daemon
+defects at `802832b`, both reproduced red there and now fixed:
+
+- **R-7 (P1) — pre-`Reload` membership failure left traffic routed.** A reconcile
+  failure *before* `Reload` (e.g. `core.Capabilities` error) reached
+  `handleMembershipChanged`'s error branch, which cleared status and reported
+  `CORE_ERROR` but did not reject production — so the core kept routing to the
+  just-disabled/removed node while status said nothing was selected.
+  **Fix:** a single `failClosedReconcile(ctx, cause)` recovery path is invoked on
+  *any* reconciliation pipeline error (`Pool`/`List`/`Get`, `Capabilities`,
+  `Supports`, `Validate`, `Reload`, `Start`), from both the membership handler and
+  the selection-round result application. It clears the reported selection,
+  rejects production on a detached bounded context, and stops the core if
+  rejection cannot be confirmed (`CORE_ERROR` with the joined error chain, never a
+  status-only clear with traffic still live). The `Capabilities` query is bounded
+  by `CoreOpTimeout`. A failed subscription *fetch* is not a pipeline failure: it
+  retains the last-known-good pool and keeps a healthy active node sticky.
+- **R-6 (P2) — stale managed-stop credit masked an unexpected stop.** Credits were
+  a bare counter, so a no-op `Stop()` (already stopped) or a failed `Stop()` left
+  a credit that absorbed the next unexpected `LifecycleStopped`, leaving status
+  `CONNECTED` with a dead core. **Fix:** credits are generation-tagged, a no-op
+  stop records none, a failed stop discards its credit, a successful
+  `Start`/`Reload` clears outstanding credits, and a delayed stop from an older
+  generation is ignored. A genuine unexpected stop and a true crash are still
+  surfaced.
+
+Regression tests (each confirmed **red** on `802832b`, green now):
+`TestMembershipReconcileFailureFailsClosed` (table over `Capabilities`,
+`Reload` unavailable, `Reload` invalid-config, `Pool` error — asserts the core has
+no live route after the failure), `TestMembershipReconcileFailureWithRejectFailureStopsCore`,
+`TestFailedSubscriptionFetchKeepsHealthyActive` (positive control: sticky A),
+`TestNoOpManagedStopDoesNotMaskUnexpectedStop`,
+`TestRepeatedNoOpStopDoesNotAccumulateCredits`,
+`TestFailedManagedStopDoesNotMaskUnexpectedStop`.
+
 ### Residual (non-blocking) limitations after review
 
 - `Status`/`publishStatus` still performs a live `core.Status` call, which for a

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -20,6 +21,7 @@ type roundResult struct {
 	connected    bool
 	backendFault bool
 	deadline     bool
+	failClosed   bool
 	nodeID       node.ID
 	generation   uint64
 	state        State
@@ -92,7 +94,8 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 			return
 		}
 		res.state = StateCoreError
-		res.errMsg = "could not read node pool"
+		res.failClosed = true
+		res.errMsg = err.Error()
 		res.bumpRetry = true
 		return
 	}
@@ -110,6 +113,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 			return
 		}
 		res.state = StateCoreError
+		res.failClosed = true
 		res.errMsg = err.Error()
 		res.bumpRetry = true
 		return
@@ -224,16 +228,21 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 	s.mu.Unlock()
 
 	if !stale && !res.canceled {
-		if res.backendFault {
-			// A genuine backend fault is reconciled with a bounded core restart.
-			s.stopCoreQuietly()
-		}
-		if res.connected {
+		if res.failClosed {
+			// Any reconciliation pipeline failure must fail production closed:
+			// reject the route (or stop the core if reject fails) before reporting
+			// CORE_ERROR, so traffic never keeps using a disabled/removed node.
+			s.failClosedReconcile(ctx, errors.New(res.errMsg))
+		} else if res.connected {
 			s.setSelection(ctx, res.nodeID, res.generation)
 			s.setState(StateConnected, "")
 			s.resetRetry()
 			s.updateSchedulerActive(res.nodeID)
 		} else {
+			if res.backendFault {
+				// A genuine backend fault is reconciled with a bounded core restart.
+				s.stopCoreQuietly()
+			}
 			s.clearSelection(ctx)
 			s.updateSchedulerActive("")
 			s.setError(res.state, res.errMsg)
@@ -268,9 +277,8 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 
 	if len(eligible) == 0 {
 		if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
-			s.noteManagedStop()
 			stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-			_ = s.core.Stop(stopCtx)
+			_ = s.managedStop(stopCtx)
 			cancel()
 		}
 		s.sched.Update(healthcheck.Update{})
@@ -289,19 +297,19 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		err := s.core.Reload(reloadCtx, cfg)
 		cancelReload()
 		if err != nil {
-			s.failClosedDetached()
 			return nil, err
 		}
 		// Commit the signature only after a successful apply so a failed reload is
 		// retried rather than silently skipped.
 		s.setMembershipSignature(signature)
+		s.setAppliedGen(cfg.Generation)
+		s.clearManagedStops()
 		s.updateScheduler(eligible)
 		return eligible, nil
 	}
 	if statusErr == nil && status.State != core.StateStopped {
-		s.noteManagedStop()
 		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-		_ = s.core.Stop(stopCtx)
+		_ = s.managedStop(stopCtx)
 		cancel()
 	}
 	startCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreStartTimeout)
@@ -311,6 +319,8 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		return nil, err
 	}
 	s.setMembershipSignature(signature)
+	s.setAppliedGen(cfg.Generation)
+	s.clearManagedStops()
 	s.updateScheduler(eligible)
 	return eligible, nil
 }
@@ -321,26 +331,35 @@ func (s *Service) setMembershipSignature(signature string) {
 	s.mu.Unlock()
 }
 
-// failClosedDetached rejects production traffic on a detached bounded context
-// and stops the core if rejection cannot be verified. It is used after a reload
-// failure where the adapter may have restored a removed/disabled selection.
-func (s *Service) failClosedDetached() {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
-	err := s.sel.Invalidate(ctx)
+// failClosedReconcile is the single fail-closed recovery for ANY reconciliation
+// pipeline error after the effective pool may have changed (Pool/List/Get/
+// Capabilities/Supports/Validate/Reload/Start). It clears the reported selection,
+// rejects production on a detached bounded context, and stops the core if
+// rejection cannot be verified. It must be called whenever a reconcile fails so
+// traffic can never keep flowing to a just-disabled/removed node.
+func (s *Service) failClosedReconcile(ctx context.Context, cause error) {
+	s.clearSelection(ctx)
+	s.updateSchedulerActive("")
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	rejectErr := s.sel.Invalidate(cleanupCtx)
 	cancel()
-	if err != nil {
-		s.noteManagedStop()
-		stopCtx, stopCancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-		_ = s.core.Stop(stopCtx)
-		stopCancel()
+	if rejectErr != nil {
+		// Fail-closed could not be verified: stop the core and keep CORE_ERROR
+		// with the combined error chain.
+		s.stopCoreFailClosed(errors.Join(cause, rejectErr))
+		return
 	}
+	s.setError(StateCoreError, cause.Error())
+	s.bumpRetry()
 }
 
 // filterSupported returns the nodes the core can load, deterministically limited
 // by its advertised capacity and the configured maximum. It also caches per-node
 // warnings so status paths avoid a core.Supports call per node.
 func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node.Node, map[node.ID]string, map[node.ID][]string, error) {
-	capabilities, err := s.core.Capabilities(ctx)
+	capCtx, cancelCaps := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
+	capabilities, err := s.core.Capabilities(capCtx)
+	cancelCaps()
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -424,7 +443,9 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 
 	pool, err := s.store.Pool(ctx)
 	if err != nil {
-		s.setError(StateCoreError, "could not read node pool")
+		// A pool read failure means the effective membership cannot be confirmed.
+		// Fail production closed rather than leaving the old route live.
+		s.failClosedReconcile(ctx, err)
 		return
 	}
 	if len(pool) == 0 {
@@ -433,12 +454,9 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 	}
 	eligible, err := s.ensureCore(ctx, pool)
 	if err != nil {
-		// Fail-closed cleanup already ran inside ensureCore; also clear the
-		// daemon's reported selection so status never names a removed/disabled
-		// node while production is rejected.
-		s.clearSelection(ctx)
-		s.setError(StateCoreError, err.Error())
-		s.bumpRetry()
+		// Any reconciliation pipeline failure (Capabilities/Reload/Start/...)
+		// must fail production closed before reporting CORE_ERROR.
+		s.failClosedReconcile(ctx, err)
 		return
 	}
 	if len(eligible) == 0 {
@@ -576,12 +594,16 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 			return
 		}
 		// A LifecycleStopped that matches a deliberate core.Stop() is expected:
-		// consume the credit and leave the caller's state intact (IDLE for
-		// RestartCore(restore=false), CONNECTING for a restore, CORE_ERROR for
-		// fail-closed cleanup). An unmatched LifecycleStopped is an unexpected
-		// stop and is surfaced as a core error. Crashes use LifecycleExited and
-		// are never filtered here.
-		if s.consumeManagedStop() {
+		// consume the generation-tagged credit and leave the caller's state intact
+		// (IDLE for RestartCore(restore=false), CONNECTING for a restore,
+		// CORE_ERROR for fail-closed cleanup). An unmatched LifecycleStopped is an
+		// unexpected stop and is surfaced as a core error. A delayed stop from a
+		// previous core instance (older generation) is ignored. Crashes use
+		// LifecycleExited and are never filtered here.
+		if s.consumeManagedStop(event.Generation) {
+			return
+		}
+		if s.isStaleLifecycleGeneration(event.Generation) {
 			return
 		}
 		s.cancelRound()
@@ -728,9 +750,8 @@ func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
 // verified. The desired state is unchanged; recovery restarts the core later.
 func (s *Service) stopCoreFailClosed(cause error) {
 	s.cancelRound()
-	s.noteManagedStop()
 	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-	err := s.core.Stop(stopCtx)
+	err := s.managedStop(stopCtx)
 	cancel()
 	detail := "fail-closed state could not be verified; core stopped"
 	if cause != nil {
@@ -747,9 +768,8 @@ func (s *Service) stopCoreFailClosed(cause error) {
 // stopCoreQuietly stops the core so the retry loop can restart it cleanly after
 // a backend fault. It does not change desired connectivity.
 func (s *Service) stopCoreQuietly() {
-	s.noteManagedStop()
 	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-	_ = s.core.Stop(stopCtx)
+	_ = s.managedStop(stopCtx)
 	cancel()
 }
 
