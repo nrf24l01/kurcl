@@ -121,5 +121,10 @@ func redactNode(n Node) Node {
 		n.Transport.Path = path
 	}
 	n.ProtocolOptions.Extra = redactProtocolOptions(n.ProtocolOptions.Extra)
+	if n.Security.CertificateSHA256 != "" {
+		// A certificate pin is not a credential, but it identifies the endpoint
+		// and is treated as private diagnostic data.
+		n.Security.CertificateSHA256 = redactedValue
+	}
 	return n
 }

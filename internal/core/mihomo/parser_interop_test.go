@@ -234,28 +234,39 @@ func TestShadowsocksUDPTrueRenders(t *testing.T) {
 	}
 }
 
-func TestHysteria2FixturePinRejectedAtParseAndAdapter(t *testing.T) {
-	// The parser now rejects pinSHA256 before a node enters the pool.
-	_, err := parser.ParseURI("hy2://pass@198.51.100.72:443?sni=example.net&pinSHA256=deadbeef", parser.DefaultOptions())
-	if err == nil || !strings.Contains(err.Error(), "pinSHA256") {
-		t.Fatalf("parser.ParseURI(pinSHA256) error = %v, want pinSHA256 rejection", err)
+func TestHysteria2FixturePinAcceptedAtParseAndAdapter(t *testing.T) {
+	// pinSHA256 is a certificate pin and must be preserved as such.
+	const pin = "dc5598cb3d0fc46ea340862a3b1d41903c14dab98078c2bcb81efc09b606f918"
+	n, err := parser.ParseURI("hy2://pass@198.51.100.72:443?sni=example.net&pinSHA256="+pin, parser.DefaultOptions())
+	if err != nil {
+		t.Fatalf("parser.ParseURI(pinSHA256) error = %v", err)
+	}
+	if n.Security.CertificateSHA256 != pin {
+		t.Fatalf("CertificateSHA256 = %q", n.Security.CertificateSHA256)
+	}
+	if result := supportNode(n); !result.Supported {
+		t.Fatalf("supportNode(pinned hy2) = %+v", result)
+	}
+	proxy := mustBuild(t, n)
+	if proxy["fingerprint"] != pin {
+		t.Fatalf("pinned hy2 fingerprint = %v, want the certificate pin", proxy["fingerprint"])
 	}
 
-	// Defense in depth: if a pin still reaches the neutral model, the adapter
-	// flags it with the exact field rather than dropping a security pin.
-	n := hysteria2Node(t, "HY2 Pin", "203.0.113.40")
-	conn := n.Connection
-	conn.ProtocolOptions.Extra = map[string]string{"pinSHA256": "deadbeef", "obfs-password": "obfs-password"}
-	pinned, err := node.New(n.Name, conn)
+	// Defense in depth: a raw pinSHA256 key in the opaque extra map is not a
+	// typed field and is still rejected rather than silently dropped.
+	base := hysteria2Node(t, "HY2 Pin", "203.0.113.40")
+	conn := base.Connection
+	conn.ProtocolOptions.Extra = map[string]string{"pinSHA256": pin, "obfs-password": "obfs-password"}
+	raw, err := node.New(base.Name, conn)
 	if err != nil {
 		t.Fatalf("node.New() error = %v", err)
 	}
-	support := supportNode(pinned)
+	support := supportNode(raw)
 	if support.Supported {
-		t.Fatalf("pinSHA256 must be flagged as unsupported")
+		t.Fatalf("raw pinSHA256 extra must be flagged as unsupported")
 	}
-	if !strings.Contains(support.Reason, "pinSHA256") || !strings.Contains(support.Reason, "not supported") {
-		t.Fatalf("pinSHA256 rejection is not actionable: %q", support.Reason)
+	if !strings.Contains(support.Reason, "certificate_sha256") {
+		t.Fatalf("raw pinSHA256 rejection is not actionable: %q", support.Reason)
 	}
 }
 
@@ -622,7 +633,7 @@ func TestPinnedMihomoAcceptsParserFixtureConfig(t *testing.T) {
     port: 443
     password: trojan-password
     sni: example.net
-    fingerprint: chrome
+    client-fingerprint: chrome
   - name: "HY2 Advanced"
     type: hysteria2
     server: 198.51.100.42

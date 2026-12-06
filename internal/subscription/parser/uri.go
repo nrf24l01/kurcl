@@ -190,7 +190,11 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 		conn.ProtocolOptions.DownMbps = value
 	}
 	if _, ok := query["pinSHA256"]; ok {
-		return node.Connection{}, fmt.Errorf("pinSHA256 certificate pinning is not supported by the pinned backend; refusing to drop a security pin")
+		pin, err := parseCertificateSHA256("pinSHA256", query["pinSHA256"])
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.Security.CertificateSHA256 = pin
 	}
 	for _, key := range []string{
 		"obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu",
@@ -785,6 +789,17 @@ func validateNonNegativeInt(field, value string) error {
 		return fmt.Errorf("%s must be a non-negative integer", field)
 	}
 	return nil
+}
+
+// parseCertificateSHA256 normalizes a certificate pin from an import source.
+// The field name is preserved in the error so the offending source key is
+// actionable.
+func parseCertificateSHA256(field, value string) (string, error) {
+	normalized, err := node.NormalizeCertificateSHA256(value)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", field, err)
+	}
+	return normalized, nil
 }
 
 func validateTransportText(field, value string) error {

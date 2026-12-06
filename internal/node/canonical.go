@@ -86,12 +86,13 @@ type canonicalReality struct {
 }
 
 type canonicalSecurity struct {
-	Mode        string            `json:"mode"`
-	ServerName  string            `json:"server_name,omitempty"`
-	ALPN        []string          `json:"alpn,omitempty"`
-	Fingerprint string            `json:"fingerprint,omitempty"`
-	Insecure    bool              `json:"allow_insecure,omitempty"`
-	Reality     *canonicalReality `json:"reality,omitempty"`
+	Mode              string            `json:"mode"`
+	ServerName        string            `json:"server_name,omitempty"`
+	ALPN              []string          `json:"alpn,omitempty"`
+	Fingerprint       string            `json:"fingerprint,omitempty"`
+	CertificateSHA256 string            `json:"certificate_sha256,omitempty"`
+	Insecure          bool              `json:"allow_insecure,omitempty"`
+	Reality           *canonicalReality `json:"reality,omitempty"`
 }
 
 type canonicalProtocol struct {
@@ -160,6 +161,10 @@ func newCanonicalConnection(c Connection) (canonicalConnection, error) {
 			ShortID:   strings.ToLower(strings.TrimSpace(c.Security.Reality.ShortID)),
 		}
 	}
+	certificateSHA256, err := NormalizeCertificateSHA256(c.Security.CertificateSHA256)
+	if err != nil {
+		return canonicalConnection{}, err
+	}
 
 	return canonicalConnection{
 		Version:  1,
@@ -181,12 +186,13 @@ func newCanonicalConnection(c Connection) (canonicalConnection, error) {
 			Headers:     headers,
 		},
 		Security: canonicalSecurity{
-			Mode:        strings.ToLower(strings.TrimSpace(string(c.Security.Mode))),
-			ServerName:  sni,
-			ALPN:        alpn,
-			Fingerprint: strings.ToLower(strings.TrimSpace(c.Security.Fingerprint)),
-			Insecure:    c.Security.AllowInsecure,
-			Reality:     reality,
+			Mode:              strings.ToLower(strings.TrimSpace(string(c.Security.Mode))),
+			ServerName:        sni,
+			ALPN:              alpn,
+			Fingerprint:       strings.ToLower(strings.TrimSpace(c.Security.Fingerprint)),
+			CertificateSHA256: certificateSHA256,
+			Insecure:          c.Security.AllowInsecure,
+			Reality:           reality,
 		},
 		ProtocolOptions: canonicalProtocol{
 			Flow:        strings.TrimSpace(c.ProtocolOptions.Flow),

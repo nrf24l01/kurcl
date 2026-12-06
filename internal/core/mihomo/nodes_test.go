@@ -538,6 +538,7 @@ func TestSupportsRejectsUnmappedOptions(t *testing.T) {
 			c.Protocol = node.ProtocolHysteria2
 			c.Transport = node.TransportOptions{Type: node.TransportTCP}
 			c.Credential = node.Credential{Password: "pw"}
+			c.Security.Fingerprint = ""
 			c.ProtocolOptions = node.ProtocolOptions{Flow: "xtls-rprx-vision"}
 		}, "flow"},
 	}

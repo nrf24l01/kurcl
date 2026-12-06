@@ -84,39 +84,51 @@ func unsupportedFields(fields []string, format string, args ...any) error {
 }
 
 type proxyPlan struct {
-	name        string
-	kind        string
-	server      string
-	port        uint16
-	uuid        string
-	password    string
-	method      string
-	network     string
-	tls         bool
-	sni         string
-	alpn        []string
-	fingerprint string
-	insecure    bool
-	reality     *node.RealityOptions
-	flow        string
-	mode        string
-	obfs        string
-	obfsPass    string
-	upMbps      int
-	downMbps    int
-	path        string
-	host        string
-	service     string
-	headers     []node.Header
-	extra       map[string]string
-	extraProxy  map[string]any
-	warnings    []string
+	name              string
+	kind              string
+	server            string
+	port              uint16
+	uuid              string
+	password          string
+	method            string
+	network           string
+	tls               bool
+	sni               string
+	alpn              []string
+	clientFingerprint string
+	certPin           string
+	insecure          bool
+	reality           *node.RealityOptions
+	flow              string
+	mode              string
+	obfs              string
+	obfsPass          string
+	upMbps            int
+	downMbps          int
+	path              string
+	host              string
+	service           string
+	headers           []node.Header
+	extra             map[string]string
+	extraProxy        map[string]any
+	warnings          []string
 }
 
 var allowedFingerprints = map[string]bool{
 	"chrome": true, "firefox": true, "safari": true, "ios": true,
 	"android": true, "edge": true, "360": true, "qq": true,
 	"random": true, "randomized": true,
+}
+
+// clientFingerprintProtocols lists proxy types whose pinned Mihomo v1.19.34
+// option struct has a `client-fingerprint` field. A browser TLS identity is not
+// a certificate pin; Hysteria2/TUIC have no such field, so a browser fingerprint
+// there must be rejected instead of emitted as `fingerprint` (which the backend
+// would treat as a certificate pin and reject).
+var clientFingerprintProtocols = map[node.Protocol]bool{
+	node.ProtocolVLESS:  true,
+	node.ProtocolVMess:  true,
+	node.ProtocolTrojan: true,
 }
 
 var allowedSSCiphers = map[string]bool{
@@ -177,31 +189,32 @@ func planNode(n node.Node) (proxyPlan, error) {
 	}
 
 	plan := proxyPlan{
-		name:        proxyName(n.ID),
-		kind:        backendProxyType(n.Protocol),
-		server:      n.Server,
-		port:        n.Port,
-		uuid:        n.Credential.UUID,
-		password:    n.Credential.Password,
-		method:      n.Credential.Method,
-		network:     string(n.Transport.Type),
-		sni:         n.Security.ServerName,
-		alpn:        append([]string(nil), n.Security.ALPN...),
-		fingerprint: n.Security.Fingerprint,
-		insecure:    n.Security.AllowInsecure,
-		reality:     cloneReality(n.Security.Reality),
-		flow:        n.ProtocolOptions.Flow,
-		mode:        n.Transport.Mode,
-		obfs:        n.ProtocolOptions.Obfuscation,
-		upMbps:      n.ProtocolOptions.UpMbps,
-		downMbps:    n.ProtocolOptions.DownMbps,
-		path:        n.Transport.Path,
-		host:        n.Transport.Host,
-		service:     n.Transport.ServiceName,
-		headers:     append([]node.Header(nil), n.Transport.Headers...),
-		extra:       cloneMap(n.ProtocolOptions.Extra),
-		extraProxy:  extraProxy,
-		warnings:    append(n.SecurityWarnings(), extraWarnings...),
+		name:              proxyName(n.ID),
+		kind:              backendProxyType(n.Protocol),
+		server:            n.Server,
+		port:              n.Port,
+		uuid:              n.Credential.UUID,
+		password:          n.Credential.Password,
+		method:            n.Credential.Method,
+		network:           string(n.Transport.Type),
+		sni:               n.Security.ServerName,
+		alpn:              append([]string(nil), n.Security.ALPN...),
+		clientFingerprint: n.Security.Fingerprint,
+		certPin:           n.Security.CertificateSHA256,
+		insecure:          n.Security.AllowInsecure,
+		reality:           cloneReality(n.Security.Reality),
+		flow:              n.ProtocolOptions.Flow,
+		mode:              n.Transport.Mode,
+		obfs:              n.ProtocolOptions.Obfuscation,
+		upMbps:            n.ProtocolOptions.UpMbps,
+		downMbps:          n.ProtocolOptions.DownMbps,
+		path:              n.Transport.Path,
+		host:              n.Transport.Host,
+		service:           n.Transport.ServiceName,
+		headers:           append([]node.Header(nil), n.Transport.Headers...),
+		extra:             cloneMap(n.ProtocolOptions.Extra),
+		extraProxy:        extraProxy,
+		warnings:          append(n.SecurityWarnings(), extraWarnings...),
 	}
 	plan.tls = n.Security.Mode == node.SecurityTLS || n.Security.Mode == node.SecurityReality
 	return plan, nil
@@ -498,14 +511,26 @@ func validateSecurityFields(n node.Node) error {
 	security := n.Security
 	if security.Mode == node.SecurityNone {
 		if security.ServerName != "" || len(security.ALPN) > 0 || security.Fingerprint != "" ||
-			security.Reality != nil || security.AllowInsecure {
+			security.CertificateSHA256 != "" || security.Reality != nil || security.AllowInsecure {
 			return unsupportedFields([]string{"security"},
 				"security mode none cannot carry TLS/REALITY settings; refusing to drop them silently")
 		}
 	}
-	if security.Fingerprint != "" && !allowedFingerprints[strings.ToLower(security.Fingerprint)] {
-		return unsupportedFields([]string{"security.fingerprint"},
-			"unsupported client fingerprint %q", security.Fingerprint)
+	if security.Fingerprint != "" {
+		if !allowedFingerprints[strings.ToLower(security.Fingerprint)] {
+			return unsupportedFields([]string{"security.fingerprint"},
+				"unsupported client fingerprint %q", security.Fingerprint)
+		}
+		if !clientFingerprintProtocols[n.Protocol] {
+			return unsupportedFields([]string{"security.fingerprint"},
+				"browser client fingerprint is not applicable to %s; use security.certificate_sha256 for certificate pinning", n.Protocol)
+		}
+	}
+	if security.CertificateSHA256 != "" {
+		if _, err := node.NormalizeCertificateSHA256(security.CertificateSHA256); err != nil {
+			return unsupportedFields([]string{"security.certificate_sha256"},
+				"invalid certificate pin: %v", err)
+		}
 	}
 	if len(security.ALPN) > maxALPNCount {
 		return unsupportedFields([]string{"security.alpn"},
@@ -919,8 +944,7 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 			out["obfs-password"] = value
 		case "pinsha256":
 			return nil, nil, unsupportedFields([]string{"protocol_options.extra.pinSHA256"},
-				"pinSHA256 certificate pinning is not supported by pinned Mihomo v%s; refusing to drop a security pin",
-				defaultRequiredVersion)
+				"raw pinSHA256 option is not supported; map it to the typed security.certificate_sha256 field")
 		case "obfs-min-packet-size", "obfs-max-packet-size", "cwnd", "udp-mtu", "handshake-timeout",
 			"initial-stream-receive-window", "max-stream-receive-window",
 			"initial-connection-receive-window", "max-connection-receive-window":
@@ -1184,13 +1208,25 @@ func buildXHTTPDownloadSettings(object map[string]any) (map[string]any, []string
 				return nil, nil, err
 			}
 			out[key] = text
-		case "client-fingerprint", "fingerprint":
+		case "client-fingerprint":
 			text, err := extraScalarText(raw)
 			if err != nil || !allowedFingerprints[strings.ToLower(strings.TrimSpace(text))] {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
 					"unsupported download-settings.%s %q", key, text)
 			}
 			out[key] = strings.ToLower(strings.TrimSpace(text))
+		case "fingerprint":
+			text, err := extraScalarText(raw)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.fingerprint"},
+					"download-settings.fingerprint must be a scalar")
+			}
+			pin, err := node.NormalizeCertificateSHA256(text)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.fingerprint"},
+					"download-settings.fingerprint must be a SHA-256 certificate fingerprint (64 hex characters, colons optional)")
+			}
+			out[key] = pin
 		case "port":
 			number, err := extraScalarInt(raw)
 			if err != nil || number <= 0 || number > 65535 {
@@ -1533,12 +1569,13 @@ func applyTLS(proxy map[string]any, plan proxyPlan, explicit bool) {
 	if len(plan.alpn) > 0 {
 		proxy["alpn"] = append([]string(nil), plan.alpn...)
 	}
-	if plan.fingerprint != "" {
-		if plan.kind == string(node.ProtocolVLESS) || plan.kind == string(node.ProtocolVMess) {
-			proxy["client-fingerprint"] = strings.ToLower(plan.fingerprint)
-		} else {
-			proxy["fingerprint"] = strings.ToLower(plan.fingerprint)
-		}
+	if plan.clientFingerprint != "" {
+		// Browser TLS identity only. Never a certificate pin.
+		proxy["client-fingerprint"] = strings.ToLower(plan.clientFingerprint)
+	}
+	if plan.certPin != "" {
+		// SHA-256 certificate pin. Pinned Mihomo calls this `fingerprint`.
+		proxy["fingerprint"] = plan.certPin
 	}
 	if plan.insecure {
 		proxy["skip-cert-verify"] = true

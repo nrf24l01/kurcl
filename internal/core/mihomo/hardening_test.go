@@ -186,19 +186,21 @@ func TestFingerprintKeyPerProtocol(t *testing.T) {
 		return n
 	}
 
-	for _, protocol := range []node.Protocol{node.ProtocolVLESS, node.ProtocolVMess} {
+	// A browser fingerprint is a client TLS identity, never a certificate pin.
+	for _, protocol := range []node.Protocol{node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan} {
 		proxy := mustBuild(t, fingerprintNode(protocol))
 		if proxy["client-fingerprint"] != "chrome" {
 			t.Fatalf("%s client-fingerprint = %v", protocol, proxy["client-fingerprint"])
 		}
-	}
-	for _, protocol := range []node.Protocol{node.ProtocolTrojan, node.ProtocolTUIC, node.ProtocolHysteria2} {
-		proxy := mustBuild(t, fingerprintNode(protocol))
-		if proxy["fingerprint"] != "chrome" {
-			t.Fatalf("%s fingerprint = %v", protocol, proxy["fingerprint"])
+		if _, exists := proxy["fingerprint"]; exists {
+			t.Fatalf("%s browser fingerprint must not be rendered as a certificate pin: %v", protocol, proxy["fingerprint"])
 		}
-		if _, exists := proxy["client-fingerprint"]; exists {
-			t.Fatalf("%s must not emit client-fingerprint", protocol)
+	}
+	// Hysteria2 and TUIC have no client-fingerprint field in the pinned backend;
+	// emitting a browser name as `fingerprint` would be rejected at config load.
+	for _, protocol := range []node.Protocol{node.ProtocolTUIC, node.ProtocolHysteria2} {
+		if result := supportNode(fingerprintNode(protocol)); result.Supported {
+			t.Fatalf("%s must reject a browser fingerprint", protocol)
 		}
 	}
 }

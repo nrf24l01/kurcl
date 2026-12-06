@@ -87,13 +87,19 @@ type TransportOptions struct {
 
 // SecurityOptions carries normalized security settings. Insecure is an explicit
 // provider choice and is surfaced as a warning, never silently enabled.
+//
+// Fingerprint is a browser TLS/ClientHello identity (Mihomo client-fingerprint).
+// CertificateSHA256 is a certificate pin (Mihomo fingerprint) and is unrelated:
+// it is the SHA-256 of the DER-encoded server certificate, normalized to 64
+// lowercase hex characters. Empty CertificateSHA256 means no pin.
 type SecurityOptions struct {
-	Mode          SecurityMode
-	ServerName    string
-	ALPN          []string
-	Fingerprint   string
-	AllowInsecure bool
-	Reality       *RealityOptions
+	Mode              SecurityMode
+	ServerName        string
+	ALPN              []string
+	Fingerprint       string
+	CertificateSHA256 string
+	AllowInsecure     bool
+	Reality           *RealityOptions
 }
 
 // ProtocolOptions carries typed, protocol-specific settings that affect
@@ -207,6 +213,9 @@ func ValidateConnection(c Connection) error {
 	default:
 		return &ValidationError{Field: "security.mode", Issue: fmt.Sprintf("unsupported mode %q", c.Security.Mode)}
 	}
+	if _, err := NormalizeCertificateSHA256(c.Security.CertificateSHA256); err != nil {
+		return err
+	}
 	for i, h := range c.Transport.Headers {
 		if strings.TrimSpace(h.Name) == "" {
 			return &ValidationError{Field: fmt.Sprintf("transport.headers[%d].name", i), Issue: "must not be empty"}
@@ -264,7 +273,7 @@ func (n Node) SecurityWarnings() []string {
 	}
 	if security.Mode == SecurityNone {
 		if security.ServerName != "" || len(security.ALPN) > 0 || security.Fingerprint != "" ||
-			security.Reality != nil || security.AllowInsecure {
+			security.CertificateSHA256 != "" || security.Reality != nil || security.AllowInsecure {
 			warnings = append(warnings, "TLS settings present but security mode is none; settings are preserved but will not be applied")
 		}
 	}

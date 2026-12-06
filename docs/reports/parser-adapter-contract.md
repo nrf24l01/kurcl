@@ -36,7 +36,8 @@ adapter (architecture boundary). Stage 2 owns the matching adapter tests.
 | tls/reality/none | `Security.Mode` | `none`, `tls`, `reality` |
 | sni/servername | `Security.ServerName` | |
 | alpn | `Security.ALPN` | order preserved |
-| fp/fingerprint | `Security.Fingerprint` | |
+| fp / client-fingerprint | `Security.Fingerprint` | browser TLS identity only |
+| pinSHA256 (Hysteria2) / Clash `fingerprint` | `Security.CertificateSHA256` | SHA-256 certificate pin, normalized to 64 lowercase hex (colons accepted); never a browser fingerprint |
 | insecure/skip-cert-verify | `Security.AllowInsecure` | explicit warning |
 | pbk/sid | `Security.Reality.PublicKey/ShortID` | VLESS REALITY only |
 | flow | `ProtocolOptions.Flow` | VLESS `xtls-rprx-vision` |
@@ -155,11 +156,17 @@ config-wide failure.
 | `obfs-min-packet-size`, `obfs-max-packet-size`, `cwnd`, `udp-mtu`, `handshake-timeout`, `initial-stream-receive-window`, `max-stream-receive-window`, `initial-connection-receive-window`, `max-connection-receive-window` | non-negative int | same key |
 | `bbr-profile` | non-empty string | `bbr-profile` |
 | `name-cert-verify` | non-empty string | `name-cert-verify` |
+| `pinSHA256` (URI) or `fingerprint` (Clash) | 64 hex chars, colons/case optional | normalized to `Security.CertificateSHA256`; rendered as Mihomo `fingerprint` (SHA-256 of the DER leaf certificate). `insecure`/`skip-cert-verify` remains independent and the pin is still enforced. |
 
-`pinSHA256` is **not** in the contract: the pinned backend cannot apply a
-certificate pin, so the parser rejects it instead of preserving an unenforceable
-security setting. Hysteria2 `user:pass` userinfo is rejected; only a single
-password is representable.
+`pinSHA256` is a certificate pin (Hysteria2 URI specification; verified against
+the official client, which hashes the end-entity `rawCerts[0]`). It is **not** a
+browser TLS fingerprint. A malformed value is rejected at parse time; it is
+never stored as an opaque `Extra` key or silently dropped. Hysteria2 `user:pass`
+userinfo is rejected; only a single password is representable.
+
+Clash `fingerprint` is the same certificate pin for Hysteria2/Trojan/TUIC (and
+also for VLESS/VMess in the pinned schema); Clash `client-fingerprint` is the
+browser identity. They are distinct fields and may coexist.
 
 ### TUIC
 
@@ -179,12 +186,12 @@ password is representable.
 | `xhttp.x-padding-bytes`, `xhttp.x-padding-key`, `xhttp.x-padding-header`, `xhttp.x-padding-placement`, `xhttp.x-padding-method`, `xhttp.uplink-http-method`, `xhttp.session-placement`, `xhttp.session-key`, `xhttp.session-table`, `xhttp.session-length`, `xhttp.seq-placement`, `xhttp.seq-key`, `xhttp.uplink-data-placement`, `xhttp.uplink-data-key`, `xhttp.uplink-chunk-size`, `xhttp.sc-max-each-post-bytes`, `xhttp.sc-min-posts-interval-ms` | non-empty string |
 | `xhttp.x-padding-obfs-mode` | bool |
 | `xhttp.reuse-settings` | JSON object: `max-concurrency`, `max-connections`, `c-max-reuse-times`, `h-max-request-times`, `h-max-reusable-secs` (scalars), `h-keep-alive-period` (non-negative int) |
-| `xhttp.download-settings` | JSON object: `path`, `host`, `server`, `servername`, `client-fingerprint`, `fingerprint`, `name-cert-verify` (scalars); `port` (1–65535); `tls`, `skip-cert-verify` (bool); `alpn` (string list); `headers` (string map); `reuse-settings` (object); `reality-opts` (object with `public-key`, `short-id`) |
+| `xhttp.download-settings` | JSON object: `path`, `host`, `server`, `servername`, `name-cert-verify` (scalars); `client-fingerprint` (browser identity, validated against the browser list); `fingerprint` (SHA-256 certificate pin, normalized); `port` (1–65535); `tls`, `skip-cert-verify` (bool); `alpn` (string list); `headers` (string map); `reuse-settings` (object); `reality-opts` (object with `public-key`, `short-id`) |
 
 ## Explicitly unsupported (parser rejects)
 
 - Shadowsocks `plugin` / `plugin-opts`.
-- Hysteria2 `ports`/`mport`/`hop-interval`, `ech`, `pinSHA256`, `user:pass`.
+- Hysteria2 `ports`/`mport`/`hop-interval`, `ech`, `user:pass`.
 - Inline `certificate` / `private-key` in Clash proxies.
 - Clash `ech-opts`, unknown `xhttp-opts` keys, unknown proxy keys.
 - Any unknown URI query parameter or transport-inapplicable parameter.

@@ -272,7 +272,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 			"uuid", "password", "sni", "alpn", "skip-cert-verify", "disable-sni",
 			"reduce-rtt", "request-timeout", "udp-relay-mode", "congestion-controller",
 			"max-udp-relay-packet-size", "fast-open", "max-open-streams", "heartbeat-interval",
-			"disable-mtu-discovery", "bbr-profile")...); err != nil {
+			"disable-mtu-discovery", "bbr-profile", "fingerprint")...); err != nil {
 			return node.Node{}, err
 		}
 		uuid, ok, err := clashString(object, "uuid")
@@ -637,24 +637,33 @@ func applyClashTLSSecurityFields(object map[string]any, conn *node.Connection) e
 		}
 		conn.Security.ALPN = alpnRaw
 	}
-	fingerprint := ""
-	for _, key := range []string{"client-fingerprint", "fingerprint"} {
-		value, present, err := clashString(object, key)
-		if err != nil {
-			return err
-		}
-		if present {
-			if fingerprint != "" && fingerprint != value {
-				return fmt.Errorf("conflicting fingerprint values")
-			}
-			fingerprint = value
-		}
+	clientFingerprint, hasClientFingerprint, err := clashString(object, "client-fingerprint")
+	if err != nil {
+		return err
 	}
-	if fingerprint != "" {
+	if hasClientFingerprint {
+		if conn.Security.Mode == node.SecurityNone {
+			return fmt.Errorf("client-fingerprint requires TLS or REALITY")
+		}
+		value := strings.ToLower(strings.TrimSpace(clientFingerprint))
+		if value == "" {
+			return fmt.Errorf("client-fingerprint must not be empty")
+		}
+		conn.Security.Fingerprint = value
+	}
+	certificatePin, hasCertificatePin, err := clashString(object, "fingerprint")
+	if err != nil {
+		return err
+	}
+	if hasCertificatePin {
 		if conn.Security.Mode == node.SecurityNone {
 			return fmt.Errorf("fingerprint requires TLS or REALITY")
 		}
-		conn.Security.Fingerprint = fingerprint
+		pin, err := parseCertificateSHA256("fingerprint", certificatePin)
+		if err != nil {
+			return err
+		}
+		conn.Security.CertificateSHA256 = pin
 	}
 	skip, hasSkip, err := clashBool(object, "skip-cert-verify")
 	if err != nil {
