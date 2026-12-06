@@ -4,11 +4,16 @@ Date: 2026-12-06
 Status: **Stage 6 implemented in `internal/tui`**. The Kurcl MVP is **not**
 complete; Stage 7 (deployment, integration tests, README) remains.
 
+Naming note: the client command/binary is `kurctctl`; the daemon remains
+`kurcld`. Earlier evidence and commit messages in this report refer to the
+pre-rename `curclctl` and are kept as historical evidence.
+
 Resumed after the 2026-12-06 provider interruption without spawning subagents.
 `docs/reports/recovery-2026-12-06.md` and the owned diff were read first. Only
 `internal/tui`, `docs/reports/stage-6.md`, `docs/reports/tui-contract.md` and the
 three direct Charm requirements in `go.mod` were changed; no
-`cmd/curclctl`/app/daemon/core/CLI/config/storage edits were made.
+`cmd/curclctl` (now `cmd/kurctctl`)/app/daemon/core/CLI/config/storage edits were
+made.
 
 ## Scope delivered
 
@@ -225,7 +230,7 @@ All P1 and P2 findings from `docs/reports/stage-6-review.md` are fixed in
 - Background health freshness now depends on the 15-second snapshot refresh
   (the proto `Event` oneof has no health payload). If a health event is added
   later, the TUI can consume it in addition to the bounded refresh.
-- The TUI is already wired in `cmd/curclctl`; a real PTY smoke test remains a
+- The TUI is already wired in `cmd/kurctctl`; a real PTY smoke test remains a
   Stage 7/acceptance item and is not part of this stage's scoped test suite.
 
 ## Verification commands and results
@@ -242,8 +247,8 @@ go vet ./internal/tui            # pass
 go test ./internal/tui -count=1  # ok (74 tests)
 go test -race ./internal/tui -count=1
                                  # ok
-go build ./internal/tui ./pkg/client ./internal/cli ./cmd/curclctl
-                                 # ok
+go build ./internal/tui ./pkg/client ./internal/cli ./cmd/kurctctl
+                                 # ok (run as cmd/curclctl before the rename)
 go test ./pkg/client ./internal/cli -count=1
                                  # ok (Stage 5 packages still green)
 go build ./...
@@ -266,7 +271,7 @@ verification only).
   directly with `tea.KeyPressMsg`/`tea.WindowSizeMsg` and assert `tea.View`
   content/alt-screen fields. Bubble Tea v2's runtime, TTY/OSC behavior and
   actual cursor rendering are not integration-tested here.
-- The TUI is wired through `cmd/curclctl` (`newTUICallback` calls
+- The TUI is wired through `cmd/kurctctl` (`newTUICallback` calls
   `tui.Run(ctx, api)`). That file is Stage 5 ownership and was not edited by
   this stage. No real PTY session was run; the model/update/view tests use the
   controlled fake RPC client and do not touch the user's terminal.

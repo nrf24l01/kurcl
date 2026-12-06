@@ -2,7 +2,7 @@
 
 Status: published early for the concurrently owned `pkg/client`/CLI work.
 Owner: Stage 6 (`internal/tui`).
-Consumer of the contract: Stage 5 (`pkg/client`, `internal/cli`, `cmd/curclctl`).
+Consumer of the contract: Stage 5 (`pkg/client`, `internal/cli`, `cmd/kurctctl`).
 
 The TUI is a pure RPC client. It must never read SQLite, start/stop the core,
 render core configuration, or import `internal/core/mihomo`. It uses the
