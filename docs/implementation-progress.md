@@ -160,6 +160,14 @@ Updated: 2026-12-06
   failed-start lock once child exit is confirmed; explicit VMess `auto` is
   accepted; `maxProbeSamples`/`maxStreams`/`maxLifecycleWatchers` have
   deterministic tests.
+- Final architecture review (`docs/reports/final-architecture-review.md`) I2
+  fixed: `profile.store-selected` is now `false`, so pinned v1.19.34 never
+  restores or persists a core selection; a stale `cache.db` is removed before
+  spawn. The group starts on `REJECT` and the daemon owns desired selection.
+  Opt-in pinned tests poll production SOCKS during startup and crash restart and
+  prove the local SS upstream receives zero connections until an explicit
+  `Select`; a negative control proves the pinned binary does restore when the
+  flag is enabled.
 - `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
   root can pass `core.max_nodes`; the adapter rejects values above the hard cap
   (512) explicitly and reports the effective value in `Capabilities.MaxNodes`.

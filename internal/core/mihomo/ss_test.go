@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -39,6 +40,7 @@ func startShadowsocksTestServer(t *testing.T, password string) *shadowsocksTestS
 			if err != nil {
 				return
 			}
+			server.conns.Add(1)
 			server.wg.Add(1)
 			go func() {
 				defer server.wg.Done()
@@ -54,9 +56,15 @@ type shadowsocksTestServer struct {
 	listener net.Listener
 	password string
 	wg       sync.WaitGroup
+	conns    atomic.Int64
 }
 
 func (s *shadowsocksTestServer) Addr() string { return s.listener.Addr().String() }
+
+// Connections reports how many TCP connections the SS node accepted. Any
+// production traffic routed through the node reaches this counter, so it can be
+// used to prove nothing is routed before an explicit Select.
+func (s *shadowsocksTestServer) Connections() int64 { return s.conns.Load() }
 
 func (s *shadowsocksTestServer) Close() {
 	_ = s.listener.Close()

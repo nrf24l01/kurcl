@@ -30,8 +30,9 @@ Status: **Stage 2 complete** (TASK §17 item 2). The Kurcl MVP is **not** comple
     change production selection.
   - Readiness includes controller `/version`, fail-closed rejection, production
     SOCKS handshake and probe-listener handshakes.
-  - Crash recovery: supervisor restarts; readiness rejects before reporting
-    ready, so a cached selection cannot silently resume.
+  - Crash recovery: supervisor restarts. `profile.store-selected: false` prevents
+    any cached selection from being restored, so the group starts on `REJECT`
+    before the listener can serve; readiness then re-confirms `REJECT`.
   - Optional logs/traffic streams and bounded lifecycle events; unsupported or
     failed streams close visibly.
 - `internal/boundarytest`: import-boundary scan proving that no non-test package
@@ -98,8 +99,15 @@ ASSOCIATE is **not** advertised; max nodes 128 by default.
 - A per-user lock file prevents two cores from owning the same runtime
   directory. An existing live controller socket causes `Start` to fail; a stale
   socket is removed.
-- `profile.store-selected: true` is used, but every start/restart/reload
-  explicitly rejects or verifies the selection.
+- `profile.store-selected: false`: persistent core selection is disabled.
+  Kurcl owns the desired selection in its database and always re-selects
+  explicitly, so a cached selection from a prior run must never be restored.
+  Pinned v1.19.34 gates `SelectedMap`, `SetSelected` and `patchSelectGroup` on
+  this flag, so neither restore nor persistence happens.
+- A stale `cache.db` from a prior run is removed before the core spawns as
+  defense in depth. Mihomo still creates `cache.db` (mode `0666`); Kurcl
+  re-tightens it to `0600` on readiness, and the `0700` parent remains the
+  boundary.
 
 ### Fail-closed production route
 
@@ -352,6 +360,54 @@ TLS disabled; `transport/xhttp/client.go` selects HTTP/3 only for exactly
 `alpn == ["h3"]`, and the QUIC dialer rejects TLS-disabled and REALITY HTTP/3 at
 runtime (which `mihomo -t` does not catch).
 
+## Startup cache / final-architecture I2 closure
+
+`docs/reports/final-architecture-review.md` I2 observed that
+`profile.store-selected: true` let the pinned binary restore a previously
+selected node at process start, while the SOCKS listener could already be bound
+and before readiness confirmed `REJECT`. The audit used v1.19.3; this closure was
+verified against the pinned v1.19.34 source and the real pinned binary.
+
+Pinned source (v1.19.34):
+
+- `hub/executor/executor.go` `updateProfile`: `patchSelectGroup` (which calls
+  `ForceSet`) runs only when `profile.store-selected` is true.
+- `component/profile/cachefile/cache.go`: `SelectedMap` returns nil and
+  `SetSelected` no-ops when `StoreSelected` is false.
+
+Guarantees now:
+
+- Rendered config sets `profile.store-selected: false`, so a cached selection is
+  never read and never written. The group's `default-selected`/first member is
+  `REJECT`, so the initial route is fail-closed before any controller call.
+- `Start` removes a stale `cache.db` before spawning. On supervisor restart the
+  config still disables restore, so even a cache file re-installed while running
+  cannot route.
+- Readiness still confirms `REJECT` and verifies the listener; the daemon owns
+  the desired node in its DB and performs a fresh selection round.
+
+Evidence (`TestStartupIgnoresLegacyCachedSelection`, opt-in pinned):
+
+1. Runs the real pinned binary with `store-selected: true`, selects the SS node,
+   stops, and keeps the resulting `cache.db` (legacy persisted state).
+2. Installs that cache in the adapter runtime dir, then starts the adapter while
+   continuously polling the production SOCKS endpoint with real HTTPS requests.
+   The local SS upstream counts accepted connections; it records zero until an
+   explicit `Core.Select`. Readiness reports `REJECT` (`ErrNoSelection`).
+3. Re-installs the legacy cache path, `SIGKILL`s the core, and polls production
+   through the supervisor restart. The SS upstream still records zero new
+   connections until an explicit `Select` after readiness.
+4. `TestPinnedStoreSelectedRestoresLegacySelectionControl` is a negative control:
+   the pinned binary with `store-selected: true` and the same legacy cache does
+   restore the node and route before any `PUT`, proving the poller is sensitive
+   and that `store-selected: false` is what closes the window.
+
+Precise remaining guarantee/limit: this closes the *core cache* window. The
+daemon's own persisted "last selected" value is advisory only; the adapter never
+restores it, and a new core always starts on `REJECT` until the daemon calls
+`Select`. No remote endpoint was contacted; the routing evidence uses the local
+deterministic Shadowsocks AEAD upstream.
+
 ## Verification (exact commands/results)
 
 Environment: Go `go1.27.4-X:nodwarf5 linux/amd64`; Mihomo
@@ -464,6 +520,24 @@ produces a runtime config. `TestPinnedMihomoXHTTPCrossFieldRegressions` proves t
 pinned `-t` rejection for `stream-one`+download and REALITY+TLS-off, documents
 that h3+TLS-off passes `-t` yet is runtime-invalid, and asserts every
 adapter-supported combination renders and passes the pinned `-t`.
+
+Startup cache closure at the same commit:
+
+```text
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -count=1 -timeout 180s \
+    -run 'TestStartupIgnoresLegacyCachedSelection|TestPinnedStoreSelectedRestoresLegacySelectionControl' \
+    ./internal/core/mihomo
+--- PASS: TestStartupIgnoresLegacyCachedSelection (0.50s)
+--- PASS: TestPinnedStoreSelectedRestoresLegacySelectionControl (0.12s)
+ok   github.com/Technik12345/kurcl/internal/core/mihomo
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -race -count=1 -timeout 180s \
+    -run 'TestStartupIgnoresLegacyCachedSelection|TestPinnedStoreSelectedRestoresLegacySelectionControl' \
+    ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo
+```
 
 The real-binary integration test verifies:
 

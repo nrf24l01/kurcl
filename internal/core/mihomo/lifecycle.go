@@ -65,6 +65,14 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := c.checkStaleControllerSocket(); err != nil {
 		return err
 	}
+	// Defense in depth: a cache.db from a prior run (possibly written when
+	// store-selected was enabled) is removed before the new core starts. The
+	// rendered config already sets store-selected:false, so pinned v1.19.34
+	// ignores cached selections; removing the file also avoids stale state and
+	// the backend's 0666 creation mode lingering.
+	if err := removeIfExists(filepath.Join(c.cfg.RuntimeDir, "cache.db")); err != nil {
+		c.log.Warn("could not remove stale core cache; store-selected is disabled so it is ignored", "error", err)
+	}
 
 	_, productionPort, err := loopbackAddress(cfg.Listener.Socks5Address)
 	if err != nil {

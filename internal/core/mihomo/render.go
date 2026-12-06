@@ -122,7 +122,12 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 		"unified-delay":            false,
 		"tcp-concurrent":           true,
 		"profile": map[string]any{
-			"store-selected": true,
+			// Kurcl owns the desired selection and always re-selects
+			// explicitly. Persistent core selection is disabled so a cached
+			// selection from a prior run can never be restored before the
+			// fail-closed REJECT default applies (pinned v1.19.34 gates both
+			// SelectedMap and SetSelected on this flag).
+			"store-selected": false,
 			"store-fake-ip":  false,
 		},
 		"dns":     map[string]any{"enable": false},
