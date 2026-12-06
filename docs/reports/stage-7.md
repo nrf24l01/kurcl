@@ -1,15 +1,18 @@
 # Stage 7 Report — Composition, Deployment, Integration, Docs
 
 Date: 2026-12-06
-Status: **Stage 7 implemented; scoped and full committed-tree gates green.**
+Status: **Stage 7 implemented; scoped gates green.**
 Independent review findings P0-1, P1-1 and P1-2 are fixed, with the P2
-lifecycle/path/test items addressed. MVP acceptance still depends on the
-concurrent Stage 4 re-review and final global sign-off.
+lifecycle/path/test items addressed. Stage 7 re-review is still running. MVP
+acceptance is **not** claimed: it remains pending the final architecture audit
+fixes (CLI output sanitization B-1, `restart --no-restore` I-1, startup
+fail-closed race I-2, TUI log resync M-1), the daemon R-1/R-2/R-3 + finite-log
+sequence fixes, and fresh global gates on the resulting commit.
 
-> **Executable rename.** The authoritative client name is **`kurctctl`**
-> (`cmd/kurctctl`, binary `kurctctl`). Earlier TASK wording and historical
-> reports use the working name `curclctl`; no alias is shipped. The daemon
-> remains `kurcld`.
+> **Executable names.** The client is **`kurctctl`** (`cmd/kurctctl`, binary
+> `kurctctl`) and the daemon is **`kurcld`**. No client alias is shipped.
+> Historical review artifacts may show the earlier working name; current
+> `TASK.md` and the docs use `kurctctl`.
 
 ## Scope delivered (owned paths)
 
@@ -143,7 +146,7 @@ arrive unchanged through the real daemon + gRPC + client.
   restart-required reasons, reload-result folding, redaction, on-disk drift
   warning, private-directory creation and symlink rejection.
 
-## Verification (exact, final committed tree)
+## Verification (scoped, at the Stage 7 remediation commit)
 
 Environment: Go 1.27.4; module `go 1.26.0`. `TMPDIR=/tmp/kt` (short path for
 Unix sockets; the default `/tmp` tmpfs was full). `GOTMPDIR` is not set because
@@ -162,10 +165,9 @@ $ make install DESTDIR=…                                     ExecStart=~/.loca
 ```
 
 Full `go test ./...` / `go test -race ./...`: all Stage 7 packages and both
-binaries pass. At the time of writing, `internal/daemon` fails the untracked
-`zz_rereview_test.go` regression (`TestRereviewReloadRollbackBackoff`) owned by
-the in-progress Stage 4 re-review; it is not a Stage 7 file and was not modified
-here. Re-run the global gates after that re-review lands.
+binaries pass on the remediation commit. Global acceptance gates must be rerun on
+the commit that includes the final architecture-audit and daemon R-1/R-2/R-3
+fixes; this report does not claim them.
 
 Manual fresh-home smoke (real binary, empty HOME, missing Mihomo):
 

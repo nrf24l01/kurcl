@@ -18,8 +18,8 @@ user explicitly reconnects. Faster standbys never preempt a healthy active node.
 
 Kurcl never requires root, TUN, firewall or routing changes.
 
-> The client executable is **`kurctctl`**. Earlier TASK wording used the working
-> name `curclctl`; no alias is shipped. The daemon is `kurcld`.
+> The client executable is **`kurctctl`** and the daemon is **`kurcld`**. No
+> client alias is shipped.
 
 ---
 

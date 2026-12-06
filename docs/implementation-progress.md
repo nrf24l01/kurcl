@@ -9,8 +9,8 @@ Updated: 2026-12-06
 | 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
 | 4 | Health-check scheduling, daemon reconciliation | COMPLETE (Stage 4 only) | `internal/daemon`/`internal/events` committed at `42c68da`; neutral service API in `docs/reports/daemon-contract.md`; app delegates to it |
 | 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
-| 6 | Bubble Tea/Bubbles TUI | IN PROGRESS (concurrent owner) | `internal/tui` WIP compiles against `pkg/client.API`; `cmd/kurctctl` exposes the `TUI` callback |
-| 7 | systemd/install, integration tests, README | COMPLETE (Stage 7 only) | `docs/reports/stage-7.md`; composition adapters over `internal/daemon`; user unit; `make install`; README; fake-backend end-to-end tests; scoped build/test/vet/race green. Client executable is `kurctctl` (rename from working name `curclctl`; `kurcld` unchanged) |
+| 6 | Bubble Tea/Bubbles TUI | IMPLEMENTED (review approved) | `internal/tui` committed; `docs/reports/stage-6-rereview.md` approves P1-1 closure and all prior P1/P2 findings; `cmd/kurctctl` exposes the `TUI` callback. Whole-project acceptance still pending the final audit fixes and fresh gates |
+| 7 | systemd/install, integration tests, README | COMPLETE (Stage 7 only) | `docs/reports/stage-7.md`; composition adapters over `internal/daemon`; user unit; `make install`; README; fake-backend end-to-end tests; scoped build/test/vet/race green. Client executable is `kurctctl`; daemon is `kurcld` |
 
 ## Decisions log (Stage 1)
 
