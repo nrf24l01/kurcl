@@ -114,15 +114,33 @@ func TestParserFixturesAdapterAgreement(t *testing.T) {
 func TestVLESSXHTTPRealityFixtureMaps(t *testing.T) {
 	result := parseFixture(t, "vless_xhttp_reality.txt")
 	n := result.Nodes[0]
+
+	// The fixture carries spx (REALITY spider-x). The pinned backend cannot
+	// apply it, so the node is truthfully reported unsupported rather than
+	// silently dropping a connectivity/security option.
 	support := supportNode(n)
+	if support.Supported {
+		t.Fatalf("fixture with spx must be unsupported, got %+v", support)
+	}
+	if !strings.Contains(strings.ToLower(support.Reason), "spx") {
+		t.Fatalf("spx rejection is not actionable: %q", support.Reason)
+	}
+	if _, err := buildProxy(n); err == nil {
+		t.Fatalf("buildProxy(fixture with spx) error = nil, want rejection")
+	}
+
+	// Without spx, the remaining XHTTP/REALITY fields map exactly.
+	conn := n.Connection
+	delete(conn.ProtocolOptions.Extra, "spx")
+	withoutSPX, err := node.New(n.Name, conn)
+	if err != nil {
+		t.Fatalf("node.New() error = %v", err)
+	}
+	support = supportNode(withoutSPX)
 	if !support.Supported {
-		t.Fatalf("supportNode() = %+v, want supported", support)
+		t.Fatalf("supportNode(without spx) = %+v, want supported", support)
 	}
-	joinedWarnings := strings.Join(support.Warnings, " ")
-	if !strings.Contains(joinedWarnings, "spx") {
-		t.Fatalf("expected an spx warning, got %v", support.Warnings)
-	}
-	proxy := mustBuild(t, n)
+	proxy := mustBuild(t, withoutSPX)
 	if proxy["type"] != "vless" || proxy["network"] != "xhttp" {
 		t.Fatalf("proxy = %v", proxy)
 	}
@@ -244,7 +262,7 @@ func TestHysteria2FixturePinRejectedAtParseAndAdapter(t *testing.T) {
 func TestHysteria2AdvancedOptionsMap(t *testing.T) {
 	uri := "hy2://pass@198.51.100.72:443?sni=example.net&obfs=salamander&obfs-password=obfs" +
 		"&alpn=h3%2Ch2&up=100&down=200&obfs-min-packet-size=1&obfs-max-packet-size=2&cwnd=10" +
-		"&bbr-profile=bbr&udp-mtu=1200&handshake-timeout=5&initial-stream-receive-window=3" +
+		"&bbr-profile=standard&udp-mtu=1200&handshake-timeout=5&initial-stream-receive-window=3" +
 		"&max-stream-receive-window=4&initial-connection-receive-window=5" +
 		"&max-connection-receive-window=6"
 	n, err := parser.ParseURI(uri, parser.DefaultOptions())
@@ -263,7 +281,7 @@ func TestHysteria2AdvancedOptionsMap(t *testing.T) {
 	}
 	for key, want := range map[string]any{
 		"obfs-min-packet-size": 1, "obfs-max-packet-size": 2, "cwnd": 10,
-		"bbr-profile": "bbr", "udp-mtu": 1200, "handshake-timeout": 5,
+		"bbr-profile": "standard", "udp-mtu": 1200, "handshake-timeout": 5,
 		"initial-stream-receive-window": 3, "max-stream-receive-window": 4,
 		"initial-connection-receive-window": 5, "max-connection-receive-window": 6,
 	} {
@@ -299,7 +317,6 @@ func TestClashCommonFlagsAndSSUDP(t *testing.T) {
     packet-encoding: xudp
     interface-name: eth0
     routing-mark: 42
-    dialer-proxy: other
 `)
 	result, err := parser.Parse(body, parser.DefaultOptions())
 	if err != nil {
@@ -325,8 +342,8 @@ func TestClashCommonFlagsAndSSUDP(t *testing.T) {
 	if proxy["udp"] != true || proxy["packet-encoding"] != "xudp" {
 		t.Fatalf("VLESS UDP/packet-encoding = %v", proxy)
 	}
-	if proxy["interface-name"] != "eth0" || proxy["routing-mark"] != 42 || proxy["dialer-proxy"] != "other" {
-		t.Fatalf("privileged/dialer options not mapped: %v", proxy)
+	if proxy["interface-name"] != "eth0" || proxy["routing-mark"] != 42 {
+		t.Fatalf("privileged options not mapped: %v", proxy)
 	}
 }
 
@@ -441,7 +458,7 @@ func TestTUICAdvancedOptionsMap(t *testing.T) {
 		"?sni=example.net&alpn=h3&disable_sni=true&reduce_rtt=true&request_timeout=5" +
 		"&max_udp_relay_packet_size=1200&fast_open=true&max_open_streams=10" +
 		"&heartbeat_interval=5&disable_mtu_discovery=true&congestion_control=bbr" +
-		"&udp_relay_mode=native&bbr-profile=bbr"
+		"&udp_relay_mode=native&bbr-profile=standard"
 	n, err := parser.ParseURI(uri, parser.DefaultOptions())
 	if err != nil {
 		t.Fatalf("ParseURI() error = %v", err)
@@ -454,7 +471,7 @@ func TestTUICAdvancedOptionsMap(t *testing.T) {
 		"disable-sni": true, "reduce-rtt": true, "request-timeout": 5,
 		"max-udp-relay-packet-size": 1200, "fast-open": true, "max-open-streams": 10,
 		"heartbeat-interval": 5, "disable-mtu-discovery": true,
-		"udp-relay-mode": "native", "congestion-controller": "bbr", "bbr-profile": "bbr",
+		"udp-relay-mode": "native", "congestion-controller": "bbr", "bbr-profile": "standard",
 	} {
 		if proxy[key] != want {
 			t.Fatalf("%s = %v, want %v", key, proxy[key], want)
@@ -497,16 +514,19 @@ func TestRuntimeCapacityIsReportedAndActionable(t *testing.T) {
 		t.Fatalf("capacity error is not actionable: %q", message)
 	}
 
-	capped, err := New(Config{BinaryPath: binary, RuntimeDir: t.TempDir(), MaxNodes: hardMaxNodes + 5000})
-	if err != nil {
-		t.Fatalf("New() error = %v", err)
+	if _, err := New(Config{BinaryPath: binary, RuntimeDir: t.TempDir(), MaxNodes: hardMaxNodes + 1}); !errors.Is(err, core.ErrInvalidConfig) {
+		t.Fatalf("New(MaxNodes>hard cap) error = %v, want ErrInvalidConfig", err)
 	}
-	caps, err = capped.Capabilities(context.Background())
-	if err != nil {
-		t.Fatalf("Capabilities() error = %v", err)
+	if atCap, err := New(Config{BinaryPath: binary, RuntimeDir: t.TempDir(), MaxNodes: hardMaxNodes}); err != nil {
+		t.Fatalf("New(MaxNodes=hard cap) error = %v", err)
+	} else if caps, err := atCap.Capabilities(context.Background()); err != nil || caps.MaxNodes != hardMaxNodes {
+		t.Fatalf("Capabilities at hard cap = %+v, %v", caps, err)
 	}
-	if caps.MaxNodes != hardMaxNodes {
-		t.Fatalf("Capabilities.MaxNodes = %d, want hard cap %d", caps.MaxNodes, hardMaxNodes)
+	if _, err := (Factory{}).New(context.Background(), core.FactoryConfig{
+		BinaryPath: binary,
+		MaxNodes:   hardMaxNodes + 1,
+	}); !errors.Is(err, core.ErrInvalidConfig) {
+		t.Fatalf("Factory.New(MaxNodes>hard cap) error = %v, want ErrInvalidConfig", err)
 	}
 }
 
@@ -579,7 +599,7 @@ func TestPinnedMihomoAcceptsParserFixtureConfig(t *testing.T) {
     disable-mtu-discovery: true
     congestion-controller: bbr
     udp-relay-mode: native
-    bbr-profile: bbr
+    bbr-profile: standard
   - name: "WS Early Data"
     type: vless
     server: 198.51.100.41
@@ -596,6 +616,13 @@ func TestPinnedMihomoAcceptsParserFixtureConfig(t *testing.T) {
       path: /ws
       max-early-data: 2048
       early-data-header-name: Sec-WebSocket-Protocol
+  - name: "Trojan Fingerprint"
+    type: trojan
+    server: 198.51.100.43
+    port: 443
+    password: trojan-password
+    sni: example.net
+    fingerprint: chrome
   - name: "HY2 Advanced"
     type: hysteria2
     server: 198.51.100.42
@@ -607,7 +634,7 @@ func TestPinnedMihomoAcceptsParserFixtureConfig(t *testing.T) {
     obfs-min-packet-size: 1
     obfs-max-packet-size: 2
     cwnd: 10
-    bbr-profile: bbr
+    bbr-profile: standard
     udp-mtu: 1200
     handshake-timeout: 5
     initial-stream-receive-window: 3

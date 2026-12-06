@@ -133,17 +133,27 @@ Updated: 2026-12-06
   integration now verifies successful production routing, exact status, standby
   isolation, no direct leak, listener-changing reload and restart after reload.
 - Stage 3 review (`docs/reports/stage-3-review.md`) cross-stage P0 handoff fixed
-  against `docs/reports/parser-adapter-contract.md`: common flags, `spx`,
-  `packetEncoding`, `alterId`, Hysteria2 advanced options, TUIC options and
-  XHTTP `reuse/download-settings` map exactly; `pinSHA256` is rejected;
-  TUIC/Hysteria2 accept the parser's `tcp` transport; `Supports`/`Validate` run
-  the same renderer as `Start`; SS `udp=true` renders. Adapter tests import the
-  neutral parser and parse the real fixtures, then assert
-  Supports→Validate→render agreement and run pinned `mihomo -t`.
+  against `docs/reports/parser-adapter-contract.md`: common flags, `packetEncoding`,
+  `alterId`, Hysteria2 advanced options, TUIC options and XHTTP
+  `reuse/download-settings` map exactly; `pinSHA256`, `spx` and `dialer-proxy`
+  are rejected; TUIC/Hysteria2 accept the parser's `tcp` transport;
+  `Supports`/`Validate` run the same renderer as `Start`; SS `udp=true` renders.
+  Adapter tests import the neutral parser and parse the real fixtures, then
+  assert Supports→Validate→render agreement and run pinned `mihomo -t`.
+- Stage 2 re-review (`docs/reports/stage-2-rereview.md`) N1–N11 fixed: every
+  provider `dialer-proxy` is rejected per-node (Supports false without
+  invalidating the pool); XHTTP JSON is decoded from one object and recursively
+  validated for controls/hosts/headers; `download-settings.skip-cert-verify`
+  warns; VMess cipher maps `none`/`zero`/`aes-128-*`/`chacha20-poly1305` and
+  defaults to `auto`; `spx` is rejected; `packetEncoding`/`bbr-profile`
+  enum-validated; fingerprint keys are source-verified per protocol; production
+  probe timeout is capped; `failStart` retains the lock/socket when child exit is
+  unconfirmed.
 - `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
-  root can pass `core.max_nodes`; the adapter clamps to a hard cap (512) and
-  reports the effective value in `Capabilities.MaxNodes`. This is the only
-  neutral-contract change and is required by the authoritative contract doc.
+  root can pass `core.max_nodes`; the adapter rejects values above the hard cap
+  (512) explicitly and reports the effective value in `Capabilities.MaxNodes`.
+  This is the only neutral-contract change and is required by the authoritative
+  contract doc.
 
 ## Open concerns / limitations (Stage 2)
 
@@ -160,8 +170,17 @@ Updated: 2026-12-06
 - `ProbeFailureRejected` on scheduled production checks is still a normal
   `ProbeResult`; whether scheduled checks should treat that as node-unhealthy or
   a local-path error is a healthcheck-owned decision. Routed to the health agent.
-- Advanced XHTTP options, Hysteria2 `ports`/hop/realm and UDP ASSOCIATE are not
-  supported; UDP is not advertised and `udp: true` is rejected.
+- Advanced XHTTP `download-settings`/`reuse-settings` are supported with strict
+  validation; Hysteria2 `ports`/hop/realm and other unmodeled options are
+  rejected. UDP ASSOCIATE is not advertised at the listener level, though a
+  node-level `udp: true` is rendered for protocols whose pinned adapter supports
+  UDP.
+- `dialer-proxy` and `spx` are rejected; a provider requiring them marks those
+  nodes incompatible without breaking the pool.
+- Trojan/TUIC fingerprint keys are source-verified (`fingerprint`) but not
+  runtime-verified; `mihomo -t` does not prove runtime application.
+- `core.max_nodes` config validation range coordination (reject >512 in config)
+  belongs to the Stage 3/config owner; the adapter now rejects >512 explicitly.
 - Probe semantics use cold `GET` with exact status, not the delay API's `HEAD`
   measurement.
 - Reload may disrupt sessions and rollback can fail; `CORE_ERROR` plus

@@ -118,16 +118,34 @@ ASSOCIATE is **not** advertised; max nodes 128 by default.
   adapter accepts the parser's neutral `tcp` (and the legacy `quic` marker) and
   renders no `network`.
 - `ProtocolOptions.Extra` is mapped strictly per `docs/reports/parser-adapter-contract.md`:
-  common `udp`/`tfo`/`mptcp`/`ip-version`/`interface-name`/`routing-mark`/
-  `dialer-proxy`; VLESS `spx`/`packetEncoding`; VMess `alterId`/`packetEncoding`;
-  Hysteria2 advanced integers and `bbr-profile`; TUIC booleans/integers/enums;
-  XHTTP `xhttp.*` including `reuse-settings`/`download-settings` JSON objects;
-  plus the parser-emitted `ws.max-early-data`, `ws.early-data-header-name` and
+  common `udp`/`tfo`/`mptcp`/`ip-version`/`interface-name`/`routing-mark`;
+  VLESS `packetEncoding`; VMess `alterId`/`packetEncoding`; Hysteria2 advanced
+  integers and `bbr-profile`; TUIC booleans/integers/enums; XHTTP `xhttp.*`
+  including `reuse-settings`/`download-settings` JSON objects; plus the
+  parser-emitted `ws.max-early-data`, `ws.early-data-header-name` and
   `name-cert-verify` (the contract document does not yet list the latter three).
+- `dialer-proxy` is rejected for every value. Kurcl never renders provider proxy
+  names (only `k_<node-id>` and `REJECT`), so a provider reference would make the
+  pinned backend reject the whole runtime config; `Supports` returns false for
+  that node only, leaving the rest of the pool usable.
+- `spx` (REALITY spider-x) is rejected: the pinned backend has no spider-x
+  support, so preserving it as a warning would drop a connectivity/security
+  option while reporting the node supported. The `vless_xhttp_reality` fixture
+  node is therefore truthfully reported unsupported; the remaining XHTTP/REALITY
+  fields map exactly when `spx` is absent.
+- VMess `cipher` is rendered faithfully from `ProtocolOptions.Encryption`
+  (`none`, `zero`, `aes-128-cfb`, `aes-128-gcm`, `chacha20-poly1305`); an absent
+  value renders `auto`. Unknown ciphers are rejected. The allowlist mirrors the
+  pinned sing-vmess security-type set.
 - Values are type-checked (bool/enum/non-negative int/object) and mapped to the
-  exact pinned key. Unknown, inapplicable or malformed options are rejected with
-  the option name and protocol; nothing connectivity- or security-affecting is
+  exact pinned key. JSON `reuse-settings`/`download-settings` are decoded from a
+  single object (trailing JSON rejected) and every decoded scalar is re-validated
+  for C0/C1/DEL controls and Unicode line separators, host/header token rules and
+  size bounds. Unknown, inapplicable or malformed options are rejected with the
+  option name and protocol; nothing connectivity- or security-affecting is
   silently dropped.
+- `download-settings.skip-cert-verify: true` is preserved only as an explicit
+  provider choice and surfaced as a warning; it is never enabled by default.
 - `Supports`/`Validate` run the same plan and the same renderer as `Start`/
   `Reload`, so `Supports == true` implies `buildProxy`/`Validate` success.
 - Security constraints are enforced: REALITY only for VLESS with a public key;
@@ -142,9 +160,12 @@ ASSOCIATE is **not** advertised; max nodes 128 by default.
 
 ### Runtime capacity (`core.max_nodes`)
 
-- `Config.MaxNodes` is clamped to a hard cap of 512 (one loopback probe listener
+- `Config.MaxNodes` is bounded by a hard cap of 512 (one loopback probe listener
   and its file descriptors per node) and advertised through
   `Capabilities.MaxNodes`.
+- A configured value above 512 is rejected explicitly by `New`/`Factory.New` with
+  an actionable `core.max_nodes` error instead of being silently clamped, so the
+  configured and effective values agree.
 - `core.FactoryConfig` gained an additive `MaxNodes` field so the composition
   root can pass `core.max_nodes` into the adapter; `mihomo.Factory.New` forwards
   it. Zero means the adapter default (128).
@@ -232,7 +253,7 @@ and supervisor findings were fixed:
 |---|---|
 | P0-1 Shadowsocks type | `backendProxyType` maps `shadowsocks -> ss`; real pinned-binary SS integration added. |
 | P0-2 restart listener | Supervisor readiness resolves `c.current.Listener.Socks5Address` under the core lock, so a listener-changing reload followed by a crash restarts on the new listener. |
-| P0-3 version gate | `mihomo -v` is checked against the pinned `1.19.34` before rendering/start/reload; `Capabilities`/`Supports` are version-gated and fail closed for unknown/old binaries. |
+| P0-3 version gate | `mihomo -v` is checked against the pinned `1.19.34` before `Start` renders; `Reload` re-checks the running controller version after apply and stops on mismatch; `Capabilities`/`Supports` are version-gated and fail closed for unknown/old binaries. |
 | P1-1 stale redactor | Redactor is rebuilt for the union of active and candidate nodes before reload validation/apply, kept through rollback, and narrowed on commit; log streams resolve the current redactor per line. |
 | P1-2 probe status | Successful probe results take `StatusCode` from a successful sample, not a later failed sample. |
 | P1-3 healthcheck semantics | Adapter `ProbeFailureRejected` behavior is unchanged; scheduled-check classification belongs to the healthcheck owner and is recorded as a handoff, not modified here. |
@@ -264,13 +285,13 @@ adapter side was fixed against the now-authoritative
 
 | Stage 3 review finding | Adapter fix |
 |---|---|
-| P0-1 common options rejected (`udp`, `tfo`, `mptcp`, `ip-version`, `interface-name`, `routing-mark`, `dialer-proxy`) | Mapped exactly to pinned Mihomo `BasicOption` keys; booleans parsed strictly; enums/int validated. `interface-name`/`routing-mark`/`dialer-proxy` render with privilege/availability warnings. |
-| P0-1 `spx`, `packetEncoding`, `alterId` | `spx` preserved with a warning (pinned backend cannot apply it); `packetEncoding` and `alterId` render exactly. |
-| P0-1 XHTTP extras (`xhttp.*`, reuse/download settings) | `xhttp-opts` is merged from the typed transport fields and validated `xhttp.*` extras, including JSON `reuse-settings`/`download-settings`. |
+| P0-1 common options rejected (`udp`, `tfo`, `mptcp`, `ip-version`, `interface-name`, `routing-mark`, `dialer-proxy`) | `udp`/`tfo`/`mptcp`/`ip-version`/`interface-name`/`routing-mark` map exactly; `interface-name`/`routing-mark` render with privilege warnings. `dialer-proxy` is rejected (see re-review N1). |
+| P0-1 `spx`, `packetEncoding`, `alterId` | `spx` is rejected with an actionable reason (see re-review N5); `packetEncoding` and `alterId` render exactly. |
+| P0-1 XHTTP extras (`xhttp.*`, reuse/download settings) | `xhttp-opts` is merged from the typed transport fields and validated `xhttp.*` extras, including bounded/recursively validated JSON `reuse-settings`/`download-settings`. |
 | P0-1 Hysteria2 advanced options and `pinSHA256` | Advanced integer options and `bbr-profile` render exactly; `pinSHA256` is rejected by the parser and flagged by the adapter (the pinned backend cannot enforce a pin). |
 | P0-2 TUIC transport | Parser now emits `tcp`; the adapter accepts `tcp` (and the legacy `quic` marker) and renders no `network` for `tuic`, `hysteria2` or `ss`. |
 | P0-3 `Supports` vs render | `Supports`/`Validate` now run the same renderer as `Start`/`Reload`; `Supports == true` implies `buildProxy` success (tested for every fixture node). SS `udp=true` is now genuinely supported and rendered. |
-| P0-5 node limit | `core.FactoryConfig` gained an additive `MaxNodes` field; `mihomo.Factory.New` forwards it; `Capabilities.MaxNodes` reports the clamped value (hard cap 512); `Validate` returns an actionable capacity message. |
+| P0-5 node limit | `core.FactoryConfig` gained an additive `MaxNodes` field; `mihomo.Factory.New` forwards it; `Capabilities.MaxNodes` reports the effective value; values above the hard cap 512 are rejected explicitly. `Validate` returns an actionable capacity message. |
 
 New adapter tests import the neutral parser (no cycle) and parse the real TASK
 fixtures (`vless_xhttp_reality.txt`, `hysteria2.txt`, `clash.yaml`,
@@ -288,6 +309,26 @@ the contract document does not list. The adapter maps all three faithfully
 (`ws-opts.max-early-data`, `ws-opts.early-data-header-name`,
 `name-cert-verify`); the document should either list them or the parser should
 reject them.
+
+## Re-review remediation (Stage 2 re-review N1–N11)
+
+`docs/reports/stage-2-rereview.md` confirmed the original review as PASS and
+reported one new P1 blocker plus residuals. Fixed on the adapter/supervisor side:
+
+| ID | Fix |
+|---|---|
+| N1 `dialer-proxy` | Every provider value is rejected with an actionable reason. `Supports` is false for that node only, so it cannot invalidate the rest of the pool. `Validate` rejects it if it still reaches the runtime. A pinned `mihomo -t` test proves a dangling reference is rejected by the backend, justifying the adapter rejection. |
+| N2 JSON controls | `reuse-settings`/`download-settings` are decoded from a single object (trailing JSON rejected); every decoded scalar is re-validated for C0/C1/DEL and Unicode line separators, host/header token rules and size bounds; header count/total size bounded. |
+| N3 download `skip-cert-verify` | Rendered only when explicitly true and surfaced as a warning. |
+| N4 VMess cipher | `ProtocolOptions.Encryption` maps to `cipher` (`none`, `zero`, `aes-128-cfb`, `aes-128-gcm`, `chacha20-poly1305`), absent → `auto`; unknown ciphers rejected. The allowlist mirrors pinned sing-vmess. |
+| N5 VLESS `spx` | Rejected with an actionable reason instead of warning-only support; the `vless_xhttp_reality` fixture is truthfully unsupported while the remaining fields map when `spx` is absent. |
+| N6 fingerprint key | Verified against pinned source: Trojan/TUIC/Hysteria2 use `fingerprint`; VLESS/VMess use `client-fingerprint`. Tests cover all five. `mihomo -t` ignores unknown keys, so runtime application is documented as unverified (source-verified only). |
+| N7 capacity | Values above the hard cap 512 are rejected explicitly by `New`/`Factory.New` rather than silently clamped; `Capabilities.MaxNodes` reports the effective value. Config-range coordination is a Stage 3/config-owner handoff. |
+| N8 docs | This report and the ledger updated (advanced XHTTP and `udp:true` acceptance, version post-apply reload check, new tests). |
+| N9 production probe lock | `Probe` caps the caller timeout at the adapter `ProbeTimeout`, bounding how long `opMu` can be held; `boundedProbeTimeout` is unit-tested. The serialization itself is intentional (atomic check/measure/re-confirm). |
+| N10 `failStart` lock | `finishFailedStart` keeps the runtime lock and controller socket when `sup.Stop` does not confirm child exit, returning a joined typed error; `Stop`/`failClosedAndStop` already did this. Unit-tested. |
+| N11 strictness | Trailing JSON rejected; C1 controls and Unicode separators rejected; `packetEncoding` and `bbr-profile` enum-validated. |
+| P3-4 bounds | Supervisor output-queue drop and line bounds are now exercised by tests, in addition to the adapter watcher/stream/sample/header caps. |
 
 ## Verification (exact commands/results)
 
@@ -329,6 +370,46 @@ ok   github.com/Technik12345/kurcl/internal/core              0.004s
 ok   github.com/Technik12345/kurcl/internal/core/fake         0.004s
 ok   github.com/Technik12345/kurcl/internal/node              0.005s
 ok   github.com/Technik12345/kurcl/internal/selector          0.298s
+```
+
+Re-review (N1–N11) verification at the remediation commit:
+
+```text
+$ go build ./internal/supervisor ./internal/core/mihomo ./internal/subscription/parser
+exit 0
+
+$ go test -count=1 -timeout 120s ./internal/core/mihomo ./internal/supervisor \
+    ./internal/boundarytest ./internal/core ./internal/archtest ./internal/subscription/parser
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.211s
+ok   github.com/Technik12345/kurcl/internal/supervisor       0.416s
+ok   github.com/Technik12345/kurcl/internal/boundarytest     0.015s
+ok   github.com/Technik12345/kurcl/internal/core             0.015s
+ok   github.com/Technik12345/kurcl/internal/archtest         0.026s
+ok   github.com/Technik12345/kurcl/internal/subscription/parser 0.029s
+
+$ go vet ./internal/core/mihomo ./internal/supervisor ./internal/boundarytest \
+    ./internal/core ./internal/subscription/parser
+exit 0 (no output)
+
+$ go test -race -count=1 -timeout 180s ./internal/core/mihomo ./internal/supervisor \
+    ./internal/boundarytest ./internal/core ./internal/subscription/parser
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.345s
+ok   github.com/Technik12345/kurcl/internal/supervisor       1.395s
+ok   github.com/Technik12345/kurcl/internal/boundarytest     1.030s
+ok   github.com/Technik12345/kurcl/internal/core             1.016s
+ok   github.com/Technik12345/kurcl/internal/subscription/parser 1.043s
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -count=1 -timeout 180s \
+    -run 'TestPinnedMihomo|TestMihomoShadowsocksEndToEnd|TestMihomoIntegration' \
+    ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      2.314s
+
+$ MIHOMO_BINARY=/tmp/opencode/kurcl-stage2/mihomo \
+    go test -race -count=1 -timeout 180s \
+    -run 'TestPinnedMihomo|TestMihomoShadowsocksEndToEnd|TestMihomoIntegration' \
+    ./internal/core/mihomo
+ok   github.com/Technik12345/kurcl/internal/core/mihomo      3.387s
 ```
 
 The real-binary integration test verifies:
@@ -415,12 +496,20 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
   mapping is based on the pinned v1.19.34 source research; protocol
   interoperability remains unverified until opt-in credentials are available.
 - Shadowsocks is runtime-tested locally (`aes-256-gcm` AEAD against the real
-  pinned Mihomo). VMess, Trojan and TUIC are mapped but not runtime-tested.
-  TUIC mapping is basic (UUID/password/TLS/ALPN/congestion/UDP relay mode) and
-  unverified. SS 2022 ciphers and plugins are not tested.
-- Advanced XHTTP (`download-settings`, padding/session/reuse), Hysteria2
-  `ports`/hop/realm and other unmodeled options are rejected, not supported.
-- UDP ASSOCIATE is not advertised and `udp: true` is rejected.
+  pinned Mihomo). VMess, Trojan and TUIC are mapped and schema-validated by the
+  pinned `mihomo -t`, but not runtime-tested end-to-end. SS 2022 ciphers and
+  plugins are not tested.
+- Advanced XHTTP `download-settings`/`reuse-settings` are supported with strict
+  validation; Hysteria2 `ports`/hop/realm and other unmodeled options are
+  rejected, not supported.
+- UDP ASSOCIATE is not advertised at the listener level; a node-level
+  `udp: true` is rendered for protocols whose pinned adapter supports UDP, but
+  the Kurcl production listener still does not expose UDP ASSOCIATE.
+- `dialer-proxy` and `spx` are rejected (see re-review N1/N5); a provider that
+  requires them will mark those nodes incompatible rather than break the pool.
+- Trojan/TUIC fingerprint keys are source-verified (`fingerprint`), but
+  `mihomo -t` does not prove runtime application; treat runtime fingerprinting as
+  unverified without a live endpoint.
 - Probe measurement uses cold `GET` requests, not Mihomo's delay API. This
   avoids the v1.19.34 delay/status-mismatch problem but is not the same as the
   delay API's `HEAD` measurement; semantics are documented.
@@ -435,8 +524,9 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
 - The composition root does not exist yet. The boundary test allows only
   `cmd/kurcld`, `internal/app` and `internal/wiring` (plus the adapter and test
   files) to import the concrete adapter.
-- One probe listener per node caps the default pool at 128 and consumes a
-  loopback port per node. Larger pools need a different probe strategy.
+- One probe listener per node bounds the default pool at 128 and the hard cap at
+  512, consuming a loopback port per node. Larger pools need a different probe
+  strategy.
 - `ProbeFailureRejected` on scheduled production checks is still a normal
   `ProbeResult`; whether that should be node-unhealthy or a local-path error is
   a healthcheck-owned semantic decision. Adapter `Checker.Verify` behavior is
@@ -455,7 +545,8 @@ panics on a file requiring Go 1.27 (`file requires newer Go version go1.27`).
   typed subset, not a passthrough of provider content.
 - Backend proxy types are mapped explicitly; Shadowsocks renders as `type: ss`.
 - The configured binary must report the pinned `1.19.34`; version is checked
-  before render/start/reload and capabilities are version-gated.
+  before `Start` render and re-checked against the running controller after
+  `Reload` apply; capabilities are version-gated.
 - Reload installs a redactor for the union of active and candidate credentials
   before validation, keeps it through rollback, and narrows it on commit.
 - Fail-closed rejection that cannot be confirmed stops the supervised core and

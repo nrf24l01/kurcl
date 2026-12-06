@@ -392,9 +392,34 @@ func TestStrictApplicabilityAndBounds(t *testing.T) {
 			c.Security = node.SecurityOptions{Mode: node.SecurityTLS}
 			c.ProtocolOptions.Extra = map[string]string{"udp": "false"}
 		}, "always uses UDP"},
-		{"dialer-proxy empty", func(c *node.Connection) {
-			c.ProtocolOptions.Extra = map[string]string{"dialer-proxy": " "}
-		}, "dialer-proxy must not be empty"},
+		{"dialer-proxy provider ref", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{"dialer-proxy": "provider-node"}
+		}, "dialer-proxy references a provider proxy"},
+		{"spx reality", func(c *node.Connection) {
+			c.Security.Mode = node.SecurityReality
+			c.Security.Reality = &node.RealityOptions{PublicKey: "public-key"}
+			c.ProtocolOptions.Extra = map[string]string{"spx": "/"}
+		}, "spx (REALITY spider-x) is not supported"},
+		{"packetEncoding bogus", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{"packetEncoding": "bogus"}
+		}, "unsupported packetEncoding"},
+		{"bbr-profile bogus", func(c *node.Connection) {
+			c.Protocol = node.ProtocolHysteria2
+			c.Credential = node.Credential{Password: "pw"}
+			c.Transport = node.TransportOptions{Type: node.TransportTCP}
+			c.Security = node.SecurityOptions{Mode: node.SecurityTLS}
+			c.ProtocolOptions.Extra = map[string]string{"bbr-profile": "bbr"}
+		}, "unsupported bbr-profile"},
+		{"xhttp download control", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{
+				"xhttp.download-settings": `{"headers":{"X-Test":"a\nb"}}`,
+			}
+		}, "control character"},
+		{"xhttp download trailing json", func(c *node.Connection) {
+			c.ProtocolOptions.Extra = map[string]string{
+				"xhttp.download-settings": `{"port":443}{"port":8443}`,
+			}
+		}, "single JSON object"},
 		{"interface-name empty", func(c *node.Connection) {
 			c.ProtocolOptions.Extra = map[string]string{"interface-name": " "}
 		}, "interface-name must not be empty"},

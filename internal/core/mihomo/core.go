@@ -38,14 +38,17 @@ type Core struct {
 	lastError       string
 	socksVerifiedAt time.Time
 
-	redactor    func(string) string
-	sup         *supervisor.Supervisor
-	api         *apiClient
-	lockFile    *os.File
-	watchCtx    context.Context
-	watchCancel context.CancelFunc
-	watchers    map[chan core.LifecycleEvent]struct{}
-	streams     int
+	redactor func(string) string
+	sup      *supervisor.Supervisor
+	api      *apiClient
+	lockFile *os.File
+	// lockRetained is set when a failed Start could not confirm child exit; the
+	// runtime lock and socket are then kept to prevent a second core.
+	lockRetained bool
+	watchCtx     context.Context
+	watchCancel  context.CancelFunc
+	watchers     map[chan core.LifecycleEvent]struct{}
+	streams      int
 }
 
 var _ core.Core = (*Core)(nil)
@@ -339,10 +342,10 @@ func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResu
 		opts.proxyAddress = listener.Address
 		opts.auth = &socksAuth{Username: listener.Username, Password: listener.Password}
 	}
-	timeout := req.Timeout
-	if timeout <= 0 {
-		timeout = c.cfg.ProbeTimeout
-	}
+	// A production-path probe holds opMu (to keep check/measure/re-confirm
+	// atomic), so the timeout is capped by the adapter to bound how long a hung
+	// target can block Reject/Stop/Select/Reload.
+	timeout := boundedProbeTimeout(req.Timeout, c.cfg.ProbeTimeout)
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	result := probeNode(probeCtx, req, opts)
@@ -356,6 +359,16 @@ func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResu
 		}
 	}
 	return result, nil
+}
+
+func boundedProbeTimeout(requested, fallback time.Duration) time.Duration {
+	if requested <= 0 {
+		requested = fallback
+	}
+	if fallback > 0 && requested > fallback {
+		requested = fallback
+	}
+	return requested
 }
 
 func rejectedProbe(req core.ProbeRequest, reason string) core.ProbeResult {

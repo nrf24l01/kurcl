@@ -3,6 +3,7 @@ package mihomo
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"sort"
 	"strconv"
@@ -127,6 +128,12 @@ var allowedSSCiphers = map[string]bool{
 
 var allowedXHTTPModes = map[string]bool{
 	"auto": true, "packet-up": true, "stream-up": true, "stream-one": true,
+}
+
+// allowedVMessCiphers mirrors the pinned sing-vmess security-type set.
+var allowedVMessCiphers = map[string]bool{
+	"none": true, "zero": true, "aes-128-cfb": true,
+	"aes-128-gcm": true, "chacha20-poly1305": true,
 }
 
 func planNode(n node.Node) (proxyPlan, error) {
@@ -268,7 +275,12 @@ func validateHeaders(headers []node.Header) error {
 
 func hasControl(value string) bool {
 	for _, r := range value {
-		if r < 0x20 || r == 0x7f {
+		switch {
+		case r < 0x20, r == 0x7f: // C0 controls and DEL
+			return true
+		case r >= 0x80 && r <= 0x9f: // C1 controls
+			return true
+		case r == 0x2028, r == 0x2029: // Unicode line/paragraph separators
 			return true
 		}
 	}
@@ -609,9 +621,23 @@ func validateTransport(n node.Node) error {
 		return unsupportedFields([]string{"security.alpn"},
 			"h3 ALPN is only supported with xhttp transport")
 	}
-	if n.ProtocolOptions.Encryption != "" && n.ProtocolOptions.Encryption != "none" {
-		return unsupportedFields([]string{"protocol_options.encryption"},
-			"unsupported encryption %q", n.ProtocolOptions.Encryption)
+	if n.ProtocolOptions.Encryption != "" {
+		switch n.Protocol {
+		case node.ProtocolVMess:
+			if !allowedVMessCiphers[strings.ToLower(n.ProtocolOptions.Encryption)] {
+				return unsupportedFields([]string{"protocol_options.encryption"},
+					"unsupported VMess cipher %q; expected auto, none, zero, aes-128-cfb, aes-128-gcm or chacha20-poly1305",
+					n.ProtocolOptions.Encryption)
+			}
+		case node.ProtocolVLESS:
+			if n.ProtocolOptions.Encryption != "none" {
+				return unsupportedFields([]string{"protocol_options.encryption"},
+					"unsupported VLESS encryption %q; only none is representable", n.ProtocolOptions.Encryption)
+			}
+		default:
+			return unsupportedFields([]string{"protocol_options.encryption"},
+				"encryption is not mapped for %s", n.Protocol)
+		}
 	}
 	if n.ProtocolOptions.Obfuscation != "" && n.Protocol != node.ProtocolHysteria2 {
 		return unsupportedFields([]string{"protocol_options.obfuscation"},
@@ -623,10 +649,6 @@ func validateTransport(n node.Node) error {
 	if n.Protocol != node.ProtocolHysteria2 && (n.ProtocolOptions.UpMbps != 0 || n.ProtocolOptions.DownMbps != 0) {
 		return unsupportedFields([]string{"protocol_options"},
 			"bandwidth values are only mapped for hysteria2")
-	}
-	if n.Protocol != node.ProtocolVMess && n.ProtocolOptions.Encryption != "" && n.ProtocolOptions.Encryption != "none" {
-		return unsupportedFields([]string{"protocol_options.encryption"},
-			"encryption is not mapped for %s", n.Protocol)
 	}
 	return nil
 }
@@ -735,13 +757,9 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 			warnings = append(warnings,
 				"routing-mark requires privileged SO_MARK; it is preserved but may fail when Kurcl runs unprivileged")
 		case "dialer-proxy":
-			if strings.TrimSpace(value) == "" {
-				return nil, nil, unsupportedFields([]string{"protocol_options.extra.dialer-proxy"},
-					"dialer-proxy must not be empty")
-			}
-			out["dialer-proxy"] = value
-			warnings = append(warnings,
-				"dialer-proxy is preserved; it must reference a proxy present in the generated Kurcl config")
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.dialer-proxy"},
+				"dialer-proxy references a provider proxy name that Kurcl never renders (generated names are k_<node-id> only); "+
+					"a dangling reference would make the pinned backend reject the whole runtime config")
 		case "name-cert-verify":
 			switch n.Protocol {
 			case node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan, node.ProtocolHysteria2, node.ProtocolTUIC:
@@ -759,11 +777,13 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.packetEncoding"},
 					"packetEncoding is only applicable to VLESS and VMess")
 			}
-			if strings.TrimSpace(value) == "" {
+			switch strings.ToLower(strings.TrimSpace(value)) {
+			case "xudp", "packetaddr", "packet":
+				out["packet-encoding"] = strings.ToLower(strings.TrimSpace(value))
+			default:
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.packetEncoding"},
-					"packetEncoding must not be empty")
+					"unsupported packetEncoding %q; expected xudp, packetaddr or packet", value)
 			}
-			out["packet-encoding"] = value
 		case "alterid":
 			if n.Protocol != node.ProtocolVMess {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.alterId"},
@@ -776,12 +796,9 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 			}
 			out["alterId"] = int(number)
 		case "spx":
-			if n.Protocol != node.ProtocolVLESS || n.Security.Mode != node.SecurityReality {
-				return nil, nil, unsupportedFields([]string{"protocol_options.extra.spx"},
-					"spx is only applicable to VLESS REALITY")
-			}
-			warnings = append(warnings,
-				"spx (REALITY spider-x) is preserved in the node but is not applied by the pinned Mihomo backend")
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.spx"},
+				"spx (REALITY spider-x) is not supported by pinned Mihomo v%s; refusing to drop a connectivity/security option",
+				defaultRequiredVersion)
 		case "ws.max-early-data":
 			if n.Transport.Type != node.TransportWebSocket {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.ws.max-early-data"},
@@ -841,11 +858,13 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.bbr-profile"},
 					"bbr-profile is only applicable to Hysteria2 and TUIC")
 			}
-			if strings.TrimSpace(value) == "" {
+			switch strings.ToLower(strings.TrimSpace(value)) {
+			case "conservative", "standard", "aggressive":
+				out["bbr-profile"] = strings.ToLower(strings.TrimSpace(value))
+			default:
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.bbr-profile"},
-					"bbr-profile must not be empty")
+					"unsupported bbr-profile %q; expected conservative, standard or aggressive", value)
 			}
-			out["bbr-profile"] = value
 		case "disable-sni", "reduce-rtt", "fast-open", "disable-mtu-discovery":
 			if n.Protocol != node.ProtocolTUIC {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
@@ -900,10 +919,11 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 					return nil, nil, unsupportedFields([]string{"protocol_options.extra." + normalized},
 						"%s is only applicable to VLESS XHTTP", key)
 				}
-				options, err := buildXHTTPExtra(normalized[len("xhttp."):], value)
+				options, optionWarnings, err := buildXHTTPExtra(normalized[len("xhttp."):], value)
 				if err != nil {
 					return nil, nil, err
 				}
+				warnings = append(warnings, optionWarnings...)
 				merged, ok := out["xhttp-opts"].(map[string]any)
 				if !ok {
 					merged = make(map[string]any)
@@ -942,13 +962,14 @@ func parseExtraInt(value string) (int64, error) {
 	return strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 }
 
-func buildXHTTPExtra(key, value string) (map[string]any, error) {
+func buildXHTTPExtra(key, value string) (map[string]any, []string, error) {
 	out := make(map[string]any)
+	var warnings []string
 	switch key {
 	case "no-grpc-header", "x-padding-obfs-mode":
 		parsed, err := parseExtraBool(value)
 		if err != nil {
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
 				"xhttp.%s must be a boolean", key)
 		}
 		out[key] = parsed
@@ -957,38 +978,38 @@ func buildXHTTPExtra(key, value string) (map[string]any, error) {
 		"session-table", "session-length", "seq-placement", "seq-key",
 		"uplink-data-placement", "uplink-data-key", "uplink-chunk-size",
 		"sc-max-each-post-bytes", "sc-min-posts-interval-ms":
-		if strings.TrimSpace(value) == "" {
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
-				"xhttp.%s must not be empty", key)
+		if err := validateDecodedText("protocol_options.extra.xhttp."+key, "xhttp."+key, value, maxExtraValue); err != nil {
+			return nil, nil, err
 		}
 		out[key] = value
 	case "reuse-settings":
 		object, err := decodeExtraObject(value)
 		if err != nil {
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings"},
-				"xhttp.reuse-settings must be a JSON object")
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings"},
+				"xhttp.reuse-settings must be a single JSON object")
 		}
 		reuse, err := buildXHTTPReuseSettings(object)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out["reuse-settings"] = reuse
 	case "download-settings":
 		object, err := decodeExtraObject(value)
 		if err != nil {
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings"},
-				"xhttp.download-settings must be a JSON object")
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings"},
+				"xhttp.download-settings must be a single JSON object")
 		}
-		download, err := buildXHTTPDownloadSettings(object)
+		download, downloadWarnings, err := buildXHTTPDownloadSettings(object)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out["download-settings"] = download
+		warnings = append(warnings, downloadWarnings...)
 	default:
-		return nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
+		return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp." + key},
 			"unsupported xhttp option %q; refusing to drop it silently", key)
 	}
-	return out, nil
+	return out, warnings, nil
 }
 
 func decodeExtraObject(value string) (map[string]any, error) {
@@ -998,10 +1019,27 @@ func decodeExtraObject(value string) (map[string]any, error) {
 	if err := decoder.Decode(&object); err != nil {
 		return nil, err
 	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return nil, fmt.Errorf("trailing JSON data")
+	}
 	if object == nil {
 		return nil, fmt.Errorf("not an object")
 	}
 	return object, nil
+}
+
+func validateDecodedText(field, label, value string, max int) error {
+	if strings.TrimSpace(value) == "" {
+		return unsupportedFields([]string{field}, "%s must not be empty", label)
+	}
+	if len(value) > max {
+		return unsupportedFields([]string{field}, "%s exceeds %d bytes", label, max)
+	}
+	if hasControl(value) {
+		return unsupportedFields([]string{field}, "%s contains a control character", label)
+	}
+	return nil
 }
 
 func buildXHTTPReuseSettings(object map[string]any) (map[string]any, error) {
@@ -1011,9 +1049,13 @@ func buildXHTTPReuseSettings(object map[string]any) (map[string]any, error) {
 		case "max-concurrency", "max-connections", "c-max-reuse-times",
 			"h-max-request-times", "h-max-reusable-secs":
 			text, err := extraScalarText(raw)
-			if err != nil || strings.TrimSpace(text) == "" {
+			if err != nil {
 				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings." + key},
-					"reuse-settings.%s must be a non-empty scalar", key)
+					"reuse-settings.%s must be a scalar", key)
+			}
+			if err := validateDecodedText("protocol_options.extra.xhttp.reuse-settings."+key,
+				"reuse-settings."+key, text, maxExtraValue); err != nil {
+				return nil, err
 			}
 			out[key] = text
 		case "h-keep-alive-period":
@@ -1031,77 +1073,157 @@ func buildXHTTPReuseSettings(object map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-func buildXHTTPDownloadSettings(object map[string]any) (map[string]any, error) {
+func buildXHTTPDownloadSettings(object map[string]any) (map[string]any, []string, error) {
 	out := make(map[string]any)
+	var warnings []string
 	for key, raw := range object {
 		switch key {
-		case "path", "host", "server", "servername", "client-fingerprint", "fingerprint",
-			"name-cert-verify":
+		case "path":
 			text, err := extraScalarText(raw)
-			if err != nil || strings.TrimSpace(text) == "" {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
-					"download-settings.%s must be a non-empty scalar", key)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.path"},
+					"download-settings.path must be a scalar")
+			}
+			if err := validateDecodedText("protocol_options.extra.xhttp.download-settings.path",
+				"download-settings.path", text, maxPathLength); err != nil {
+				return nil, nil, err
+			}
+			if !strings.HasPrefix(text, "/") {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.path"},
+					"download-settings.path must start with /")
 			}
 			out[key] = text
+		case "host", "server", "servername", "name-cert-verify":
+			text, err := extraScalarText(raw)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+					"download-settings.%s must be a scalar", key)
+			}
+			if err := validateHostLike("protocol_options.extra.xhttp.download-settings."+key, text); err != nil {
+				return nil, nil, err
+			}
+			out[key] = text
+		case "client-fingerprint", "fingerprint":
+			text, err := extraScalarText(raw)
+			if err != nil || !allowedFingerprints[strings.ToLower(strings.TrimSpace(text))] {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+					"unsupported download-settings.%s %q", key, text)
+			}
+			out[key] = strings.ToLower(strings.TrimSpace(text))
 		case "port":
 			number, err := extraScalarInt(raw)
 			if err != nil || number <= 0 || number > 65535 {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.port"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.port"},
 					"download-settings.port must be 1-65535")
 			}
 			out[key] = int(number)
 		case "tls", "skip-cert-verify":
 			parsed, err := extraScalarBool(raw)
 			if err != nil {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
 					"download-settings.%s must be a boolean", key)
 			}
 			out[key] = parsed
+			if key == "skip-cert-verify" && parsed {
+				warnings = append(warnings,
+					"download-settings.skip-cert-verify disables TLS verification for the XHTTP download transport")
+			}
 		case "alpn":
 			values, err := extraScalarStringList(raw)
 			if err != nil || len(values) == 0 {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
 					"download-settings.alpn must be a non-empty string list")
+			}
+			if len(values) > maxALPNCount {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.alpn"},
+					"download-settings.alpn has too many values")
+			}
+			for _, value := range values {
+				if err := validateDecodedText("protocol_options.extra.xhttp.download-settings.alpn",
+					"download-settings.alpn value", value, maxALPNLength); err != nil {
+					return nil, nil, err
+				}
 			}
 			out[key] = values
 		case "headers":
 			headers, err := extraScalarStringMap(raw)
 			if err != nil {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
 					"download-settings.headers must be a string map")
+			}
+			if len(headers) > maxHeaderCount {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+					"download-settings.headers has too many entries")
+			}
+			total := 0
+			for name, value := range headers {
+				if err := validateDecodedHeader(name, value); err != nil {
+					return nil, nil, err
+				}
+				total += len(name) + len(value)
+			}
+			if total > 32*1024 {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+					"download-settings.headers exceed the total size bound")
 			}
 			out[key] = headers
 		case "reuse-settings":
 			reuse, ok := raw.(map[string]any)
 			if !ok {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reuse-settings"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reuse-settings"},
 					"download-settings.reuse-settings must be an object")
 			}
 			built, err := buildXHTTPReuseSettings(reuse)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			out[key] = built
 		case "reality-opts":
 			reality, ok := raw.(map[string]any)
 			if !ok {
-				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts"},
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts"},
 					"download-settings.reality-opts must be an object")
 			}
 			built, err := buildDownloadRealityOptions(reality)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			out[key] = built
 		case "ech-opts", "shadow-tls-opts", "restls-opts", "jls-opts", "certificate", "private-key":
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
 				"download-settings.%s is not supported by this adapter", key)
 		default:
-			return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings." + key},
 				"unsupported download-settings option %q", key)
 		}
 	}
-	return out, nil
+	return out, warnings, nil
+}
+
+func validateDecodedHeader(name, value string) error {
+	if strings.TrimSpace(name) == "" {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+			"download-settings header name must not be empty")
+	}
+	if len(name) > maxHeaderName {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+			"download-settings header name is too long")
+	}
+	for _, r := range name {
+		if !isHeaderTokenRune(r) {
+			return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+				"download-settings header %q contains an invalid character", name)
+		}
+	}
+	if hasControl(value) {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+			"download-settings header %q contains a control character", name)
+	}
+	if len(value) > maxHeaderValue {
+		return unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.headers"},
+			"download-settings header %q value is too long", name)
+	}
+	return nil
 }
 
 func buildDownloadRealityOptions(object map[string]any) (map[string]any, error) {
@@ -1110,9 +1232,13 @@ func buildDownloadRealityOptions(object map[string]any) (map[string]any, error) 
 		switch key {
 		case "public-key", "short-id":
 			text, err := extraScalarText(raw)
-			if err != nil || strings.TrimSpace(text) == "" {
+			if err != nil {
 				return nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.reality-opts." + key},
-					"download-settings.reality-opts.%s must be a non-empty scalar", key)
+					"download-settings.reality-opts.%s must be a scalar", key)
+			}
+			if err := validateDecodedText("protocol_options.extra.xhttp.download-settings.reality-opts."+key,
+				"download-settings.reality-opts."+key, text, 256); err != nil {
+				return nil, err
 			}
 			out[key] = text
 		default:
@@ -1242,7 +1368,11 @@ func buildProxyFromPlan(n node.Node, plan proxyPlan) (map[string]any, error) {
 	case node.ProtocolVMess:
 		proxy["uuid"] = plan.uuid
 		proxy["alterId"] = 0
-		proxy["cipher"] = "auto"
+		cipher := "auto"
+		if n.ProtocolOptions.Encryption != "" {
+			cipher = strings.ToLower(n.ProtocolOptions.Encryption)
+		}
+		proxy["cipher"] = cipher
 		applyTLS(proxy, plan, true)
 	case node.ProtocolTrojan:
 		proxy["password"] = plan.password

@@ -66,9 +66,6 @@ func (c Config) withDefaults() Config {
 	if c.MaxNodes <= 0 {
 		c.MaxNodes = defaultMaxNodes
 	}
-	if c.MaxNodes > hardMaxNodes {
-		c.MaxNodes = hardMaxNodes
-	}
 	if c.StartTimeout <= 0 {
 		c.StartTimeout = defaultStartTimeout
 	}
@@ -112,6 +109,11 @@ func New(cfg Config) (*Core, error) {
 		return nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.New", nil, "runtime directory must be absolute")
 	}
 	cfg = cfg.withDefaults()
+	if cfg.MaxNodes > hardMaxNodes {
+		return nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.New", nil,
+			fmt.Sprintf("core.max_nodes %d exceeds the mihomo adapter hard cap %d (one private loopback probe listener per node)",
+				cfg.MaxNodes, hardMaxNodes))
+	}
 	if _, ok := normalizeVersion(cfg.RequiredVersion); !ok {
 		return nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.New", nil,
 			"required version must be a semantic version")

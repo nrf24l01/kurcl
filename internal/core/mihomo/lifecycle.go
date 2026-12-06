@@ -53,10 +53,11 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	}
 	c.mu.Lock()
 	c.lockFile = lockFile
+	c.lockRetained = false
 	c.mu.Unlock()
 	lockHeld := true
 	defer func() {
-		if lockHeld {
+		if lockHeld && !c.lockWasRetained() {
 			releaseLock(lockFile)
 		}
 	}()
@@ -173,29 +174,59 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 }
 
 func (c *Core) failStart(sup *supervisor.Supervisor, api *apiClient, err error) error {
+	var stopErr error
 	if sup != nil {
 		stopCtx, cancel := context.WithTimeout(context.Background(), c.cfg.StopTimeout+2*time.Second)
-		_ = sup.Stop(stopCtx)
+		stopErr = sup.Stop(stopCtx)
 		cancel()
 	}
 	if api != nil {
 		api.closeIdle()
 	}
-	if sup != nil || api != nil {
-		_ = removeIfExists(c.socketPath())
-	}
+	return c.finishFailedStart(sup, api, stopErr, err)
+}
+
+// finishFailedStart records a failed start. When child termination was not
+// confirmed it keeps the runtime lock and controller socket so a second core
+// cannot take over a still-live child.
+func (c *Core) finishFailedStart(sup *supervisor.Supervisor, api *apiClient, stopErr, cause error) error {
 	c.mu.Lock()
 	c.sup = nil
 	c.api = nil
-	c.lockFile = nil
 	c.listeners = nil
 	c.current = core.RuntimeConfig{}
 	c.version = ""
 	c.started = false
 	c.state = core.StateError
-	c.lastError = c.redactLocked(err.Error())
+	if stopErr != nil {
+		c.sup = sup
+		c.api = api
+		c.lockRetained = true
+		c.lastError = c.redactLocked("start failed and child termination was not confirmed: " + stopErr.Error())
+	} else {
+		c.lockFile = nil
+		c.lockRetained = false
+		if cause != nil {
+			c.lastError = c.redactLocked(cause.Error())
+		} else {
+			c.lastError = ""
+		}
+	}
 	c.mu.Unlock()
-	return err
+	if stopErr == nil && (sup != nil || api != nil) {
+		_ = removeIfExists(c.socketPath())
+	}
+	if stopErr != nil {
+		return core.NewError(core.ErrorKindUnavailable, "mihomo.Start",
+			errors.Join(cause, stopErr), "start failed and child termination was not confirmed; runtime lock retained")
+	}
+	return cause
+}
+
+func (c *Core) lockWasRetained() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lockRetained
 }
 
 // Stop implements core.Core. It is idempotent.

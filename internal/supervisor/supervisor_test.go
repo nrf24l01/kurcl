@@ -45,6 +45,13 @@ func TestSupervisorHelperProcess(t *testing.T) {
 		for {
 			time.Sleep(time.Hour)
 		}
+	case "spam":
+		for i := 0; i < 200; i++ {
+			fmt.Printf("line-%d\n", i)
+		}
+		for {
+			time.Sleep(time.Hour)
+		}
 	case "output-exit":
 		fmt.Println("first-line")
 		fmt.Println("second-line")
@@ -357,6 +364,41 @@ func TestTrailingOutputIsNotLostBeforeWait(t *testing.T) {
 	if seen[0] != "first-line" || seen[1] != "second-line" {
 		t.Fatalf("trailing output = %v", seen)
 	}
+	if err := sup.Stop(ctx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+}
+
+func TestOutputQueueBoundsDrops(t *testing.T) {
+	cfg := helperConfig(t, "spam")
+	cfg.OutputQueue = 8
+	block := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	cfg.Output = func(line supervisor.OutputLine) {
+		once.Do(func() { close(block) })
+		<-release
+	}
+	sup, err := supervisor.New(cfg)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sup.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	<-block
+	deadline := time.After(2 * time.Second)
+	for sup.DroppedOutput() == 0 {
+		select {
+		case <-deadline:
+			close(release)
+			t.Fatalf("DroppedOutput() stayed 0 with a blocked consumer")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	close(release)
 	if err := sup.Stop(ctx); err != nil {
 		t.Fatalf("Stop() error = %v", err)
 	}
