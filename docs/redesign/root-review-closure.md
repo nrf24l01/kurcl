@@ -61,3 +61,46 @@ renders DAEMON UNREACHABLE.
   on the UI side and consume the committed typed fields.
 - The 341-capture matrix and PNG visual review remain for the screenshot worker;
   this report does not claim final visual acceptance.
+
+## Headless `--render-once` hang (tool fix)
+
+A stale background job (`sh_24bca8a160011pOwgBAuk3ILfn`, process group
+`1879713`) plus two orphaned `TestFixtureRendersRealModel` fixture children were
+found still alive, stuck in `--render-once`. They were my own processes and were
+stopped by exact PID/PGID only (no broad `pkill`); another worker's
+`kurcl-fixture-final` smoke job was left untouched.
+
+**Root cause (measured, not guessed):** the old `drain` executed every returned
+`tea.Cmd` **synchronously** on the calling goroutine. When the old renderer
+drained `ensureStreams(...)`, it ran `recvEventCmd`/`recvLogCmd`/`recvTrafficCmd`,
+whose `stream.Recv()` blocks on the stream context until it is cancelled — which
+cannot happen because `RenderOnce` is still inside `drain`. The iteration budget
+only limited how many commands ran, not how long any single one could block, so
+the process hung indefinitely.
+
+**Fix (`internal/tui/render_once.go`):**
+
+- `RenderOnce` bounds the whole render with a 10 s context deadline.
+- Each command runs off the caller's goroutine and is awaited with a bounded
+  `select` (1 s for explicit root commands, 100 ms grace for chained commands).
+- A root command that does not complete is an explicit error (the tool exits 1),
+  never a fabricated frame. A slow chained command (Huh's 530 ms cursor blink) is
+  abandoned as background work, exactly as the real runtime runs timers off the
+  loop; periodic `cursor.BlinkMsg`/`spinner.TickMsg` are dropped so they cannot
+  reschedule forever.
+- The fixture CLI prints the error and returns exit 1 on failure.
+
+**Verification (bounded wall time, exit 0, real frame):**
+
+```text
+F01 overview 120x40 none    rc=0  ~6 ms    39 lines
+F10 overview 100x30 dark    rc=0  ~6 ms    29 lines   (DAEMON UNREACHABLE)
+F15 add-form 100x30 dark    rc=0  ~1.25 s  29 lines   (masked URL validation)
+F01 logs 100x30 none        rc=0            critical lines present
+```
+
+Regression tests: `TestRunCmdBoundedBlockingFailsExplicitly` (a never-returning
+command errors in <1 s) and `TestRenderOnceBounded` (F01 no-color, F10, F15
+complete within the deadline, produce the expected frame, and no-color emits no
+ANSI). `go test ./internal/tui/cmd/fixture` now finishes in ~4 s with no orphaned
+children.
