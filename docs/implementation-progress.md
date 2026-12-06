@@ -1,28 +1,31 @@
 # Kurcl Implementation Progress
 
-Updated: 2026-12-06
-Final code snapshot: `4cc3367645d25e793caa43251f5730cc22dd184b`
-(`fix(stage4): R-7b shared fail-closed primitive; empty pool never NO_AVAILABLE
-while routing`). All seven stages are implemented and review-approved; whole-project
-acceptance and exact final gates are recorded in `docs/reports/final-verification.md`
-and `docs/reports/final-architecture-review.md`; delivery summary in
-`docs/DELIVERY.md`. Executables: `kurcld` (daemon) and `kurctctl` (CLI/TUI).
-Sections below the status table are historical per-stage chronology and are
-labelled as such; they are not the current status.
+Updated: 2026-12-06 18:47 UTC
+Current repository HEAD: `7062dd2`; latest source change: `6152e03`.
+All seven baseline stages are implemented and review-approved. The post-STAGE-1
+TUI redesign is implemented at code level and its scoped reviews are closed, but
+**final visual acceptance is not complete**. The authoritative current status is
+[`STATUS.md`](../STATUS.md); earlier acceptance at `4cc3367` is retained below as
+historical baseline evidence, not as the current redesign sign-off. Executables:
+`kurcld` (daemon) and `kurctctl` (CLI/TUI). Sections below the status table are
+historical per-stage chronology and are labelled as such; they are not the
+current status.
 
 ## Final status (current)
 
 | Item | Result |
 |---|---|
-| Code snapshot | `4cc3367` |
-| `go build ./cmd/kurcld ./cmd/kurctctl` | PASS (exit 0) |
-| `go test -count=1 ./...` | PASS (exit 0; 9 opt-in skips) |
+| Repository HEAD | `7062dd2` |
+| Latest source commit | `6152e03` |
+| `go build ./cmd/kurcld ./cmd/kurctctl` | PASS (re-run 2026-12-06 18:47 UTC) |
+| `go test -count=1 -timeout 240s ./...` | PASS (all packages) |
 | `go vet ./...` | PASS |
-| `go test -race -count=1 ./...` | PASS |
-| `go mod verify` / proto regenerate / `make install` | PASS |
-| Pinned Mihomo v1.19.34 integration | PASS, stable |
-| Architecture review / Stage 4 R-7b / Stage 7 re-review | ACCEPT / CLOSED / PASS |
-| Acceptance | ACCEPT at `4cc3367` (remote-protocol limits documented, not claimed) |
+| `go test -race -count=1 -timeout 300s ./...` | PASS (all packages) |
+| Pinned Mihomo v1.19.34 integration | PASS, stable (earlier evidence) |
+| Baseline architecture / Stage 4 / Stage 7 reviews | ACCEPT / CLOSED / PASS |
+| TUI redesign functional/API reviews | CLOSED at code level |
+| Final TUI visual matrix | **506/507 captures; not accepted** |
+| Acceptance | **BASELINE IMPLEMENTED; TUI REDESIGN VISUAL SIGN-OFF PENDING** |
 
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
