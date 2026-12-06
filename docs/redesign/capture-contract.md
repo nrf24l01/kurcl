@@ -485,7 +485,7 @@ Ready now:
   inside the modal, and the URL-validation text is required like every other
   size. There is no skip or documented-defect exception;
 - `smoke-fixtures` readiness command for the root worker's binary;
-- 100 Python unit/integration tests (current collection), including a real
+- 106 Python unit/integration tests (current collection), including a real
   Bubble Tea v2 selftest process and deterministic test-child SIGUSR1 tests;
 - toolchain selftest evidence clearly labelled as **not** redesign UI evidence.
 

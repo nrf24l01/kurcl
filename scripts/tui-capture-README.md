@@ -76,7 +76,7 @@ script refuses dirty/untracked source files but allows user-owned untracked
 $TOOL -m pytest tests/visual -q
 ```
 
-100 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
+106 tests cover terminal emulation, PTY lifecycle/termios restoration, resize,
 alternate screen, colors/themes, wide/combining cells, PNG/SVG determinism,
 sanitization, manifest validation, the frozen fixture matrix/contract guards,
 fixture readiness smoke, restricted `fixture_advance` validation and exact-PID

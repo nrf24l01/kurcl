@@ -94,8 +94,11 @@ F15 is not exempt at any size. The real add-form modal at 40×12 must:
 - keep the typed URL masked.
 
 `run_final_pngs.py` includes F15 40×12 with the same strict `TEST FIXTURE` and
-URL-validation requirements as every other size. `aggregate_final.py` has no
-expected-failure or documented-defect override for this cell.
+URL-validation requirements as every other size. It uses
+`tests/visual/scripts/F15-add-form-close.json` to close the modal with Esc
+before quitting, so the capture terminates cleanly instead of waiting for a
+`q` that the form consumes. `aggregate_final.py` has no expected-failure or
+documented-defect override for this cell.
 
 ## 4. Required coverage
 
