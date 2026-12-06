@@ -103,6 +103,13 @@ Detection order:
 `ReducedMotion` replaces spinners with a static marker and disables optional
 transitions.
 
+Huh forms do not get their own visual system. The page-owned form modal
+(`internal/tui/forms`) builds a `huh.ThemeFunc` from the same `theme.Theme`
+tokens (field title/text/error, focused border, help), so
+light/dark/ANSI/no-color stay consistent. Do not use Huh's `ThemeCharm` default
+in production. Huh owns only field content; panel, tabs, footer, buttons, focus
+ring, status and modal chrome remain ours.
+
 ### 2.3 ANSI-16/256 fallback mapping
 
 | Token | ANSI fallback |
@@ -491,18 +498,39 @@ when the node was filtered before core startup.
  ╰─────────────────────────────────────────────────────────────╯
 ```
 
-- Use Bubbles `textinput` + explicit focus controller (Huh rejected; see
-  `AUDIT.md` §9). Masked URL with explicit reveal toggle; bracketed paste;
-  single-line URL; field validation (HTTP(S), nonempty host, duration).
-- Edit mode: URL field is **empty/masked by default**; leaving it untouched
-  means “keep existing server-side secret”. A replacement must be typed
-  explicitly. Never round-trip the full secret URL into the form.
-- Draft state is separate from applied state; Apply/Cancel; unsaved marker;
-  pending spinner; server validation error retains safe draft; no secrets in
-  logs/fixtures/screenshots.
-- On success close modal, focus the new/edited source, show imported/updated
-  count, and let daemon auto-connect. A stale revision shows a conflict and
-  refetches; it never overwrites.
+- Use **Huh v2.0.3 embedded in the root modal** for this complex multi-field
+  form (name, masked URL + reveal, enabled, interval, fetch mode). Use Bubbles
+  `textinput` for search and other single-value inline fields (node filter, log
+  search, URI add). Huh is wrapped by the page-owned form modal in
+  `internal/tui/forms` (`pages.FormAdapter`; see
+  `docs/redesign/PAGE-CONTRACT.md` §8); it is never a nested `tea.Program`.
+- The root modal captures every key while open and blurs/disables the
+  background page. `Esc`/`Ctrl+C` are intercepted by root; `Esc` cancels, `Tab`
+  and `Shift+Tab` move fields inside Huh, `Enter` is field-local and never
+  submits the daemon operation by itself. The panel's `Cancel`/`Add`/`Save`
+  buttons are root-owned and keyboard-reachable.
+- Masked URL with explicit reveal toggle. Reveal must re-fetch the current
+  focused `*huh.Input` (`GetFocusedField`, key `url`), toggle `EchoMode`, and
+  force a form rebuild with a benign `WindowSizeMsg`; field pointers are
+  replaced on every update and must not be retained. Clearing the buffer closes
+  the form and zeroes the draft; never keep a revealed secret after cancel or
+  success.
+- Huh's group help adds one row to the requested height. Use
+  `Group.WithShowHelp(false)` (preferred) or reserve one row; the modal still
+  clamps to its `Rect` and scrolls/fullscreens at narrow sizes.
+- Edit mode: URL draft is **empty** by default; empty is valid and means “keep
+  the existing server-side secret”. A replacement must be typed explicitly and
+  validates HTTP(S). Never round-trip the full secret URL into the form.
+- Draft state is separate from applied state; root-owned Apply/Cancel and
+  unsaved marker; pending spinner in the modal footer; server validation error
+  is rendered in a root-owned `ErrorBanner` above/below the Huh content so the
+  draft and focus survive. Huh has no programmatic field error; do not attempt
+  to mutate it. If editing must resume after a completed submit, rebuild the
+  form from the pointer-bound draft.
+- A stale revision shows a conflict, refetches and keeps the draft; it never
+  overwrites. On success close the modal, clear the secret buffer, focus the
+  new/edited source, show the imported/updated count, and let the daemon
+  auto-connect.
 - If the daemon does not support a field, render it read-only with a reason.
   No no-op buttons.
 
@@ -721,11 +749,21 @@ type Modal struct {
   deterministic full-screen dialog (never concatenated below a full-height
   screen).
 - Modal consumes all non-emergency keys; background selection does not move.
+- When a complex form is open, the form content is an embedded Huh v2.0.3
+  `*huh.Form` behind the page-owned form modal (`internal/tui/forms`,
+  `pages.FormAdapter`; see `PAGE-CONTRACT.md` §8). It is **not** a nested
+  Bubble Tea program. Root routes every key to the modal first; Huh handles
+  field-local keys, while root owns `Esc`, `Ctrl+C`, global suppression, panel
+  buttons, pending state and server errors. The background page renders
+  blurred/disabled and receives no key events.
 - Destructive confirmations: explicit `Cancel` default; `Enter` does not confirm
   a destructive action unless the default is visibly `Cancel`; `y` confirms only
   when shown.
 - Busy operations remain cancellable when the RPC supports it; closing a modal
-  does not claim the server canceled an accepted operation.
+  does not claim the server canceled an accepted operation. Huh form completion
+  is not operation success; root only closes on the typed RPC result.
+- Focus restoration returns to the originating page control and stable row ID;
+  the secret draft/URL buffer is zeroed on cancel and success.
 - Modal fits: width `min(72, W-4)`, height `min(20, H-4)`; content scrolls if
   needed; never traps focus outside the terminal.
 
@@ -734,7 +772,7 @@ type Modal struct {
 ## 10. Shared components (mandatory)
 
 All components are pure functions over explicit props, with width/height
-constraints, theme from `theme.Styles`, sanitization, and test fixtures. No
+constraints, theme from `theme.Theme`, sanitization, and test fixtures. No
 screen-local ANSI strings.
 
 | Component | Contract (conceptual) | Rules |
@@ -763,6 +801,14 @@ required focused-row marker/background or per-cell semantic styles, use a small
 adapter or focused custom row renderer **while retaining Bubbles navigation
 semantics**; document the exception. Prefer one navigation/scroll mechanism per
 region. Do not nest a scrolling table inside another scrolling viewport.
+
+**Complex forms are not a foundation component.** They live in
+`internal/tui/forms` (subscriptions/forms worker) and implement
+`pages.FormAdapter`/`pages.Modal`; root imports only `pages`, never Huh. The
+exact adapter surface is binding in `docs/redesign/PAGE-CONTRACT.md` §8. The
+form modal owns Huh field content, draft, validation, masked URL/reveal and
+`Reset()`; root owns the frame, key capture, background blur, buttons, pending
+state, server errors and typed submit action.
 
 ### 10.1 Public foundation contracts
 
@@ -847,6 +893,10 @@ func (DataTable) SelectedID() string
 func (DataTable) Update(tea.Msg, keymap.KeyMap) (DataTable, tea.Cmd)
 func (DataTable) View(theme.Theme) string
 ```
+
+Complex forms (`internal/tui/forms`, `pages.FormAdapter`/`pages.Modal`) are
+page-owned, not foundation components; see `PAGE-CONTRACT.md` §8. Root must not
+import Huh.
 
 `internal/tui/viewmodel` is a root/pages-owned projection layer (not part of the
 foundation contract). It must expose immutable `Snapshot`/page view types and a

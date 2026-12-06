@@ -1,9 +1,9 @@
 # TUI redesign — progress ledger
 
-Status: **Phase 0 complete; implementation phases not started.** This ledger is
-the single checklist for the redesign. An item is `DONE` only with a linked
-command/result, test name, or screenshot path. `TODO` means no implementation
-evidence yet. Do not mark a phase done because the code compiles.
+Status: **Phase 0 complete; foundation/API/page-contract work in progress.** This
+ledger is the single checklist for the redesign. An item is `DONE` only with a
+linked command/result, test name, or screenshot path. `TODO` means no
+implementation evidence yet. Do not mark a phase done because the code compiles.
 
 Date: 2026-12-06
 Baseline: `1c671d9`; client `kurctctl`; `TUI_SPEC.md` is user-owned and remains
@@ -48,7 +48,10 @@ At the time of this Phase 0 commit, concurrent workers had already added:
 docs/redesign/foundation-contract.md          P1 contract
 docs/redesign/API-IMPLEMENTATION-CONTRACT.md  P2 contract
 docs/redesign/HYSTERIA-CONTRACT.md            parallel owner
+docs/redesign/PAGE-CONTRACT.md                P3 contract (Huh adapter)
+docs/redesign/FIXTURE-CONTRACT.md             P3 fixture contract
 internal/tui/{theme,layout,components,keymap} P1 code
+internal/tui/{viewmodel,pages}                P3 projection/contract code
 internal/core/diagnostics.go                  P2 domain
 internal/daemon/{diagnostics,operations}.go   P2 domain
 api/proto/kurcl/v1/*.proto + generated Go     P2 wire
@@ -102,7 +105,7 @@ Logs/Settings workers can start from the frozen contract without editing root.
 | D6 | Daemon logs remain visible when core is stopped; unsupported vs unavailable distinct | TODO | P2 log independence + P5 F06 |
 | D7 | Settings default to structured categories; raw redacted YAML secondary; complete compatibility errors inspectable | TODO | P5 tests + screenshots |
 | D8 | All visible controls work, are disabled with a reason, or are explicitly read-only; no placeholders | TODO | P1–P5 control audit test |
-| D9 | Real Bubble Tea v2, Bubbles v2, Lip Gloss v2 used; forms/charts compatible or documented alternatives | DONE (decision) / TODO (impl) | `AUDIT.md` §9; P1/P3/P4 compile checks |
+| D9 | Real Bubble Tea v2, Bubbles v2, Lip Gloss v2 used; Huh v2.0.3 embedded for complex forms; charts via Lip Gloss sparkline | DONE (decision) / WIP (impl) | `AUDIT.md` §9; `PAGE-CONTRACT.md` §8; P1/P4 compile checks |
 | D10 | All resize/focus/text-input/error/async/security/stream tests pass; no output exceeds measured bounds | TODO | P6 full suite + size matrix |
 | D11 | Screenshots demonstrate connected, no-loadable-nodes, nodes, subscriptions, add form, logs, settings/diagnostics at standard/wide + compact; fixture captures labeled | TODO | P6 `docs/screenshots/*` |
 | D12 | Closing TUI does not stop/disconnect `kurcld`; no proxy-core imports cross into UI | TODO | P3/P6 tests; boundary test |
@@ -219,6 +222,11 @@ Theme acceptance:
 | X10 | Quit TUI while daemon connected: SOCKS5 continues; no Disconnect RPC | TODO | PTY test + fake client call log |
 | X11 | Sanitization: malicious CSI/OSC/multiline/token-like text cannot alter terminal or leak | TODO | Sanitizer + render tests |
 | X12 | `go test ./...`, `go test -race ./...`, `go vet ./...`, lint; document skips; benchmarks recorded | TODO | P6 logs |
+| X13 | Huh form compiles behind `pages.FormAdapter`/`tea.Model` wrapper; no nested `tea.Program`; root does not import Huh | TODO | `internal/tui/forms` compile + boundary test |
+| X14 | Masked URL contains no secret; reveal/hide re-fetches current focused field, preserves focus, and rebuilds; clear drops the draft | TODO | form adapter test |
+| X15 | Edit empty URL valid = keep secret; replacement validates HTTP(S); invalid URL blocks progression and keeps draft | TODO | form + API test |
+| X16 | Huh height accounting: help disabled = exact height, help enabled = +1 reserved; fits 40×12/60×18 | TODO | form geometry test |
+| X17 | Root modal key capture: background page gets no keys; `Esc` cancels; `Ctrl+C` exits; `q/c/R/1` do not leak | TODO | root modal test |
 
 ---
 
@@ -331,7 +339,11 @@ and why. Do not claim a gate passed without pasted command/result evidence.
   bypass. Diagnostics must show installed/required and the check state.
 - `TUI_SPEC.md` and `docs/reports/remote-interoperability.md` remain untracked
   user files; never stage or overwrite them.
-- Huh v2 is rejected for MVP (does not implement `tea.Model`; heavy deps;
-  duplicate theme/focus). ntcharts is rejected (v1 Charm stack). Lip Gloss
-  sparkline is the documented chart alternative.
+- Huh v2.0.3 is **accepted** for complex add/edit subscription forms (user
+  directive). It is embedded behind `internal/tui/forms`/`pages.FormAdapter`
+  (`PAGE-CONTRACT.md` §8), never a nested `tea.Program`; root does not import
+  Huh. Masked URL/reveal, keep-secret, height and key-capture behavior are
+  verified in `AUDIT.md` §9.1 and tracked in §7/§6 of this ledger. ntcharts is
+  rejected (v1 Charm stack); Lip Gloss sparkline is the documented chart
+  alternative.
 - No product code was changed in Phase 0. Only the five new docs were committed.

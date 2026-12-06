@@ -66,11 +66,17 @@ Owner: foundation worker (currently
 internal/tui/theme/{palette.go,styles.go,detect.go}
 internal/tui/layout/{layout.go,columns.go,overlay.go}
 internal/tui/components/{shell.go,panel.go,status.go,table.go,dialog.go,error.go,
-                        footer.go,metric.go,empty.go,toast.go,sparkline.go,form.go}
+                        footer.go,metric.go,empty.go,toast.go,sparkline.go}
 internal/tui/keymap/{bindings.go,actions.go,help.go}
 internal/tui/testdata/golden/...
 docs/redesign/foundation-contract.md
 ```
+
+Complex Huh forms are **not** a foundation deliverable. They live in
+`internal/tui/forms` (subscriptions/forms worker, Phase 4) and implement
+`pages.FormAdapter`/`pages.Modal`; root imports only `pages`, never Huh. The
+binding adapter surface and ownership are in `docs/redesign/PAGE-CONTRACT.md`
+§8. Bubbles `textinput` remains for search/single-value fields.
 
 ### Public type contracts
 
@@ -340,17 +346,39 @@ Phase 2 `EditSubscription`.
 ### Deliverables
 
 ```text
+internal/tui/forms/{add_subscription.go,edit_subscription.go,adapter.go,
+                     theme.go,sensitive.go}
 internal/tui/pages/subscriptions/{model.go,view.go,update.go,form.go}
 ```
+
+`internal/tui/forms` owns the Huh v2.0.3 adapter and fields; `form.go` wires the
+page to the form modal. The forms worker adds `charm.land/huh/v2 v2.0.3` to
+`go.mod`/`go.sum` **exactly once** (or root adds it once before hand-off), and
+no worker runs a competing `go mod tidy`. Root does not import Huh; it sees only
+`pages.Modal`/`pages.FormAdapter` from `docs/redesign/PAGE-CONTRACT.md` §8. The
+form is never a nested `tea.Program`.
 
 ### Requirements
 
 - Managed table + detail; columns name/state/nodes/last success/error indicator;
   detail shows safe origin, enabled, unique/shared, last attempt/success, next
   refresh, error.
-- Add/edit via modal with masked URL, reveal toggle, validation, bracketed
-  paste, pending state, server error retention, keep-secret edit, revision
-  conflict.
+- Add/edit uses the embedded Huh v2.0.3 form modal: display name, masked URL
+  with explicit reveal, enabled, refresh interval, fetch mode. Root modal
+  captures keys, blurs the page, owns Cancel/Add/Save, pending and server error.
+- URL draft is empty on edit and valid-empty = keep secret; a non-empty
+  replacement validates HTTP(S) and sets `replace_url=true`. Never preload or
+  echo the stored URL. Clear the draft/secret on cancel and success via
+  `Reset()`.
+- Reveal re-fetches the current focused URL field and forces a rebuild; do not
+  retain field pointers. Reject multiline/control characters in pasted URLs.
+- Huh group help is disabled (`WithShowHelp(false)`) or one extra row is
+  reserved; the form modal clamps to its rect and scrolls/fullscreens at narrow
+  sizes.
+- Server validation/conflict renders in a root-owned `ErrorBanner`; draft and
+  focus survive. Huh has no programmatic field error; do not mutate it. If
+  editing must resume after a completed submit, rebuild the form from the
+  pointer-bound draft.
 - Refresh one/all with real progress; enable/disable; remove with confirmation
   and accurate active-node impact; failed refresh preserves rows and says
   “using last valid snapshot”.
@@ -363,8 +391,14 @@ internal/tui/pages/subscriptions/{model.go,view.go,update.go,form.go}
 - URL/token never appears in view, logs, fixture, or screenshot; form draft
   cleared on cancel/success; keep-secret edit sends no URL; stale revision
   conflict; deduplicated node removal semantics.
-- Geometry at all sizes; modal fits or scrolls at 40×12; text input consumes
-  `q/c/R/1`.
+- Huh form: masked view contains no secret; reveal/hide works through the
+  current focused field and preserves focus; empty URL is valid for edit;
+  invalid URL blocks progression and keeps the draft; server error does not
+  destroy the draft; cancel clears the buffer.
+- Root modal captures `q/c/R/1`, `Tab`/`Shift+Tab`, `Enter`, `Esc`; background
+  page does not move; no nested `tea.Program`.
+- Form height fits at `40×12`/`60×18` (help disabled or one row reserved);
+  geometry at all sizes; modal fits or scrolls at 40×12.
 
 ### Screenshots
 
@@ -514,7 +548,7 @@ P1 Foundation          P2 API projection
 | Busy log O(n) per entry | Coalesce per frame; incremental ring buffer; benchmark |
 | Screenshot tooling unavailable | `tuios.dev/shot`/`vt` pure Go; fallback documented; no GUI requirement |
 | User SPEC/untracked files touched | Explicit path staging only; never `git add .` |
-| Huh/ntcharts temptation | Rejected with evidence; Lip Gloss forms/sparkline |
+| Huh/ntcharts temptation | Huh accepted for complex forms with a page-owned adapter; ntcharts rejected (v1 stack); Lip Gloss sparkline |
 
 ## Phase gate checklist (copy into progress.md)
 

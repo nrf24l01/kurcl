@@ -638,19 +638,46 @@ Current error behavior verified:
 
 ## 9. Root cause H — dependency decisions
 
-### 9.1 Huh v2
+### 9.1 Huh v2 (accepted for complex forms)
 
-`charm.land/huh/v2 v2.0.3` (latest, 2026-03-10) declares:
+**Directive:** the user explicitly requires Huh for complex forms. That
+overrides the `TUI_SPEC.md` “SHOULD” default and the earlier audit
+recommendation. Use `charm.land/huh/v2 v2.0.3` for the add/edit subscription
+forms. Keep Bubbles `textinput` for search and other single-value fields.
+
+Compatibility is verified, not assumed:
 
 ```text
-charm.land/bubbles/v2 v2.0.0
-charm.land/bubbletea/v2 v2.0.2
-charm.land/lipgloss/v2 v2.0.1
+charm.land/huh/v2 v2.0.3 (2026-03-10) requires:
+  charm.land/bubbles/v2 v2.0.0
+  charm.land/bubbletea/v2 v2.0.2
+  charm.land/lipgloss/v2 v2.0.1
+  go 1.25.8
 ```
 
-Those are compatible with the pinned `v2.2.x` via MVS, and a throwaway module
-compiled. **However `*huh.Form` does not implement `tea.Model`** in the pinned
-v2 stack:
+The pinned `v2.2.x` modules satisfy those minimums via MVS, and a throwaway
+module importing `huh`, `bubbles/textinput`, `bubbletea` and `lipgloss`
+compiled and ran tests. Huh adds `xpty`, `conpty`, `catppuccin/go`,
+`hashstructure`, `x/exp`, `x/errors` and `go-osc52` transitively; the repository
+targets `go 1.26.0`, so the Go directive is satisfied. Accept that dependency
+cost for the complex forms.
+
+**Decision:** pin `charm.land/huh/v2 v2.0.3` and use it for the add/edit
+subscription multi-field forms, embedded in the root modal behind
+`internal/tui/forms`/`pages.FormAdapter`. Keep Bubbles `textinput` for node
+search, log search, URI add and other single-value inline inputs. Destructive
+confirmations stay root-owned `ConfirmDialog` unless a Huh confirmation clearly
+improves the workflow.
+
+#### The `tea.Model` signature is an adapter problem, not a blocker
+
+`*huh.Form` implements `huh.Model`:
+
+```text
+Update(tea.Msg) (huh.Model, tea.Cmd)
+```
+
+It does **not** implement `tea.Model` directly:
 
 ```text
 cannot use (*huh.Form)(nil) as tea.Model value:
@@ -659,16 +686,98 @@ cannot use (*huh.Form)(nil) as tea.Model value:
     want Update(tea.Msg) (tea.Model, tea.Cmd)
 ```
 
-Embedding therefore requires a manual adapter that type-asserts the returned
-`huh.Model` back to `*huh.Form`, plus Huh’s own theme, help, key routing, and
-height management. It also pulls `xpty`, `conpty`, `catppuccin/go`,
-`hashstructure`, and `x/exp` into the module.
+This is a three-method adapter, verified in a spike:
 
-Decision: **do not use Huh v2 for MVP forms.** Use Bubbles `textinput` plus a
-small explicit field/focus controller inside the modal component, as
-`TUI_SPEC.md` permits. This avoids a second theme system, duplicate key routing,
-and a large dependency for 2–4 field forms. If a later form needs Huh, pin
-`v2.0.3` and wrap it behind `components.Form`, never let it own the root model.
+```go
+type formAdapter struct{ form *huh.Form }
+func (a *formAdapter) Init() tea.Cmd { return a.form.Init() }
+func (a *formAdapter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    m, cmd := a.form.Update(msg)
+    a.form = m.(*huh.Form)
+    return a, cmd
+}
+func (a *formAdapter) View() tea.View { return tea.NewView(a.form.View()) }
+```
+
+The form stays **inside the root modal**; it is never run as a nested
+`tea.Program`. Root owns the modal stack, key capture, background blur, panel
+chrome, buttons, pending state, server errors and cancellation. Huh renders the
+field content and its own field focus.
+
+#### Concrete API findings the adapter must encode (verified in spike)
+
+1. **Masked URL works.** `huh.NewInput().EchoMode(huh.EchoModePassword)` masks
+   the value; the rendered form does not contain the secret. The mask character
+   is `*` (`textinput.Model.EchoCharacter`, default `'*'`). There is no exported
+   `textinput.DefaultEchoCharacter` constant; use the field or the literal.
+2. **Reveal works only through the current focused field.** `Input.EchoMode`
+   mutates the underlying textinput, but the group caches its rendered viewport.
+   A direct mutation is invisible until the form rebuilds. Also, `Form.Update`
+   replaces its field values with copies, so a saved `*huh.Input` pointer becomes
+   stale after any update. Correct path:
+   - confirm the focused field is the URL:
+     `in, ok := form.GetFocusedField().(*huh.Input); ok && in.GetKey()=="url"`;
+   - call `in.EchoMode(huh.EchoModeNormal)`;
+   - force a rebuild by sending a benign
+     `form.Update(tea.WindowSizeMsg{Width: currentW, Height: currentH})`;
+   - re-fetch the field on every toggle; never retain the pointer.
+   This preserves focus (`url` stays focused) and works for hide as well.
+   Verified round-trip: mask → reveal (`SECRET` visible) → hide (masked).
+3. **Height is `requested+1` when group help is shown.** `Form.View()` with the
+   default group help adds a separator/footer line. Verified: request 10→11,
+   12→13, 18→19, 24→25. Either call `Group.WithShowHelp(false)` (verified exact
+   height) or reserve one extra row in the modal; the root must still clamp the
+   final output to its `Rect`.
+4. **Validation blocks progression and keeps the draft.** `Input.Validate`
+   errors prevent group advance, set `Form.Errors()`, and render the message.
+   Verified with an invalid URL: state stays `StateNormal`, draft unchanged,
+   error visible. Validation text must never echo the secret value.
+5. **Keep-secret is representable.** For edit, bind the URL to an initially
+   empty draft string and make empty valid; a non-empty value must be HTTP(S).
+   Submitting empty means “retain server-side secret”; the form never receives
+   the stored URL. Verified empty URL passes validation.
+6. **No programmatic field error.** Huh has no `SetError` on `Input`. Render
+   server/validation errors in a root-owned `ErrorBanner` inside the modal,
+   outside the Huh form, so the draft and field focus are untouched. If the
+   user must edit after a completed submit, rebuild the form from the draft
+   (pointer-bound values persist); do not attempt to un-complete the old form.
+   `Form.State` is exported, but there is no exported reset of the internal
+   `quitting` flag.
+7. **Cancel is root-owned.** Huh's default `Quit` is `ctrl+c`; `Esc` is not a
+   cancel binding. Root intercepts `Esc`/`Ctrl+C` before Huh, closes the modal,
+   zeroes the draft/URL buffer and drops the form. `Ctrl+C` still exits the TUI
+   cleanly per the global contract.
+8. **Theme maps to our tokens.** Pass a `huh.ThemeFunc` built from
+   `theme.Theme` (semantic tokens, light/dark), not Huh's `ThemeCharm` default.
+   Huh's styles cover field/title/error/help only; panel, tabs, footer, buttons,
+   focus ring and status remain ours.
+9. **Paste and text safety.** `Group.Update` routes `tea.PasteMsg` to the
+   focused field. Reject multiline URLs and strip control characters in
+   validation/sanitization; bracketed paste is supported by the host terminal
+   and Bubbles textinput underneath.
+10. **Pending state is root-owned.** Huh has no disabled/read-only form. When an
+    operation is pending, root keeps the modal open, renders the spinner/status
+    in its own footer, ignores duplicate submit keys, and only closes on the
+    typed operation result. Huh completion alone is not success.
+
+#### Division of responsibility
+
+| Concern | Owner |
+|---|---|
+| Add/edit subscription fields, per-field focus/validation, masked input | Huh v2.0.3 via the page-owned `internal/tui/forms` adapter (`pages.FormAdapter`) |
+| Node search, log search, URI add, single-value inline inputs | Bubbles `textinput` |
+| Modal frame, title, buttons, pending, server error, cancel, focus restore | Root modal + `internal/tui/forms` |
+| Key capture, background blur, global key suppression | Root modal |
+| Secret buffer clearing on cancel/success | Form modal `Reset()` + root |
+| Theme translation to Huh styles | `internal/tui/forms` using `theme.Theme` |
+
+`internal/tui/forms` is owned by the subscriptions/forms worker; root does not
+import Huh and sees only `pages.Modal` (see `docs/redesign/PAGE-CONTRACT.md`
+§8). `go.mod`/`go.sum` are **not** changed by this docs task. The forms worker
+adds `charm.land/huh/v2 v2.0.3` **exactly once** (or root adds it once before
+hand-off), records resolved transitive versions, and avoids competing
+`go mod tidy` runs. Do not let Huh own the root model, page navigation, RPC,
+streams or theme.
 
 ### 9.2 ntcharts
 
@@ -729,7 +838,7 @@ release appears and a compile check proves it.
 | E | Capability axes; logs independence; version diagnostics | Blocking | API + Adapter/daemon |
 | F | Tests/fixtures/screenshots/perf | Blocking | Verification |
 | G | Typed projection fields/endpoints | Blocking | API |
-| H | Huh/ntcharts decisions | High | Foundation |
+| H | Huh v2.0.3 adapter for complex forms; ntcharts v1 rejected | High | Subscriptions/forms (P4) |
 | I | Version pin hash vs version-string policy | Medium | API/security note |
 
 Suggested order:
