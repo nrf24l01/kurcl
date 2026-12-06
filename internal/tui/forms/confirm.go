@@ -38,6 +38,7 @@ type ConfirmModal struct {
 	result  tea.Msg
 	width   int
 	height  int
+	scroll  int
 }
 
 var _ pages.Modal = (*ConfirmModal)(nil)
@@ -105,9 +106,9 @@ func (m *ConfirmModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 	switch key.Keystroke() {
 	case "esc", "n", "N":
 		m.cancel()
-	case "tab", "right", "l":
+	case "tab", "right":
 		m.focus = 1
-	case "shift+tab", "left", "h":
+	case "shift+tab", "left":
 		m.focus = 0
 	case "enter":
 		if m.focus == 1 {
@@ -115,13 +116,14 @@ func (m *ConfirmModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 		} else {
 			m.cancel()
 		}
-	case "y", "Y":
-		// y confirms only for a non-destructive action; destructive confirms
-		// require the visible focus move. This prevents an accidental "y" from
-		// removing a source.
-		if !m.opts.Destructive && !m.pending {
-			m.confirm()
-		}
+	case "up":
+		m.scroll = max(0, m.scroll-1)
+	case "down":
+		m.scroll++
+	case "pgup":
+		m.scroll = max(0, m.scroll-5)
+	case "pgdown":
+		m.scroll += 5
 	}
 	return m, nil
 }
@@ -145,15 +147,27 @@ func (m *ConfirmModal) DesiredSize(termW, termH int) (int, int, bool) {
 	if termW < 60 || termH < 18 {
 		return max(1, termW), max(1, termH), true
 	}
-	w := clamp(64, 36, max(36, min(72, termW-8)))
+	// Same DESIGN.md §9.3 cap as the form dialog; long details scroll while the
+	// irreversible warning and Cancel/confirm footer stay visible.
+	w := min(72, max(1, termW-4))
+	if w < 36 {
+		return max(1, termW), max(1, termH), true
+	}
 	h := 11
 	if m.opts.Detail != "" {
 		h += components.Lines(components.Wrap(m.opts.Detail, max(20, w-6)))
 	}
+	if m.opts.Irreversible {
+		h++
+	}
 	if m.pending {
 		h++
 	}
-	h = clamp(h, 9, max(9, termH-4))
+	h = min(h, 20)
+	h = min(h, max(1, termH-4))
+	if h < 9 {
+		return max(1, termW), max(1, termH), true
+	}
 	return w, h, false
 }
 
@@ -179,10 +193,18 @@ func (m *ConfirmModal) View(width, height int) string {
 		}
 		body += detail
 	}
+	warning := ""
 	if m.opts.Irreversible {
-		body += "\n\nThis cannot be undone."
+		warning = t.Styles.Danger.Render("This cannot be undone.")
+		bodyH = max(1, bodyH-1)
 	}
-	body = components.WrapBlock(body, innerW, bodyH, 0)
+	wrapped := components.Wrap(body, innerW)
+	m.scroll = clamp(m.scroll, 0, max(0, components.Lines(wrapped)-bodyH))
+	body = components.ScrollBlock(wrapped, innerW, bodyH, m.scroll)
+	if warning != "" {
+		body = components.FitLine(warning, innerW) + "\n" + body
+	}
+	body = components.FitBlock(body, innerW, max(1, inner.H-2))
 
 	footer := m.footer()
 	return components.BoundedPanel(t, components.PanelSpec{
@@ -224,7 +246,11 @@ func (m *ConfirmModal) footer() string {
 		confirmStyle.Render("[ " + confirmLabel + " ]"),
 	}
 	if !m.pending {
-		parts = append(parts, t.Styles.Muted.Render("Tab select · Enter run · Esc cancel"))
+		hint := "Tab/←→ select · Enter run · Esc cancel"
+		if m.opts.Irreversible {
+			hint += " · ↑↓ scroll"
+		}
+		parts = append(parts, t.Styles.Muted.Render(hint))
 	}
 	return strings.Join(parts, " ")
 }

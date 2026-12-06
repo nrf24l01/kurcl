@@ -100,6 +100,9 @@ func (p *page) minimalView(rect layout.Rect) string {
 		hint = "daemon offline · ? Help"
 	}
 	lines = append(lines, t.Styles.Muted.Render(hint))
+	for i := range lines {
+		lines[i] = components.SanitizeLine(lines[i])
+	}
 	return components.FitBlock(strings.Join(lines, "\n"), rect.W, rect.H)
 }
 
@@ -203,6 +206,9 @@ func (p *page) detailText(rect layout.Rect) string {
 
 	field("Name", displayName(sub), theme.StatusNeutral, false)
 	origin := safeOrigin(sub.RedactedURL)
+	if origin == "" && strings.TrimSpace(sub.RedactedURL) != "" {
+		origin = "origin unavailable"
+	}
 	if origin == "" {
 		origin = "—"
 	}
@@ -213,8 +219,9 @@ func (p *page) detailText(rect layout.Rect) string {
 		stateStatus = theme.StatusMuted
 	}
 	field("Enabled", state, stateStatus, false)
-	field("Unique nodes", strconv.FormatUint(uint64(sub.ExclusiveNodeCount()), 10), theme.StatusNeutral, false)
+	field("Unique nodes", strconv.FormatUint(uint64(sub.NodeCount), 10), theme.StatusNeutral, false)
 	field("Shared nodes", strconv.FormatUint(uint64(sub.SharedNodeCount), 10), theme.StatusNeutral, false)
+	field("Exclusive", strconv.FormatUint(uint64(sub.ExclusiveNodeCount()), 10), theme.StatusNeutral, false)
 	field("Refresh", formatInterval(sub.RefreshInterval), theme.StatusNeutral, false)
 	field("Fetch mode", fetchModeLabel(sub.FetchMode), theme.StatusNeutral, false)
 	field("Last attempt", formatWhen(sub.LastAttempt, p.now), theme.StatusNeutral, false)

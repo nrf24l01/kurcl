@@ -85,6 +85,11 @@ func (p *page) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case pages.MutationResult:
 		return p.onMutation(msg)
+	case pages.Tick:
+		// Root redraws after forwarding Tick. Refresh ages from the page clock
+		// without starting any work; View stays pure.
+		p.now = p.deps.Clock.Now()
+		return p, nil
 	case tea.KeyPressMsg:
 		action, ok := p.deps.Keys.MatchPage(msg, keymap.PageSubscriptions)
 		if !ok {
@@ -128,14 +133,16 @@ func (p *page) SetSnapshot(snapshot viewmodel.Snapshot) {
 	p.operations = append(p.operations[:0], snapshot.Operations...)
 	p.table.SetRows(p.rows())
 
+	focusMoved := false
 	if p.pendingFocusID != "" {
 		if idx := p.subIndex(p.pendingFocusID); idx >= 0 {
 			p.table.SetCursor(idx)
+			focusMoved = true
+			p.pendingFocusID = ""
 		}
-		p.pendingFocusID = ""
 	}
 	newID := p.table.SelectedID()
-	if oldID != "" && newID != oldID {
+	if !focusMoved && oldID != "" && newID != oldID && p.subIndex(oldID) < 0 {
 		p.setNotice("The selected source disappeared; focus moved to the nearest surviving source.", theme.StatusWarning)
 	}
 	if p.showDetail {
@@ -170,10 +177,14 @@ func (p *page) SetFocus(focus keymap.Focus) {
 func (p *page) Hints() []keymap.Action {
 	hasRows := len(p.subs) > 0
 	if p.offline {
+		out := make([]keymap.Action, 0, 2)
 		if hasRows {
-			return []keymap.Action{keymap.ActionInspect, keymap.ActionBack}
+			out = append(out, keymap.ActionInspect)
+			if p.canGoBack() {
+				out = append(out, keymap.ActionBack)
+			}
 		}
-		return nil
+		return out
 	}
 	out := make([]keymap.Action, 0, 9)
 	out = append(out, keymap.ActionAdd)
@@ -183,10 +194,14 @@ func (p *page) Hints() []keymap.Action {
 			out = append(out, keymap.ActionEdit)
 		}
 	}
-	if p.focus == keymap.FocusDetail || p.showDetail {
+	if p.canGoBack() {
 		out = append(out, keymap.ActionBack)
 	}
 	return out
+}
+
+func (p *page) canGoBack() bool {
+	return p.focus == keymap.FocusDetail || (p.showDetail && !p.hasDetail)
 }
 
 // OpenAddForm implements pages.AddFormOpener. Root uses it for the Overview
@@ -361,7 +376,7 @@ func (p *page) edit() (pages.Page, tea.Cmd) {
 		Offline:        p.offline,
 	})
 	p.activeForm = m
-	return p, func() tea.Msg { return pages.OpenModal{Modal: m} }
+	return p, tea.Batch(func() tea.Msg { return pages.OpenModal{Modal: m} }, m.Init())
 }
 
 func (p *page) refreshSelected() (pages.Page, tea.Cmd) {
@@ -470,6 +485,11 @@ func (p *page) onMutation(res pages.MutationResult) (pages.Page, tea.Cmd) {
 			p.activeForm = nil
 		}
 	}
+	if !p.mutationBelongsToPage(res) {
+		// Node/global mutations are root notifications, not subscription rows.
+		// Showing a generic "updated" notice here would be a false success.
+		return p, nil
+	}
 	if res.Err != nil {
 		p.setNotice("Operation failed: "+mutationError(res.Err), theme.StatusDanger)
 		return p, nil
@@ -479,6 +499,27 @@ func (p *page) onMutation(res pages.MutationResult) (pages.Page, tea.Cmd) {
 		p.pendingFocusID = res.EntityID
 	}
 	return p, nil
+}
+
+// mutationBelongsToPage accepts only subscription mutations. Entity IDs must
+// identify an existing source for edits/toggles; remove may arrive after the
+// source disappeared from the snapshot, so it only requires an ID.
+func (p *page) mutationBelongsToPage(res pages.MutationResult) bool {
+	kind := strings.ToLower(strings.TrimSpace(res.Kind))
+	if !strings.HasPrefix(kind, "subscription.") {
+		return false
+	}
+	switch kind {
+	case "subscription.add":
+		return true
+	case "subscription.remove":
+		return res.EntityID != ""
+	default:
+		if res.EntityID == "" {
+			return true
+		}
+		return p.subIndex(res.EntityID) >= 0
+	}
 }
 
 func (p *page) setNotice(message string, status theme.Status) {
@@ -589,26 +630,34 @@ func mutationError(err error) string {
 	return redactText(components.SanitizeLine(err.Error()))
 }
 
-var urlPattern = regexp.MustCompile(`(?i)https?://[^\s"\']+`)
+var (
+	urlPattern           = regexp.MustCompile(`(?i)https?://[^\s"\']+`)
+	schemeLessURLPattern = regexp.MustCompile(`(?i)\b(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}[/?][^\s"\']*`)
+)
 
 // redactText removes full subscription URLs (credentials, path, query, token)
 // from server-supplied error text. It is a second line of defence after daemon
 // redaction; complete diagnostics remain available only as safe origins.
 func redactText(text string) string {
-	return urlPattern.ReplaceAllStringFunc(text, func(match string) string {
+	text = urlPattern.ReplaceAllStringFunc(text, func(match string) string {
 		trimmed := strings.TrimRight(match, "),.;:")
 		suffix := match[len(trimmed):]
 		origin := safeOrigin(trimmed)
 		if origin == "" {
-			origin = "https://…"
+			origin = "origin unavailable"
 		}
 		return origin + suffix
+	})
+	return schemeLessURLPattern.ReplaceAllStringFunc(text, func(match string) string {
+		trimmed := strings.TrimRight(match, "),.;:")
+		suffix := match[len(trimmed):]
+		return "origin unavailable" + suffix
 	})
 }
 
 func displayName(sub viewmodel.SubscriptionView) string {
-	if strings.TrimSpace(sub.Name) != "" {
-		return sub.Name
+	if name := components.SanitizeLine(sub.Name); strings.TrimSpace(name) != "" {
+		return name
 	}
 	if origin := safeOrigin(sub.RedactedURL); origin != "" {
 		return origin
@@ -619,26 +668,25 @@ func displayName(sub viewmodel.SubscriptionView) string {
 	return "unnamed source"
 }
 
+// safeOrigin returns only scheme://host for an absolute http(s) URL. A value
+// without a scheme is treated as untrusted: it may contain a path, query or
+// token, so it yields no origin rather than leaking any of those.
 func safeOrigin(value string) string {
+	value = components.SanitizeLine(value)
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ""
 	}
-	if u, err := url.Parse(value); err == nil && u.Scheme != "" && u.Hostname() != "" {
-		origin := u.Scheme + "://" + u.Host
-		return origin
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return ""
 	}
-	if i := strings.Index(value, "://"); i >= 0 {
-		rest := value[i+3:]
-		if j := strings.IndexAny(rest, "/?#"); j >= 0 {
-			rest = rest[:j]
-		}
-		if at := strings.LastIndex(rest, "@"); at >= 0 {
-			rest = "\u2026@" + rest[at+1:]
-		}
-		return value[:i+3] + rest
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		return strings.ToLower(u.Scheme) + "://" + u.Host
+	default:
+		return ""
 	}
-	return components.TruncateMiddle(value, 40)
 }
 
 func formatInterval(d time.Duration) string {

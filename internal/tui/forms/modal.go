@@ -17,6 +17,7 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/keymap"
 	"github.com/Technik12345/kurcl/internal/tui/layout"
 	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 	"github.com/Technik12345/kurcl/pkg/client"
 )
@@ -49,12 +50,25 @@ type SubscriptionModal struct {
 	deps pages.Deps
 	opts SubscriptionOptions
 
-	edit            bool
-	subID           string
-	revision        uint64
-	origin          string
-	original        viewmodel.SubscriptionView
-	initialInterval string
+	edit   bool
+	subID  string
+	origin string
+
+	// The edit baseline is immutable until an explicit reload. ExpectedRevision,
+	// field diffs and no-op detection all use these values, never the latest
+	// snapshot. This prevents a stale draft from overwriting newer server fields.
+	baseRevision uint64
+	baseName     string
+	baseEnabled  bool
+	baseFetch    string
+	baseInterval time.Duration
+
+	latest        *viewmodel.SubscriptionView
+	serverChanged bool
+	serverGone    bool
+	conflict      bool
+	confirmReload bool
+	wantReload    bool
 
 	name     string
 	url      string
@@ -113,18 +127,20 @@ func NewEditSubscription(deps pages.Deps, sub viewmodel.SubscriptionView, opts S
 	}
 	fetch := normalizeFetchMode(sub.FetchMode)
 	m := &SubscriptionModal{
-		deps:            deps,
-		opts:            opts,
-		edit:            true,
-		subID:           sub.ID,
-		revision:        sub.Revision,
-		origin:          safeOrigin(sub.RedactedURL),
-		original:        sub,
-		name:            sub.Name,
-		enabled:         sub.Enabled,
-		interval:        formatInterval(interval),
-		fetch:           fetch,
-		initialInterval: formatInterval(interval),
+		deps:         deps,
+		opts:         opts,
+		edit:         true,
+		subID:        sub.ID,
+		origin:       safeOrigin(sub.RedactedURL),
+		baseRevision: sub.Revision,
+		baseName:     strings.TrimSpace(sub.Name),
+		baseEnabled:  sub.Enabled,
+		baseFetch:    fetch,
+		baseInterval: interval,
+		name:         sub.Name,
+		enabled:      sub.Enabled,
+		interval:     formatInterval(interval),
+		fetch:        fetch,
 	}
 	if !opts.ProxyAvailable && fetch == "proxy" {
 		// The daemon reports proxy mode but this client cannot offer the
@@ -157,17 +173,16 @@ func (m *SubscriptionModal) DesiredSize(termW, termH int) (int, int, bool) {
 	if termW < 60 || termH < 18 {
 		return max(1, termW), max(1, termH), true
 	}
-	w := clamp(72, 44, max(44, min(88, termW-8)))
-	if w > termW-4 {
-		w = max(1, termW-4)
+	// DESIGN.md §9.3: a dialog fits in min(72, W-4) x min(20, H-4). The body
+	// scrolls the focused Huh field; the title, Cancel and submit buttons remain
+	// fixed and visible. Never exceed the cap for a large terminal.
+	w := min(72, max(1, termW-4))
+	if w < 44 {
+		return max(1, termW), max(1, termH), true
 	}
-	h := 24
-	if m.opts.Offline || m.edit {
-		h++
-	}
-	h = clamp(h, 14, max(14, min(30, termH-4)))
-	if h > termH-4 {
-		h = max(1, termH-4)
+	h := min(20, max(1, termH-4))
+	if h < 10 {
+		return max(1, termW), max(1, termH), true
 	}
 	return w, h, false
 }
@@ -191,21 +206,43 @@ func (m *SubscriptionModal) Init() tea.Cmd {
 	return m.form.Init()
 }
 
-// Submit returns the typed add/edit action when the draft is valid.
+// Submit returns the typed add/edit action when the draft is valid **and**
+// safe to send. Offline drafts, dirty forms with a newer server revision, and
+// no-op edits return nil instead of producing a misleading RPC.
 func (m *SubscriptionModal) Submit() tea.Msg {
-	if m.form == nil || m.closed {
+	if m.form == nil || m.closed || m.opts.Offline {
 		return nil
 	}
-	if len(m.form.Errors()) > 0 {
+	if m.edit && (m.conflict || m.serverChanged || m.serverGone) {
 		return nil
+	}
+	if !m.draftValid() {
+		return nil
+	}
+	if m.edit {
+		action, ok := m.editAction()
+		if !ok {
+			return nil
+		}
+		return action
+	}
+	return m.addAction()
+}
+
+func (m *SubscriptionModal) draftValid() bool {
+	if m.form != nil && len(m.form.Errors()) > 0 {
+		return false
 	}
 	if !m.edit && !validateURL(m.url) {
-		return nil
+		return false
 	}
 	if m.edit && m.url != "" && !validateURL(m.url) {
-		return nil
+		return false
 	}
-	return m.action()
+	if _, err := parseInterval(m.interval); err != nil {
+		return false
+	}
+	return true
 }
 
 // Update handles every non-emergency key while root has the modal on top of the
@@ -229,6 +266,17 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 		// Continue into the embedded form with the sanitized paste.
 	case tea.KeyPressMsg:
 		key := msg.Keystroke()
+		if m.confirmReload {
+			switch key {
+			case "y", "Y":
+				m.confirmReload = false
+				return m, m.startReload()
+			case "n", "N", "esc":
+				m.confirmReload = false
+				m.hint = "Draft kept; the source was not reloaded."
+			}
+			return m, nil
+		}
 		if key == "esc" {
 			m.cancel()
 			return m, nil
@@ -236,6 +284,9 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 		if key == "ctrl+r" {
 			m.toggleReveal()
 			return m, nil
+		}
+		if key == "ctrl+l" && m.edit {
+			return m, m.requestReload()
 		}
 		if m.reveal && (key == "enter" || key == "tab" || key == "shift+tab") {
 			// Hide before leaving the URL field so a revealed secret never stays
@@ -270,14 +321,35 @@ func (m *SubscriptionModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 
 	switch m.form.State {
 	case huh.StateCompleted:
-		if !m.submitted {
-			m.submitted = true
-			m.pending = true
-			m.errText = ""
-			m.hint = ""
-			m.syncFormSize()
-			return m, m.submitCmd()
+		if m.pending || m.submitted {
+			// Already waiting for the daemon; never emit a duplicate action.
+			return m, cmd
 		}
+		if m.opts.Offline {
+			m.hint = "DAEMON UNREACHABLE — draft kept; submission is blocked until the daemon reconnects."
+			return m, m.rebuildForm()
+		}
+		if m.conflict || m.serverChanged || m.serverGone {
+			m.hint = "Source changed on the daemon. Press Ctrl+L to reload latest (discards the draft) before saving."
+			return m, m.rebuildForm()
+		}
+		if m.edit && !m.dirty() {
+			m.hint = "No changes to save."
+			return m, tea.Batch(m.rebuildForm(), func() tea.Msg {
+				return pages.Notify{Message: "No changes to save.", Status: theme.StatusInfo}
+			})
+		}
+		action := m.Submit()
+		if action == nil {
+			m.hint = "Fix the highlighted fields before submitting."
+			return m, m.rebuildForm()
+		}
+		m.submitted = true
+		m.pending = true
+		m.errText = ""
+		m.hint = ""
+		m.syncFormSize()
+		return m, func() tea.Msg { return action }
 	case huh.StateAborted:
 		m.cancel()
 		return m, nil
@@ -300,11 +372,16 @@ func (m *SubscriptionModal) View(width, height int) string {
 	innerH := max(0, inner.H-2) // panel title + footer
 
 	hint := ""
-	if len(m.form.Errors()) > 0 && !m.pending {
-		hint = ""
-	} else if m.pending {
+	switch {
+	case m.confirmReload:
+		hint = "Reload latest? y confirm · n cancel (draft and URL are discarded)"
+	case m.pending:
 		hint = m.spinnerText() + " Waiting for the daemon result · Esc closes this view"
-	} else {
+	case len(m.form.Errors()) > 0:
+		hint = ""
+	case m.edit:
+		hint = "Esc cancel · Ctrl+R reveal/hide · Ctrl+L reload latest · Enter next/submit"
+	default:
 		hint = "Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit"
 	}
 
@@ -358,33 +435,51 @@ func (m *SubscriptionModal) Destructive() bool { return false }
 func (m *SubscriptionModal) Reset() {
 	m.clearSecret()
 	m.interval = ""
-	m.initialInterval = ""
+	m.baseInterval = 0
 	m.pending = false
 	m.submitted = false
+	m.confirmReload = false
+	m.wantReload = false
+	m.conflict = false
+	m.serverChanged = false
+	m.serverGone = false
+	m.latest = nil
 	m.errText = ""
 }
 
-// SetSnapshot is the optional recovery hook for edit conflicts. Root may call
-// it after an explicit snapshot reload; it updates the expected revision
-// without overwriting the user's draft.
+// SetSnapshot observes newer server state without rebasing a dirty draft. The
+// expected revision changes only after an explicit, confirmed reload.
 func (m *SubscriptionModal) SetSnapshot(snapshot viewmodel.Snapshot) {
 	if !m.edit || m.subID == "" {
 		return
 	}
 	sub, ok := snapshot.Subscription(m.subID)
-	if !ok || sub.Revision == 0 {
+	if !ok {
+		m.serverGone = true
+		m.serverChanged = true
+		m.latest = nil
+		if !m.conflict {
+			m.hint = "This source no longer exists on the daemon. Ctrl+L checks again; Esc cancels."
+		}
 		return
 	}
-	if sub.Revision != m.revision {
-		sub = sanitizeSubscription(sub)
-		m.revision = sub.Revision
-		m.original = sub
-		if m.errText != "" {
-			m.errText = "Source changed on the daemon; the revision was refreshed. Review the draft and submit again."
-		}
-	}
+	sub = sanitizeSubscription(sub)
+	copied := sub
+	m.latest = &copied
+	m.serverGone = false
 	if m.origin == "" {
 		m.origin = safeOrigin(sub.RedactedURL)
+	}
+	if m.wantReload {
+		m.applyLatest(sub)
+		m.hint = "Latest source loaded; the draft was replaced."
+		return
+	}
+	if sub.Revision != 0 && sub.Revision != m.baseRevision {
+		m.serverChanged = true
+		if !m.conflict && m.errText == "" {
+			m.hint = "Source changed on the daemon. Ctrl+L reloads latest and discards the draft."
+		}
 	}
 }
 
@@ -410,14 +505,15 @@ func (m *SubscriptionModal) mutationResult(res pages.MutationResult) (pages.Moda
 	m.syncFormSize()
 
 	if isRevisionConflict(res.Err) {
-		m.errText = "This source changed on the daemon (revision conflict). It was not overwritten; a fresh snapshot is being loaded. Review the draft and retry when the revision is refreshed."
-		m.rebuildForm()
-		return m, func() tea.Msg { return pages.ReloadSnapshot{} }
+		m.conflict = true
+		m.serverChanged = true
+		m.errText = "Revision conflict: the source changed on the daemon. Your draft was kept at the previous revision and was NOT applied."
+		m.hint = fmt.Sprintf("Draft kept at revision %d. Press Ctrl+L to reload latest (discards the draft and clears the URL) or Esc to cancel.", m.baseRevision)
+		return m, tea.Batch(m.rebuildForm(), func() tea.Msg { return pages.ReloadSnapshot{} })
 	}
 	// Huh cannot un-complete a completed form. Rebuild from the pointer-bound
-	// draft so the safe text is preserved and the user can retry.
-	m.rebuildForm()
-	return m, nil
+	// draft and re-initialize it so typing works immediately.
+	return m, m.rebuildForm()
 }
 
 func (m *SubscriptionModal) matchesMutation(res pages.MutationResult) bool {
@@ -437,34 +533,59 @@ func (m *SubscriptionModal) matchesMutation(res pages.MutationResult) bool {
 	return true
 }
 
-func (m *SubscriptionModal) action() tea.Msg {
-	if m.edit {
-		return m.editAction()
-	}
-	return pages.AddSubscription{
+func (m *SubscriptionModal) addAction() pages.AddSubscription {
+	action := pages.AddSubscription{
 		URL:       m.url,
 		Name:      strings.TrimSpace(m.name),
 		Enabled:   m.enabled,
 		FetchMode: normalizeFetchMode(m.fetch),
 	}
+	if d, err := parseInterval(m.interval); err == nil {
+		action.RefreshInterval = d
+	}
+	return action
 }
 
-func (m *SubscriptionModal) editAction() pages.EditSubscription {
+// dirty reports whether the draft differs from the immutable edit baseline.
+func (m *SubscriptionModal) dirty() bool {
+	if !m.edit {
+		return true
+	}
+	if m.url != "" {
+		return true
+	}
+	if strings.TrimSpace(m.name) != m.baseName {
+		return true
+	}
+	if m.enabled != m.baseEnabled {
+		return true
+	}
+	if normalizeFetchMode(m.fetch) != m.baseFetch {
+		return true
+	}
+	d, err := parseInterval(m.interval)
+	return err != nil || d != m.baseInterval
+}
+
+func (m *SubscriptionModal) editAction() (pages.EditSubscription, bool) {
+	if !m.dirty() {
+		return pages.EditSubscription{}, false
+	}
 	action := pages.EditSubscription{
 		ID:               m.subID,
-		ExpectedRevision: m.revision,
+		ExpectedRevision: m.baseRevision,
 	}
-	if name := strings.TrimSpace(m.name); name != m.original.Name {
+	if name := strings.TrimSpace(m.name); name != m.baseName {
 		action.Name = &name
 	}
-	if m.enabled != m.original.Enabled {
+	if m.enabled != m.baseEnabled {
 		enabled := m.enabled
 		action.Enabled = &enabled
 	}
-	if d, err := parseInterval(m.interval); err == nil && m.interval != m.initialInterval {
+	if d, err := parseInterval(m.interval); err == nil && d != m.baseInterval {
 		action.RefreshInterval = &d
 	}
-	if fetch := normalizeFetchMode(m.fetch); fetch != "" && fetch != normalizeFetchMode(m.original.FetchMode) {
+	if fetch := normalizeFetchMode(m.fetch); fetch != m.baseFetch {
 		action.FetchMode = &fetch
 	}
 	if m.url != "" {
@@ -472,25 +593,56 @@ func (m *SubscriptionModal) editAction() pages.EditSubscription {
 		action.URL = &u
 		action.ReplaceURL = true
 	}
-	return action
+	return action, true
 }
 
-func (m *SubscriptionModal) submitCmd() tea.Cmd {
-	action := m.Submit()
-	if action == nil {
-		m.pending = false
-		m.submitted = false
-		m.rebuildForm()
+func (m *SubscriptionModal) requestReload() tea.Cmd {
+	if !m.serverChanged && !m.conflict && !m.serverGone {
+		m.hint = "Source has not changed since this form opened."
 		return nil
 	}
-	return func() tea.Msg { return action }
+	m.confirmReload = true
+	m.hint = "Reload latest? This discards the draft and clears the URL. y confirm · n cancel"
+	return nil
 }
 
-func (m *SubscriptionModal) retry() {
-	m.submitted = false
-	m.pending = false
+func (m *SubscriptionModal) startReload() tea.Cmd {
+	m.wantReload = true
+	if m.latest != nil && m.latest.Revision != 0 && (m.latest.Revision != m.baseRevision || m.serverGone) {
+		return m.applyLatest(*m.latest)
+	}
+	m.hint = "Reloading the latest source…"
+	return func() tea.Msg { return pages.ReloadSnapshot{} }
+}
+
+// applyLatest is the only path that may move the edit baseline/revision. It is
+// reached only from an explicit, confirmed reload.
+func (m *SubscriptionModal) applyLatest(sub viewmodel.SubscriptionView) tea.Cmd {
+	sub = sanitizeSubscription(sub)
+	interval := sub.RefreshInterval
+	if interval <= 0 {
+		interval = optsDefault(m.opts)
+	}
+	m.baseRevision = sub.Revision
+	m.baseName = strings.TrimSpace(sub.Name)
+	m.baseEnabled = sub.Enabled
+	m.baseFetch = normalizeFetchMode(sub.FetchMode)
+	m.baseInterval = interval
+	m.name = sub.Name
+	m.enabled = sub.Enabled
+	m.fetch = m.baseFetch
+	m.interval = formatInterval(interval)
+	m.origin = safeOrigin(sub.RedactedURL)
+	m.url = ""
+	m.reveal = false
+	m.serverChanged = false
+	m.serverGone = false
+	m.conflict = false
+	m.confirmReload = false
+	m.wantReload = false
 	m.errText = ""
-	m.syncFormSize()
+	m.hint = "Latest source loaded; the draft was replaced."
+	return m.rebuildForm()
 }
 
 func (m *SubscriptionModal) cancel() {
@@ -569,6 +721,7 @@ func (m *SubscriptionModal) buildForm() {
 		huh.NewInput().
 			Key("url").
 			Title("Source URL").
+			Description(m.urlHint()).
 			Placeholder("https://provider.example/subscription").
 			Value(&m.url).
 			EchoMode(huh.EchoModePassword).
@@ -590,6 +743,7 @@ func (m *SubscriptionModal) buildForm() {
 		fields = append(fields, huh.NewSelect[string]().
 			Key("fetch").
 			Title("Fetch mode").
+			Description("Through proxy uses the verified SOCKS5 path.").
 			Options(fetchOptions...).
 			Value(&m.fetch).
 			Height(4))
@@ -627,33 +781,27 @@ func (m *SubscriptionModal) buildForm() {
 	m.syncFormSize()
 }
 
-func (m *SubscriptionModal) rebuildForm() {
-	if m.form == nil {
-		return
-	}
-	focused := ""
-	if f := m.form.GetFocusedField(); f != nil {
-		focused = f.GetKey()
-	}
+// rebuildForm recreates the completed Huh form from the current draft and
+// re-initializes it. Huh has no un-complete/reset API, so this is the only way
+// to make a preserved draft editable again. The returned command carries Huh's
+// initialization/blink and focus commands for root to execute.
+func (m *SubscriptionModal) rebuildForm() tea.Cmd {
+	focused := focusedKey(m.form)
 	m.buildForm()
-	m.focusKey(focused)
-	m.syncFormSize()
-}
-
-// focusKey moves Huh's own focus back to the named field after a rebuild. Huh
-// has no exported focus-by-key call, so this uses its synchronous NextField
-// command (which returns a message only, never starts a program).
-func (m *SubscriptionModal) focusKey(key string) {
-	if key == "" || m.form == nil {
-		return
+	if m.form == nil {
+		return nil
 	}
-	for i := 0; i < 8; i++ {
-		f := m.form.GetFocusedField()
-		if f == nil || f.GetKey() == key {
-			return
+	cmds := []tea.Cmd{m.form.Init()}
+	if focused != "" {
+		for i := 0; i < 8; i++ {
+			if focusedKey(m.form) == focused {
+				break
+			}
+			cmds = append(cmds, m.form.NextField())
 		}
-		m.form.NextField()
 	}
+	m.syncFormSize()
+	return tea.Batch(cmds...)
 }
 
 func (m *SubscriptionModal) syncFormSize() {
@@ -687,23 +835,24 @@ func (m *SubscriptionModal) syncFormSize() {
 func (m *SubscriptionModal) notes(width int) string {
 	var lines []string
 	if m.opts.Offline {
-		lines = append(lines, m.deps.Theme.Styles.Danger.Render(components.Wrap("DAEMON UNREACHABLE — this form is a local draft. Reconnect before submitting.", width)))
+		lines = append(lines, m.deps.Theme.Styles.Danger.Render(components.Wrap("DAEMON UNREACHABLE — draft only; reconnect before submitting.", width)))
 	}
-	if m.edit {
-		if m.origin != "" {
-			lines = append(lines, m.deps.Theme.Styles.Muted.Render(components.ClipTail("Current source: "+m.origin, width, m.deps.Theme.Symbols.Ellipsis)))
-		}
-		lines = append(lines, m.deps.Theme.Styles.Muted.Render(components.Wrap("The stored URL is not loaded. Leave the URL field empty to keep it; type a replacement only if you intend to replace it.", width)))
-	} else {
-		lines = append(lines, m.deps.Theme.Styles.Muted.Render(components.Wrap("Paste the full subscription URL. Credentials stay private and are never shown in lists.", width)))
+	if m.edit && m.origin != "" {
+		lines = append(lines, m.deps.Theme.Styles.Muted.Render(components.ClipTail("Current source: "+m.origin, width, m.deps.Theme.Symbols.Ellipsis)))
 	}
 	if m.hint != "" {
 		lines = append(lines, m.deps.Theme.Styles.Warning.Render(components.Wrap(m.hint, width)))
 	}
-	if m.opts.ProxyAvailable {
-		lines = append(lines, m.deps.Theme.Styles.Muted.Render("Through active proxy uses the current working SOCKS5 path."))
-	}
 	return strings.Join(lines, "\n")
+}
+
+// urlHint keeps URL privacy guidance on the URL field itself (one concise
+// line) instead of consuming several body rows above the form.
+func (m *SubscriptionModal) urlHint() string {
+	if m.edit {
+		return "Leave empty to keep the stored URL; type only to replace it."
+	}
+	return "Full URL; credentials stay private and are never shown."
 }
 
 func (m *SubscriptionModal) formView() string {

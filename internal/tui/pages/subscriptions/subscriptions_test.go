@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -483,5 +484,168 @@ func TestServerErrorTextCannotLeakFullSubscriptionURL(t *testing.T) {
 	}
 	if !strings.Contains(out, "last valid snapshot") {
 		t.Fatalf("failed refresh did not explain snapshot retention:\n%s", out)
+	}
+}
+
+func TestForeignMutationResultsDoNotProduceSubscriptionNotices(t *testing.T) {
+	p := newPage(t, baseClient{}, snapshot(sub("s1", "Personal", true)), 120, 40)
+	p.notice = ""
+	p.Update(pages.MutationResult{Kind: "node.add", EntityID: "n1"})
+	if p.notice != "" {
+		t.Fatalf("node.add produced notice %q", p.notice)
+	}
+	p.Update(pages.MutationResult{Kind: "node.disable", EntityID: "n1", Err: errors.New("boom")})
+	if p.notice != "" {
+		t.Fatalf("node.disable produced notice %q", p.notice)
+	}
+	p.Update(pages.MutationResult{Kind: "subscription.enable", EntityID: "s1"})
+	if p.notice == "" {
+		t.Fatal("matching subscription mutation did not produce a notice")
+	}
+}
+
+func TestAddSuccessFocusesNewSourceWithoutFalseDisappearance(t *testing.T) {
+	p := newPage(t, baseClient{}, snapshot(sub("a", "A", true)), 120, 40)
+	p.Update(pages.MutationResult{Kind: "subscription.add", EntityID: "c", Message: "imported 3 nodes"})
+	if !strings.Contains(p.notice, "Subscription added") {
+		t.Fatalf("add success notice = %q", p.notice)
+	}
+	p.SetSnapshot(snapshot(sub("a", "A", true), sub("c", "C", true)))
+	if got := p.table.SelectedID(); got != "c" {
+		t.Fatalf("selected = %q, want new source c", got)
+	}
+	if strings.Contains(p.notice, "disappeared") {
+		t.Fatalf("false disappearance notice after add: %q", p.notice)
+	}
+}
+
+func TestTickRefreshesAgeContext(t *testing.T) {
+	clock := &mutableClock{at: testNow}
+	deps := testDeps(baseClient{})
+	deps.Clock = clock
+	p := New(deps).(*page)
+	p.Resize(layout.Rect{W: 120, H: 40})
+	p.SetSnapshot(snapshot(sub("s1", "Personal", true)))
+	before := p.now
+	clock.at = testNow.Add(90 * time.Second)
+	p.Update(pages.Tick{})
+	if !p.now.Equal(clock.at) || p.now.Equal(before) {
+		t.Fatalf("Tick did not refresh now: before=%v after=%v clock=%v", before, p.now, clock.at)
+	}
+}
+
+type mutableClock struct{ at time.Time }
+
+func (c *mutableClock) Now() time.Time { return c.at }
+
+func TestMinimalViewSanitizesUntrustedNames(t *testing.T) {
+	s := sub("s1", "evil\x1b[31mred\x07\nname", true)
+	p := newPage(t, baseClient{}, snapshot(s), 40, 12)
+	out := p.View(layout.Rect{W: 40, H: 12})
+	if strings.ContainsAny(out, "\x1b\x07") {
+		t.Fatalf("minimal view leaked control characters: %q", out)
+	}
+	if !strings.Contains(out, "evil") {
+		t.Fatalf("sanitized name lost: %q", out)
+	}
+	assertBlock(t, out, 40, 12)
+}
+
+func TestDetailUniqueAndSharedCountsAreAccurate(t *testing.T) {
+	s := sub("s1", "Personal", true)
+	s.NodeCount = 10
+	s.SharedNodeCount = 2
+	p := newPage(t, baseClient{}, snapshot(s), 150, 40)
+	out := p.View(layout.Rect{W: 150, H: 40})
+	if !strings.Contains(out, "Unique nodes") || !strings.Contains(out, "10") {
+		t.Fatalf("unique count is not node_count:\n%s", out)
+	}
+	if !strings.Contains(out, "Shared nodes") || !strings.Contains(out, "2") {
+		t.Fatalf("shared count missing:\n%s", out)
+	}
+	if !strings.Contains(out, "Exclusive") || !strings.Contains(out, "8") {
+		t.Fatalf("exclusive derived count missing:\n%s", out)
+	}
+}
+
+func TestSchemeLessOriginNeverLeaksPathQueryToken(t *testing.T) {
+	s := sub("s1", "Personal", true)
+	s.RedactedURL = "provider.example/private?token=abc"
+	p := newPage(t, baseClient{}, snapshot(s), 150, 40)
+	out := p.View(layout.Rect{W: 150, H: 40})
+	for _, secret := range []string{"provider.example", "private", "token=abc"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("scheme-less origin leaked %q:\n%s", secret, out)
+		}
+	}
+	if !strings.Contains(out, "origin unavailable") {
+		t.Fatalf("origin should render unavailable:\n%s", out)
+	}
+}
+
+func TestOfflineHintsDoNotAdvertiseNoOpBack(t *testing.T) {
+	snap := snapshot(sub("s1", "Personal", true))
+	snap.RPCOffline = true
+	p := newPage(t, baseClient{}, snap, 120, 40)
+	for _, h := range p.Hints() {
+		if h == keymap.ActionBack {
+			t.Fatal("offline wide page advertised a no-op Back")
+		}
+	}
+	// In compact detail mode Back does work, so it may be advertised.
+	p = newPage(t, baseClient{}, snap, 80, 24)
+	p.showDetail = true
+	p.focus = keymap.FocusDetail
+	found := false
+	for _, h := range p.Hints() {
+		found = found || h == keymap.ActionBack
+	}
+	if !found {
+		t.Fatal("compact detail did not advertise working Back")
+	}
+}
+
+func TestEditModalReturnedByPageIsHuhInitialized(t *testing.T) {
+	p := newPage(t, extClient{}, snapshot(sub("s1", "Old", true)), 120, 40)
+	_, cmd := press(t, p, "e")
+	var modal pages.Modal
+	for _, msg := range messages(cmd) {
+		if open, ok := msg.(pages.OpenModal); ok {
+			modal = open.Modal
+		}
+	}
+	if modal == nil {
+		t.Fatal("edit did not open a modal")
+	}
+	// page.edit batches the form Init command, so the first field must already
+	// be functionally focused (not requiring a Tab-away-and-back workaround).
+	modal.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
+	fm, ok := modal.(pages.FormModal)
+	if !ok {
+		t.Fatalf("modal = %T", modal)
+	}
+	action, ok := fm.Submit().(pages.EditSubscription)
+	if !ok || action.Name == nil || *action.Name != "OldX" {
+		t.Fatalf("edit first field was not initialized: action=%+v", fm.Submit())
+	}
+}
+
+func TestMinimalViewSanitizesAllBranches(t *testing.T) {
+	cases := []viewmodel.Snapshot{
+		snapshot(), // empty
+		func() viewmodel.Snapshot {
+			s := snapshot(sub("s1", "ok", true))
+			s.RPCOffline = true
+			return s
+		}(),
+		snapshot(sub("s1", "ok\x1b]8;;https://evil\x07link", true)),
+	}
+	for i, snap := range cases {
+		p := newPage(t, baseClient{}, snap, 40, 12)
+		out := p.View(layout.Rect{W: 40, H: 12})
+		if strings.ContainsAny(out, "\x1b\x07") {
+			t.Fatalf("case %d minimal view leaked control characters: %q", i, out)
+		}
+		assertBlock(t, out, 40, 12)
 	}
 }

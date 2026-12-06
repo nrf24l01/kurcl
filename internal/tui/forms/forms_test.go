@@ -2,11 +2,13 @@ package forms
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
 	"github.com/Technik12345/kurcl/internal/tui/components"
 	"github.com/Technik12345/kurcl/internal/tui/keymap"
@@ -14,6 +16,7 @@ import (
 	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 	"github.com/Technik12345/kurcl/pkg/client"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type fixedClock struct{ at time.Time }
@@ -43,6 +46,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	case "ctrl+r":
 		return tea.KeyPressMsg{Code: 'r', Mod: 4}
+	case "ctrl+l":
+		return tea.KeyPressMsg{Code: 'l', Mod: 4}
 	default:
 		r := []rune(s)[0]
 		return tea.KeyPressMsg{Code: r, Text: s}
@@ -130,6 +135,13 @@ func TestEditKeepsServerSecretUnlessReplaced(t *testing.T) {
 		RefreshInterval: 6 * time.Hour, FetchMode: "direct", NodeCount: 12,
 	}
 	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
+	if got := m.Submit(); got != nil {
+		t.Fatalf("no-op edit submitted %T, want nil", got)
+	}
+
+	// Change one non-secret field: the untouched URL must still retain the
+	// server secret (ReplaceURL=false, URL=nil).
+	m.name = "Personal renamed"
 	action, ok := m.Submit().(pages.EditSubscription)
 	if !ok {
 		t.Fatalf("Submit returned %T, want pages.EditSubscription", m.Submit())
@@ -140,7 +152,10 @@ func TestEditKeepsServerSecretUnlessReplaced(t *testing.T) {
 	if action.ReplaceURL || action.URL != nil {
 		t.Fatalf("unchanged URL must retain the server secret: %+v", action)
 	}
-	if action.Name != nil || action.Enabled != nil || action.RefreshInterval != nil || action.FetchMode != nil {
+	if action.Name == nil || *action.Name != "Personal renamed" {
+		t.Fatalf("edited name missing: %+v", action)
+	}
+	if action.Enabled != nil || action.RefreshInterval != nil || action.FetchMode != nil {
 		t.Fatalf("unchanged fields must be nil: %+v", action)
 	}
 
@@ -200,7 +215,7 @@ func TestServerErrorKeepsDraftAndCanRetry(t *testing.T) {
 	}
 }
 
-func TestRevisionConflictRequestsReloadWithoutOverwriting(t *testing.T) {
+func TestRevisionConflictKeepsOldBaselineAndBlocksOverwrite(t *testing.T) {
 	sub := viewmodel.SubscriptionView{ID: "sub-1", Name: "Old", Enabled: true, Revision: 3, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}
 	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
 	m.name = "My draft"
@@ -218,87 +233,146 @@ func TestRevisionConflictRequestsReloadWithoutOverwriting(t *testing.T) {
 	if m.name != "My draft" || m.url != "https://new.example/sub" {
 		t.Fatalf("draft overwritten on conflict: %q %q", m.name, m.url)
 	}
-	if gotCmd == nil {
-		t.Fatal("conflict did not request a snapshot reload")
+	if m.baseRevision != 3 {
+		t.Fatalf("conflict auto-adopted revision %d, want 3", m.baseRevision)
 	}
-	if _, ok := gotCmd().(pages.ReloadSnapshot); !ok {
-		t.Fatalf("conflict cmd = %T, want pages.ReloadSnapshot", gotCmd())
+	if m.Submit() != nil {
+		t.Fatal("conflicted draft submitted without an explicit reload")
+	}
+	if !cmdContains(gotCmd, func(msg tea.Msg) bool { _, ok := msg.(pages.ReloadSnapshot); return ok }) {
+		t.Fatalf("conflict cmd did not request snapshot reload")
 	}
 
-	m.SetSnapshot(viewmodel.Snapshot{Subs: []viewmodel.SubscriptionView{{ID: "sub-1", Revision: 4, Name: "Old", Enabled: true, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}}})
+	// A fresh snapshot with newer Name/Enabled/FetchMode must not rebase the
+	// dirty draft or enable a submit that would overwrite those newer fields.
+	m.SetSnapshot(viewmodel.Snapshot{Subs: []viewmodel.SubscriptionView{{
+		ID: "sub-1", Revision: 4, Name: "New", Enabled: false,
+		RefreshInterval: 6 * time.Hour, FetchMode: "proxy",
+	}}})
+	if m.baseRevision != 3 || m.baseName != "Old" || !m.baseEnabled || m.baseFetch != "direct" {
+		t.Fatalf("snapshot auto-rebased baseline: rev=%d name=%q enabled=%v fetch=%q", m.baseRevision, m.baseName, m.baseEnabled, m.baseFetch)
+	}
+	if m.Submit() != nil {
+		t.Fatal("stale draft submitted after a newer snapshot")
+	}
+
+	// Explicit reload (Ctrl+L then y) discards the draft and adopts revision 4.
+	send(t, m, key("ctrl+l"))
+	if !m.confirmReload {
+		t.Fatal("Ctrl+L did not ask for confirmation")
+	}
+	send(t, m, key("y"))
+	if m.confirmReload || m.conflict || m.serverChanged {
+		t.Fatalf("explicit reload did not clear conflict state: %+v", m)
+	}
+	if m.baseRevision != 4 || m.url != "" || m.baseName != "New" || m.baseEnabled || m.baseFetch != "proxy" {
+		t.Fatalf("reload did not adopt latest baseline/clear URL: rev=%d url=%q name=%q enabled=%v fetch=%q", m.baseRevision, m.url, m.baseName, m.baseEnabled, m.baseFetch)
+	}
+	if got := m.Submit(); got != nil {
+		t.Fatalf("reloaded clean form submitted a no-op: %T", got)
+	}
+
+	// Only the field the user actually edits after reload is sent.
+	m.name = "Mine"
 	action := m.Submit().(pages.EditSubscription)
-	if action.ExpectedRevision != 4 {
-		t.Fatalf("expected revision not refreshed: %+v", action)
+	if action.ExpectedRevision != 4 || action.Name == nil || *action.Name != "Mine" {
+		t.Fatalf("post-reload edit wrong: %+v", action)
 	}
-	if !action.ReplaceURL {
-		t.Fatalf("explicit replacement lost after conflict: %+v", action)
+	if action.Enabled != nil || action.FetchMode != nil || action.RefreshInterval != nil || action.ReplaceURL {
+		t.Fatalf("untouched newer server fields would be overwritten: %+v", action)
 	}
 }
 
-func TestCancelClearsSecretBuffers(t *testing.T) {
+func TestSnapshotDriftWhileDirtyNeverRebases(t *testing.T) {
+	sub := viewmodel.SubscriptionView{ID: "sub-1", Name: "Old", Enabled: true, Revision: 3, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}
+	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
+	m.name = "Draft"
+	m.SetSnapshot(viewmodel.Snapshot{Subs: []viewmodel.SubscriptionView{{
+		ID: "sub-1", Revision: 5, Name: "Server", Enabled: false,
+		RefreshInterval: 12 * time.Hour, FetchMode: "proxy",
+	}}})
+	if m.baseRevision != 3 || !m.serverChanged || m.baseName != "Old" {
+		t.Fatalf("dirty drift rebased baseline: rev=%d changed=%v name=%q", m.baseRevision, m.serverChanged, m.baseName)
+	}
+	if m.Submit() != nil {
+		t.Fatal("dirty drift allowed submit against an unseen revision")
+	}
+}
+
+func TestNoOpEditDoesNotEmitOrSubmit(t *testing.T) {
+	sub := viewmodel.SubscriptionView{ID: "sub-1", Name: "Same", Enabled: true, Revision: 7, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}
+	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
+	if m.Submit() != nil {
+		t.Fatal("no-op edit produced an action")
+	}
+	// Simulate Huh completion on the last field.
+	m.submitted = false
+	m.pending = false
+	m.form.State = huh.StateCompleted
+	out, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_ = out
+	if m.pending || m.submitted {
+		t.Fatal("no-op edit entered a pending RPC state")
+	}
+	if !cmdEmitsNotify(cmd, "No changes to save.") {
+		t.Fatalf("no-op completion did not notify, cmd=%T", cmd)
+	}
+	if m.Closed() {
+		t.Fatal("no-op edit silently closed as if saved")
+	}
+}
+
+func TestEditFormInitializesFirstFieldImmediately(t *testing.T) {
+	sub := viewmodel.SubscriptionView{ID: "sub-1", Name: "Old", Enabled: true, Revision: 3, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}
+	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
+	m.Resize(72, 24)
+	_ = m.Init()
+	send(t, m, tea.KeyPressMsg{Code: 'X', Text: "X"})
+	if m.name != "OldX" {
+		t.Fatalf("edit form first field not initialized; name=%q", m.name)
+	}
+}
+
+func TestRebuiltFormTypingWorksWithoutTabWorkaround(t *testing.T) {
 	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
-	m.url = "https://user:pass@example.test/sub"
-	send(t, m, key("esc"))
-	if !m.Closed() {
-		t.Fatal("Esc did not cancel the modal")
+	m.Resize(72, 24)
+	_ = m.Init()
+	send(t, m, tea.KeyPressMsg{Code: 'A', Text: "A"})
+	m.submitted = true
+	m.pending = true
+	send(t, m, pages.MutationResult{Kind: "subscription.add", Err: errors.New("boom")})
+	if m.name != "A" {
+		t.Fatalf("draft not retained across rebuild: %q", m.name)
 	}
-	if m.url != "" {
-		t.Fatalf("secret URL retained after cancel: %q", m.url)
-	}
-	if m.Result() != nil {
-		t.Fatalf("cancel should not emit an action, got %T", m.Result())
-	}
-}
-
-func TestConfirmDestructiveDefaultsToCancel(t *testing.T) {
-	m := NewConfirm(testDeps(), ConfirmOptions{
-		Title: "Remove subscription?", Message: "Remove it?", Destructive: true, Irreversible: true,
-		Action: pages.RemoveSubscription{ID: "sub-1"},
-	})
-	m = sendModal(t, m, key("enter")).(*ConfirmModal)
-	if !m.Closed() || m.Result() != nil {
-		t.Fatalf("Enter on default Cancel must not confirm: closed=%v result=%T", m.Closed(), m.Result())
-	}
-
-	m = NewConfirm(testDeps(), ConfirmOptions{
-		Title: "Remove subscription?", Message: "Remove it?", Destructive: true, Irreversible: true,
-		Action: pages.RemoveSubscription{ID: "sub-1"},
-	})
-	m = sendModal(t, m, key("tab")).(*ConfirmModal)
-	m = sendModal(t, m, key("enter")).(*ConfirmModal)
-	got, ok := m.Result().(pages.RemoveSubscription)
-	if !ok || got.ID != "sub-1" {
-		t.Fatalf("confirm result = %T %+v", m.Result(), m.Result())
+	send(t, m, tea.KeyPressMsg{Code: 'B', Text: "B"})
+	if m.name != "AB" {
+		t.Fatalf("typing after error rebuild failed without Tab: name=%q", m.name)
 	}
 }
 
-func TestConfirmNonDestructiveYWorks(t *testing.T) {
-	m := NewConfirm(testDeps(), ConfirmOptions{
-		Title: "Enable?", Message: "Enable it?",
-		Action: pages.SetSubscriptionEnabled{ID: "sub-1", Enabled: true},
-	})
-	m = sendModal(t, m, key("y")).(*ConfirmModal)
-	if _, ok := m.Result().(pages.SetSubscriptionEnabled); !ok {
-		t.Fatalf("y did not confirm a non-destructive action: %T", m.Result())
+func TestOfflineFormCannotSubmit(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{Offline: true})
+	m.url = "https://provider.example/sub"
+	if m.Submit() != nil {
+		t.Fatal("offline form submitted a typed action")
+	}
+	m.form.State = huh.StateCompleted
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.pending || m.submitted {
+		t.Fatal("offline form entered a pending RPC state")
 	}
 }
 
-func TestModalRenderFitsEverySizeAndTheme(t *testing.T) {
-	sizes := [][2]int{{40, 12}, {60, 18}, {72, 24}, {80, 24}, {100, 30}, {120, 40}, {150, 70}}
-	for _, th := range theme.AllVariants() {
-		deps := testDeps()
-		deps.Theme = th
-		m := NewAddSubscription(deps, SubscriptionOptions{ProxyAvailable: true})
-		m.name = "Personal"
-		m.url = "https://provider.example/secret"
-		for _, size := range sizes {
-			m.Resize(size[0], size[1])
-			out := m.View(size[0], size[1])
-			assertBlock(t, out, size[0], size[1])
-			if th.IsNoColor() && strings.Contains(out, "\x1b[") {
-				t.Fatalf("no-color modal emitted ANSI at %dx%d:\n%q", size[0], size[1], out)
-			}
-		}
+func TestAddActionCarriesRefreshInterval(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.url = "https://provider.example/sub"
+	m.interval = "1h30m"
+	action, ok := m.Submit().(pages.AddSubscription)
+	if !ok {
+		t.Fatalf("Submit returned %T", m.Submit())
+	}
+	if action.RefreshInterval != 90*time.Minute {
+		t.Fatalf("RefreshInterval = %v, want 1h30m", action.RefreshInterval)
 	}
 }
 
@@ -309,6 +383,11 @@ func sendModal(t *testing.T, modal pages.Modal, msg tea.Msg) pages.Modal {
 		t.Fatal("modal disappeared")
 	}
 	return out
+}
+
+func send(t *testing.T, m *SubscriptionModal, msg tea.Msg) {
+	t.Helper()
+	_ = sendModal(t, m, msg).(*SubscriptionModal)
 }
 
 func focusURL(t *testing.T, m *SubscriptionModal) {
@@ -322,9 +401,57 @@ func focusURL(t *testing.T, m *SubscriptionModal) {
 	}
 }
 
-func send(t *testing.T, m *SubscriptionModal, msg tea.Msg) {
-	t.Helper()
-	m = sendModal(t, m, msg).(*SubscriptionModal)
+func execMessages(cmd tea.Cmd) []tea.Msg {
+	var out []tea.Msg
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		msg := c()
+		switch v := msg.(type) {
+		case nil:
+		case tea.BatchMsg:
+			for _, child := range v {
+				run(child)
+			}
+		default:
+			// Huh may return its unexported sequenceMsg (a []tea.Cmd). Reflect
+			// over command slices so tests execute the real command chain.
+			rv := reflect.ValueOf(msg)
+			if rv.IsValid() && rv.Kind() == reflect.Slice && rv.Len() > 0 {
+				if _, ok := rv.Index(0).Interface().(tea.Cmd); ok {
+					for i := 0; i < rv.Len(); i++ {
+						if child, ok := rv.Index(i).Interface().(tea.Cmd); ok {
+							run(child)
+						}
+					}
+					return
+				}
+			}
+			out = append(out, msg)
+		}
+	}
+	run(cmd)
+	return out
+}
+
+func cmdContains(cmd tea.Cmd, want func(tea.Msg) bool) bool {
+	for _, msg := range execMessages(cmd) {
+		if want(msg) {
+			return true
+		}
+	}
+	return false
+}
+
+func cmdEmitsNotify(cmd tea.Cmd, message string) bool {
+	for _, msg := range execMessages(cmd) {
+		if n, ok := msg.(pages.Notify); ok && n.Message == message {
+			return true
+		}
+	}
+	return false
 }
 
 func assertBlock(t *testing.T, out string, w, h int) {
@@ -374,8 +501,8 @@ func TestEditFormNeverContainsStoredURLAndStartsWithEmptyField(t *testing.T) {
 			t.Fatalf("edit form leaked %q:\n%s", secret, out)
 		}
 	}
-	if action := m.Submit().(pages.EditSubscription); action.ReplaceURL {
-		t.Fatalf("untouched edit replaces the URL: %+v", action)
+	if got := m.Submit(); got != nil {
+		t.Fatalf("untouched edit submitted %T", got)
 	}
 }
 
@@ -493,5 +620,306 @@ func TestSuccessAndResetDestroyRenderedSecretBuffers(t *testing.T) {
 	m.Reset()
 	if out := m.View(72, 24); strings.Contains(out, "pass@example.test") {
 		t.Fatalf("secret remained renderable after Reset:\n%s", out)
+	}
+}
+
+func TestCancelClearsSecretBuffers(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.url = "https://user:pass@example.test/sub"
+	send(t, m, key("esc"))
+	if !m.Closed() {
+		t.Fatal("Esc did not cancel the modal")
+	}
+	if m.url != "" {
+		t.Fatalf("secret URL retained after cancel: %q", m.url)
+	}
+	if m.Result() != nil {
+		t.Fatalf("cancel should not emit an action, got %T", m.Result())
+	}
+}
+
+func TestConfirmDestructiveDefaultsToCancelAndShowsIrreversibleWarning(t *testing.T) {
+	m := NewConfirm(testDeps(), ConfirmOptions{
+		Title: "Remove subscription?", Message: `Remove source "Personal"?`,
+		Detail:      "12 nodes are associated with this source. 2 shared nodes remain. The active node may be replaced. The current active node is associated with this source.",
+		Destructive: true, Irreversible: true,
+		Action: pages.RemoveSubscription{ID: "sub-1"},
+	})
+	// y is not advertised for destructive confirms and must not confirm.
+	sendModal(t, m, key("y"))
+	if m.Closed() || m.Result() != nil {
+		t.Fatalf("y confirmed a destructive dialog: closed=%v result=%T", m.Closed(), m.Result())
+	}
+	// Enter on the default Cancel focus must cancel, not remove.
+	sendModal(t, m, key("enter"))
+	if !m.Closed() || m.Result() != nil {
+		t.Fatalf("Enter on default Cancel confirmed: closed=%v result=%T", m.Closed(), m.Result())
+	}
+
+	m = NewConfirm(testDeps(), ConfirmOptions{
+		Title: "Remove subscription?", Message: `Remove source "Personal"?`,
+		Detail:      "12 nodes are associated with this source. 2 shared nodes remain. The active node may be replaced. The current active node is associated with this source.",
+		Destructive: true, Irreversible: true,
+		Action: pages.RemoveSubscription{ID: "sub-1"},
+	})
+	out := m.View(40, 12)
+	if !strings.Contains(out, "This cannot be undone.") {
+		t.Fatalf("irreversible warning clipped at 40x12:\n%s", out)
+	}
+	if strings.Contains(out, "y confirm") || strings.Contains(out, "y/enter") {
+		t.Fatalf("footer advertises an undiscoverable y shortcut:\n%s", out)
+	}
+	// Focus is visible and explicit: Tab then Enter confirms.
+	sendModal(t, m, key("tab"))
+	sendModal(t, m, key("enter"))
+	got, ok := m.Result().(pages.RemoveSubscription)
+	if !ok || got.ID != "sub-1" {
+		t.Fatalf("explicit confirm result = %T %+v", m.Result(), m.Result())
+	}
+}
+
+func TestConfirmRenderFitsEverySizeAndTheme(t *testing.T) {
+	sizes := [][2]int{{40, 12}, {60, 18}, {72, 24}, {80, 24}, {100, 30}, {120, 40}, {150, 70}}
+	for _, th := range theme.AllVariants() {
+		deps := testDeps()
+		deps.Theme = th
+		m := NewConfirm(deps, ConfirmOptions{
+			Title: "Remove subscription?", Message: `Remove source "Personal"?`,
+			Detail:      "12 nodes are associated with this source. 2 shared nodes remain. The active node may be replaced.",
+			Destructive: true, Irreversible: true,
+			Action: pages.RemoveSubscription{ID: "s1"},
+		})
+		for _, size := range sizes {
+			m.Resize(size[0], size[1])
+			out := m.View(size[0], size[1])
+			assertBlock(t, out, size[0], size[1])
+			if !strings.Contains(out, "This cannot be undone.") {
+				t.Fatalf("irreversible warning missing at %dx%d profile=%v", size[0], size[1], th.Profile)
+			}
+			if th.IsNoColor() && strings.Contains(out, "\x1b[") {
+				t.Fatalf("no-color confirm emitted ANSI at %dx%d", size[0], size[1])
+			}
+		}
+	}
+}
+
+func TestRebuiltFormPreservesURLFocusAfterError(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.Resize(72, 24)
+	_ = m.Init()
+	focusURL(t, m)
+	send(t, m, tea.PasteMsg{Content: "https://provider.example/sub"})
+	m.submitted = true
+	m.pending = true
+	send(t, m, pages.MutationResult{Kind: "subscription.add", Err: errors.New("boom")})
+	if got := focusedKey(m.form); got != "url" {
+		t.Fatalf("focus after error = %q, want url", got)
+	}
+	send(t, m, tea.KeyPressMsg{Code: 'X', Text: "X"})
+	if !strings.HasSuffix(m.url, "X") {
+		t.Fatalf("typing after error at URL did not work: %q", m.url)
+	}
+}
+
+func TestDesiredSizeRespectsDesignCaps(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
+	cases := []struct {
+		termW, termH int
+		wantW, wantH int
+		full         bool
+	}{
+		{120, 40, 72, 20, false},
+		{150, 70, 72, 20, false},
+		{100, 30, 72, 20, false},
+		{80, 24, 72, 20, false},
+		{72, 24, 68, 20, false},
+		{60, 18, 56, 14, false},
+		{40, 12, 40, 12, true},
+	}
+	for _, c := range cases {
+		w, h, full := m.DesiredSize(c.termW, c.termH)
+		if w != c.wantW || h != c.wantH || full != c.full {
+			t.Fatalf("DesiredSize(%d,%d) = (%d,%d,%v), want (%d,%d,%v)", c.termW, c.termH, w, h, full, c.wantW, c.wantH, c.full)
+		}
+		if !full {
+			if h > 20 || w > 72 || h > c.termH-4 || w > c.termW-4 {
+				t.Fatalf("DesiredSize(%d,%d) exceeds DESIGN caps: (%d,%d)", c.termW, c.termH, w, h)
+			}
+		}
+	}
+}
+
+func TestExactHeight20KeepsEveryFocusedFieldAndFooterVisible(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{ProxyAvailable: true})
+	w, h, full := m.DesiredSize(120, 40)
+	if full || w != 72 || h != 20 {
+		t.Fatalf("DesiredSize = (%d,%d,%v)", w, h, full)
+	}
+	m.Resize(w, h)
+	_ = m.Init()
+	titles := map[string]string{
+		"name":     "Display name (optional)",
+		"url":      "Source URL",
+		"fetch":    "Fetch mode",
+		"interval": "Refresh interval",
+		"enabled":  "Enabled",
+	}
+	seen := map[string]bool{}
+	for i := 0; i < 6; i++ {
+		key := focusedKey(m.form)
+		if title, ok := titles[key]; ok {
+			seen[key] = true
+			out := m.View(w, h)
+			if !strings.Contains(out, title) {
+				t.Fatalf("focused field %q not visible at exact %dx%d:\n%s", key, w, h, out)
+			}
+			if !strings.Contains(out, "[ Cancel ]") || !strings.Contains(out, "[ Add subscription ]") {
+				t.Fatalf("footer buttons hidden while focus=%q:\n%s", key, out)
+			}
+			assertBlock(t, out, w, h)
+		}
+		m.form.NextField()
+	}
+	for key := range titles {
+		if !seen[key] {
+			t.Fatalf("field %q never received focus", key)
+		}
+	}
+}
+
+func TestResizeWhileEditingKeepsFocusedURLAndMaskedDraft(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.Resize(72, 20)
+	_ = m.Init()
+	focusURL(t, m)
+	send(t, m, tea.PasteMsg{Content: "https://user:pass@example.test/sub?x=1"})
+	for _, size := range [][2]int{{72, 20}, {56, 14}, {44, 12}, {72, 20}} {
+		m.Resize(size[0], size[1])
+		out := m.View(size[0], size[1])
+		assertBlock(t, out, size[0], size[1])
+		if !strings.Contains(out, "Source URL") {
+			t.Fatalf("focused URL field scrolled out at %dx%d:\n%s", size[0], size[1], out)
+		}
+		if !strings.Contains(out, "*") {
+			t.Fatalf("masked URL input not visible at %dx%d:\n%s", size[0], size[1], out)
+		}
+		if strings.Contains(out, "pass@example.test") {
+			t.Fatalf("masked URL leaked at %dx%d", size[0], size[1])
+		}
+		if !strings.Contains(out, "[ Cancel ]") || !strings.Contains(out, "[ Add subscription ]") {
+			t.Fatalf("footer missing after resize at %dx%d", size[0], size[1])
+		}
+		if got := focusedKey(m.form); got != "url" {
+			t.Fatalf("focus changed after resize to %q, want url", got)
+		}
+	}
+}
+
+func TestValidationErrorVisibleAtExactHeight20(t *testing.T) {
+	m := NewAddSubscription(testDeps(), SubscriptionOptions{})
+	m.Resize(72, 20)
+	_ = m.Init()
+	focusURL(t, m)
+	send(t, m, key("enter"))
+	out := m.View(72, 20)
+	if !strings.Contains(out, "source URL is required") {
+		t.Fatalf("validation error hidden at exact 72x20:\n%s", out)
+	}
+	if !strings.Contains(out, "[ Cancel ]") || !strings.Contains(out, "[ Add subscription ]") {
+		t.Fatalf("footer hidden with validation error:\n%s", out)
+	}
+	assertBlock(t, out, 72, 20)
+}
+
+func TestExactHeight20EditFieldsResizeAndFooter(t *testing.T) {
+	sub := viewmodel.SubscriptionView{
+		ID: "sub-1", Name: "Personal", Enabled: true, Revision: 4,
+		RedactedURL: "https://provider.example/private", RefreshInterval: 6 * time.Hour, FetchMode: "direct",
+	}
+	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{ProxyAvailable: true})
+	w, h, full := m.DesiredSize(120, 40)
+	if full || w != 72 || h != 20 {
+		t.Fatalf("DesiredSize = (%d,%d,%v)", w, h, full)
+	}
+	m.Resize(w, h)
+	_ = m.Init()
+	titles := map[string]string{
+		"name":     "Display name (optional)",
+		"url":      "Source URL",
+		"fetch":    "Fetch mode",
+		"interval": "Refresh interval",
+		"enabled":  "Enabled",
+	}
+	for i := 0; i < 6; i++ {
+		key := focusedKey(m.form)
+		if title, ok := titles[key]; ok {
+			out := m.View(w, h)
+			if !strings.Contains(out, title) {
+				t.Fatalf("edit focused field %q not visible at %dx%d:\n%s", key, w, h, out)
+			}
+			if !strings.Contains(out, "[ Save changes ]") {
+				t.Fatalf("edit footer hidden while focus=%q:\n%s", key, out)
+			}
+			assertBlock(t, out, w, h)
+		}
+		m.form.NextField()
+	}
+}
+
+func TestExplicitReloadFromSnapshotRebuildsFocusForTyping(t *testing.T) {
+	sub := viewmodel.SubscriptionView{ID: "sub-1", Name: "Old", Enabled: true, Revision: 3, RefreshInterval: 6 * time.Hour, FetchMode: "direct"}
+	m := NewEditSubscription(testDeps(), sub, SubscriptionOptions{})
+	m.Resize(72, 20)
+	_ = m.Init()
+	m.name = "Draft"
+	m.submitted = true
+	m.pending = true
+	send(t, m, pages.MutationResult{
+		Kind: "subscription.edit", EntityID: "sub-1",
+		Err: &client.RPCError{Code: kurclv1.ErrorCode_ERROR_CODE_REVISION_CONFLICT, Message: "stale"},
+	})
+	// Ctrl+L before newer data arrives, then the page/root forwards it.
+	send(t, m, key("ctrl+l"))
+	send(t, m, key("y"))
+	if !m.wantReload {
+		t.Fatal("reload not pending before snapshot")
+	}
+	m.SetSnapshot(viewmodel.Snapshot{Subs: []viewmodel.SubscriptionView{{
+		ID: "sub-1", Revision: 4, Name: "New", Enabled: false,
+		RefreshInterval: 6 * time.Hour, FetchMode: "proxy",
+	}}})
+	if m.baseRevision != 4 || m.wantReload || m.name != "New" || m.url != "" {
+		t.Fatalf("snapshot reload not applied: rev=%d name=%q url=%q wantReload=%v", m.baseRevision, m.name, m.url, m.wantReload)
+	}
+	send(t, m, tea.KeyPressMsg{Code: 'Z', Text: "Z"})
+	if m.name != "NewZ" {
+		t.Fatalf("typing after snapshot reload did not work: %q", m.name)
+	}
+}
+
+func TestConfirmDesiredSizeRespectsDialogCap(t *testing.T) {
+	m := NewConfirm(testDeps(), ConfirmOptions{
+		Title: "Remove subscription?", Message: "Remove it?",
+		Detail:      strings.Repeat("long detail about impact and active node ", 8),
+		Destructive: true, Irreversible: true,
+		Action: pages.RemoveSubscription{ID: "s1"},
+	})
+	for _, c := range []struct{ tw, th, w int }{
+		{120, 40, 72},
+		{150, 70, 72},
+		{72, 24, 68},
+		{60, 18, 56},
+	} {
+		w, h, full := m.DesiredSize(c.tw, c.th)
+		if full || w != c.w || h > 20 || h > c.th-4 {
+			t.Fatalf("Confirm DesiredSize(%d,%d) = (%d,%d,%v), want width %d and height <= min(20,H-4)", c.tw, c.th, w, h, full, c.w)
+		}
+		m.Resize(w, h)
+		out := m.View(w, h)
+		assertBlock(t, out, w, h)
+		plain := ansi.Strip(out)
+		if !strings.Contains(plain, "This cannot be undone.") || !strings.Contains(plain, "[ Cancel ]") {
+			t.Fatalf("warning/footer missing at %dx%d:\n%s", w, h, plain)
+		}
 	}
 }

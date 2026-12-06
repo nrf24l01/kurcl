@@ -56,6 +56,14 @@ func (m *SubscriptionModal) SetSnapshot(snapshot viewmodel.Snapshot) // optional
 the modal. No nested `tea.Program` exists. Root only sees `pages.Modal` /
 `pages.FormModal`.
 
+`DesiredSize` follows DESIGN.md §9.3 exactly: `min(72, W-4) x min(20, H-4)`,
+or a full-screen deterministic dialog below 60 columns / 18 rows. The dialog
+never exceeds 20 rows on a large terminal. The modal title and Cancel/Submit
+footer are fixed; the embedded Huh group scrolls the focused field
+(`WithShowHelp(false)`), so every field stays reachable and the focused input
+or a validation error is never clipped. URL privacy guidance is a one-line
+field description on the URL input, not several rows above the form.
+
 `NewAddSubscription`/`NewEditSubscription` are exported for tests and for a
 future root-owned "edit from anywhere" action. The page itself opens edit with
 `pages.OpenModal`.
@@ -82,9 +90,11 @@ removal; disabling a source is disruptive but reversible and sets it false.
 and activated.
 
 `*ConfirmModal` implements `pages.Modal`. Cancel is the default focus; `Esc`
-and `n` cancel, `Tab`/`Shift+Tab` move between Cancel and the confirm action,
-and `Enter` confirms only after focus is visibly on Confirm. `y` confirms only
-a non-destructive action; destructive removal requires the visible focus move.
+and `n` cancel, `Tab`/`Shift+Tab`/left/right move between Cancel and the
+confirm action, and `Enter` confirms only after focus is visibly on Confirm.
+There is no hidden `y` shortcut: every confirm route is advertised. The
+irreversible warning is pinned above a scrollable body and remains visible at
+40×12.
 
 ## 3. Mutation correlation (root must do this)
 
@@ -92,7 +102,7 @@ A Huh form **must not close when its local form state becomes complete**. It
 returns the typed action below and stays open pending the server result:
 
 ```go
-pages.AddSubscription{URL, Name, Enabled, FetchMode}
+pages.AddSubscription{URL, Name, Enabled, FetchMode, RefreshInterval time.Duration}
 pages.EditSubscription{ID, ExpectedRevision, Name, URL, ReplaceURL, Enabled,
                         RefreshInterval, FetchMode}
 ```
@@ -193,9 +203,19 @@ Failed refreshes keep the previous node count and show
 - The edit form never receives the stored URL. Its URL field starts empty;
   empty + `ReplaceURL=false` retains the server-side secret.
 - Add/edit URL input is masked by default; `Ctrl+R` explicitly reveals while
-  editing. Reset hides and clears it on cancel/success.
+  editing. The only visible URL hints are one-line field descriptions:
+  add — `Full URL; credentials stay private and are never shown.`;
+  edit — `Leave empty to keep the stored URL; type only to replace it.`
+  Placeholder text (`https://provider.example/subscription`) is a fake,
+  documented example and never a real endpoint.
+  Reset hides and clears the URL on cancel/success.
+- `Ctrl+L` in edit mode requests an explicit reload when the daemon reported a
+  newer revision. A small in-dialog confirmation warns that it discards the
+  draft and clears the URL; `y` confirms, `n`/`Esc` keeps the draft.
 - Rendered source text is reduced to scheme/host origin only; no path, query,
-  token, UUID or password is shown in the table, detail or form.
+  token, UUID or password is shown in the table, detail or form. A value
+  without an absolute scheme is treated as `origin unavailable`, never passed
+  through raw.
 - Bracketed paste is forwarded to Huh/Bubbles with terminal control sequences
   sanitized first; percent escapes, `+` and query strings are not normalized.
 - All external text is sanitized by `components` before rendering.

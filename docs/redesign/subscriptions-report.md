@@ -1,7 +1,7 @@
 # Subscriptions page and complex forms — implementation report
 
-Status: **implemented, tested and committed** for the Subscriptions page and the
-Huh-based add/edit subscription forms.
+Status: **implemented, review-fixed, tested and committed** for the Subscriptions
+page and the Huh-based add/edit subscription forms.
 
 Date: 2026-12-06
 Owner paths: `internal/tui/pages/subscriptions/`, `internal/tui/forms/`,
@@ -139,14 +139,64 @@ Test coverage highlights:
   focus styling (ANSI + ASCII/no-color).
 - 5,000 subscriptions: `SetSnapshot` + full `View` in ~5.6 ms/op on this host.
 
-## 3. Known limits and integration notes
+## 3. Review fixes (independent subscriptions review)
 
-- Root currently forwards `pages.MutationResult` to pages but not yet to the
-  open modal. The page forwards the result and every snapshot to the form it
-  created, so form state, revision-conflict refresh and secret buffers are
-  correct today. Root should also forward `MutationResult` to the top modal so
-  `Modal.Closed()` can pop the layer immediately; otherwise the closed modal is
-  removed on the next key event.
+- **P1-1 interval no-op:** add form now emits the validated
+  `pages.AddSubscription.RefreshInterval` (`time.Duration`); root's command maps
+  it to `refresh_interval`. A test sets `1h30m` and asserts the typed action.
+- **P1-2 conflict overwrite:** edit diffs run against an immutable baseline
+  (name/enabled/fetch/interval/revision). A newer snapshot while dirty never
+  moves `ExpectedRevision` or the baseline. Conflict keeps the draft and old
+  revision, blocks submit, and requires an explicit `Ctrl+L` confirmation that
+  discards the draft, clears the URL, and reloads latest values. Tests prove a
+  newer server `Name/Enabled/FetchMode` is not overwritten by untouched draft
+  fields.
+- **P1-3 form initialization:** edit now returns `m.Init()` with `OpenModal`;
+  rebuilds call `form.Init()` and restore focus synchronously, so typing works
+  immediately after opening and after a recoverable error. Tests type real
+  `tea.KeyPressMsg` values without a Tab workaround.
+- **P1-4 minimal sanitization:** all minimal-view lines (selected name included)
+  are sanitized before `FitBlock`; an ESC/BEL probe at 40×12 is clean.
+- **P2-1 foreign mutations:** only `subscription.*` results with a matching
+  entity reach page notices. `node.add`/`node.disable` no longer produce false
+  subscription success/failure copy.
+- **P2-2 add focus:** add success selects the new ID when it appears and does not
+  emit a false "selected source disappeared" warning.
+- **P2-3 counts:** `Unique nodes` now shows `node_count`; `Shared nodes` the
+  shared subset; `Exclusive` the derived difference.
+- **P2-4 no-op edit:** untouched edit returns nil, emits no `EditSubscription`
+  RPC, shows `No changes to save.` and stays editable; no fake success notice.
+- **P3-1 Tick:** `pages.Tick` refreshes the page clock so age/next-refresh text
+  redraws from the deterministic `deps.Clock`.
+- **P3-2 confirm:** removed undiscoverable `y/h/l` shortcuts, advertised
+  `Tab/←→ select · Enter run · Esc cancel`, and pinned the irreversible warning
+  above a scrollable body so it remains visible at 40×12.
+- **P3-3 origins:** scheme-less values return no origin (`origin unavailable`);
+  error redaction also removes scheme-less host/path tokens.
+- **P3-4 offline:** offline form submission is blocked in `Submit` and on Huh
+  completion; offline Hints only advertise Back when it actually returns from a
+  detail view.
+- **Dialog geometry (capture F15):** `DesiredSize` is now capped at
+  `min(72, W-4) x min(20, H-4)` instead of 24/25 rows. At 120×40 the dialog is
+  exactly 72×20 centered. The title and Cancel/Submit footer are fixed; the Huh
+  group scrolls each focused field and keeps its validation error visible. The
+  previous multi-line body copy was replaced by a one-line URL field
+  description, so the default add form no longer consumes 3 rows before the
+  fields. Tests iterate real Huh focus across every field at exact 72×20 and
+  resize while editing (72×20, 56×14, 44×12) without losing the focused URL or
+  footer. Target capture `F15-add-form-120x40-dark` should now show a centered
+  72×20 dialog at rect (24,10) (150×70 → 72×20 at (39,25); 72×24 → 68×20 at
+  (2,2)), with title, all reachable fields, Cancel and Add visible and no 23rd
+  line.
+
+## 4. Known limits and integration notes
+
+- Root mutation delivery is expected to forward `pages.MutationResult` to the
+  top modal in the same `Update`. The page also forwards results and snapshots
+  to the form it created as a fallback, but immediate modal pop depends on root
+  observing `Modal.Closed()`.
+- An explicit conflict reload intentionally discards the draft. There is no
+  three-way field merge yet; this is the safe minimum defined by the review.
 - Refresh display distinguishes accepted/running from administrative
   enabled/disabled and typed last error. There is no separate parsing/applying
   phase because the operation contract does not expose one; no such phase is
@@ -158,10 +208,15 @@ Test coverage highlights:
 - Removal/disable copy relies on `node_count`, `shared_node_count` and the
   active node's source associations from the snapshot. It avoids promising
   counts the daemon did not supply.
-- The form intentionally renders recoverable server errors inside its own panel
-  above the footer (so the Huh draft/focus stay untouched). Root does not need a
-  second error widget for this dialog.
+- The form intentionally renders recoverable server errors and the conflict
+  reload prompt inside its own panel above the footer (so the Huh draft/focus
+  stay untouched). Root does not need a second error widget for this dialog.
 - No clipboard integration or traffic chart was added; both are outside this
   page's contract.
+- Fixture F15's input script (`a;type:not-a-url`) is root/fixture-owned. With
+  the field order unchanged (name first), the parent fixture must send
+  Tab/Enter to the URL field before typing invalid text, then Enter to show
+  validation. The form itself now renders a focused, editable first field
+  without a Tab workaround; no field order was changed.
 - The screenshot/fixture worker must use `TEST FIXTURE` fixtures. The form never
   contains the stored URL, and the page never renders a full source URL.
