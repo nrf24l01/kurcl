@@ -100,7 +100,7 @@ sends keys itself through the PTY so routing is exercised end to end.
 
 The root worker owns the data and interaction so the capture tool only records
 them. The capture tool mirrors the frozen screen list in
-`scripts/tui_capture/fixtures.py` so it cannot plan a screen that the contract
+`scripts/tui_capture/fixture_contract.py` so it cannot plan a screen that the contract
 does not define. Required scenarios:
 
 | ID | Scenario | Screens the matrix must capture |

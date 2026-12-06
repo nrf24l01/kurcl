@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tui_capture import fixtures
+from tui_capture import fixture_contract
 
 
 def run(cmd: list[str], *, timeout: int = 120) -> subprocess.CompletedProcess[str]:
@@ -15,8 +15,8 @@ def run(cmd: list[str], *, timeout: int = 120) -> subprocess.CompletedProcess[st
 
 
 def test_fixture_table_matches_the_frozen_contract() -> None:
-    assert fixtures.FIXTURE_IDS == tuple(f"F{i:02d}" for i in range(1, 16))
-    assert fixtures.SCREENS == (
+    assert fixture_contract.FIXTURE_IDS == tuple(f"F{i:02d}" for i in range(1, 16))
+    assert fixture_contract.SCREENS == (
         "overview",
         "nodes",
         "subscriptions",
@@ -24,7 +24,7 @@ def test_fixture_table_matches_the_frozen_contract() -> None:
         "logs",
         "settings-diagnostics",
     )
-    assert fixtures.SIZES == (
+    assert fixture_contract.SIZES == (
         (60, 18),
         (72, 24),
         (80, 24),
@@ -33,11 +33,11 @@ def test_fixture_table_matches_the_frozen_contract() -> None:
         (150, 70),
         (40, 12),
     )
-    assert fixtures.BOUNDARY_SIZES == ((119, 30), (120, 30), (95, 30), (96, 30))
-    assert fixtures.THEMES == ("dark", "light", "ansi", "none")
-    assert fixtures.FIXED_CLOCK == "2026-01-01T00:00:00Z"
-    assert fixtures.FIXTURE_BANNER == "TEST FIXTURE"
-    assert fixtures.FIXTURE_SEED == "0"
+    assert fixture_contract.BOUNDARY_SIZES == ((119, 30), (120, 30), (95, 30), (96, 30))
+    assert fixture_contract.THEMES == ("dark", "light", "ansi", "none")
+    assert fixture_contract.FIXED_CLOCK == "2026-01-01T00:00:00Z"
+    assert fixture_contract.FIXTURE_BANNER == "TEST FIXTURE"
+    assert fixture_contract.FIXTURE_SEED == "0"
 
 
 @pytest.mark.parametrize(
@@ -51,18 +51,18 @@ def test_fixture_table_matches_the_frozen_contract() -> None:
     ],
 )
 def test_scenario_screens(fixture_id: str, screens: tuple[str, ...]) -> None:
-    scenario = fixtures.must_lookup(fixture_id)
+    scenario = fixture_contract.must_lookup(fixture_id)
     assert scenario.screens == screens
     assert scenario.id == fixture_id
 
 
 def test_unknown_fixture_and_unlisted_screen_are_errors() -> None:
     with pytest.raises(ValueError):
-        fixtures.must_lookup("F99")
+        fixture_contract.must_lookup("F99")
     with pytest.raises(ValueError):
-        fixtures.require_screen("F02", "nodes")
+        fixture_contract.require_screen("F02", "nodes")
     with pytest.raises(ValueError):
-        fixtures.require_screen("F01", "not-a-screen")
+        fixture_contract.require_screen("F01", "not-a-screen")
 
 
 def test_capture_rejects_unknown_fixture_id(tmp_path: Path, tool_path: Path) -> None:
@@ -259,7 +259,7 @@ def test_matrix_representative_png_policy_is_bounded(
     # 4 screens x 3 representative sizes in the base theme, plus overview at
     # 120x40 in the other three themes.
     assert len(pngs) == 12 + 3
-    assert {item["theme"] for item in cells} == set(fixtures.THEMES)
+    assert {item["theme"] for item in cells} == set(fixture_contract.THEMES)
 
 
 def test_smoke_fixtures_runs_against_a_test_binary(

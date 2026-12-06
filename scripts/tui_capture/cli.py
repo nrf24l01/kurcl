@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import __version__
-from . import fixtures as fixture_contract
+from . import fixture_contract
 from .manifest import (
     MANIFEST_SCHEMA,
     merge_manifest,

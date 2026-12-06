@@ -241,7 +241,7 @@ markers.
 - The capture grid clips naturally at terminal bounds. A valid screenshot does
   not replace UI tests that validate the Bubble Tea `View` is unclipped.
 - The tool mirrors the frozen scenario→screens table in
-  `scripts/tui_capture/fixtures.py`; an unlisted screen is a hard error rather
+  `scripts/tui_capture/fixture_contract.py`; an unlisted screen is a hard error rather
   than a silent capture. If the contract changes, both files must change.
 - The tool cannot read each scenario's `DefaultTheme`; the matrix base theme is
   explicit (`--themes`, default `dark`). Use `--scenario-themes` once the

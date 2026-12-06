@@ -81,7 +81,7 @@ scripts/tui_capture/render.py           Pillow/SVG renderer, font provenance
 scripts/tui_capture/sanitize.py         secret/OSC scanner
 scripts/tui_capture/manifest.py         manifest schema, merge, validate
 scripts/tui_capture/script.py           capture script schema
-scripts/tui_capture/fixtures.py         frozen scenario/screen table (metadata only)
+scripts/tui_capture/fixture_contract.py frozen scenario/screen table (metadata only)
 scripts/tui_capture/cli.py              CLI, matrix planner/runner, smoke
 tests/visual/                           unit, PTY, render, manifest, E2E tests
 ```
