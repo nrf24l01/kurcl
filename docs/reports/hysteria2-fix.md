@@ -12,6 +12,12 @@ Code commits:
 Pinned core: `Mihomo Meta v1.19.34 linux amd64 with go1.26.11`
 (only the verified `/tmp/opencode` binary was used; never the system v1.19.3).
 
+Coordination note: commit `b9375f2` was intended as these pin docs but the
+shared index already contained concurrent API/TUI work, so that commit also
+contains other owners' staged changes. It is left intact per the manager ruling;
+the API/TUI owner verifies its own code separately. This report documents only
+the pin work.
+
 ## Root cause
 
 Kurcl used one field, `SecurityOptions.Fingerprint`, for two unrelated
