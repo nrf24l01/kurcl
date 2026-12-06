@@ -9,10 +9,10 @@
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "651fc9c4df9a09cb1b85cd8ecbcba725bdbceb5434235dc3bbe996ab807617c6"
+      "ec1ed9f70ae83a43e10f6245ec86430bac84cb769eba1739a470bec6c0ec4d19"
     ],
     "quiet_ms": 300,
-    "sha256": "e65edc57e0018948ef0ffb90e8fd9c621887f48acd487088b06584cffc09a6a5",
+    "sha256": "763460b2ba082de074c18a0865ecd9a02c5851d9ef489613ce05887ee326be99",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -30,11 +30,12 @@
     "LC_ALL": "C.UTF-8",
     "NO_COLOR": "1",
     "SOURCE_DATE_EPOCH": "0",
-    "TERM": "xterm-256color",
+    "TERM": "dumb",
     "TZ": "UTC",
     "XDG_RUNTIME_DIR": "/run/user/1000"
   },
   "env_mode": "minimal",
+  "evidence_class": "toolchain-selftest",
   "exit": {
     "alt_enter_seen": true,
     "alt_exit_seen": true,
@@ -74,6 +75,7 @@
     "timed_out": false
   },
   "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
   "fixture_id": "F01",
   "font": {
     "ascent": 16,
@@ -126,6 +128,18 @@
     "status": "pass"
   },
   "scenario": "F01",
+  "scenario_contract": {
+    "id": "F01",
+    "initial_input": null,
+    "name": "Connected, 18 nodes, 2 subscriptions",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes",
+      "subscriptions",
+      "settings-diagnostics"
+    ]
+  },
   "screen": "nodes",
   "script": {
     "source": "default",
@@ -152,9 +166,9 @@
     ]
   },
   "session_ansi": {
-    "bytes": 1219,
+    "bytes": 1208,
     "path": "nodes-80x24-none/session.ansi",
-    "sha256": "eb4e8a135311a040c77451ebdc6d3021e3df67724e3cd53a278a07019681c86a"
+    "sha256": "45624f1807f1607c06f46e49cf3d42c0b949c20887f86966cbb3d6458e758510"
   },
   "started_at": null,
   "status": "pass",
@@ -163,7 +177,7 @@
     "columns": 80,
     "no_color": true,
     "rows": 24,
-    "term": "xterm-256color"
+    "term": "dumb"
   },
   "theme": "none"
 }

@@ -3,7 +3,7 @@
     "nodes-80x24-ansi/01-frame"
   ],
   "command": [
-    "$TMP/opencode/tui-capture-build/bubbletea_selftest"
+    "$TMP/tui-capture-build/bubbletea_selftest"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
@@ -34,6 +34,7 @@
     "XDG_RUNTIME_DIR": "/run/user/1000"
   },
   "env_mode": "minimal",
+  "evidence_class": "toolchain-selftest",
   "exit": {
     "alt_enter_seen": true,
     "alt_exit_seen": true,
@@ -73,6 +74,7 @@
     "timed_out": false
   },
   "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
   "fixture_id": "F01",
   "font": {
     "ascent": 16,
@@ -125,6 +127,18 @@
     "status": "pass"
   },
   "scenario": "F01",
+  "scenario_contract": {
+    "id": "F01",
+    "initial_input": null,
+    "name": "Connected, 18 nodes, 2 subscriptions",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes",
+      "subscriptions",
+      "settings-diagnostics"
+    ]
+  },
   "screen": "nodes",
   "script": {
     "source": "default",

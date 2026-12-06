@@ -8,6 +8,7 @@
         "x": 32,
         "y": 39
       },
+      "evidence_class": "toolchain-selftest",
       "files": {
         "ansi": "nodes-120x40-dark/01-frame.ansi",
         "cells": "nodes-120x40-dark/01-frame.cells.json",
@@ -29,8 +30,8 @@
         "ansi": "174b612a41244e99a30e9222ac95bf4e35afc5754b275e73eba5b5d09767b407",
         "cells": "7c91c40ca89ec5fbc8392c5fb4b253b1efa7172552779868809cc412f617c77a",
         "frame": "693d88356b8b8de6e32499cae8cecf1541eacd7ecb5f500cebcd4c6d37e8965e",
-        "png": "77b022a7bcd2d0cd998762883cca230d36249362017ffd977fd0f31309594f3b",
-        "svg": "1fe3390e16526f4d12d9407daf9f12c90c3aff5d03b51f269d6064f3e426e35c",
+        "png": "ab43de403a403aa5983a0261ed54b58d90605c564181230d3fe5e106c0a8c721",
+        "svg": "822faefb70c46018be8c96a90de986376c305955bda9f245307d9b9362168242",
         "text": "db1042d548652cfc4e92a0abac9ba9a3cb1ee113ab6d26c70ed7890cf307325c"
       },
       "id": "nodes-120x40-dark/01-frame",
@@ -45,9 +46,9 @@
           "界"
         ],
         "png": "[REDACTED:long_base64]-selftest/nodes-120x40-dark/01-frame.png",
-        "png_sha256": "77b022a7bcd2d0cd998762883cca230d36249362017ffd977fd0f31309594f3b",
+        "png_sha256": "ab43de403a403aa5983a0261ed54b58d90605c564181230d3fe5e106c0a8c721",
         "svg": "[REDACTED:long_base64]-selftest/nodes-120x40-dark/01-frame.svg",
-        "svg_sha256": "1fe3390e16526f4d12d9407daf9f12c90c3aff5d03b51f269d6064f3e426e35c",
+        "svg_sha256": "822faefb70c46018be8c96a90de986376c305955bda9f245307d9b9362168242",
         "width": 1080
       },
       "rows": 40,
@@ -147,6 +148,7 @@
         "x": 32,
         "y": 23
       },
+      "evidence_class": "toolchain-selftest",
       "files": {
         "ansi": "nodes-80x24-ansi/01-frame.ansi",
         "cells": "nodes-80x24-ansi/01-frame.cells.json",
@@ -168,8 +170,8 @@
         "ansi": "7db1f3cf490f4b729c9b550139fa45cdbd77830297a2935f5f59d99c0c663cfe",
         "cells": "fabff034a86d249add669325dbb2996a8fa5fcd013d517c209bbf4a62012319e",
         "frame": "18093e8ddd1fa838653e557a382c1653717d18de121e1ae74de0c147bcf8103e",
-        "png": "1e6550002182afe9b7575f46dc8d6d931f997c49829c433e28e49cf9a47ff503",
-        "svg": "5f68b4964c42e355861567969b6464f91d659586f239820a10521ec810adbe31",
+        "png": "1efaab0daafc99bd72ff5a0edff39a16b700ce13fdd568a79bf49b8da8715fac",
+        "svg": "e0fa97dbe0f1674a677da1a913b970d2395fac6037608bccbeb3850306e82365",
         "text": "e98f958c53263dce79b50a824f5608f6eafa593937232c1352705fad39ca408d"
       },
       "id": "nodes-80x24-ansi/01-frame",
@@ -184,9 +186,9 @@
           "界"
         ],
         "png": "[REDACTED:long_base64]-selftest/nodes-80x24-ansi/01-frame.png",
-        "png_sha256": "1e6550002182afe9b7575f46dc8d6d931f997c49829c433e28e49cf9a47ff503",
+        "png_sha256": "1efaab0daafc99bd72ff5a0edff39a16b700ce13fdd568a79bf49b8da8715fac",
         "svg": "[REDACTED:long_base64]-selftest/nodes-80x24-ansi/01-frame.svg",
-        "svg_sha256": "5f68b4964c42e355861567969b6464f91d659586f239820a10521ec810adbe31",
+        "svg_sha256": "e0fa97dbe0f1674a677da1a913b970d2395fac6037608bccbeb3850306e82365",
         "width": 720
       },
       "rows": 24,
@@ -270,6 +272,7 @@
         "x": 32,
         "y": 23
       },
+      "evidence_class": "toolchain-selftest",
       "files": {
         "ansi": "nodes-80x24-light/01-frame.ansi",
         "cells": "nodes-80x24-light/01-frame.cells.json",
@@ -291,8 +294,8 @@
         "ansi": "1f8e3f475fe73653196e5b641b6302ee4836099ce6feb510a9f6b57666c1d9e2",
         "cells": "b7bc5252770830ec8920d9ff1aa44034b181386b1f33ac25917eda5df9faf774",
         "frame": "9637dcadb5e5a85ffcd683bcc91570aa26182022f18d6e5dcab32f3954cdd65e",
-        "png": "a2dac3eb83dd738f072003de6a55de1cf86f97d2f6b38cf751cf9e811d4f68ea",
-        "svg": "8cb57ab3a114b087ec6392b587af3628a31a8a8b2c95895afa1efc9e6b6b1c1b",
+        "png": "0d4ec62947168941832f9242a2174e01068e787a5084a8f206ff2906d03d04c9",
+        "svg": "95a7928e7bde030b93f9d880ee6a5e89ab7478bc81cd44d33cb69dadf90f0b24",
         "text": "fde4b630574e3cf313a3786480e1514b4cec619c8fcd91ac3353b58804fe03fd"
       },
       "id": "nodes-80x24-light/01-frame",
@@ -307,9 +310,9 @@
           "界"
         ],
         "png": "[REDACTED:long_base64]-selftest/nodes-80x24-light/01-frame.png",
-        "png_sha256": "a2dac3eb83dd738f072003de6a55de1cf86f97d2f6b38cf751cf9e811d4f68ea",
+        "png_sha256": "0d4ec62947168941832f9242a2174e01068e787a5084a8f206ff2906d03d04c9",
         "svg": "[REDACTED:long_base64]-selftest/nodes-80x24-light/01-frame.svg",
-        "svg_sha256": "8cb57ab3a114b087ec6392b587af3628a31a8a8b2c95895afa1efc9e6b6b1c1b",
+        "svg_sha256": "95a7928e7bde030b93f9d880ee6a5e89ab7478bc81cd44d33cb69dadf90f0b24",
         "width": 720
       },
       "rows": 24,
@@ -393,6 +396,7 @@
         "x": 32,
         "y": 23
       },
+      "evidence_class": "toolchain-selftest",
       "files": {
         "ansi": "nodes-80x24-none/01-frame.ansi",
         "cells": "nodes-80x24-none/01-frame.cells.json",
@@ -411,12 +415,12 @@
         "size": 15
       },
       "hashes": {
-        "ansi": "6cab706c5b6861d4958f82b0b769ecade3679688ad8d22d19c93f31756f0ed27",
-        "cells": "d168a99f3ee2da2593760eb0e0bebe65a9e04c9bc40faa55ab2aadec47d4d78d",
-        "frame": "651fc9c4df9a09cb1b85cd8ecbcba725bdbceb5434235dc3bbe996ab807617c6",
-        "png": "b2d2ec5d426226b52056a197427e60776ec3211b0eecc40fafce3ef159bcd894",
-        "svg": "45244e74283dfd996dcdbb969540c66f4df7cefd27d7aba879e2fb6e423f7661",
-        "text": "8cefbe75bb5f77ae9faef8686f56e8eb1fd4220167c47c9974764e93bcb19127"
+        "ansi": "0af9f8ce08461e83a05dbff9e052d7b0772a56e0d907b65f3239355562d38272",
+        "cells": "0a0b2cbb857f920f1880df9221edebdf76c4996651efcc6c307ad86a5619c92f",
+        "frame": "ec1ed9f70ae83a43e10f6245ec86430bac84cb769eba1739a470bec6c0ec4d19",
+        "png": "c4890e2c513cee1c02a496bbf8c8e865ec84ef58bef6ca3518b1fb37eff62c01",
+        "svg": "a6586082108009b8cb98705567465673990ada8ba197feaab7a57afad754d9b5",
+        "text": "9825e20c217aa89ef477d344d6a6c97a3c6bb681c1a31b8e0c764a6625f0fc94"
       },
       "id": "nodes-80x24-none/01-frame",
       "index": 1,
@@ -430,9 +434,9 @@
           "界"
         ],
         "png": "[REDACTED:long_base64]-selftest/nodes-80x24-none/01-frame.png",
-        "png_sha256": "b2d2ec5d426226b52056a197427e60776ec3211b0eecc40fafce3ef159bcd894",
+        "png_sha256": "c4890e2c513cee1c02a496bbf8c8e865ec84ef58bef6ca3518b1fb37eff62c01",
         "svg": "[REDACTED:long_base64]-selftest/nodes-80x24-none/01-frame.svg",
-        "svg_sha256": "45244e74283dfd996dcdbb969540c66f4df7cefd27d7aba879e2fb6e423f7661",
+        "svg_sha256": "a6586082108009b8cb98705567465673990ada8ba197feaab7a57afad754d9b5",
         "width": 720
       },
       "rows": 24,
@@ -446,12 +450,12 @@
       "styles": {
         "bg_colors": [],
         "blink_cells": 0,
-        "bold_cells": 91,
+        "bold_cells": 0,
         "distinct_bg": 0,
         "distinct_fg": 0,
         "fg_colors": [],
         "italic_cells": 0,
-        "non_default_cells": 91,
+        "non_default_cells": 0,
         "reverse_cells": 0,
         "strikethrough_cells": 0,
         "underline_cells": 0
@@ -507,6 +511,7 @@
         "x": 32,
         "y": 23
       },
+      "evidence_class": "toolchain-selftest",
       "files": {
         "ansi": "overview-80x24-dark/01-frame.ansi",
         "cells": "overview-80x24-dark/01-frame.cells.json",
@@ -526,8 +531,8 @@
         "ansi": "4028ad7ccc940563a4c2c0979c8c34bfa8d644829947cb841a4a6aa24613cc36",
         "cells": "372a8b9e9cb0c1fe536f84700f7f726bd3e8a503ce60f0f05c99c789df6966ce",
         "frame": "7e898bbc9368a4f6ec0195c6984c9015131af46b9b44b337c524b5439945eb46",
-        "png": "5070d6ab961f0d0216ca37de5b167c1ea0e959061b172f3b591d1e89cd707b14",
-        "svg": "85d6990bae3a22a5d0a35fbc57ce94995c13ea97ebe41daf40c295342e1f1c4a",
+        "png": "e8251783e8e8059e00415ebce44a4970493ad5c79c45f059bac618fddcfb2f10",
+        "svg": "d2e34b13dbde2d14b9635d5113005bd9ca17145f614f1dc96e0fa1badc759d82",
         "text": "3e15dea34333ff4d18a8b5459e0a5c91242bf63a25847c379b9b0149406e61ea"
       },
       "id": "overview-80x24-dark/01-frame",
@@ -540,9 +545,9 @@
         "height": 548,
         "missing_glyphs": [],
         "png": "[REDACTED:long_base64]-selftest/overview-80x24-dark/01-frame.png",
-        "png_sha256": "5070d6ab961f0d0216ca37de5b167c1ea0e959061b172f3b591d1e89cd707b14",
+        "png_sha256": "e8251783e8e8059e00415ebce44a4970493ad5c79c45f059bac618fddcfb2f10",
         "svg": "[REDACTED:long_base64]-selftest/overview-80x24-dark/01-frame.svg",
-        "svg_sha256": "85d6990bae3a22a5d0a35fbc57ce94995c13ea97ebe41daf40c295342e1f1c4a",
+        "svg_sha256": "d2e34b13dbde2d14b9635d5113005bd9ca17145f614f1dc96e0fa1badc759d82",
         "width": 720
       },
       "rows": 24,
@@ -620,7 +625,7 @@
         "nodes-120x40-dark/01-frame"
       ],
       "command": [
-        "$TMP/tui-capture-build/bubbletea_selftest"
+        "$TMP/opencode/tui-capture-build/bubbletea_selftest"
       ],
       "cwd": "$HOME/vscodeprojects/kurcl",
       "deterministic": {
@@ -652,6 +657,7 @@
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "env_mode": "minimal",
+      "evidence_class": "toolchain-selftest",
       "exit": {
         "alt_enter_seen": true,
         "alt_exit_seen": true,
@@ -691,6 +697,7 @@
         "timed_out": false
       },
       "finished_at": null,
+      "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
       "fixture_id": "F01",
       "font": {
         "ascent": 16,
@@ -743,6 +750,18 @@
         "status": "pass"
       },
       "scenario": "F01",
+      "scenario_contract": {
+        "id": "F01",
+        "initial_input": null,
+        "name": "Connected, 18 nodes, 2 subscriptions",
+        "notes": "",
+        "screens": [
+          "overview",
+          "nodes",
+          "subscriptions",
+          "settings-diagnostics"
+        ]
+      },
       "screen": "nodes",
       "script": {
         "source": "default",
@@ -789,7 +808,7 @@
         "nodes-80x24-ansi/01-frame"
       ],
       "command": [
-        "$TMP/opencode/tui-capture-build/bubbletea_selftest"
+        "$TMP/tui-capture-build/bubbletea_selftest"
       ],
       "cwd": "$HOME/vscodeprojects/kurcl",
       "deterministic": {
@@ -820,6 +839,7 @@
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "env_mode": "minimal",
+      "evidence_class": "toolchain-selftest",
       "exit": {
         "alt_enter_seen": true,
         "alt_exit_seen": true,
@@ -859,6 +879,7 @@
         "timed_out": false
       },
       "finished_at": null,
+      "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
       "fixture_id": "F01",
       "font": {
         "ascent": 16,
@@ -911,6 +932,18 @@
         "status": "pass"
       },
       "scenario": "F01",
+      "scenario_contract": {
+        "id": "F01",
+        "initial_input": null,
+        "name": "Connected, 18 nodes, 2 subscriptions",
+        "notes": "",
+        "screens": [
+          "overview",
+          "nodes",
+          "subscriptions",
+          "settings-diagnostics"
+        ]
+      },
       "screen": "nodes",
       "script": {
         "source": "default",
@@ -957,7 +990,7 @@
         "nodes-80x24-light/01-frame"
       ],
       "command": [
-        "$TMP/tui-capture-build/bubbletea_selftest"
+        "$TMP/opencode/tui-capture-build/bubbletea_selftest"
       ],
       "cwd": "$HOME/vscodeprojects/kurcl",
       "deterministic": {
@@ -989,6 +1022,7 @@
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "env_mode": "minimal",
+      "evidence_class": "toolchain-selftest",
       "exit": {
         "alt_enter_seen": true,
         "alt_exit_seen": true,
@@ -1028,6 +1062,7 @@
         "timed_out": false
       },
       "finished_at": null,
+      "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
       "fixture_id": "F01",
       "font": {
         "ascent": 16,
@@ -1080,6 +1115,18 @@
         "status": "pass"
       },
       "scenario": "F01",
+      "scenario_contract": {
+        "id": "F01",
+        "initial_input": null,
+        "name": "Connected, 18 nodes, 2 subscriptions",
+        "notes": "",
+        "screens": [
+          "overview",
+          "nodes",
+          "subscriptions",
+          "settings-diagnostics"
+        ]
+      },
       "screen": "nodes",
       "script": {
         "source": "default",
@@ -1132,10 +1179,10 @@
       "deterministic": {
         "enabled": true,
         "frame_hashes": [
-          "651fc9c4df9a09cb1b85cd8ecbcba725bdbceb5434235dc3bbe996ab807617c6"
+          "ec1ed9f70ae83a43e10f6245ec86430bac84cb769eba1739a470bec6c0ec4d19"
         ],
         "quiet_ms": 300,
-        "sha256": "e65edc57e0018948ef0ffb90e8fd9c621887f48acd487088b06584cffc09a6a5",
+        "sha256": "763460b2ba082de074c18a0865ecd9a02c5851d9ef489613ce05887ee326be99",
         "stable_frames": 2,
         "stable_interval_ms": 100
       },
@@ -1153,11 +1200,12 @@
         "LC_ALL": "C.UTF-8",
         "NO_COLOR": "1",
         "SOURCE_DATE_EPOCH": "0",
-        "TERM": "xterm-256color",
+        "TERM": "dumb",
         "TZ": "UTC",
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "env_mode": "minimal",
+      "evidence_class": "toolchain-selftest",
       "exit": {
         "alt_enter_seen": true,
         "alt_exit_seen": true,
@@ -1197,6 +1245,7 @@
         "timed_out": false
       },
       "finished_at": null,
+      "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
       "fixture_id": "F01",
       "font": {
         "ascent": 16,
@@ -1249,6 +1298,18 @@
         "status": "pass"
       },
       "scenario": "F01",
+      "scenario_contract": {
+        "id": "F01",
+        "initial_input": null,
+        "name": "Connected, 18 nodes, 2 subscriptions",
+        "notes": "",
+        "screens": [
+          "overview",
+          "nodes",
+          "subscriptions",
+          "settings-diagnostics"
+        ]
+      },
       "screen": "nodes",
       "script": {
         "source": "default",
@@ -1275,9 +1336,9 @@
         ]
       },
       "session_ansi": {
-        "bytes": 1219,
+        "bytes": 1208,
         "path": "nodes-80x24-none/session.ansi",
-        "sha256": "eb4e8a135311a040c77451ebdc6d3021e3df67724e3cd53a278a07019681c86a"
+        "sha256": "45624f1807f1607c06f46e49cf3d42c0b949c20887f86966cbb3d6458e758510"
       },
       "started_at": null,
       "status": "pass",
@@ -1286,7 +1347,7 @@
         "columns": 80,
         "no_color": true,
         "rows": 24,
-        "term": "xterm-256color"
+        "term": "dumb"
       },
       "theme": "none"
     },
@@ -1327,6 +1388,7 @@
         "XDG_RUNTIME_DIR": "/run/user/1000"
       },
       "env_mode": "minimal",
+      "evidence_class": "toolchain-selftest",
       "exit": {
         "alt_enter_seen": true,
         "alt_exit_seen": true,
@@ -1366,6 +1428,7 @@
         "timed_out": false
       },
       "finished_at": null,
+      "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
       "fixture_id": "F01",
       "font": {
         "ascent": 16,
@@ -1418,6 +1481,18 @@
         "status": "pass"
       },
       "scenario": "F01",
+      "scenario_contract": {
+        "id": "F01",
+        "initial_input": null,
+        "name": "Connected, 18 nodes, 2 subscriptions",
+        "notes": "",
+        "screens": [
+          "overview",
+          "nodes",
+          "subscriptions",
+          "settings-diagnostics"
+        ]
+      },
       "screen": "overview",
       "script": {
         "source": "default",
@@ -1471,7 +1546,7 @@
     "name": "tui-capture",
     "python": "3.14.10",
     "schema": "tui-capture/v1",
-    "source_commit": "0eff23b4b0bbcca0ae9744b391dcb3eb040599ea",
+    "source_commit": "4b1f57ad01ef4ac472635044a916cab2f88abe1c",
     "source_dirty": true,
     "version": "0.1.0"
   }

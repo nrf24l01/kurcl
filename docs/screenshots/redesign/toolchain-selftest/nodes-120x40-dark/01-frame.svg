@@ -894,6 +894,6 @@
 <text x="270" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">i</text>
 <text x="279" y="835" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15">t</text>
 <rect x="0" y="840" width="1080" height="44" fill="#11151c"/>
-<text x="9" y="855" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">TEST FIXTURE F01 · nodes · frame · 120x40 · dark</text>
-<text x="9" y="873" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">label: nodes-120x40-dark · rendered from recorded terminal cells, not a mockup</text>
+<text x="9" y="855" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">NOT REDESIGN EVIDENCE · TOOLCHAIN SELFTEST F01 · nodes · 120x40 · dark</text>
+<text x="9" y="873" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">label: nodes-120x40-dark · real PTY capture of a test-only Bubble Tea fixture</text>
 </svg>

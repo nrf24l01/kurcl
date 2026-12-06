@@ -1,15 +1,15 @@
 [?2026$p[?2027$p[>4m[?1049h[?25l[?5W[?2004h]2;Kurcl capture selftest[>4;2m[>1u[?u[H[2JTEST FIXTURE - TOOLCHAIN SELF-TEST - NOT PRODUCT UI
 fixture F01  theme none  clock 2026-01-01T00:00:00Z
 --------------------------------------------------------------------------------
-  1 Overview  [1m[ 2 Nodes ][m  3 Logs    4 Form    RPC OK  PROXY OK
+  1 Overview  [ 2 Nodes ]  3 Logs    4 Form    RPC OK  PROXY OK
 --------------------------------------------------------------------------------
 Nodes (5)   focus 1/5   counter 0
-[4GNAME[17X[7;25HPROTOCOL       STATE      PING
-[1m › Finland 3 · main     VLESS/XHTTP    HEALTHY    24 ms[K[m
-[4GNetherlands 1        HY2            HEALTHY    41 ms
-[4GSweden 3[13X[10;25HVLESS/XHTTP    DEGRADED   68 ms
-[4GFinland 2            VLESS/XHTTP    INCOMPAT   —
-[4GGermany 2            HY2            FAILED     —[?7l
+   NAME                 PROTOCOL       STATE      PING
+ > Finland 3 · main     VLESS/XHTTP    HEALTHY    24 ms[K
+   Netherlands 1        HY2            HEALTHY    41 ms
+   Sweden 3             VLESS/XHTTP    DEGRADED   68 ms
+   Finland 2            VLESS/XHTTP    INCOMPAT   —
+   Germany 2            HY2            FAILED     —[?7l
 [K  Unicode: λ ✓ → ─  wide: 界 (font coverage reported separately)[?7h[13;65H[9B--------------------------------------------------------------------------------
 TEST FIXTURE  ·  nodes  ·  focus 1/5
 r repaint  tab/j/k focus  q quit
