@@ -902,3 +902,69 @@ func TestFilterModalResultAppliedByPage(t *testing.T) {
 		t.Fatal("page did not apply its own modal result")
 	}
 }
+
+// TestFreeformCredentialKeyParity covers review P2-R1: freeform text must redact
+// the same generic *_key / *_token style keys that sensitiveKey masks for
+// structured fields, without over-redacting unrelated words.
+func TestFreeformCredentialKeyParity(t *testing.T) {
+	leaky := []string{
+		"db_key=sample",
+		"signing_key: sample2",
+		"encryption_key = sample3",
+		"DB_KEY=sample4",
+		"Signing_Key=sample5",
+		"api.token=sample6",
+		`{"db_key":"sample7","signing_key":"sample8"}`,
+		"token=one;password=two",
+		"note db_key=sample9 trailing",
+	}
+	for _, text := range leaky {
+		got := redactSecrets(text)
+		for _, secret := range []string{"sample", "one", "two"} {
+			if strings.Contains(got, secret) {
+				t.Fatalf("redactSecrets(%q) = %q still contains %q", text, got, secret)
+			}
+		}
+	}
+	safe := []string{
+		"monkey=sample",
+		"supersecret=sample",
+		"keynote=1",
+		"security_key_note=1",
+		"hello world",
+	}
+	for _, text := range safe {
+		if got := redactSecrets(text); got != text {
+			t.Fatalf("over-redacted %q -> %q", text, got)
+		}
+	}
+}
+
+// TestFreeformCredentialReachesNoView proves the parity also holds end to end:
+// a multi-value line with sensitive suffixes never reaches stored entries or
+// the rendered view.
+func TestFreeformCredentialReachesNoView(t *testing.T) {
+	msg := "start db_key=sampleA; signing_key=sampleB encryption_key=sampleC"
+	entries := []viewmodel.LogEntryView{{
+		At: testNow, Level: viewmodel.LogLevelInfo, Source: "daemon", Message: msg, Sequence: 1,
+		Fields: []viewmodel.LogFieldView{{Key: "db_key", Value: "structuredSecret"}},
+	}}
+	m := newTest(t, logSnapshot(testNow, entries...))
+	resize(m, 120, 40)
+	out := m.View(m.rect)
+	for _, secret := range []string{"sampleA", "sampleB", "sampleC", "structuredSecret"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("%q reached the view:\n%s", secret, out)
+		}
+		if e, ok := m.selectedEntry(); ok {
+			if strings.Contains(e.message, secret) {
+				t.Fatalf("%q survived ingest: %q", secret, e.message)
+			}
+			for _, f := range e.fields {
+				if strings.Contains(f.value, secret) {
+					t.Fatalf("%q survived structured ingest: %q", secret, f.value)
+				}
+			}
+		}
+	}
+}

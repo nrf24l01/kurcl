@@ -227,11 +227,19 @@ Subscriptions, Logging, Diagnostics, Raw config.
   typed config field, never inferred from a bool; direct fallback and fail
   closed come from declared config fields, or are shown as required invariants
   only when the field is genuinely absent.
-- Core/Diagnostics: actual adapter ID, binary path, installed version or
-  detection error, adapter-declared required version, process state, version
-  check support/availability/reason code, last validation error, last start
-  error, core last error, imported/eligible/loaded/tested/healthy/degraded/
-  failed counts.
+- Core/Diagnostics lead with the `Runtime` block: actual adapter ID, binary
+  path, installed version or detection error, adapter-declared required
+  version, process state, version check support/availability/`Gate reason`,
+  `Last validation`, `Last start error`, core last error, then pool counts
+  (imported/eligible/loaded/tested/healthy/degraded/failed plus
+  `Rejected / incompatible`). No configuration-editing paragraph is placed
+  above these facts.
+- `Enter` on a category opens that category (`Enter` on the detail pane opens
+  the full scrollable redacted report via a page `pages.OpenModal`). This makes
+  every capability reason and long error reachable in full; the compact
+  capability table marks shortened reasons with `…` and states that Enter
+  opens the complete report. No diagnostic value is available only as a
+  permanently clipped copy.
 - Capability rows show `SUPPORT` and `AVAILABILITY` as separate columns/fields
   plus a separate `REASON`; `UNKNOWN` is never rendered as `UNSUPPORTED` and a
   stopped/blocked core does not change the support axis.
@@ -252,11 +260,11 @@ Subscriptions, Logging, Diagnostics, Raw config.
 
 There is no typed config write RPC in this release. Therefore:
 
-- Every category shows a visible read-only explanation with the real path and
-  the real external workflow (`edit <path>` with an editor, then
-  `kurctctl config reload`). It also mentions the existing
-  `kurctctl config show`. It never suggests `kurctctl config edit`, which does
-  not exist.
+- The concise read-only hint (`Read-only in the TUI — edit <path>, then run
+  "kurctctl config reload"`) appears at the **bottom** of General and Raw config
+  only. It never precedes the runtime/version facts of Core or Diagnostics. A
+  fuller explanation is used only for the `e` notification. It never suggests
+  `kurctctl config edit`, which does not exist.
 - No Apply/Edit/Save button is rendered. Pressing `e` opens a transient
   notification explaining the read-only policy; it is not advertised in
   `Hints`.
@@ -303,10 +311,10 @@ this while `WriteSupported()==false`.
    `ConfigView` write path without `pages` action + `MutationResult` and a
    revision contract.
 
-### 5.1 Root routing requirements (I1/I2)
+### 5.1 Root routing (I1/I2 — implemented by root)
 
-Two integration paths are root-owned and must be wired exactly as follows; the
-pages already accept the messages and are tested for them.
+Both integration paths were root-owned; root now implements them. The pages
+accept and test the messages exactly as below.
 
 **I1 — filter chooser result.** The Logs source/level modals are page-private
 and return page-private messages:
@@ -318,8 +326,8 @@ type setSourceMsg struct{ source string }
 type setLevelMsg  struct{ level viewmodel.LogLevel }
 ```
 
-`filterModal.Result()` returns one of those values (or nil). Root currently
-drops an unhandled modal result. Required root behavior in `closeTopModal`:
+`filterModal.Result()` returns one of those values (or nil). Root implements
+the forwarding in `closeTopModal` (dispatchModalResult):
 
 ```go
 if res := top.Result(); res != nil {
@@ -341,8 +349,8 @@ export the result types or add them to `pages/actions.go`; blind forwarding to
 the origin page is the contract. A modal that opens from a page other than the
 active one is out of scope (modals block page switching).
 
-**I2 — reload result.** After `pages.ReloadConfig` completes, root should send
-the originating Settings page a correlated mutation result:
+**I2 — reload result.** After `pages.ReloadConfig` completes, root sends the
+originating Settings page a correlated mutation result (reloadMutationResult):
 
 ```go
 pages.MutationResult{
@@ -391,13 +399,24 @@ Coverage in this package:
 - Category opener aliases; 96-column split boundary; 95/119 compact behavior;
   tiny 40×12 geometry; all theme variants and required sizes; pure repeated
   `View`; focus style distinctness; import-boundary tests.
+- Diagnostics leads with Runtime, no config-editing paragraph above it; full
+  `Gate reason`/`Last validation` labels at 120×40, 100×30, 80×24; stacked
+  labels below 48 content cells.
+- Enter on a category opens it; Enter on the detail pane opens the full
+  scrollable redacted report, and a unique long reason suffix is reachable via
+  that real `Update` path (not a raw build helper); report fits/scrolls at
+  40×12, 60×18, 72×24 and 100×30; `Enter` hint present at every mode.
+- Freeform credential-key parity with structured `sensitiveKey`: generic
+  dotted/underscored/dashed suffixes, case-insensitive, quoted JSON and
+  multi-value lines are redacted; unrelated words (`monkey`, `supersecret`,
+  `keynote`) are not over-redacted.
 
 Known limits / explicit non-goals:
 
-- The frozen `viewmodel.LogEntryView` currently has no structured `fields`
-  map. The page searches message, source, level and timestamp. If root adds
-  sanitized fields to the projection, add them to the search haystack and the
-  detail modal in the same contract change.
+- `viewmodel.LogEntryView.Fields` is consumed: sanitized/redacted fields are
+  searched and rendered in the entry modal. Sensitive field keys
+  (`*_key`/`*_token`/password/authorization/...) mask their value. Freeform
+  message/source text uses the same credential-key grammar.
 - Raw config is a redacted viewport only; there is no write or apply path.
 - `journalctl` is a fallback hint, not an executed command.
 - No screenshot/golden files are owned by this worker; root/fixture capture

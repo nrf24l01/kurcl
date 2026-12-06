@@ -62,15 +62,23 @@ func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
 func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 	switch act {
 	case keymap.ActionInspect:
-		if m.focus == keymap.FocusPrimary {
+		switch {
+		case m.focus == keymap.FocusPrimary:
+			// Enter on a category opens it: compact reveals the detail pane,
+			// wide moves focus into the already visible detail pane.
 			if m.rect.W < compactWidth {
 				m.detailOpen = true
 			}
 			m.focus = keymap.FocusDetail
 			m.layout()
 			m.rebuildDetail(true)
+			return m, nil
+		default:
+			// Enter on the detail pane opens the full scrollable redacted
+			// report so nothing (notably capability reasons/errors) is only
+			// available as a clipped single copy.
+			return m, m.openReportCmd()
 		}
-		return m, nil
 	case keymap.ActionBack:
 		switch m.focus {
 		case keymap.FocusActions:
@@ -156,6 +164,17 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 	return m, nil
 }
 
+// openReportCmd opens the full report for the selected category. Root hosts it
+// as a page modal; the modal never performs RPC or disk access.
+func (m *Model) openReportCmd() tea.Cmd {
+	idx := m.selected
+	title := reportTitle(m.selectedCategory().label)
+	modal := newReportModal(m.theme, m.keys, title, func(width int) string {
+		return m.detailContentFor(idx, width)
+	})
+	return openModalCmd(modal)
+}
+
 // originFocus is the focus context that opened a confirm, restored on close.
 func (m *Model) originFocus() keymap.Focus {
 	switch m.focus {
@@ -190,10 +209,10 @@ func notifyCmd(message, detail string, status theme.Status) tea.Cmd {
 // Hints returns only actions that work. Edit is deliberately absent: there is
 // no typed config write RPC, so advertising `e` would be a no-op affordance.
 func (m *Model) Hints() []keymap.Action {
-	h := make([]keymap.Action, 0, 5)
-	if m.focus == keymap.FocusPrimary {
-		h = append(h, keymap.ActionInspect)
-	}
+	h := make([]keymap.Action, 0, 6)
+	// Enter works in both places: it opens a category from the list and the
+	// full report from the detail pane.
+	h = append(h, keymap.ActionInspect)
 	if m.focus == keymap.FocusDetail || m.focus == keymap.FocusActions || m.detailOpen {
 		h = append(h, keymap.ActionBack)
 	}

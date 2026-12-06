@@ -99,8 +99,8 @@ docs/reports/logs-settings-report.md
 
 ```text
 $ go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1 -v
-logs:      26 tests PASS
-settings: 23 tests PASS
+logs:      28 tests PASS
+settings: 30 tests PASS
 
 $ go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
 ok  .../internal/tui/pages/logs      3.755s
@@ -136,9 +136,9 @@ change.
 
 ## Known limits / contract gaps
 
-- `viewmodel.LogEntryView` has no structured `fields` map yet. Search therefore
-  covers sanitized message, source, level and timestamp. If root adds sanitized
-  fields, extend the haystack and entry modal in the same contract change.
+- `viewmodel.LogEntryView.Fields` is supported: sanitized/redacted fields are
+  included in search and rendered in the entry modal, and sensitive field keys
+  mask their value.
 - The daemon has no typed config write RPC in this release; Settings is
   intentionally read-only. A future `UpdateConfig` must add a revision-checked
   root action and replace `WriteSupported()==false`.
@@ -169,28 +169,27 @@ integration items I1/I2 remain root-owned and are specified in
 
 ### Root integration asks (not edited by this worker)
 
-- **I1:** in `closeTopModal`, forward an unhandled `Modal.Result()` to the
-  originating page’s `Update` and store the returned page. The Logs modal
-  results are private `logs.setSourceMsg{source string}` and
-  `logs.setLevelMsg{level viewmodel.LogLevel}`; the page already handles them
-  and `TestFilterModalResultAppliedByPage` simulates the forwarding.
-- **I2:** after `pages.ReloadConfig`, send the Settings page
-  `pages.MutationResult{Kind: "config.reload", Message: ..., Err: ...}`.
-  `settings.Update` already consumes `config`, `config.reload` and
-  `config.apply` kinds.
-- No `pages.PageMessage` type or shared `pages` edit is required for either
-  path; both use existing frozen types.
+- **I1 (implemented by root):** root’s `closeTopModal` dispatches an
+  unhandled `Modal.Result()` to the originating page and stores the returned
+  page. The Logs modal results are private `logs.setSourceMsg{source string}`
+  and `logs.setLevelMsg{level viewmodel.LogLevel}`;
+  `TestFilterModalResultAppliedByPage` exercises the page side.
+- **I2 (implemented by root):** root’s `reloadMutationResult` sends the Settings
+  page `pages.MutationResult{Kind: "config.reload", Message: ..., Err: ...}`.
+  `settings.Update` consumes `config`, `config.reload` and `config.apply` kinds.
+- No `pages.PageMessage` type or shared `pages` edit was required; both use the
+  existing frozen types.
 
 ### Verification after remediation
 
 ```text
 go test ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
-ok  logs      26 tests PASS
-ok  settings  23 tests PASS
+ok  logs      28 tests PASS
+ok  settings  30 tests PASS
 
 go test -race ./internal/tui/pages/logs ./internal/tui/pages/settings -count=1
-ok  logs      11.439s
-ok  settings  18.637s
+ok  logs      5.985s
+ok  settings 17.185s
 
 go vet ./internal/tui/pages/logs ./internal/tui/pages/settings
 exit 0
@@ -201,3 +200,34 @@ JSON and URL userinfo; resize behavior is tested height-only; Diagnostics shows
 the rejected count and truthful apply state; and the filter chooser result is
 explicitly documented as requiring root forwarding, with a page-level test that
 applies the modal result.
+
+## Visual refinement (preview F07 diagnostics 120x40) and P2-R1
+
+Own files only: `internal/tui/pages/settings/*`, `internal/tui/pages/logs/*`,
+the two docs. No backend, fixture, node or root changes.
+
+- **Hierarchy:** Core/Diagnostics lead with `Runtime` (adapter, executable,
+  installed version or detection error, required version, process, version
+  check + `Gate reason`, `Last validation`, `Last start error`) and then pool,
+  capabilities and last reload. The read-only architecture paragraph is a
+  single concise line at the bottom of General and Raw config only; it no
+  longer occupies the top of Diagnostics.
+- **Labels:** `Version check reas…`/`Last validation er…` are replaced by
+  `Gate reason`/`Last validation`; below 48 content cells `DetailField` is
+  replaced by stacked label-above-value blocks so no label is clipped.
+- **No only-copy truncation:** the compact capability table marks shortened
+  reasons with `…` and states that Enter opens the full report. `Enter` on a
+  category opens it; `Enter` on the detail pane opens a page-owned
+  `pages.OpenModal` report with a Bubbles `viewport` containing the complete
+  redacted category (all capability reasons and long errors). Tests drive the
+  real `Update` path and assert a unique long reason suffix is reachable after
+  scrolling, not merely present in a raw build helper.
+- **P2-R1 redaction parity:** the freeform credential grammar now matches the
+  structured `sensitiveKey` predicate, including generic dotted/underscored/
+  dashed suffixes (`db_key`, `signing_key`, `encryption_key`, `api.token`,
+  case-insensitive, quoted JSON and multi-value lines). A leading `\b` keeps
+  `monkey`, `supersecret`, `keynote` and `security_key_note` untouched.
+  Tests assert both redaction and non-over-redaction, plus end-to-end that no
+  suffix reaches stored entries, structured fields or the rendered view.
+
+Counts after this refinement: logs 28 tests, settings 30 tests (race+vet clean).

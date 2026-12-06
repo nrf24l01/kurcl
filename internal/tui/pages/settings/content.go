@@ -47,7 +47,18 @@ func (b *detailBuilder) field(label, value string, status theme.Status) {
 	if strings.TrimSpace(value) == "" {
 		value = "—"
 	}
-	labelW := min(26, max(12, b.width/3))
+	if b.width < 48 {
+		// DetailField caps the label column at a third of the width, which
+		// would clip labels such as "Last validation". Stack the full label
+		// above its value instead so the meaning is never cut.
+		b.lines = append(b.lines, components.Pad(b.m.theme.Styles.Label.Render(label), b.width))
+		wrapped := components.Wrap(components.SanitizeMultiline(value), max(1, b.width))
+		for _, line := range strings.Split(wrapped, "\n") {
+			b.lines = append(b.lines, components.Pad(b.m.theme.StatusStyle(status).Render(line), b.width))
+		}
+		return
+	}
+	labelW := min(26, max(15, b.width/3))
 	block := components.DetailField(b.m.theme, components.DetailFieldSpec{
 		Label:      label,
 		Value:      value,
@@ -167,10 +178,16 @@ func (m *Model) configPath() string {
 	return "the configuration file"
 }
 
+// readOnlyHint is deliberately short: the architecture explanation belongs at
+// the bottom of General/Raw config, not above the runtime facts of a category.
+func (m *Model) readOnlyHint() string {
+	return "Read-only in the TUI — edit " + m.configPath() + ", then run \"kurctctl config reload\"."
+}
+
 func (m *Model) readOnlyReason() string {
 	return "Read-only: this release has no typed config write RPC. Edit " +
 		m.configPath() + " with an external editor, then run \"kurctctl config reload\". " +
-		"A restart may be required; `kurctctl config show` inspects the redacted result."
+		"`kurctctl config show` inspects the redacted result."
 }
 
 func (m *Model) rebuildDetail(resetScroll bool) {
@@ -195,15 +212,10 @@ func (m *Model) rebuildDetail(resetScroll bool) {
 }
 
 func (m *Model) buildDetail(index, width int) string {
-	if index < 0 || index >= len(m.categories) {
-		index = 0
-	}
-	c := m.categories[index]
-	b := newDetailBuilder(m, width)
-	if !m.snap.loaded {
-		b.note("No snapshot received yet. The daemon may be offline; reconnect is automatic.", theme.StatusWarning)
-	}
-	b.note(m.readOnlyReason(), theme.StatusMuted)
+	return m.detailContentFor(index, width)
+}
+
+func (m *Model) buildCategory(c category, b *detailBuilder) {
 	switch c.name {
 	case CategoryGeneral:
 		m.buildGeneral(b)
@@ -223,6 +235,24 @@ func (m *Model) buildDetail(index, width int) string {
 		m.buildDiagnostics(b)
 	case CategoryRaw:
 		m.buildRaw(b)
+	}
+}
+
+// detailContentFor is the single builder for both the inline detail pane and
+// the full scrollable report behind Enter. General/Raw get a concise read-only
+// hint at the bottom; Diagnostics leads with Runtime.
+func (m *Model) detailContentFor(index, width int) string {
+	if index < 0 || index >= len(m.categories) {
+		index = 0
+	}
+	c := m.categories[index]
+	b := newDetailBuilder(m, width)
+	if !m.snap.loaded {
+		b.note("No snapshot received yet. The daemon may be offline; reconnect is automatic.", theme.StatusWarning)
+	}
+	m.buildCategory(c, b)
+	if c.name == CategoryGeneral || c.name == CategoryRaw {
+		b.note(m.readOnlyHint(), theme.StatusMuted)
 	}
 	return b.String()
 }
@@ -370,7 +400,7 @@ func (m *Model) buildCore(b *detailBuilder) {
 	if hasCapability(d.VersionCheck) {
 		b.field("Version check", capabilityAxis(d.VersionCheck), availabilityStatus(d.VersionCheck.Availability))
 		if r := reasonText(d.VersionCheck.Reason); r != "" {
-			b.field("Version check reason", r, theme.StatusWarning)
+			b.field("Gate reason", r, theme.StatusWarning)
 		}
 	} else {
 		b.field("Version check", "Not reported by adapter", theme.StatusMuted)
@@ -380,7 +410,7 @@ func (m *Model) buildCore(b *detailBuilder) {
 	if !d.Loaded {
 		b.field("Diagnostics", "Not reported by the adapter (DIAGNOSTICS_UNAVAILABLE). Runtime fields above come from daemon status.", theme.StatusMuted)
 	}
-	b.field("Last validation error", valueOr(d.LastValidationError, "None reported"), statusForError(d.LastValidationError))
+	b.field("Last validation", valueOr(d.LastValidationError, "None reported"), statusForError(d.LastValidationError))
 	b.field("Last start error", valueOr(d.LastStartError, "None reported"), statusForError(d.LastStartError))
 	b.field("Core last error", valueOr(m.snap.coreLastError, "None reported"), statusForError(m.snap.coreLastError))
 
@@ -559,11 +589,11 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	b.field("Process", coreStateLabel(proc), stateForCore(proc))
 	if hasCapability(d.VersionCheck) {
 		b.field("Version check", capabilityAxis(d.VersionCheck), availabilityStatus(d.VersionCheck.Availability))
-		b.field("Version check reason", valueOr(reasonText(d.VersionCheck.Reason), "—"), theme.StatusMuted)
+		b.field("Gate reason", valueOr(reasonText(d.VersionCheck.Reason), "—"), theme.StatusMuted)
 	} else {
 		b.field("Version check", "Not reported by adapter", theme.StatusMuted)
 	}
-	b.field("Last validation error", valueOr(d.LastValidationError, "None reported"), statusForError(d.LastValidationError))
+	b.field("Last validation", valueOr(d.LastValidationError, "None reported"), statusForError(d.LastValidationError))
 	b.field("Last start error", valueOr(d.LastStartError, "None reported"), statusForError(d.LastStartError))
 
 	b.section("Pool")
@@ -582,15 +612,26 @@ func (m *Model) buildDiagnostics(b *detailBuilder) {
 	} else if b.width >= 66 {
 		widths := []int{22, 11, 12, max(10, b.width-22-11-12-3)}
 		rows := make([][]string, 0, len(caps))
+		clipped := false
 		for _, c := range caps {
+			reason := reasonText(c.Reason)
+			if components.CellWidth(reason) > widths[3] {
+				// Never present a silently cut-off reason: mark it and make
+				// the complete text reachable via Enter on the detail pane.
+				reason = components.ClipTail(reason, max(1, widths[3]-1), b.m.theme.Symbols.Ellipsis)
+				clipped = true
+			}
 			rows = append(rows, []string{
 				valueOr(c.Name, "Unnamed capability"),
 				supportLabel(c.Support),
 				availabilityLabel(c.Availability),
-				reasonText(c.Reason),
+				reason,
 			})
 		}
 		b.table([]string{"FEATURE", "SUPPORT", "AVAILABILITY", "REASON"}, rows, widths)
+		if clipped {
+			b.note("Reasons marked "+b.m.theme.Symbols.Ellipsis+" are shortened here; press Enter for the full redacted report.", theme.StatusMuted)
+		}
 	} else {
 		for _, c := range caps {
 			name := valueOr(c.Name, "Unnamed capability")

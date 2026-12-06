@@ -467,7 +467,12 @@ var (
 	urlUserinfo = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.\-]*://)([^/\s:@]+):([^/\s@]+)@`)
 	// key=value / key: value / "key":"value" credential pairs. Keys may be
 	// quoted (JSON) and values may be quoted, a Bearer token, or a bare token.
-	secretAssign = regexp.MustCompile(`(?i)(["']?)([a-z0-9_.\-]*(?:access_?token|refresh_?token|token|secret|password|passwd|passphrase|api[_-]?key|apikey|authorization|bearer|cookie|private[_-]?key|uuid))(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?i:bearer)\s+[^\s,;}]+|[^\s,;}]+)`)
+	// Credential pair key grammar shared with sensitiveKey: an exact sensitive
+	// name, or any dotted/underscored/dashed key ending in a credential suffix
+	// (db_key, signing_key, encryption_key, my.app.token). A leading \b keeps
+	// unrelated words such as "monkey" or "supersecret" from matching.
+	secretKey    = `(?:access_?token|refresh_?token|token|secret|password|passwd|passphrase|api[_-]?key|apikey|authorization|bearer|cookie|set[_-]?cookie|private[_-]?key|uuid|[a-z0-9]+(?:[_.\-][a-z0-9]+)*[_.\-](?:key|token|secret|password|passwd|passphrase))`
+	secretAssign = regexp.MustCompile(`(?i)(["']?)\b(` + secretKey + `)(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?i:bearer)\s+[^\s,;}]+|[^\s,;}]+)`)
 )
 
 // sensitiveKey reports whether a structured field name denotes a credential.

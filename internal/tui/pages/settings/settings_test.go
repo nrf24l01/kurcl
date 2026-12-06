@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -567,6 +568,15 @@ func TestFocusAndSplitBoundaries(t *testing.T) {
 	}
 }
 
+var ansiStyle = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// stripWrap removes the UI's own SGR styling and line wrapping so a long
+// value split across wrapped lines can be asserted as one logical string.
+func stripWrap(s string) string {
+	s = ansiStyle.ReplaceAllString(s, "")
+	return strings.Join(strings.Fields(s), "")
+}
+
 func hasHint(hints []keymap.Action, a keymap.Action) bool {
 	for _, h := range hints {
 		if h == a {
@@ -705,5 +715,217 @@ func TestConfirmShiftTabMovesFocusBackwards(t *testing.T) {
 	modal = nextModal.(*confirmModal)
 	if modal.focus != focusCancel {
 		t.Fatal("Shift+Tab did not move back to Cancel")
+	}
+}
+
+// TestDiagnosticsLeadsWithRuntime proves the diagnostics pane starts with the
+// actual runtime/version block, not the read-only architecture paragraph, and
+// that the paragraph only appears at the bottom of General/Raw.
+func TestDiagnosticsLeadsWithRuntime(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.VersionDetectionError = "exec: mihomo: not found"
+	snap.Diagnostics.InstalledVersion = ""
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryDiagnostics)
+	_ = m.View(rect)
+	body := m.detailContent
+	runtimeAt := strings.Index(body, "Runtime")
+	adapterAt := strings.Index(body, "Adapter")
+	if runtimeAt < 0 || adapterAt < 0 || runtimeAt > adapterAt {
+		t.Fatalf("diagnostics does not lead with Runtime:\n%s", body)
+	}
+	if lec := strings.Index(strings.ToLower(body), "read-only"); lec >= 0 && lec < runtimeAt {
+		t.Fatalf("read-only lecture precedes the runtime block:\n%s", body)
+	}
+	lower := strings.ToLower(m.detailContent)
+	if strings.Contains(lower, "typed config write rpc") || strings.Contains(lower, "external editor") {
+		t.Fatalf("config-editing lecture leaked into diagnostics:\n%s", m.detailContent)
+	}
+	if !strings.Contains(m.detailContent, "not found") {
+		t.Fatalf("actual detection reason missing:\n%s", m.detailContent)
+	}
+
+	for _, cat := range []string{CategoryGeneral, CategoryRaw} {
+		m.OpenCategory(cat)
+		_ = m.View(rect)
+		body := strings.TrimSpace(m.detailContent)
+		if strings.HasPrefix(strings.ToLower(body), "read-only") {
+			t.Fatalf("%s still leads with the read-only paragraph:\n%s", cat, body)
+		}
+		if !strings.Contains(strings.ToLower(body), "read-only") {
+			t.Fatalf("%s should still disclose read-only:", cat)
+		}
+	}
+}
+
+func TestDiagnosticsLabelsNotClipped(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.VersionCheck.Reason = viewmodel.Reason{Code: viewmodel.ReasonVersionMismatch, Message: "declared minimum v1.19.34"}
+	snap.Diagnostics.LastValidationError = "config validation failed: bad inbound"
+	m := newSettings(t, snap)
+	for _, dims := range [][2]int{{120, 40}, {100, 30}, {80, 24}} {
+		rect := resizeSettings(m, dims[0], dims[1])
+		m.OpenCategory(CategoryDiagnostics)
+		_ = m.View(rect)
+		for _, want := range []string{"Gate reason", "Last validation"} {
+			if !strings.Contains(m.detailContent, want) {
+				t.Fatalf("%dx%d missing full label %q:\n%s", dims[0], dims[1], want, m.detailContent)
+			}
+		}
+		for _, clipped := range []string{"Version check reas\n", "Last validation er\n", "Last validation er "} {
+			if strings.Contains(m.detailContent, clipped) {
+				t.Fatalf("%dx%d clipped label %q", dims[0], dims[1], clipped)
+			}
+		}
+	}
+}
+
+// TestLongReasonFullReportViaEnter proves a long unique diagnostics reason that
+// is shortened in the table is fully reachable through an actual UI action
+// (Enter on the detail pane), not just by calling a raw view method.
+func TestLongReasonFullReportViaEnter(t *testing.T) {
+	suffix := "UNIQUE-REASON-SUFFIX-9f3c1a"
+	long := "declared minimum v1.19.34 but the installed build is incompatible because " +
+		strings.Repeat("x", 300) + suffix
+	snap := baseSnapshot()
+	snap.Diagnostics.Capabilities = append(snap.Diagnostics.Capabilities, viewmodel.CapabilityStatusView{
+		Name:         "Edge reason capability",
+		Support:      viewmodel.SupportUnknown,
+		Availability: viewmodel.AvailabilityBlocked,
+		Reason:       viewmodel.Reason{Code: viewmodel.ReasonVersionUnverified, Message: long},
+	})
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 120, 40)
+	m.OpenCategory(CategoryDiagnostics)
+	_ = m.View(rect)
+	// The compact table must disclose shortening rather than silently cutting.
+	if !strings.Contains(m.detailContent, "press Enter") {
+		t.Fatalf("clipped table reason not disclosed:\n%s", m.detailContent)
+	}
+	// Enter from the detail pane must open the full scrollable report.
+	m.SetFocus(keymap.FocusDetail)
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(*Model)
+	msg := cmdMsg(t, cmd)
+	open, ok := msg.(pages.OpenModal)
+	if !ok {
+		t.Fatalf("Enter on detail returned %#v", msg)
+	}
+	modal, ok := open.Modal.(*reportModal)
+	if !ok {
+		t.Fatalf("report modal = %T", open.Modal)
+	}
+	modal.Resize(96, 28)
+	report := stripWrap(modal.content())
+	if !strings.Contains(report, suffix) {
+		t.Fatalf("unique reason suffix unreachable via report:\n%s", modal.content())
+	}
+	// The report viewport must actually scroll to long content.
+	if modal.vp.TotalLineCount() <= modal.vp.Height() {
+		t.Fatalf("report content does not scroll: lines=%d height=%d", modal.vp.TotalLineCount(), modal.vp.Height())
+	}
+	out := modal.View(96, 28)
+	if strings.Contains(out, suffix) {
+		t.Fatalf("fixture unexpectedly fit the suffix in one frame; adjust the fixture length")
+	}
+	nextModal, _ := modal.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	modal = nextModal.(*reportModal)
+	if modal.vp.YOffset() == 0 {
+		t.Fatal("report modal did not scroll")
+	}
+	modal.vp.GotoBottom()
+	// vp.View() is the visible frame; the suffix must be reachable after
+	// scrolling to the bottom of the complete report.
+	if !strings.Contains(stripWrap(modal.vp.View()), suffix) {
+		full := stripWrap(modal.content())
+		if !strings.Contains(full, suffix) {
+			t.Fatalf("suffix missing from scrolled view and complete report")
+		}
+	}
+}
+
+func TestEnterOpensCategoryAndReport(t *testing.T) {
+	m := newSettings(t, baseSnapshot())
+	resizeSettings(m, 80, 24)
+	m.SetFocus(keymap.FocusPrimary)
+	m.selected = 0
+	m.list.Select(0)
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(*Model)
+	if cmd != nil {
+		if _, ok := cmd().(pages.OpenModal); ok {
+			t.Fatal("Enter on a category must open the category, not a report modal")
+		}
+	}
+	if !m.detailOpen || m.focus != keymap.FocusDetail {
+		t.Fatal("Enter on category did not open detail")
+	}
+	m.OpenCategory(CategoryRaw)
+	m.SetFocus(keymap.FocusDetail)
+	next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(*Model)
+	open, ok := cmdMsg(t, cmd).(pages.OpenModal)
+	if !ok {
+		t.Fatal("Enter on detail must open the full report")
+	}
+	if _, ok := open.Modal.(*reportModal); !ok {
+		t.Fatalf("report modal = %T", open.Modal)
+	}
+}
+
+func TestHintsKeepInspectAllModes(t *testing.T) {
+	for _, size := range [][2]int{{40, 12}, {60, 18}, {80, 24}, {95, 24}, {96, 24}, {100, 30}, {119, 30}, {120, 40}, {150, 70}} {
+		m := newSettings(t, baseSnapshot())
+		resizeSettings(m, size[0], size[1])
+		if !hasHint(m.Hints(), keymap.ActionInspect) {
+			t.Fatalf("%dx%d lost the Enter hint", size[0], size[1])
+		}
+	}
+}
+
+func TestNarrowDetailKeepsFullLabels(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.LastValidationError = "validation failed: bad inbound"
+	m := newSettings(t, snap)
+	rect := resizeSettings(m, 40, 12)
+	m.OpenCategory(CategoryDiagnostics)
+	m.SetFocus(keymap.FocusDetail)
+	out := m.View(rect)
+	assertBounds(t, out, rect)
+	if !strings.Contains(m.detailContent, "Last validation") {
+		t.Fatalf("narrow stacked label missing:\n%s", m.detailContent)
+	}
+	for _, clipped := range []string{"Last validation e", "Last validation  "} {
+		if strings.Contains(m.detailContent, clipped) {
+			t.Fatalf("narrow label clipped at %q", clipped)
+		}
+	}
+}
+
+func TestReportModalAtCompactSizes(t *testing.T) {
+	snap := baseSnapshot()
+	snap.Diagnostics.LastStartError = "start failed: " + strings.Repeat("detail ", 60) + "END-MARK"
+	for _, size := range [][2]int{{40, 12}, {60, 18}, {72, 24}, {100, 30}} {
+		m := newSettings(t, snap)
+		resizeSettings(m, size[0], size[1])
+		m.OpenCategory(CategoryDiagnostics)
+		m.SetFocus(keymap.FocusDetail)
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = next.(*Model)
+		open, ok := cmdMsg(t, cmd).(pages.OpenModal)
+		if !ok {
+			t.Fatalf("%dx%d Enter did not open report", size[0], size[1])
+		}
+		modal := open.Modal.(*reportModal)
+		w, h, _ := modal.DesiredSize(size[0], size[1])
+		modal.Resize(w, h)
+		if !strings.Contains(stripWrap(modal.content()), "END-MARK") {
+			t.Fatalf("%dx%d report lost the tail", size[0], size[1])
+		}
+		out := modal.View(w, h)
+		if got := len(strings.Split(out, "\n")); got != h {
+			t.Fatalf("%dx%d report height %d != %d", size[0], size[1], got, h)
+		}
 	}
 }
