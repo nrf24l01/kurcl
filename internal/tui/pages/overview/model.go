@@ -424,18 +424,22 @@ func stripStylesPlain(lines []string) []string {
 
 func (m *Model) poolPanel(r layout.Rect) string {
 	p := m.snap.Pool
-	innerW := max(1, components.PanelInner(r, 1, 0, false).W)
+	inner := components.PanelInner(r, 1, 0, false)
+	innerW := max(1, inner.W)
 	var lines []string
+	bodyCap := max(0, inner.H-1)
 	if innerW < 38 {
-		// Narrow pane: a compact summary that still shows every relevant
-		// category with denominators, instead of a wide grid cropped away.
+		// Narrow pane: compact lines without column padding so every relevant
+		// category fits the real pane width instead of being clipped.
+		fit := func(styled string) string { return components.FitLine(styled, innerW) }
 		lines = []string{
-			m.th.Styles.Value.Render(fmtCount(p.Imported) + " imported · " + fmtCount(p.Eligible) + " eligible"),
-			m.th.Styles.Muted.Render(fmtCount(p.Loaded) + " loaded · " + fmtCount(p.Tested) + " tested"),
-			m.th.Styles.Success.Render(fmtCount(p.Healthy)+" healthy") + "  " +
-				m.th.Styles.Warning.Render(fmtCount(p.Degraded)+" degraded") + "  " +
-				m.th.Styles.Danger.Render(fmtCount(p.Failed)+" failed"),
-			m.th.Styles.Muted.Render(fmtCount(p.Incompatible) + " incompat · " + fmtCount(p.Disabled) + " disabled"),
+			fit(m.th.Styles.Value.Render(fmtCount(p.Imported) + " imported · " + fmtCount(p.Eligible) + " eligible")),
+			fit(m.th.Styles.Muted.Render(fmtCount(p.Loaded) + " loaded · " + fmtCount(p.Tested) + " tested")),
+			fit(m.th.Styles.Success.Render(fmtCount(p.Healthy)+" healthy") + m.th.Styles.Muted.Render(" · ") + m.th.Styles.Warning.Render(fmtCount(p.Degraded)+" degraded")),
+			fit(m.th.Styles.Danger.Render(fmtCount(p.Failed)+" failed") + m.th.Styles.Muted.Render("·") + m.th.Styles.Muted.Render(fmtCount(p.Incompatible)+" incompat") + m.th.Styles.Muted.Render("·") + m.th.Styles.Muted.Render(fmtCount(p.Disabled)+" disabled")),
+		}
+		if bodyCap >= 5 {
+			lines = append(lines, fit(m.th.Styles.Muted.Render(fmtCount(p.Untested)+" untested · "+fmtCount(uint32(len(m.snap.Subs)))+" sources · sticky")))
 		}
 	} else {
 		lines = []string{
