@@ -1,0 +1,194 @@
+package settings
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/Technik12345/kurcl/internal/tui/components"
+	"github.com/Technik12345/kurcl/internal/tui/keymap"
+	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/theme"
+)
+
+func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		// The foundation keymap deliberately stops advertising `e` on Settings
+		// because no typed write RPC exists. The binding still exists, so
+		// invoking it must explain the read-only policy instead of being
+		// silently swallowed (DESIGN §9.2, §8.2).
+		if m.keys.Matches(msg, keymap.ActionEdit) {
+			return m.handle(keymap.ActionEdit)
+		}
+		if act, ok := m.keys.MatchPage(msg, keymap.PageSettings); ok {
+			return m.handle(act)
+		}
+		// Unmatched keys still scroll the focused widget (for example a future
+		// key binding), but only one navigation mechanism receives them.
+		if m.focus == keymap.FocusPrimary {
+			var cmd tea.Cmd
+			m.list, cmd = m.list.Update(msg)
+			m.afterListMove()
+			return m, cmd
+		}
+		if m.focus == keymap.FocusDetail || m.focus == keymap.FocusActions {
+			var cmd tea.Cmd
+			m.viewport, cmd = m.viewport.Update(msg)
+			return m, cmd
+		}
+	case pages.MutationResult:
+		switch msg.Kind {
+		case "config", "config.reload", "config.apply":
+			if msg.Err != nil {
+				m.lastReload = ""
+				m.lastReloadErr = components.SanitizeLine(msg.Err.Error())
+				m.notice = "Config reload failed"
+				m.noticeStatus = theme.StatusDanger
+			} else {
+				m.lastReload = components.SanitizeLine(msg.Message)
+				m.lastReloadErr = ""
+				m.notice = components.SanitizeLine(msg.Message)
+				m.noticeStatus = theme.StatusInfo
+			}
+			m.rebuildDetail(false)
+			return m, nil
+		}
+	case tea.MouseWheelMsg:
+		var cmd tea.Cmd
+		m.viewport, cmd = m.viewport.Update(msg)
+		return m, cmd
+	}
+	return m, nil
+}
+
+func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
+	switch act {
+	case keymap.ActionInspect:
+		if m.focus == keymap.FocusPrimary {
+			if m.rect.W < compactWidth {
+				m.detailOpen = true
+			}
+			m.focus = keymap.FocusDetail
+			m.layout()
+			m.rebuildDetail(true)
+		}
+		return m, nil
+	case keymap.ActionBack:
+		switch m.focus {
+		case keymap.FocusActions:
+			m.focus = keymap.FocusDetail
+		case keymap.FocusDetail:
+			m.focus = keymap.FocusPrimary
+			if m.rect.W < compactWidth {
+				m.detailOpen = false
+			}
+			m.layout()
+		case keymap.FocusPrimary:
+			if m.detailOpen {
+				m.detailOpen = false
+				m.layout()
+			}
+		}
+		return m, nil
+	case keymap.ActionReloadConfig:
+		if m.snap.rpcOffline {
+			return m, notifyCmd("Daemon unreachable", "Config reload needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
+		}
+		return m, openModalCmd(newConfirmReload(m.theme, m.configPath()))
+	case keymap.ActionRestartCore:
+		if m.snap.rpcOffline {
+			return m, notifyCmd("Daemon unreachable", "Core restart needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
+		}
+		return m, openModalCmd(newConfirmRestart(m.theme))
+	case keymap.ActionEdit:
+		return m, notifyCmd("Configuration is read-only", m.readOnlyReason(), theme.StatusWarning)
+	case keymap.ActionNavUp:
+		if m.focus == keymap.FocusPrimary {
+			var cmd tea.Cmd
+			m.list, cmd = m.list.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyUp}))
+			m.afterListMove()
+			return m, cmd
+		}
+		m.viewport.ScrollUp(1)
+		return m, nil
+	case keymap.ActionNavDown:
+		if m.focus == keymap.FocusPrimary {
+			var cmd tea.Cmd
+			m.list, cmd = m.list.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+			m.afterListMove()
+			return m, cmd
+		}
+		m.viewport.ScrollDown(1)
+		return m, nil
+	case keymap.ActionPageUp:
+		if m.focus == keymap.FocusPrimary {
+			var cmd tea.Cmd
+			m.list, cmd = m.list.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyPgUp}))
+			m.afterListMove()
+			return m, cmd
+		}
+		m.viewport.PageUp()
+		return m, nil
+	case keymap.ActionPageDn:
+		if m.focus == keymap.FocusPrimary {
+			var cmd tea.Cmd
+			m.list, cmd = m.list.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyPgDown}))
+			m.afterListMove()
+			return m, cmd
+		}
+		m.viewport.PageDown()
+		return m, nil
+	case keymap.ActionTop:
+		if m.focus == keymap.FocusPrimary {
+			m.list.Select(0)
+			m.afterListMove()
+			return m, nil
+		}
+		m.viewport.GotoTop()
+		return m, nil
+	case keymap.ActionBottom:
+		if m.focus == keymap.FocusPrimary {
+			m.list.Select(len(m.categories) - 1)
+			m.afterListMove()
+			return m, nil
+		}
+		m.viewport.GotoBottom()
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m *Model) afterListMove() {
+	idx := m.list.Index()
+	if idx < 0 || idx >= len(m.categories) {
+		return
+	}
+	if idx != m.selected {
+		m.selected = idx
+		m.rebuildDetail(true)
+	}
+}
+
+func openModalCmd(m pages.Modal) tea.Cmd {
+	return func() tea.Msg { return pages.OpenModal{Modal: m} }
+}
+
+func notifyCmd(message, detail string, status theme.Status) tea.Cmd {
+	return func() tea.Msg {
+		return pages.Notify{Message: components.SanitizeLine(message), Detail: components.SanitizeLine(detail), Status: status}
+	}
+}
+
+// Hints returns only actions that work. Edit is deliberately absent: there is
+// no typed config write RPC, so advertising `e` would be a no-op affordance.
+func (m *Model) Hints() []keymap.Action {
+	h := make([]keymap.Action, 0, 5)
+	if m.focus == keymap.FocusPrimary {
+		h = append(h, keymap.ActionInspect)
+	}
+	if m.focus == keymap.FocusDetail || m.focus == keymap.FocusActions || m.detailOpen {
+		h = append(h, keymap.ActionBack)
+	}
+	if !m.snap.rpcOffline {
+		h = append(h, keymap.ActionReloadConfig, keymap.ActionRestartCore)
+	}
+	return h
+}
