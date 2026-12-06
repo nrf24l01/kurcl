@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -52,12 +53,24 @@ func TestScenarioIntent(t *testing.T) {
 	if got := len(f05.GetNodes()); got != 4 {
 		t.Fatalf("F05 nodes = %d, want 4", got)
 	}
-	if f05.GetPool().GetIncompatible() != 4 || f05.GetPool().GetEligible() != 0 {
-		t.Fatalf("F05 pool = %+v", f05.GetPool())
+	if got := f05.GetPool().GetImported(); got != 4 {
+		t.Fatalf("F05 imported = %d, want 4", got)
+	}
+	if got := f05.GetPool().GetEligible(); got != 0 {
+		t.Fatalf("F05 eligible = %d, want 0", got)
+	}
+	if got := f05.GetPool().GetIncompatible(); got != 0 {
+		t.Fatalf("F05 incompatible = %d, want 0 (blocked version nodes are not explicit INCOMPATIBLE)", got)
+	}
+	if got := f05.GetPool().GetUntested(); got != 4 {
+		t.Fatalf("F05 untested = %d, want 4", got)
 	}
 	for _, n := range f05.GetNodes() {
-		if n.GetCompatibilityReason().GetCode() == 0 {
-			t.Fatalf("F05 node lacks typed compatibility reason")
+		if n.GetEligibility() == kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE {
+			t.Fatalf("F05 node %q was classified as explicit INCOMPATIBLE", n.GetId())
+		}
+		if n.GetCompatibilityReason().GetCode() != kurclv1.ReasonCode_REASON_CODE_VERSION_MISMATCH {
+			t.Fatalf("F05 node %q reason = %v, want VERSION_MISMATCH", n.GetId(), n.GetCompatibilityReason())
 		}
 		if n.GetHealth().String() == "HEALTH_STATE_INCOMPATIBLE" {
 			t.Fatalf("F05 node forced unhealthy/incompatible health")

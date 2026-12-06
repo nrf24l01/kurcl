@@ -370,13 +370,32 @@ func (m *Model) View() tea.View {
 	if len(m.modals) > 0 {
 		top := m.modals[len(m.modals)-1]
 		w, h, fullscreen := m.modalSize(top)
-		top.Resize(w, h)
-		content := top.View(w, h)
-		ov := components.Overlay{Content: content, Fullscreen: fullscreen}
-		if !fullscreen {
+		if fullscreen {
+			// A fixture label must stay inside the real terminal even when a
+			// fullscreen modal replaces the shell. Reserve exactly one top row
+			// for a non-empty Options.Banner and inset the modal into the
+			// remaining rows. Production leaves Banner empty, so ordinary
+			// fullscreen modal layout is unchanged.
+			modalH := max(1, h)
+			modalW := max(1, w)
+			if m.banner != "" && m.height > 1 {
+				modalW = max(1, m.width)
+				modalH = max(1, m.height-1)
+			}
+			top.Resize(modalW, modalH)
+			content := top.View(modalW, modalH)
+			if m.banner != "" && m.height > 1 {
+				bg = components.FitBlock(m.renderBannerRow(modalW)+"\n"+content, m.width, m.height)
+			} else {
+				bg = components.FitBlock(content, m.width, m.height)
+			}
+		} else {
+			top.Resize(w, h)
+			content := top.View(w, h)
+			ov := components.Overlay{Content: content, Fullscreen: false}
 			ov.Rect = layout.Center(m.width, m.height, w, h)
+			bg = components.RenderOverlay(bg, ov, m.width, m.height)
 		}
-		bg = components.RenderOverlay(bg, ov, m.width, m.height)
 	}
 	v := tea.NewView(bg)
 	v.AltScreen = true
@@ -553,6 +572,20 @@ func (m *Model) renderHeader() string {
 	}
 	gap := max(1, w-lw-rw)
 	return components.Pad(left+strings.Repeat(" ", gap)+right, w)
+}
+
+// renderBannerRow renders the fixture label as exactly one terminal row. It is
+// only called for a non-empty Options.Banner, so production never gains this
+// row.
+func (m *Model) renderBannerRow(width int) string {
+	width = max(1, width)
+	label := components.SanitizeLine(m.banner)
+	if label == "" {
+		return components.Pad("", width)
+	}
+	styled := m.theme.Styles.Warning.Render(label)
+	styled = components.ClipTail(styled, width, m.theme.Symbols.Ellipsis)
+	return components.Pad(styled, width)
 }
 
 func (m *Model) renderTabs() string {

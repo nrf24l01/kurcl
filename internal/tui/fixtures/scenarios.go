@@ -42,6 +42,24 @@ const (
 	ScreenSettingsDiagnostics Screen = "settings-diagnostics"
 )
 
+// Phase is a named runtime phase a stateful fixture scenario can advance
+// through. The initial phase is Phases[0]; each fixture SIGUSR1 advances to
+// the next entry. The final phase is idempotent: further signals do nothing.
+type Phase string
+
+const (
+	// PhaseInitial is the untouched initial state for ordinary scenarios.
+	PhaseInitial Phase = "initial"
+	// PhaseOnline is F10 before the simulated RPC disconnect.
+	PhaseOnline Phase = "online"
+	// PhaseOffline is F10 while Snapshot/event streams fail.
+	PhaseOffline Phase = "offline"
+	// PhaseRecovered is F10 after RPC recovery; the root must resnapshot.
+	PhaseRecovered Phase = "recovered"
+	// PhaseNodeRemoved is F14 after the selected node disappears.
+	PhaseNodeRemoved Phase = "node-removed"
+)
+
 // Scenario describes one deterministic fixture.
 // Step is one scripted input applied after startup. It is metadata for the
 // capture tool and the fixture launcher; it never runs in production.
@@ -55,7 +73,10 @@ type Scenario struct {
 	Name        string
 	Screens     []Screen
 	InitialPage keymap.Page
-	Stale       bool
+	// Phases is the initial phase followed by each phase the fixture signal
+	// advances to, in order. Empty means a single immutable PhaseInitial
+	// scenario. The last phase repeats for further signals.
+	Phases []Phase
 	// Input is the deterministic script the launcher applies after the first
 	// snapshot so a capture shows the intended interactive state.
 	Input []Step
@@ -76,11 +97,20 @@ var scenarios = map[ID]Scenario{
 	F07: {ID: F07, Name: "core-missing", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview, ScreenSettingsDiagnostics}},
 	F08: {ID: F08, Name: "first-run", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview, ScreenSubscriptions, ScreenAddForm}},
 	F09: {ID: F09, Name: "refresh-failed", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview, ScreenSubscriptions}},
-	F10: {ID: F10, Name: "rpc-reconnect", InitialPage: keymap.PageOverview, Stale: true, Screens: []Screen{ScreenOverview, ScreenLogs}},
+	F10: {ID: F10, Name: "rpc-reconnect", InitialPage: keymap.PageOverview,
+		// F10 starts online; the first fixture signal drops the RPC connection
+		// (Snapshot errors, the event stream closes) and the second restores it
+		// so the real root reconnect loop performs a fresh resnapshot.
+		Phases:  []Phase{PhaseOnline, PhaseOffline, PhaseRecovered},
+		Screens: []Screen{ScreenOverview, ScreenLogs}},
 	F11: {ID: F11, Name: "unicode-long", InitialPage: keymap.PageNodes, Screens: []Screen{ScreenOverview, ScreenNodes, ScreenLogs}},
 	F12: {ID: F12, Name: "manual-disconnect", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview}},
 	F13: {ID: F13, Name: "traffic-unsupported", InitialPage: keymap.PageOverview, Screens: []Screen{ScreenOverview}},
-	F14: {ID: F14, Name: "node-disappears", InitialPage: keymap.PageNodes, Screens: []Screen{ScreenNodes}},
+	F14: {ID: F14, Name: "node-disappears", InitialPage: keymap.PageNodes,
+		// F14 starts with the 18-node pool. The first signal removes the active
+		// node and emits a typed NodesChanged event; further signals are no-ops.
+		Phases:  []Phase{PhaseInitial, PhaseNodeRemoved},
+		Screens: []Screen{ScreenNodes}},
 	F15: {ID: F15, Name: "form-validation", InitialPage: keymap.PageSubscriptions, Screens: []Screen{ScreenAddForm},
 		// Open the real Add form, advance past the optional name to the URL
 		// field, type an invalid value, then submit to show URL validation.

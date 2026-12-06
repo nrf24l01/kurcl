@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -95,6 +96,48 @@ func TestTUIHasNoBackendImports(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// TestSIGUSR1OnlyInFixtureLauncher proves the F10/F14 phase-advance signal is
+// confined to the dedicated screenshot binary. Production kurctctl keeps only
+// its existing SIGINT/SIGTERM handling and cannot be advanced by SIGUSR1.
+func TestSIGUSR1OnlyInFixtureLauncher(t *testing.T) {
+	root := filepath.Join("..", "..")
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == ".git" || name == "node_modules" || name == "__pycache__" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		slash := filepath.ToSlash(path)
+		if strings.Contains(slash, "/internal/tui/cmd/fixture/") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			if ok && id.Name == "SIGUSR1" {
+				t.Errorf("%s references SIGUSR1 outside the fixture launcher", slash)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
 }
 
 func assertRootImports(t *testing.T, dir string, forbidden func(string) bool) {

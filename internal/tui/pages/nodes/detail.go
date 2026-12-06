@@ -128,7 +128,7 @@ func (m *Model) detailText(d viewmodel.NodeDetailView, width int) string {
 			b.WriteByte('\n')
 			if reason := format.ReasonText(c.Failure); reason != "" {
 				b.WriteString(components.DetailField(m.th, components.DetailFieldSpec{
-					Label: "Reason", Value: reason, Width: width, LabelWidth: 14, Status: theme.StatusDanger, Wrap: true,
+					Label: "Reason", Value: reason, Width: width, LabelWidth: 14, Status: checkStatus(c.Outcome), Wrap: true,
 				}))
 				b.WriteByte('\n')
 			}

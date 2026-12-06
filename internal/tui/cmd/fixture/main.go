@@ -106,7 +106,6 @@ func run() int {
 			Banner:           *banner,
 			ReducedMotion:    true,
 			DisableLiveTicks: true,
-			InitialStale:     sc.Stale,
 			AutoInput:        autoInput(sc.Input),
 		}, w, h)
 		if err != nil {
@@ -119,6 +118,22 @@ func run() int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// SIGUSR1 is a fixture-only control: it advances F10 (online -> offline ->
+	// recovered) and F14 (18 -> 17 nodes). It is installed by this dedicated
+	// screenshot launcher only; production kurctctl never handles it.
+	usr1 := make(chan os.Signal, 1)
+	signal.Notify(usr1, syscall.SIGUSR1)
+	defer signal.Stop(usr1)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-usr1:
+				client.AdvanceScenario()
+			}
+		}
+	}()
 	if *timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, *timeout)
@@ -133,7 +148,6 @@ func run() int {
 		Banner:           *banner,
 		ReducedMotion:    true,
 		DisableLiveTicks: false,
-		InitialStale:     sc.Stale,
 		InitialWidth:     *width,
 		InitialHeight:    *height,
 		AutoInput:        autoInput(sc.Input),

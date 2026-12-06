@@ -20,17 +20,20 @@ import (
 // pages.ExtendedAPI. It records calls for assertions and never touches the
 // network, disk, SQLite or a real daemon.
 type Client struct {
-	mu        sync.Mutex
-	id        ID
-	stale     bool
-	snaps     []*kurclv1.GetSnapshotResponse
-	details   map[string]*kurclv1.NodeDetail
-	config    *kurclv1.GetConfigResponse
-	calls     []string
-	snapCalls int
-	clock     pages.Clock
-	logs      []*kurclv1.LogEntry
-	traffic   []*kurclv1.TrafficSample
+	mu       sync.Mutex
+	id       ID
+	phases   []Phase
+	phase    int
+	snaps    []*kurclv1.GetSnapshotResponse
+	details  map[string]*kurclv1.NodeDetail
+	config   *kurclv1.GetConfigResponse
+	calls    []string
+	clock    pages.Clock
+	logs     []*kurclv1.LogEntry
+	traffic  []*kurclv1.TrafficSample
+	eventSeq uint64
+	history  []*kurclv1.Event
+	streams  []*eventStream
 }
 
 var (
@@ -39,11 +42,21 @@ var (
 	_ client.Stream[*kurclv1.Event] = nil
 )
 
+// ErrDaemonUnreachable is the simulated RPC disconnect used by F10. The root
+// observes a real client error and runs its normal stale/reconnect/resnapshot
+// path; the fixture never mutates rendered state directly.
+var ErrDaemonUnreachable = fmt.Errorf("fixtures: daemon unreachable (simulated disconnect)")
+
 // NewClient builds the fake dataset for a scenario. The clock is fixed and all
-// timestamps derive from it.
+// timestamps derive from it. Stateful scenarios start in their declared initial
+// phase; Snapshot returns data for the current phase, never for a read count.
 func NewClient(s Scenario, clock pages.Clock) *Client {
 	now := clock.Now()
-	c := &Client{details: map[string]*kurclv1.NodeDetail{}, clock: clock, stale: s.Stale, id: s.ID}
+	phases := append([]Phase(nil), s.Phases...)
+	if len(phases) == 0 {
+		phases = []Phase{PhaseInitial}
+	}
+	c := &Client{details: map[string]*kurclv1.NodeDetail{}, clock: clock, id: s.ID, phases: phases}
 	c.snaps = buildSnapshots(s, now)
 	c.config = buildConfig()
 	c.logs = buildLogs(s, now)
@@ -54,6 +67,12 @@ func NewClient(s Scenario, clock pages.Clock) *Client {
 				c.details[n.GetId()] = buildDetail(n, now)
 			}
 		}
+	}
+	c.history = buildEventHistory(s, now)
+	c.eventSeq = 43
+	for _, ev := range c.history {
+		ev.Sequence = c.eventSeq
+		c.eventSeq++
 	}
 	return c
 }
@@ -71,28 +90,119 @@ func (c *Client) record(call string) {
 	c.mu.Unlock()
 }
 
-func (c *Client) Snapshot(context.Context) (*kurclv1.GetSnapshotResponse, error) {
+func (c *Client) Snapshot(ctx context.Context) (*kurclv1.GetSnapshotResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls = append(c.calls, "Snapshot")
 	if len(c.snaps) == 0 {
 		return nil, fmt.Errorf("fixtures: no snapshot")
 	}
-	idx := min(c.snapCalls, len(c.snaps)-1)
-	c.snapCalls++
-	if c.stale {
-		return nil, fmt.Errorf("fixtures: daemon unreachable (simulated disconnect)")
+	phase := c.phaseLocked()
+	if c.id == F10 && phase == PhaseOffline {
+		return nil, ErrDaemonUnreachable
 	}
-	return proto.Clone(c.snaps[idx]).(*kurclv1.GetSnapshotResponse), nil
+	idx := 0
+	if c.id == F14 && phase == PhaseNodeRemoved {
+		idx = 1
+	}
+	if idx >= len(c.snaps) {
+		idx = len(c.snaps) - 1
+	}
+	resp := proto.Clone(c.snaps[idx]).(*kurclv1.GetSnapshotResponse)
+	if resp.GetCursor() != nil {
+		resp.Cursor.Sequence = c.cursorSequenceLocked(phase)
+	}
+	return resp, nil
 }
 
-// SnapshotCount reports how many distinct snapshots the scenario produces. It
-// lets the headless renderer apply a scenario's transition (e.g. F14 node
-// disappearing) before capturing the frame.
-func (c *Client) SnapshotCount() int {
+// Phase reports the current fixture phase. It is safe for concurrent use.
+func (c *Client) Phase() Phase {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.snaps)
+	return c.phaseLocked()
+}
+
+func (c *Client) phaseLocked() Phase {
+	if c.phase < 0 || c.phase >= len(c.phases) {
+		return PhaseInitial
+	}
+	return c.phases[c.phase]
+}
+
+// AdvanceScenario advances a stateful fixture to its next declared phase. It is
+// safe for concurrent use. Returning false means the scenario is immutable or
+// already at its final phase: repeated fixture signals are idempotent.
+func (c *Client) AdvanceScenario() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.phase+1 >= len(c.phases) {
+		return false
+	}
+	c.phase++
+	next := c.phaseLocked()
+	switch c.id {
+	case F10:
+		if next == PhaseOffline {
+			// A real RPC disconnect closes the event stream. The root observes
+			// EOF, schedules its normal reconnect, then gets a real Snapshot
+			// error while the phase remains offline.
+			c.closeStreamsLocked()
+		}
+	case F14:
+		if next == PhaseNodeRemoved {
+			// The pool changed on the daemon: emit a typed event so the real
+			// root reloads the snapshot through its normal event handler.
+			ev := &kurclv1.Event{
+				Sequence:   c.eventSeq,
+				At:         timestamppb.New(c.clock.Now()),
+				SnapshotId: "fixture-" + string(c.id),
+				Payload: &kurclv1.Event_NodesChanged{NodesChanged: &kurclv1.NodesChanged{
+					Revision:       7,
+					ChangedNodeIds: []string{"n-fi-3-main"},
+				}},
+			}
+			c.eventSeq++
+			c.history = append(c.history, ev)
+			c.pushLocked(ev)
+		}
+	}
+	return true
+}
+
+func (c *Client) cursorSequenceLocked(phase Phase) uint64 {
+	switch c.id {
+	case F10:
+		if phase == PhaseRecovered {
+			// The initial events were already consumed before the disconnect;
+			// a fresh stream must not replay them as new activity.
+			return c.eventSeq - 1
+		}
+	case F14:
+		if phase == PhaseNodeRemoved {
+			return c.eventSeq - 1
+		}
+	}
+	return 42
+}
+
+func (c *Client) closeStreamsLocked() {
+	for _, s := range c.streams {
+		_ = s.Close()
+	}
+	c.streams = nil
+}
+
+func (c *Client) pushLocked(ev *kurclv1.Event) {
+	live := c.streams[:0]
+	for _, s := range c.streams {
+		if s.push(ev) {
+			live = append(live, s)
+		}
+	}
+	c.streams = live
 }
 
 func (c *Client) Connect(context.Context) (*kurclv1.ConnectResponse, error) {
@@ -209,31 +319,42 @@ func (c *Client) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigRes
 	return &kurclv1.ReloadConfigResponse{ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
 }
 
-func (c *Client) WatchEvents(ctx context.Context, _ *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error) {
+func (c *Client) WatchEvents(ctx context.Context, req *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error) {
 	c.record("WatchEvents")
-	if c.stale {
-		// Simulate a dropped event stream so the root marks state stale and
-		// exercises reconnect/resync for F10.
-		return newStream[*kurclv1.Event](ctx, nil, io.EOF), nil
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return newStream(ctx, c.events(), nil), nil
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.id == F10 && c.phaseLocked() == PhaseOffline {
+		return nil, ErrDaemonUnreachable
+	}
+	s := newEventStream(ctx)
+	after := req.GetAfter().GetSequence()
+	for _, ev := range c.history {
+		if ev.GetSequence() > after {
+			s.push(ev)
+		}
+	}
+	c.streams = append(c.streams, s)
+	if len(c.streams) > 16 {
+		c.streams = c.streams[len(c.streams)-16:]
+	}
+	return s, nil
 }
 
-// events returns deterministic, typed state-change events (core lifecycle
-// messages) so the Overview activity panel shows meaningful history. They are
-// fixture-only data derived from the fixed clock; production derives activity
-// from real daemon events.
-func (c *Client) events() []*kurclv1.Event {
-	if len(c.snaps) == 0 {
-		return nil
-	}
-	cursor := c.snaps[0].GetCursor()
-	base := cursor.GetSequence()
-	now := c.clock.Now()
+// buildEventHistory returns the deterministic initial events for a scenario.
+// Stateful transition events (F14's NodesChanged) are appended by
+// AdvanceScenario. The first event sequence is filled in by NewClient.
+func buildEventHistory(s Scenario, now time.Time) []*kurclv1.Event {
 	var msgs []string
-	switch {
-	case c.stale:
-		return nil
+	switch s.ID {
+	case F06:
+		msgs = []string{"daemon alive; core stopped", "proxy routing fail-closed"}
+	case F10:
+		// F10 starts online; the disconnect/recovery transition itself is
+		// driven by client errors, not scripted activity text.
+		msgs = []string{"proxy core ready", "selection verified", "SOCKS5 path verified"}
 	default:
 		msgs = []string{
 			"proxy core ready",
@@ -244,9 +365,9 @@ func (c *Client) events() []*kurclv1.Event {
 	out := make([]*kurclv1.Event, 0, len(msgs))
 	for i, msg := range msgs {
 		out = append(out, &kurclv1.Event{
-			Sequence:   base + uint64(i) + 1,
+			Sequence:   0,
 			At:         timestamppb.New(now.Add(-time.Duration(len(msgs)-i) * 2 * time.Second)),
-			SnapshotId: cursor.GetSnapshotId(),
+			SnapshotId: "fixture-" + string(s.ID),
 			Payload: &kurclv1.Event_CoreLifecycle{CoreLifecycle: &kurclv1.CoreLifecycleEvent{
 				At: timestamppb.New(now), CoreId: "mihomo", Event: "fixture", Message: msg, Generation: 1,
 			}},
@@ -361,13 +482,13 @@ func buildSnapshots(s Scenario, now time.Time) []*kurclv1.GetSnapshotResponse {
 	case F01:
 		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false)}
 	case F10:
-		// Disconnected generation: the client errors on Snapshot so the frame
-		// shows DAEMON UNREACHABLE rather than a false online state.
-		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false)}
+		// Online/recovered generation. The offline phase returns a client error
+		// instead of data; Snapshot never advances a read-count phase machine.
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F10, now, false)}
 	case F11:
 		return []*kurclv1.GetSnapshotResponse{buildUnicodeLong(now)}
 	case F14:
-		return []*kurclv1.GetSnapshotResponse{buildConnected(F01, now, false), buildConnected(F14, now, true)}
+		return []*kurclv1.GetSnapshotResponse{buildConnected(F14, now, false), buildConnected(F14, now, true)}
 	case F02:
 		return []*kurclv1.GetSnapshotResponse{buildConnecting(now)}
 	case F03:
@@ -699,7 +820,7 @@ func assemble(id ID, now time.Time, in assembleInput) *kurclv1.GetSnapshotRespon
 		switch s.eligibility {
 		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE:
 			pool.Eligible++
-		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE, kurclv1.NodeEligibility_NODE_ELIGIBILITY_BLOCKED:
+		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE:
 			pool.Incompatible++
 		case kurclv1.NodeEligibility_NODE_ELIGIBILITY_DISABLED:
 			pool.Disabled++
@@ -1115,7 +1236,7 @@ func ActivityFor(id ID, clock pages.Clock) []viewmodel.ActivityView {
 	case F05:
 		return []viewmodel.ActivityView{
 			ev(2, viewmodel.LogLevelWarn, "core", "Version check failed: installed 1.19.3, required 1.19.34"),
-			ev(5, viewmodel.LogLevelWarn, "selector", "No eligible nodes (4 incompatible)"),
+			ev(5, viewmodel.LogLevelWarn, "selector", "No eligible nodes (4 version-blocked)"),
 		}
 	case F06:
 		return []viewmodel.ActivityView{
@@ -1166,6 +1287,7 @@ func ActivityFor(id ID, clock pages.Clock) []viewmodel.ActivityView {
 // state (logs, traffic, activity, details) so a headless frame matches a settled
 // live session. It is fixture-only and never used by production.
 func (c *Client) SeedFrame() pages.FrameSeedData {
+	c.mu.Lock()
 	samples := make([]viewmodel.TrafficSampleView, 0, len(c.traffic))
 	var up, down uint64
 	for _, e := range c.traffic {
@@ -1180,13 +1302,19 @@ func (c *Client) SeedFrame() pages.FrameSeedData {
 	details := make(map[string]viewmodel.NodeDetailView, len(c.details))
 	now := c.clock.Now()
 	active := ""
-	if len(c.snaps) > 0 {
-		active = c.snaps[0].GetStatus().GetSelection().GetNodeId()
+	idx := 0
+	if c.id == F14 && c.phaseLocked() == PhaseNodeRemoved {
+		idx = 1
+	}
+	if idx < len(c.snaps) {
+		active = c.snaps[idx].GetStatus().GetSelection().GetNodeId()
 	}
 	for id, d := range c.details {
 		details[id] = viewmodel.ProjectNodeDetail(d, active, now)
 	}
-	activity := ActivityFor(c.id, c.clock)
+	id := c.id
+	c.mu.Unlock()
+	activity := ActivityFor(id, c.clock)
 	return pages.FrameSeedData{
 		Logs: logs, Traffic: samples, Activity: activity, Details: details,
 		SessionUp: up, SessionDown: down,

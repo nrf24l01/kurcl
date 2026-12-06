@@ -75,6 +75,44 @@ default. Missing required values are a startup error; never guess.
 `--width/--height` inject a synthetic `tea.WindowSizeMsg` only when no real PTY
 size is available (unit tests). The screenshot tool always uses a real PTY.
 
+### 2.1 Live transition control (F10/F14 only)
+
+F10 and F14 are stateful. Their state changes only through the dedicated fixture
+launcher's `SIGUSR1` handler; there is no environment variable, scripted key,
+wall-clock timer or production API for it.
+
+- **F10 — exactly two signals.** The initial phase is **online** (a normal
+  connected snapshot). Signal 1 closes the current event stream and makes
+  `Snapshot`/`WatchEvents` return a real client error; the root marks cached
+  state stale, shows `DAEMON UNREACHABLE`, disables live actions and runs its
+  normal reconnect loop. Signal 2 restores ordinary client responses so the
+  root's reconnect performs a fresh resnapshot and returns to `CONNECTED`.
+  Further signals are no-ops.
+- **F14 — exactly one signal.** The initial 18-node pool renders normally.
+  Signal 1 removes the active node and emits a typed `NodesChanged` event on the
+  already-open event stream, so the real root event handler requests a
+  resnapshot (17 nodes), restores the cursor by stable ID and never calls
+  `SelectNode`. Further signals are no-ops.
+
+The fixture binary installs `SIGUSR1` handling only in its live (non
+`--render-once`) path and stops/joins that goroutine when its context is
+cancelled. `os/signal`/`SIGUSR1` must not appear in the production
+`kurctctl` TUI path; a boundary test enforces that only
+`internal/tui/cmd/fixture` mentions `SIGUSR1`.
+
+The capture tool must send `SIGUSR1` only to the PTY child whose environment
+proves `KURCL_FIXTURE=1` and whose ID is `F10`/`F14`, then wait for the
+corresponding visible state (`CONNECTED` → `DAEMON UNREACHABLE`/stale →
+`CONNECTED`; or `Nodes (18)` → `Nodes (17)` with the cursor on the nearest row)
+before taking each phase screenshot. It must not sleep-and-assume, and it must
+not fabricate a before/after frame from separate processes.
+
+Headless `--render-once` deliberately applies one explicit fixture phase
+advance through `Client.AdvanceScenario()` and then asks the same client for a
+fresh snapshot. It does not loop over a snapshot call count and does not
+synthesize rendered state: F10's frame shows the real client error path and
+F14's frame shows the 17-node post-removal snapshot.
+
 ## 3. Launcher API
 
 `internal/tui` exposes a fixture-safe entry point that does **not** import the
@@ -89,10 +127,11 @@ type Options struct {
     Clock         pages.Clock
     Banner        string
     ReducedMotion bool
-    // DisableLiveTicks turns off reconnect/traffic/spinner ticks. Fixture mode
-    // sets it true; production leaves it false.
+    // DisableLiveTicks turns off reconnect/traffic/spinner/clock ticks for a
+    // headless single frame. The live PTY fixture launcher leaves it false so
+    // F10's real reconnect loop runs.
     DisableLiveTicks bool
-    InitialStale     bool // F10: first snapshot is stale/offline
+    InitialStale     bool // optional test-only offline first frame; F10 itself starts online
     InitialWidth     int  // headless fallback; a real PTY size always wins
     InitialHeight    int
 }
@@ -150,6 +189,16 @@ const (
 
 type Size struct{ W, H int }
 
+type Phase string
+
+const (
+    PhaseInitial     Phase = "initial"
+    PhaseOnline      Phase = "online"       // F10 before the disconnect
+    PhaseOffline     Phase = "offline"      // F10 while Snapshot/events fail
+    PhaseRecovered   Phase = "recovered"    // F10 after recovery
+    PhaseNodeRemoved Phase = "node-removed" // F14 after the active node disappears
+)
+
 type Step struct {
     Action string // key | type | resize | wait
     Value  string // key name, text, "WxH", or milliseconds
@@ -162,6 +211,7 @@ type Scenario struct {
     DefaultTheme  string          // dark | light | ansi | none
     DefaultSize   Size
     InitialPage   keymap.Page
+    Phases        []Phase         // initial phase + one entry per fixture signal
     Input         map[Screen][]Step
     Requires      []string        // e.g. "nodes", "logs", "config"
 }
@@ -174,6 +224,14 @@ func All() []ID
 // pages.ExtendedAPI. It records calls for assertions and never touches the
 // network, disk or a real daemon.
 func NewClient(s Scenario, clock pages.Clock) *Client
+
+// Phase reports the current fixture phase under the client lock.
+func (c *Client) Phase() Phase
+// AdvanceScenario moves to the next declared phase. It returns false for
+// immutable scenarios and after the final phase, so repeated signals never
+// remove extra nodes or re-open streams. Snapshot reflects the phase, never a
+// count of reads.
+func (c *Client) AdvanceScenario() bool
 ```
 
 Data builders return real `kurclv1.GetSnapshotResponse` / `GetNodeResponse` /
@@ -194,31 +252,41 @@ scenario's theme; representative PNGs use the sizes in
 | F02 | Initial connection, partial test progress | overview | none | Phase + true `completed/total`; no false `CONNECTED`; indeterminate is not a fake percent |
 | F03 | Primary failed, fallback passed | overview, nodes | `key:2` for nodes | `DEGRADED` but connected; fallback `PASS`; no automatic switch |
 | F04 | Active node fails both checks | overview, nodes | `key:2` | `FAILOVER` phase, candidate progress, next attempt; no fake `CONNECTED` |
-| F05 | Four VLESS/XHTTP nodes imported, none loadable | overview, nodes, settings-diagnostics | `key:2` | `4 imported · 0 eligible · 0 loaded · 4 incompatible`; precise version/compatibility reason; no fabricated ping |
+| F05 | Four VLESS/XHTTP nodes imported, none loadable | overview, nodes, settings-diagnostics | `key:2` | `4 imported · 0 eligible · 0 loaded · 0 incompatible · 4 untested`; each node is `BLOCKED`/`NOT_LOADED` with a typed `VERSION_MISMATCH` reason; no fabricated ping |
 | F06 | Core stopped, daemon alive | overview, logs, settings-diagnostics | `key:4` for logs | Daemon logs visible; core traffic `unavailable — core not running` (not unsupported); core logs reason separate |
 | F07 | Core missing/invalid version | overview, settings-diagnostics | `key:5` | Actual binary path / installed version / detection error / required version / version-check state; route to diagnostics |
 | F08 | No subscriptions | overview, subscriptions, add-form | `key:3;key:a` | First-run add affordance; real add form opens; masked URL |
 | F09 | Refresh failed, old snapshot valid | overview, subscriptions | `key:3` | Prior count preserved; last attempt/error and last success; `Refresh failed — using last valid snapshot` |
-| F10 | RPC disconnected then reconnects | overview, logs | none | The fixture client errors on Snapshot so the frame shows `DAEMON UNREACHABLE` with a stale marker and disabled live actions (not a false online state); scenario activity reports the disconnect/reconnect transition |
+| F10 | RPC disconnected then reconnects | overview, logs | none (fixture `SIGUSR1` ×2) | Starts online (`CONNECTED`); signal 1 produces a real client error, so the frame shows `DAEMON UNREACHABLE`, stale cached state and disabled live actions; signal 2 lets the root's real reconnect/resnapshot return to `CONNECTED` |
 | F11 | Long names and errors, Unicode | overview, nodes, logs | `key:2` | Nodes carry very long names, CJK (日本語), flag emoji, combining marks, zero-width and a hostile OSC/CSI payload; the table clips by display width, the sanitizer neutralizes control sequences, and full text is in the detail pane |
 | F12 | Manual disconnect | overview | none | `DISCONNECTED (manual)`, desired manual-off, no auto-connect claim; `c Connect` |
 | F13 | Traffic not implemented by adapter | overview | none | Explicit `Traffic metrics not supported by this core`; other dashboard sections unaffected |
-| F14 | Node disappears while selected | nodes | `key:2` | The headless renderer applies the scenario's second snapshot (the active node removed) so the frame shows 17 nodes with the cursor moved to the nearest surviving row and production selection unchanged |
-| F15 | Add/edit form pending or validation error | add-form | `key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter` | Real add form opens, a bounded wait lets Huh take focus, Tab moves to the URL field, the invalid value is typed into the masked URL input, and submit is refused (form stays open, no RPC). Focus remains in the form; safe draft retained; URL stays masked; no token leak |
+| F14 | Node disappears while selected | nodes | none (fixture `SIGUSR1` ×1) | Starts at `Nodes (18)` with the active node focused; signal 1 emits a typed `NodesChanged`, the real root resnapshots to `Nodes (17)`, the cursor moves to the nearest surviving row and no `SelectNode` RPC is sent; further signals are no-ops |
+| F15 | Add/edit form pending or validation error | add-form | `key:a;wait:60;key:tab;wait:30;text:not-a-url;key:enter;key:enter` | Real add form opens, focus advances to the masked URL field, an invalid value is typed, and submit is refused (form stays open, no RPC). Focus remains in the form; safe draft retained; URL stays masked; no token leak. At 40×12 the one-row `TEST FIXTURE` banner stays visible and the form is inset into the remaining 11 rows |
 
 Scenario data rules:
 
 - F01 uses exactly 18 unique nodes and 2 subscriptions; counts are consistent
   across `PoolSummary`, node rows and detail.
-- F05 uses four XHTTP nodes with `eligibility=INCOMPATIBLE/BLOCKED`,
+- F05 uses four XHTTP nodes with `eligibility=BLOCKED`,
   `load_state=NOT_LOADED`, `compatibility_support=UNKNOWN`,
-  `compatibility_reason.code=VERSION_MISMATCH`, `health=UNKNOWN`.
+  `compatibility_reason.code=VERSION_MISMATCH`, `health=UNKNOWN` and
+  `tested=false`. `PoolSummary.Incompatible` counts only an explicit
+  `NODE_ELIGIBILITY_INCOMPATIBLE`; blocked version nodes are therefore
+  `4 imported · 0 eligible · 0 incompatible · 4 untested`, not a false
+  incompatible count. Production daemon classification is authoritative and is
+  not changed by the fixture.
 - F06/F07 never mark daemon logs unsupported; core streams carry their own
   availability.
 - F09 keeps the previous node count and last-success value while `last_attempt`
   moves forward with a typed error.
-- F10 sets `Snapshot.Stale=true`/`RPCOffline=true` and disables live actions;
-  reconnect clears it after a fresh snapshot.
+- F10 starts online and only signal 1 sets the root's `Stale`/`RPCOffline` state
+  through a real client error; signal 2 clears it through a real fresh snapshot.
+  The client keeps failing for every read while offline, so the capture cannot
+  pass by advancing a read counter.
+- F14's 17-node snapshot is served only in the `node-removed` phase. The removal
+  is delivered as a typed `NodesChanged` event on the live stream; headless
+  rendering explicitly advances the same phase and re-snapshots.
 - F13 uses `traffic_stream.support=UNSUPPORTED` (not merely stopped).
 - F03/F04 use `CheckOutcome` values, not aggregate `HealthState`, for the check
   rows.
@@ -277,19 +345,44 @@ The capture tool normally sends keys itself; `--input` exists for Go tests and
 manual reproduction. Inputs never bypass key routing: they are delivered as
 `tea.KeyPressMsg` to the same root `Update`.
 
+### 6.1 Fullscreen modal banner at 40×12
+
+The frozen capture contract requires `TEST FIXTURE` to be visible in the real
+terminal at every size, including when a narrow/short terminal forces a
+fullscreen modal (F15). The root therefore reserves exactly one top row for a
+non-empty `Options.Banner`, renders the sanitized banner there, and gives the
+modal the remaining `height-1` rows (11 at 40×12). This applies only when a
+banner is configured (fixture/test); ordinary production `kurctctl` leaves
+`Options.Banner` empty and keeps the existing full-screen modal layout
+byte-for-byte. The capture check is not relaxed: the banner must be present in
+the captured cell grid while the masked URL, validation message and Cancel
+button remain reachable.
+
 ## 7. Determinism and animation
 
 - `Clock.Now()` is the fixed `KURCL_FIXTURE_CLOCK`; root never calls
   `time.Now` in fixture mode.
-- `DisableLiveTicks=true`: no reconnect/traffic/spinner/clock ticks. Spinners
-  are rendered static (reduced motion).
+- `DisableLiveTicks=true`: no reconnect/traffic/spinner/clock ticks for a
+  headless frame. The live fixture launcher keeps it false: F10 must exercise
+  the root's real reconnect/resnapshot logic, not a forced frame. Decorative
+  motion still respects reduced motion.
+- Deterministic transition fixtures never use wall-clock timers to change
+  state. State changes only from `SIGUSR1` or a real client response/event.
+- Fixture event streams are bounded (64 queued events, oldest dropped) and
+  context-cancellable. `AdvanceScenario` and the `SIGUSR1` goroutine are
+  thread-safe; the goroutine exits on the launcher context and leaves no
+  orphaned process or stream.
+- Snapshot results are phase-derived, never read-count-derived. Re-reading the
+  same phase returns the same snapshot; offline phase returns the same client
+  error every time.
 - No random data, no wall-clock timestamps in labels, no map-iteration order in
   rendered output. Sort every slice with a stable key (node ID, subscription
   ID, sequence).
 - Traffic history is a fixed sample sequence with explicit gaps, never
   zero-filled.
 - A fixture captures the same cell grid on repeated runs; the capture tool
-  waits for repeated equal grids and fails otherwise.
+  waits for repeated equal grids and fails otherwise. For a transition it also
+  waits for the expected visible phase after each signal.
 
 ## 8. Security and redaction
 
@@ -316,6 +409,9 @@ Mandatory boundary checks:
 4. No environment variable in production `kurctctl` switches to fixture data.
 5. The fixture binary builds with `go build ./internal/tui/cmd/fixture` and is
    not part of the install target.
+6. `SIGUSR1` is referenced only by `internal/tui/cmd/fixture`; production
+   `kurctctl` has no fixture phase signal handler. A boundary test enforces
+   this, while the existing SIGINT/SIGTERM handling remains production code.
 
 Fixture tests:
 
@@ -331,8 +427,17 @@ Fixture tests:
   quit/connect/refresh/switch; Tab stays within a page; Esc closes top layer and
   restores focus; `s` on a healthy active node opens a Cancel-default confirm;
   `Enter` never selects production.
-- F14 cursor recovery by stable ID; F10 stale/disabled live actions; F15 draft
-  retention and secret clearing.
+- F14 cursor recovery by stable ID with no `SelectNode` RPC; F10 stale/offline
+  and recovered snapshots through real client errors; thread-safe
+  `AdvanceScenario` under `-race`; bounded/context-cancelled event streams;
+  F15 draft retention, masked URL and secret clearing.
+- Tiny 40×12 fullscreen modal: one banner row, 11 modal rows, bounds hold,
+  Esc cancels the form and Ctrl+C quits globally; no relaxed capture check.
+- F05 pool counts: blocked version nodes are `0 incompatible / 4 untested`;
+  every node carries `VERSION_MISMATCH`.
+- Nodes detail check reason styling follows the check outcome: a
+  `PRIMARY_SUCCEEDED` reason for `NOT_NEEDED` is neutral/muted, an actual
+  `FAIL` reason is danger, and no-color output has no ANSI.
 
 ## 10. Capture commands
 
@@ -363,6 +468,14 @@ Real PTY capture through the fixture binary:
 
 Fixture captures are labeled “fixture” in the verification report. A real
 daemon capture is separate and must be labeled “real daemon (sanitized)”.
+
+For F10/F14 the capture tool starts the fixture binary once, sends `SIGUSR1`
+to that exact PTY child (only when `KURCL_FIXTURE=1` and the ID is F10/F14),
+waits for the expected visible phase, and captures the same process. F10 uses
+two signals (`online → offline → recovered`); F14 uses one (`18 → 17 nodes`).
+The capture tool owns the concrete script/flags; this document freezes the
+launcher signal and visible-state contract. Never combine frames from separate
+processes or relaunch the fixture to fake a recovery/removal.
 
 ## 11. Change policy
 

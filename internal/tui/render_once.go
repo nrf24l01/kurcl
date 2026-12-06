@@ -71,20 +71,14 @@ func RenderOnce(ctx context.Context, client Client, opts Options, width, height 
 			return "", err
 		}
 	}
-	// Apply a scenario's transition (for example F14's node disappearing) so
-	// the captured frame reflects the post-transition state, not just the first
-	// snapshot.
-	if counter, ok := client.(interface{ SnapshotCount() int }); ok && err == nil {
-		for i := 1; i < counter.SnapshotCount(); i++ {
-			next, nerr := client.Snapshot(rpcCtx)
-			if nerr != nil {
-				break
-			}
-			_, c := m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: next})
-			if c != nil {
-				if err := drain(ctx, m, []tea.Cmd{c}, renderDrainBudget); err != nil {
-					return "", err
-				}
+	// Apply one explicit fixture phase advance, then reload through the real
+	// client. This is not a hidden second frame: F10 observes the client's
+	// simulated disconnect error and F14 asks the client for the post-removal
+	// snapshot, exactly as a live session would after its stream event.
+	if advancer, ok := client.(interface{ AdvanceScenario() bool }); ok && advancer.AdvanceScenario() {
+		if cmd := m.reloadSnapshotCmd(); cmd != nil {
+			if err := drain(ctx, m, []tea.Cmd{cmd}, renderDrainBudget); err != nil {
+				return "", err
 			}
 		}
 	}
