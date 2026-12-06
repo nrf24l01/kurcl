@@ -196,6 +196,7 @@ type Model struct {
 	logErr                string
 	logReconnectAttempt   int
 	logReconnectScheduled bool
+	logResyncResets       int
 
 	trafficStream             TrafficStream
 	trafficGen                uint64

@@ -116,6 +116,18 @@ type Stream[T any] interface {
 - `WatchLogs` uses `LogEntry.sequence` as its cursor. The TUI bounds its local
   buffer to 2000 entries and applies level/source/search filters locally. It
   passes `min_level=UNSPECIFIED`, `source=""`, `follow=true`.
+- **Log resync recovery:** the daemon rejects a log cursor outside its retained
+  replay window with `events.ErrResyncRequired`. `pkg/client` has no exported
+  `ErrResyncRequired` sentinel; the RPC layer currently surfaces it as a typed
+  `client.RPCError`/gRPC status whose message contains `resync`. On that error
+  the TUI resets its log cursor to `0`, appends one bounded `source=tui` WARN gap
+  marker, and resubscribes once to the real stream from the retained window. It
+  does not touch the event cursor, pause/follow state or the bounded buffer, and
+  it dedupes replayed sequences. Reconnects remain exponentially bounded; a
+  persistent resync at cursor 0 stops after three attempts and leaves a visible
+  "logs unavailable until the next snapshot refresh" reason. `Unimplemented`
+  still permanently marks logs unsupported. Stage 7 should consider exporting a
+  typed resync sentinel from `pkg/client`; the TUI will prefer it when present.
 - If `CoreCapabilities.streams.logs` or `.traffic` is false, the TUI shows
   `unsupported` and does not start that stream or fabricate samples. If traffic
   capability is true, `WatchTrafficRequest.interval` is one second.

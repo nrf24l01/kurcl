@@ -8,6 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/pkg/client"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -549,5 +552,162 @@ func orderLabel(check kurclv1.CheckType) string {
 		return "fallback"
 	default:
 		return "ping"
+	}
+}
+
+// M1: a log cursor beyond the daemon replay window returns resync. The TUI
+// must reset to 0, show a bounded gap marker, and resubscribe once on the real
+// stream instead of retrying the same stale cursor forever.
+func TestReviewLogResyncResetsCursorAndResubscribes(t *testing.T) {
+	fake := &fakeClient{
+		snapshotResp:   testSnapshot(),
+		logResyncAbove: 1024,
+		logResyncErr:   status.Error(codes.Internal, "events: resync required"),
+	}
+	m := loadedModel(t, fake)
+	if m.logStream == nil {
+		t.Fatal("expected initial log stream")
+	}
+	m.lastEventSeq = 42
+	m.lastLogSeq = 1500
+	m.logsPaused = true
+	m.logsFollow = false
+
+	// The next real subscribe with the stale cursor fails with resync.
+	_ = m.logStream.Close()
+	m.logStream = nil
+	next, _ := m.Update(watchLogsCmd(m.ctx, fake, m.logGen, 1500)())
+	m = next.(Model)
+	if m.lastLogSeq != 0 {
+		t.Fatalf("lastLogSeq = %d, want 0 after resync", m.lastLogSeq)
+	}
+	if !strings.Contains(m.logErr, "resync") {
+		t.Fatalf("logErr = %q", m.logErr)
+	}
+	if m.lastEventSeq != 42 {
+		t.Fatalf("event cursor changed to %d by log resync", m.lastEventSeq)
+	}
+	if !m.logsPaused || m.logsFollow {
+		t.Fatal("pause/follow state was not preserved")
+	}
+	var marker *kurclv1.LogEntry
+	for _, entry := range m.logs {
+		if entry != nil && entry.GetSource() == "tui" && strings.Contains(entry.GetMessage(), "resync") {
+			marker = entry
+			break
+		}
+	}
+	if marker == nil {
+		t.Fatal("no visible gap marker in the bounded log buffer")
+	}
+	if marker.GetLevel() != kurclv1.LogLevel_LOG_LEVEL_WARN {
+		t.Fatalf("gap marker level = %v, want WARN", marker.GetLevel())
+	}
+	if !m.logReconnectScheduled {
+		t.Fatal("resync should schedule a bounded reconnect")
+	}
+
+	// Reconnect tick performs a one-shot subscribe from cursor 0.
+	next, cmd := m.handleLogReconnectTick(logReconnectTickMsg{attempt: 1})
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatal("reconnect tick should subscribe")
+	}
+	for _, msg := range execCmd(cmd) {
+		next, _ := m.Update(msg)
+		m = next.(Model)
+	}
+	if len(fake.logWatchAfters) == 0 || fake.logWatchAfters[len(fake.logWatchAfters)-1] != 0 {
+		t.Fatalf("log watch cursors = %v, want last 0", fake.logWatchAfters)
+	}
+	if m.logStream == nil {
+		t.Fatal("resubscribe did not install the real stream")
+	}
+	if m.logReconnectScheduled {
+		t.Fatal("successful resubscribe should clear reconnect scheduling")
+	}
+
+	// A real new entry from the fresh stream is accepted and advances cursor.
+	next, _ = m.Update(logEntryMsg{gen: m.logGen, stream: m.logStream, entry: &kurclv1.LogEntry{
+		At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO,
+		Source: "core", Message: "after-resync", Sequence: 1,
+	}})
+	m = next.(Model)
+	if m.lastLogSeq != 1 {
+		t.Fatalf("lastLogSeq = %d, want 1 after real entry", m.lastLogSeq)
+	}
+	if !strings.Contains(viewString(m), "after-resync") && m.view == viewLogs {
+		t.Fatal("new entry not visible in logs")
+	}
+}
+
+func TestReviewLogResyncDoesNotLoopOnReplayDuplicates(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	m.lastLogSeq = 10
+	m.appendLog(&kurclv1.LogEntry{At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO, Message: "ten", Sequence: 10})
+	m.lastLogSeq = 0 // simulated resync reset
+	m.appendLog(&kurclv1.LogEntry{At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO, Message: "one", Sequence: 1})
+	m.appendLog(&kurclv1.LogEntry{At: timestamppb.Now(), Level: kurclv1.LogLevel_LOG_LEVEL_INFO, Message: "one-dup", Sequence: 1})
+	if m.lastLogSeq != 1 {
+		t.Fatalf("lastLogSeq = %d, want 1", m.lastLogSeq)
+	}
+	count := 0
+	for _, entry := range m.logs {
+		if entry.GetMessage() == "one" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("replayed duplicate accepted %d times", count)
+	}
+}
+
+func TestReviewLogResyncStopsOnCancel(t *testing.T) {
+	fake := &fakeClient{snapshotResp: testSnapshot()}
+	m := loadedModel(t, fake)
+	m.cancel()
+	m.logStream = nil
+	m.logReconnectScheduled = true
+	before := len(fake.logWatchAfters)
+	next, cmd := m.handleLogReconnectTick(logReconnectTickMsg{attempt: 1})
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatalf("canceled TUI should not reconnect, got %T", cmd())
+	}
+	if len(fake.logWatchAfters) != before {
+		t.Fatal("canceled TUI subscribed to logs")
+	}
+}
+
+func TestReviewIsLogResyncErrorTyped(t *testing.T) {
+	if !isLogResyncError(&client.RPCError{Message: "events: resync required"}) {
+		t.Fatal("typed RPCError resync message not detected")
+	}
+	if !isLogResyncError(status.Error(codes.Internal, "events: resync required")) {
+		t.Fatal("gRPC status resync message not detected")
+	}
+	if isLogResyncError(errors.New("permission denied")) {
+		t.Fatal("unrelated error misclassified as resync")
+	}
+}
+
+func TestReviewPersistentLogResyncStopsRetrying(t *testing.T) {
+	m := loadedModel(t, &fakeClient{snapshotResp: testSnapshot()})
+	m.lastLogSeq = 0
+	m.logResyncResets = 2
+	m.logStream = nil
+	m.logConnecting = false
+	next, cmd := m.Update(logStreamReadyMsg{
+		gen: m.logGen, err: status.Error(codes.Internal, "events: resync required"),
+	})
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatalf("persistent resync should stop retrying, got %T", cmd())
+	}
+	if m.logReconnectScheduled {
+		t.Fatal("persistent resync should not schedule another reconnect")
+	}
+	if !strings.Contains(m.logErr, "persists") {
+		t.Fatalf("logErr = %q", m.logErr)
 	}
 }

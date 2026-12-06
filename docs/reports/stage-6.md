@@ -154,7 +154,7 @@ progress) are indirect entries.
 
 ## Testing
 
-New tests in `internal/tui` (77 passing):
+New tests in `internal/tui` (82 passing):
 
 - Snapshot populates dashboard/nodes/subs and starts all supported streams.
 - Unsupported traffic/log streams are not started and are visibly reported.
@@ -195,6 +195,11 @@ New tests in `internal/tui` (77 passing):
   URLs/URIs are preserved.
 - Background detail-load failures render `unavailable`, and a 15-second
   bounded refresh requests a snapshot plus active-node detail.
+- A log cursor rejected as outside the replay window resets to 0, shows a
+  bounded `source=tui` WARN gap marker, resubscribes once to the real stream and
+  dedupes replay; event cursor, pause/follow and buffer bounds are preserved.
+  Persistent resync at cursor 0 stops after three bounded attempts instead of
+  retrying forever.
 - Failed subscription add keeps the entered URL and refocuses the URL field;
   Shift+Tab returns from the name field to the URL field; an unimplemented test
   stream marks probes unsupported; oversized node detail is truncated; a new
@@ -223,6 +228,7 @@ All P1 and P2 findings from `docs/reports/stage-6-review.md` are fixed in
 | P2-1 | Traffic bytes are treated as deltas per `internal/core.TrafficSample`; the TUI accumulates totals and computes rate from the real interval. Contract/report updated. | `TestReviewTrafficDeltaSemantics`, `TestTrafficRateUsesDeltaSamples` |
 | P2-2 | `snapshot_id` mismatch and `ResyncRequired` are checked before sequence dedupe. | `TestReviewSnapshotIDChangeWithLowerSequenceTriggersResync`, `TestReviewResyncRequiredWithLowerSequenceTriggersResync` |
 | P2-3 | Failed/nil detail loads are recorded and rendered as `unavailable`; a bounded 15-second tick refreshes the snapshot and active-node detail. | `TestReviewDetailErrorIsVisibleNotLoading`, `TestReviewPeriodicRefreshRequestsSnapshot` |
+| M-1 (final audit) | Log resync beyond the replay window resets the log cursor to 0, marks the gap visibly, resubscribes once to the real stream, dedupes replay and stops persistent retries after three attempts. Event cursor/pause/follow/bounds untouched. | `TestReviewLogResyncResetsCursorAndResubscribes`, `TestReviewLogResyncDoesNotLoopOnReplayDuplicates`, `TestReviewLogResyncStopsOnCancel`, `TestReviewIsLogResyncErrorTyped`, `TestReviewPersistentLogResyncStopsRetrying` |
 
 ### Stage 7 follow-up (notified)
 
@@ -247,7 +253,7 @@ go get charm.land/bubbles/v2/progress@v2.2.2 charm.land/bubbles/v2/textinput@v2.
 go mod verify                    # all modules verified
 gofmt -l internal/tui            # no output
 go vet ./internal/tui            # pass
-go test ./internal/tui -count=1  # ok (77 tests)
+go test ./internal/tui -count=1  # ok (82 tests)
 go test -race ./internal/tui -count=1
                                  # ok
 go build ./internal/tui ./pkg/client ./internal/cli ./cmd/kurctctl

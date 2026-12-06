@@ -3,14 +3,36 @@ package tui
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"github.com/Technik12345/kurcl/pkg/client"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
+
+// isLogResyncError reports whether a log subscription failed because the
+// requested cursor is outside the daemon's retained replay window. The client
+// API has no dedicated sentinel (pkg/client does not export ErrResyncRequired),
+// so the daemon's ErrResyncRequired arrives as an RPCError/status whose message
+// contains "resync". This is a UI-only heuristic; the caller reacts by resetting
+// the cursor to 0 and resubscribing once, not by changing protocol semantics.
+func isLogResyncError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var rpcErr *client.RPCError
+	if errors.As(err, &rpcErr) && strings.Contains(strings.ToLower(rpcErr.Message), "resync") {
+		return true
+	}
+	if st, ok := status.FromError(err); ok && strings.Contains(strings.ToLower(st.Message()), "resync") {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "resync")
+}
 
 func isUnimplemented(err error) bool {
 	if err == nil {

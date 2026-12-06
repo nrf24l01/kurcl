@@ -101,6 +101,10 @@ type fakeClient struct {
 
 	eventStreamErr   error
 	logStreamErr     error
+	logResyncAbove   uint64
+	logResyncErr     error
+	logWatchAfters   []uint64
+	logWatchReqs     []*kurclv1.WatchLogsRequest
 	trafficStreamErr error
 	testStreamErr    error
 	refreshStreamErr error
@@ -377,10 +381,15 @@ func (f *fakeClient) WatchEvents(ctx context.Context, _ *kurclv1.WatchEventsRequ
 	return stream, nil
 }
 
-func (f *fakeClient) WatchLogs(ctx context.Context, _ *kurclv1.WatchLogsRequest) (Stream[*kurclv1.LogEntry], error) {
+func (f *fakeClient) WatchLogs(ctx context.Context, req *kurclv1.WatchLogsRequest) (Stream[*kurclv1.LogEntry], error) {
 	f.record("WatchLogs")
 	f.mu.Lock()
+	f.logWatchReqs = append(f.logWatchReqs, req)
+	f.logWatchAfters = append(f.logWatchAfters, req.GetAfter().GetSequence())
 	err := f.logStreamErr
+	if err == nil && f.logResyncAbove > 0 && req.GetAfter().GetSequence() >= f.logResyncAbove {
+		err = f.logResyncErr
+	}
 	var stream *fakeStream[*kurclv1.LogEntry]
 	if err == nil {
 		stream = newFakeStream[*kurclv1.LogEntry](ctx)

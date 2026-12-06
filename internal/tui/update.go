@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Update handles all messages on Bubble Tea's single update goroutine. RPC and
@@ -718,6 +719,7 @@ func (m Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 	m.connection = connConnected
 	m.reconnectAttempt = 0
 	m.reconnectScheduled = false
+	m.logResyncResets = 0
 	m.eventErr = ""
 	m.clearError()
 	if !stale {
@@ -1400,7 +1402,9 @@ func (m Model) handleLogStreamReady(msg logStreamReadyMsg) (tea.Model, tea.Cmd) 
 			m.markLogsUnsupported(msg.err)
 			return m, nil
 		}
-		m.logErr = "log stream: " + rpcErrorText(msg.err)
+		if !m.handleLogStreamFailure(msg.err) {
+			return m, nil
+		}
 		if m.logReconnectScheduled || m.ctx.Err() != nil {
 			return m, nil
 		}
@@ -1412,6 +1416,7 @@ func (m Model) handleLogStreamReady(msg logStreamReadyMsg) (tea.Model, tea.Cmd) 
 	m.logErr = ""
 	m.logReconnectAttempt = 0
 	m.logReconnectScheduled = false
+	m.logResyncResets = 0
 	return m, recvLogCmd(msg.gen, msg.stream)
 }
 
@@ -1429,7 +1434,9 @@ func (m Model) handleLogEntry(msg logEntryMsg) (tea.Model, tea.Cmd) {
 			m.markLogsUnsupported(msg.err)
 			return m, nil
 		}
-		m.logErr = "log stream: " + rpcErrorText(msg.err)
+		if !m.handleLogStreamFailure(msg.err) {
+			return m, nil
+		}
 		if m.logReconnectScheduled || m.ctx.Err() != nil {
 			return m, nil
 		}
@@ -1707,9 +1714,11 @@ func (m *Model) appendLog(entry *kurclv1.LogEntry) {
 		if m.lastLogSeq > 0 && entry.GetSequence() > m.lastLogSeq+1 {
 			m.statusMsg = "log stream gap; older entries may be missing"
 		}
-		if entry.GetSequence() > m.lastLogSeq {
-			m.lastLogSeq = entry.GetSequence()
+		if entry.GetSequence() <= m.lastLogSeq {
+			// A resubscribe from cursor 0 may replay entries already buffered.
+			return
 		}
+		m.lastLogSeq = entry.GetSequence()
 	}
 	m.logs = append(m.logs, entry)
 	if len(m.logs) > maxLogEntries {
@@ -1728,6 +1737,44 @@ func (m *Model) appendLog(entry *kurclv1.LogEntry) {
 	if m.logsFollow {
 		m.logsViewport.GotoBottom()
 	}
+}
+
+// handleLogStreamFailure records a visible log-stream error. If the daemon
+// rejected the cursor as outside its replay window, the cursor is reset to 0
+// so the next bounded reconnect is a one-shot real stream from the retained
+// window instead of an endless retry of the same stale cursor. Event cursors,
+// follow/pause state and the bounded log buffer are untouched.
+func (m *Model) handleLogStreamFailure(err error) bool {
+	if isLogResyncError(err) {
+		if m.lastLogSeq > 0 {
+			m.lastLogSeq = 0
+			m.logResyncResets++
+			m.logErr = "log stream resync: replay cursor reset; some entries may be missing"
+			m.appendLogNotice(m.logErr)
+			return true
+		}
+		m.logResyncResets++
+		if m.logResyncResets >= 3 {
+			// A resync failure at cursor 0 is not a stale-cursor problem; stop
+			// the bounded retry loop and keep the reason visible.
+			m.logErr = "log stream resync persists; logs unavailable until the next snapshot refresh"
+			m.appendLogNotice(m.logErr)
+			return false
+		}
+		m.logErr = "log stream resync: replay window unavailable; retrying"
+		return true
+	}
+	m.logErr = "log stream: " + rpcErrorText(err)
+	return true
+}
+
+func (m *Model) appendLogNotice(message string) {
+	m.appendLog(&kurclv1.LogEntry{
+		At:      timestamppb.Now(),
+		Level:   kurclv1.LogLevel_LOG_LEVEL_WARN,
+		Source:  "tui",
+		Message: message,
+	})
 }
 
 func (m *Model) cycleLogLevel() {
