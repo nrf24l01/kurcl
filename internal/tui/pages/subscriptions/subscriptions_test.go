@@ -810,3 +810,218 @@ func TestSchemeLessErrorWithCredentialsIsRedacted(t *testing.T) {
 		}
 	}
 }
+
+// modalHost mirrors root's ownership: it forwards a MutationResult to the open
+// modal exactly once and separately lets the page update its own row notices.
+// The page must never re-deliver the same result to the modal.
+type modalHost struct {
+	modal pages.Modal
+}
+
+func (h *modalHost) deliver(p *page, res pages.MutationResult) {
+	if h.modal != nil {
+		next, _ := h.modal.Update(res)
+		h.modal = next
+	}
+	p.Update(res)
+}
+
+// completeForm drives the embedded form to completion through the returned
+// command lifecycle (no command execution inside Update) and returns the typed
+// action plus the now-pending modal.
+func completeForm(t *testing.T, modal pages.Modal, keys ...tea.Msg) (tea.Msg, pages.Modal) {
+	t.Helper()
+	var action tea.Msg
+	queue := []tea.Cmd{}
+	dispatch := func(msg tea.Msg) {
+		out, cmd := modal.Update(msg)
+		modal = out
+		if cmd != nil {
+			queue = append(queue, cmd)
+		}
+	}
+	for _, msg := range keys {
+		dispatch(msg)
+	}
+	for steps := 0; steps < 64 && len(queue) > 0; steps++ {
+		cmd := queue[0]
+		queue = queue[1:]
+		if cmd == nil {
+			continue
+		}
+		ch := make(chan tea.Msg, 1)
+		go func(c tea.Cmd) { ch <- c() }(cmd)
+		var msg tea.Msg
+		select {
+		case msg = <-ch:
+		case <-time.After(60 * time.Millisecond):
+			continue // animation tick; runtime handles it
+		}
+		switch v := msg.(type) {
+		case nil:
+		case tea.BatchMsg:
+			queue = append(queue, v...)
+		default:
+			switch v.(type) {
+			case pages.EditSubscription, pages.AddSubscription:
+				action = v
+				continue
+			}
+			dispatch(v)
+		}
+	}
+	return action, modal
+}
+
+func TestModalHostOwnsDeliveryAndPageDoesNotRedeliver(t *testing.T) {
+	p := newPage(t, extClient{}, snapshot(sub("s1", "Old", true)), 120, 40)
+	_, cmd := press(t, p, "e")
+	host := &modalHost{}
+	for _, msg := range messages(cmd) {
+		if open, ok := msg.(pages.OpenModal); ok {
+			host.modal = open.Modal
+		}
+	}
+	if host.modal == nil {
+		t.Fatal("edit did not open a modal")
+	}
+	// Make a real change and complete the form through returned commands.
+	action, modal := completeForm(t, host.modal,
+		tea.KeyPressMsg{Code: 'X', Text: "X"},
+		keyPress("tab"), keyPress("tab"), keyPress("tab"), keyPress("tab"),
+		keyPress("enter"),
+	)
+	host.modal = modal
+	edit, ok := action.(pages.EditSubscription)
+	if !ok {
+		t.Fatalf("completion action = %T", action)
+	}
+	// The page must not have closed the form itself: root owns delivery.
+	if host.modal.Closed() {
+		t.Fatal("page closed the form without root delivering the result")
+	}
+	host.deliver(p, pages.MutationResult{Kind: "subscription.edit", EntityID: edit.ID})
+	if !host.modal.Closed() {
+		t.Fatal("modal did not close on the host-delivered success")
+	}
+	if p.notice == "" {
+		t.Fatal("page did not record its own success notice")
+	}
+	// A second delivery to the already-closed modal is a no-op.
+	host.deliver(p, pages.MutationResult{Kind: "subscription.edit", EntityID: edit.ID})
+	if !host.modal.Closed() {
+		t.Fatal("closed modal reopened on duplicate delivery")
+	}
+}
+
+func TestWrongOperationResultDoesNotCloseOrNotify(t *testing.T) {
+	p := newPage(t, extClient{}, snapshot(sub("s1", "Old", true)), 120, 40)
+	_, cmd := press(t, p, "e")
+	host := &modalHost{}
+	for _, msg := range messages(cmd) {
+		if open, ok := msg.(pages.OpenModal); ok {
+			host.modal = open.Modal
+		}
+	}
+	action, modal := completeForm(t, host.modal,
+		tea.KeyPressMsg{Code: 'X', Text: "X"},
+		keyPress("tab"), keyPress("tab"), keyPress("tab"), keyPress("tab"),
+		keyPress("enter"),
+	)
+	host.modal = modal
+	if _, ok := action.(pages.EditSubscription); !ok {
+		t.Fatalf("completion action = %T", action)
+	}
+	// A foreign mutation kind and a wrong-entity edit must not close the form.
+	host.deliver(p, pages.MutationResult{Kind: "node.add", EntityID: "n1"})
+	if host.modal.Closed() {
+		t.Fatal("foreign-kind result closed the edit form")
+	}
+	host.deliver(p, pages.MutationResult{Kind: "subscription.edit", EntityID: "other"})
+	if host.modal.Closed() {
+		t.Fatal("wrong-entity result closed the edit form")
+	}
+	if p.notice != "" {
+		t.Fatalf("page notified for a foreign result: %q", p.notice)
+	}
+}
+
+func TestAddSuccessClosesViaHostAndNotifiesOnce(t *testing.T) {
+	p := newPage(t, baseClient{}, snapshot(sub("a", "A", true)), 120, 40)
+	_, cmd := press(t, p, "a")
+	host := &modalHost{}
+	for _, msg := range messages(cmd) {
+		if open, ok := msg.(pages.OpenModal); ok {
+			host.modal = open.Modal
+		}
+	}
+	if host.modal == nil {
+		t.Fatal("add did not open a modal")
+	}
+	action, modal := completeForm(t, host.modal,
+		tea.KeyPressMsg{Code: 'N', Text: "N"},
+		keyPress("tab"),
+		tea.PasteMsg{Content: "https://provider.example/sub"},
+		keyPress("tab"), keyPress("tab"), keyPress("tab"),
+		keyPress("enter"),
+	)
+	host.modal = modal
+	add, ok := action.(pages.AddSubscription)
+	if !ok {
+		t.Fatalf("completion action = %T", action)
+	}
+	if add.URL != "https://provider.example/sub" || add.Name != "N" {
+		t.Fatalf("add action = %+v", add)
+	}
+	// Page must not have closed it; root delivery does.
+	if host.modal.Closed() {
+		t.Fatal("page closed the add form without root delivering the result")
+	}
+	host.deliver(p, pages.MutationResult{Kind: "subscription.add", EntityID: "new-id", Message: "imported 3 nodes"})
+	if !host.modal.Closed() {
+		t.Fatal("add modal did not close on host-delivered success")
+	}
+	if !strings.Contains(p.notice, "Subscription added") {
+		t.Fatalf("page notice = %q", p.notice)
+	}
+	before := p.notice
+	host.deliver(p, pages.MutationResult{Kind: "subscription.add", EntityID: "new-id", Message: "imported 3 nodes"})
+	if p.notice != before {
+		t.Fatalf("duplicate delivery changed the page notice: %q -> %q", before, p.notice)
+	}
+	// Focus moves to the new source only once the updated snapshot arrives.
+	p.SetSnapshot(snapshot(sub("a", "A", true), sub("new-id", "N", true)))
+	if got := p.table.SelectedID(); got != "new-id" {
+		t.Fatalf("selected = %q, want new-id", got)
+	}
+	if strings.Contains(p.notice, "disappeared") {
+		t.Fatalf("false disappearance notice: %q", p.notice)
+	}
+}
+
+// TestFormIsSnapshotAwareForRootConflictReload proves the modal can receive the
+// latest projection from root's modal host without the page forwarding it.
+func TestFormIsSnapshotAwareForRootConflictReload(t *testing.T) {
+	p := newPage(t, extClient{}, snapshot(sub("s1", "Old", true)), 120, 40)
+	_, cmd := press(t, p, "e")
+	var modal pages.Modal
+	for _, msg := range messages(cmd) {
+		if open, ok := msg.(pages.OpenModal); ok {
+			modal = open.Modal
+		}
+	}
+	sa, ok := modal.(pages.SnapshotAware)
+	if !ok {
+		t.Fatalf("modal %T does not implement pages.SnapshotAware; root cannot deliver the latest snapshot", modal)
+	}
+	// Root delivers a newer revision after a conflict reload.
+	sa.SetSnapshot(viewmodel.Snapshot{Subs: []viewmodel.SubscriptionView{{
+		ID: "s1", Name: "New", Enabled: false, Revision: 9,
+		RefreshInterval: 6 * time.Hour, FetchMode: "proxy",
+	}}})
+	// Baseline stays immutable; the form only records that the server moved.
+	action := modal.(pages.FormModal).Submit()
+	if action != nil {
+		t.Fatalf("stale draft submitted after snapshot drift: %+v", action)
+	}
+}

@@ -269,6 +269,18 @@ synchronously and froze root's `Update`. That violated TUI_SPEC §10.2/§11
   observing `Modal.Closed()`.
 - An explicit conflict reload intentionally discards the draft. There is no
   three-way field merge yet; this is the safe minimum defined by the review.
+- **Modal lifecycle ownership (root-owned):** root's `handleMutation` delivers
+  `pages.MutationResult` to the top modal once (`internal/tui/session.go`), and
+  `pushPages` delivers the latest snapshot to any `pages.SnapshotAware` modal
+  (`internal/tui/app.go`). The subscriptions page therefore no longer keeps or
+  forwards to the form it opened; it only updates its own row notices and the
+  new-source focus. `*forms.SubscriptionModal` implements `pages.SnapshotAware`,
+  so a conflict reload reaches the open form from root without page help. Unit
+  tests use a `modalHost` fixture that performs root's delivery explicitly
+  (`TestModalHostOwnsDeliveryAndPageDoesNotRedeliver`,
+  `TestAddSuccessClosesViaHostAndNotifiesOnce`,
+  `TestWrongOperationResultDoesNotCloseOrNotify`,
+  `TestFormIsSnapshotAwareForRootConflictReload`).
 - Refresh display distinguishes accepted/running from administrative
   enabled/disabled and typed last error. There is no separate parsing/applying
   phase because the operation contract does not expose one; no such phase is

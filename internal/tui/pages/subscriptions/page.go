@@ -66,7 +66,6 @@ type page struct {
 	detailScroll int
 
 	pendingFocusID string
-	activeForm     *forms.SubscriptionModal
 	notice         string
 	noticeStatus   theme.Status
 }
@@ -167,12 +166,6 @@ func (p *page) SetSnapshot(snapshot viewmodel.Snapshot) {
 		}
 	}
 	p.applyFocus()
-	if p.activeForm != nil {
-		p.activeForm.SetSnapshot(snapshot)
-		if p.activeForm.Closed() {
-			p.activeForm = nil
-		}
-	}
 }
 
 // SetTheme replaces the theme used for subsequent renders.
@@ -227,7 +220,6 @@ func (p *page) OpenAddForm() (pages.Modal, tea.Cmd) {
 		Offline:         p.offline,
 		DefaultInterval: forms.DefaultRefreshInterval,
 	})
-	p.activeForm = m
 	return m, m.Init()
 }
 
@@ -395,7 +387,6 @@ func (p *page) edit() (pages.Page, tea.Cmd) {
 		ProxyAvailable: p.proxyFetchAvailable(),
 		Offline:        p.offline,
 	})
-	p.activeForm = m
 	return p, tea.Batch(func() tea.Msg { return pages.OpenModal{Modal: m} }, m.Init())
 }
 
@@ -495,16 +486,10 @@ func (p *page) disableImpact(sub viewmodel.SubscriptionView) string {
 }
 
 func (p *page) onMutation(res pages.MutationResult) (pages.Page, tea.Cmd) {
-	// Root forwards MutationResult to every page and is expected to forward it
-	// to the open modal as well. Forwarding it to the form we created keeps the
-	// form correct even if the host only forwards to pages; the form ignores a
-	// duplicate result after it has closed.
-	if p.activeForm != nil {
-		p.activeForm.Update(res)
-		if p.activeForm.Closed() {
-			p.activeForm = nil
-		}
-	}
+	// Root's modal host owns the modal lifecycle: it forwards this result to the
+	// top modal (and latest snapshots to SnapshotAware modals) exactly once.
+	// The page only owns its own row notices and new-source focus, so it never
+	// calls form.Update with the same result.
 	if !p.mutationBelongsToPage(res) {
 		// Node/global mutations are root notifications, not subscription rows.
 		// Showing a generic "updated" notice here would be a false success.
