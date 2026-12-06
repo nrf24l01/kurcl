@@ -107,6 +107,7 @@ type Model struct {
 	detailRev        map[string]uint64
 	detailFetchedAt  map[string]time.Time
 	detailsQueued    map[string]uint64
+	detailQueuedAt   map[string]time.Time
 	trafficSamples   []viewmodel.TrafficSampleView
 	trafficPrev      *viewmodel.TrafficSampleView
 	sessionUp        uint64
@@ -167,6 +168,7 @@ func NewWithOptions(ctx context.Context, cancel context.CancelFunc, client Clien
 		detailRev:       map[string]uint64{},
 		detailFetchedAt: map[string]time.Time{},
 		detailsQueued:   map[string]uint64{},
+		detailQueuedAt:  map[string]time.Time{},
 		pending:         map[string]pendingOp{},
 		trafficSamples:  make([]viewmodel.TrafficSampleView, 0, trafficHistorySize),
 	}
@@ -997,16 +999,34 @@ func (m *Model) bumpSnapshotEpoch() {
 // dedupes in-flight requests by ID+revision and skips a request when the cached
 // detail is already at least as fresh. It never polls the whole pool.
 func (m *Model) requestDetail(id string, rev uint64) tea.Cmd {
+	return m.requestDetailOpt(id, rev, false)
+}
+
+// requestDetailOpt issues a GetNode request. force bypasses the revision
+// freshness check (used when a cached detail is stale by age at the same
+// revision); in-flight requests are still deduped by ID+revision so a stale
+// detail is refreshed once, not on every tick.
+func (m *Model) requestDetailOpt(id string, rev uint64, force bool) tea.Cmd {
 	if id == "" {
 		return nil
 	}
-	if cached, ok := m.detailRev[id]; ok && cached >= rev {
+	if cached, ok := m.detailRev[id]; ok && cached >= rev && !force {
 		return nil
 	}
-	if queued, ok := m.detailsQueued[id]; ok && queued >= rev {
-		return nil
+	// Dedupe an in-flight request by ID+revision, but treat a marker older than
+	// detailInflightTTL as lost (an abandoned/failed request must not block
+	// refreshes forever). A forced refresh (age-stale at the same revision)
+	// bypasses the in-flight guard; it is rate-limited by the ~1 Hz tick and by
+	// a successful response updating detailFetchedAt.
+	if !force {
+		if queued, ok := m.detailsQueued[id]; ok && queued >= rev {
+			if at, ok := m.detailQueuedAt[id]; ok && m.now.Sub(at) < detailInflightTTL {
+				return nil
+			}
+		}
 	}
 	m.detailsQueued[id] = rev
+	m.detailQueuedAt[id] = m.now
 	return getNodeDetailCmd(m.ctx, m.client, id, rev, m.snapshotEpoch)
 }
 
@@ -1025,6 +1045,9 @@ func (m *Model) maybeRefreshActiveDetail() tea.Cmd {
 		if fresh && recent {
 			return nil
 		}
+		// Force when the revision is already current but the fetch is stale by
+		// age; otherwise the normal revision path applies.
+		return m.requestDetailOpt(id, rev, fresh)
 	}
 	return m.requestDetail(id, rev)
 }

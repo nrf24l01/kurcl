@@ -13,6 +13,10 @@ import (
 
 var errStreamEndedEarly = errors.New("operation stream ended before completion")
 
+// detailInflightTTL bounds how long an in-flight detail request blocks a
+// duplicate; a lost/abandoned request is retried after this.
+const detailInflightTTL = 5 * time.Second
+
 const (
 	maxLogEntries      = 2000
 	trafficHistorySize = 60
@@ -71,6 +75,7 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 				m.detailRev = map[string]uint64{}
 				m.detailFetchedAt = map[string]time.Time{}
 				m.detailsQueued = map[string]uint64{}
+				m.detailQueuedAt = map[string]time.Time{}
 				m.activity = nil
 				m.trafficRateValid = false
 				m.trafficEpoch = 0
@@ -573,6 +578,7 @@ func (m *Model) handleDetail(msg detailMsg) (tea.Model, tea.Cmd) {
 	}
 	if queued, ok := m.detailsQueued[msg.id]; ok && queued == msg.rev {
 		delete(m.detailsQueued, msg.id)
+		delete(m.detailQueuedAt, msg.id)
 	}
 	if cached, ok := m.detailRev[msg.id]; ok && msg.rev < cached {
 		return m, nil

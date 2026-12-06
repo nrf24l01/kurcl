@@ -104,3 +104,25 @@ command errors in <1 s) and `TestRenderOnceBounded` (F01 no-color, F10, F15
 complete within the deadline, produce the expected frame, and no-color emits no
 ANSI). `go test ./internal/tui/cmd/fixture` now finishes in ~4 s with no orphaned
 children.
+
+## Follow-up: active-detail age-stale path (reviewer verification)
+
+The independent verification test `TestVerifyActiveDetailRefresh` found that the
+15 s age-staleness refresh was unreachable: `requestDetail` returned early
+whenever the cached revision was `>= rev`, even when the detail was stale by age
+at the same revision.
+
+Fix:
+
+- `requestDetailOpt(id, rev, force)`: `force` bypasses the revision freshness
+  check for the age-stale path; the normal path is unchanged.
+- In-flight dedupe is now time-bounded (`detailInflightTTL = 5s`) so an
+  abandoned/failed request cannot block refreshes forever; a forced refresh
+  bypasses the in-flight guard and is rate-limited by the ~1 Hz tick plus a
+  successful response updating `detailFetchedAt`.
+- A successful response still records the revision and fetch time; a snapshot-ID
+  change clears `detailQueuedAt` with the rest of the detail cache.
+
+`TestVerifyActiveDetailRefresh` and `TestActiveDetailRefreshesOnNewSnapshotRevision`
+both pass; the full `internal/tui` suite (including the reviewer's
+`zz_verify_test.go`) passes.
