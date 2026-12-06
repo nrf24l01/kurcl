@@ -659,9 +659,12 @@ func applyClashTLSSecurityFields(object map[string]any, conn *node.Connection) e
 		if conn.Security.Mode == node.SecurityNone {
 			return fmt.Errorf("fingerprint requires TLS or REALITY")
 		}
+		if strings.TrimSpace(certificatePin) == "" {
+			return fmt.Errorf("fingerprint is present but empty; a certificate pin must be a SHA-256 fingerprint")
+		}
 		pin, err := parseCertificateSHA256("fingerprint", certificatePin)
 		if err != nil {
-			return err
+			return fmt.Errorf("fingerprint is a SHA-256 certificate pin; for a browser TLS fingerprint use client-fingerprint: %w", err)
 		}
 		conn.Security.CertificateSHA256 = pin
 	}

@@ -1,6 +1,7 @@
 package node
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -61,7 +62,8 @@ func sensitiveKey(key string) bool {
 }
 
 // sensitiveValue reports whether a non-sensitive-named value still looks like a
-// credential, for example "Bearer …" in a custom header.
+// credential, for example "Bearer …" in a custom header. Certificate-pin-shaped
+// values are treated as private diagnostic data too.
 func sensitiveValue(value string) bool {
 	lowered := strings.ToLower(strings.TrimSpace(value))
 	for _, prefix := range []string{"bearer ", "basic ", "digest ", "token ", "bot "} {
@@ -76,7 +78,7 @@ func sensitiveValue(value string) bool {
 			return true
 		}
 	}
-	return false
+	return IsCertificatePinShaped(value)
 }
 
 func redactHeaders(headers []Header) []Header {
@@ -103,9 +105,71 @@ func redactProtocolOptions(extra map[string]string) map[string]string {
 			out[key] = redactedValue
 			continue
 		}
+		if redacted, changed := redactOpaqueJSON(value); changed {
+			out[key] = redacted
+			continue
+		}
 		out[key] = value
 	}
 	return out
+}
+
+// redactOpaqueJSON redacts certificate-pin-shaped scalars and sensitive keys
+// inside an opaque JSON option value while preserving useful non-secret fields
+// (path, host, mode, headers, browser client-fingerprint, ...). It is generic
+// and backend-neutral: it matches pin-shaped values and generic sensitive key
+// names, not a backend schema. Non-JSON values are left to the caller.
+func redactOpaqueJSON(value string) (string, bool) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return "", false
+	}
+	var decoded any
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
+		return "", false
+	}
+	redacted, changed := redactOpaqueJSONValue(decoded)
+	if !changed {
+		return "", false
+	}
+	encoded, err := json.Marshal(redacted)
+	if err != nil {
+		return redactedValue, true
+	}
+	return string(encoded), true
+}
+
+func redactOpaqueJSONValue(value any) (any, bool) {
+	switch typed := value.(type) {
+	case string:
+		if IsCertificatePinShaped(typed) {
+			return redactedValue, true
+		}
+		return typed, false
+	case []any:
+		changed := false
+		for i, item := range typed {
+			redacted, itemChanged := redactOpaqueJSONValue(item)
+			typed[i] = redacted
+			changed = changed || itemChanged
+		}
+		return typed, changed
+	case map[string]any:
+		changed := false
+		for key, item := range typed {
+			if isPinKey(key) || sensitiveKey(key) {
+				typed[key] = redactedValue
+				changed = true
+				continue
+			}
+			redacted, itemChanged := redactOpaqueJSONValue(item)
+			typed[key] = redacted
+			changed = changed || itemChanged
+		}
+		return typed, changed
+	default:
+		return value, false
+	}
 }
 
 // redactNode returns a display-only copy. Opaque extensions are omitted entirely

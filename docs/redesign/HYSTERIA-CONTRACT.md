@@ -76,10 +76,16 @@ never be persisted, hashed into an ID, or rendered.
 | Clash/Mihomo proxy | `client-fingerprint` | `Security.Fingerprint` (browser identity) |
 | VLESS/VMess/Trojan URI | `fp` | `Security.Fingerprint` (browser identity) |
 
-A malformed `pinSHA256`/`fingerprint` is rejected at parse time. `pinSHA256`
-remains rejected for URI schemes that do not define a certificate pin (only
-Hysteria2 defines it in this model). `client-fingerprint` and `fingerprint` are
-distinct keys and may coexist.
+A malformed `pinSHA256`/`fingerprint` is rejected at parse time. A key that is
+**present but empty or whitespace-only** is also rejected: an explicitly
+requested pin must never silently degrade to "no pin". Empty means absent only
+at the node-normalizer level, where a programmatically constructed connection
+may legitimately omit the field. Duplicate/ambiguous pin aliases (for example a
+repeated `pinSHA256` query parameter or duplicate nested JSON `fingerprint`
+keys) are rejected rather than resolved silently. `pinSHA256` remains rejected
+for URI schemes that do not define a certificate pin (only Hysteria2 defines it
+in this model). `client-fingerprint` and `fingerprint` are distinct keys and may
+coexist.
 
 ## Adapter rendering (pinned Mihomo v1.19.34, source-verified)
 
@@ -102,12 +108,29 @@ still enforced when TLS chain verification is skipped: Go `crypto/tls` and the
 qtls path used by the pinned QUIC client invoke `VerifyConnection` even when
 `InsecureSkipVerify` is true. A wrong pin must fail with `insecure=1`.
 
+The adapter re-normalizes the typed pin before rendering, so the emitted
+`fingerprint` is always the canonical 64-lowercase-hex form (colon-separated or
+uppercase input is accepted at the domain boundary and normalized on output).
+An empty `download-settings.fingerprint` that is present in an opaque XHTTP
+option is rejected, not emitted as an empty key.
+
 ## Redaction
 
 `Node.Redacted()` replaces a non-empty `CertificateSHA256` with `<redacted>`,
-like other security-sensitive values, so display/RPC/log output never contains
-a real pin. The pin is not a credential, but it identifies the endpoint and is
-treated as private diagnostic data.
+like other security-sensitive values. It also performs backend-neutral
+structured redaction of opaque `ProtocolOptions.Extra` values: a pin-shaped
+scalar (64 hex with optional colons, any case) and any value under a generic
+pin key (`fingerprint`, `pinSHA256`, `certificate_sha256`, `cert-pin`, …) or a
+credential-like key is replaced with `<redacted>`, including inside nested JSON
+such as `xhttp.download-settings`. Useful non-secret nested fields (path, host,
+mode, headers, browser `client-fingerprint`) are preserved; the browser
+fingerprint remains a distinct typed field. This is what keeps the pin out of
+`NodeDetail.ProtocolOptions` and other display/RPC projections, because the RPC
+converter serializes `Node.Redacted()`.
+
+The pin is not a credential, but it identifies the endpoint and is treated as
+private diagnostic data. The core-log redactor also scrubs the typed pin and
+pin-shaped values found in opaque options.
 
 ## API/UI worker notification (no protobuf edit here)
 
@@ -125,7 +148,11 @@ not modify `.proto`, `internal/rpc`, `internal/daemon`, `internal/app`,
 3. Unpinned node IDs are unchanged (literal regression vectors).
 4. A changed pin changes the ID; case/colon variants do not.
 5. Malformed pins are rejected by node validation, the parser and the adapter.
-6. A correct pin works end to end against a local pinned-Mihomo Hysteria2
+6. A present-but-empty or whitespace-only pin is rejected at the URI, Clash and
+   XHTTP `download-settings` boundaries; it never silently becomes "no pin".
+7. Duplicate/ambiguous pin aliases (repeated query parameter, duplicate nested
+   JSON key) are rejected.
+8. A correct pin works end to end against a local pinned-Mihomo Hysteria2
    inbound even with `insecure=1`.
 7. A wrong pin fails even with `insecure=1`, and no traffic reaches the target.
 8. The real provided Hysteria2 endpoint is verified only in an opt-in test that

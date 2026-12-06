@@ -160,13 +160,16 @@ config-wide failure.
 
 `pinSHA256` is a certificate pin (Hysteria2 URI specification; verified against
 the official client, which hashes the end-entity `rawCerts[0]`). It is **not** a
-browser TLS fingerprint. A malformed value is rejected at parse time; it is
-never stored as an opaque `Extra` key or silently dropped. Hysteria2 `user:pass`
-userinfo is rejected; only a single password is representable.
+browser TLS fingerprint. A malformed value is rejected at parse time; a key that
+is present but empty or whitespace-only is also rejected (it must not silently
+become "no pin"); duplicate pin aliases are rejected. It is never stored as an
+opaque `Extra` key or silently dropped. Hysteria2 `user:pass` userinfo is
+rejected; only a single password is representable.
 
 Clash `fingerprint` is the same certificate pin for Hysteria2/Trojan/TUIC (and
 also for VLESS/VMess in the pinned schema); Clash `client-fingerprint` is the
-browser identity. They are distinct fields and may coexist.
+browser identity. They are distinct fields and may coexist. A Clash
+`fingerprint: chrome` error suggests `client-fingerprint`.
 
 ### TUIC
 

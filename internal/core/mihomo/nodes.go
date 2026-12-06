@@ -188,6 +188,11 @@ func planNode(n node.Node) (proxyPlan, error) {
 		return proxyPlan{}, err
 	}
 
+	certPin, err := node.NormalizeCertificateSHA256(n.Security.CertificateSHA256)
+	if err != nil {
+		return proxyPlan{}, unsupportedFields([]string{"security.certificate_sha256"},
+			"invalid certificate pin: %v", err)
+	}
 	plan := proxyPlan{
 		name:              proxyName(n.ID),
 		kind:              backendProxyType(n.Protocol),
@@ -200,7 +205,7 @@ func planNode(n node.Node) (proxyPlan, error) {
 		sni:               n.Security.ServerName,
 		alpn:              append([]string(nil), n.Security.ALPN...),
 		clientFingerprint: n.Security.Fingerprint,
-		certPin:           n.Security.CertificateSHA256,
+		certPin:           certPin,
 		insecure:          n.Security.AllowInsecure,
 		reality:           cloneReality(n.Security.Reality),
 		flow:              n.ProtocolOptions.Flow,
@@ -1091,7 +1096,7 @@ func buildXHTTPExtra(key, value string) (map[string]any, []string, error) {
 		object, err := decodeExtraObject(value)
 		if err != nil {
 			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.reuse-settings"},
-				"xhttp.reuse-settings must be a single JSON object")
+				"xhttp.reuse-settings must be a single JSON object: %v", err)
 		}
 		reuse, err := buildXHTTPReuseSettings(object)
 		if err != nil {
@@ -1102,7 +1107,7 @@ func buildXHTTPExtra(key, value string) (map[string]any, []string, error) {
 		object, err := decodeExtraObject(value)
 		if err != nil {
 			return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings"},
-				"xhttp.download-settings must be a single JSON object")
+				"xhttp.download-settings must be a single JSON object: %v", err)
 		}
 		download, downloadWarnings, err := buildXHTTPDownloadSettings(object)
 		if err != nil {
@@ -1120,18 +1125,75 @@ func buildXHTTPExtra(key, value string) (map[string]any, []string, error) {
 func decodeExtraObject(value string) (map[string]any, error) {
 	decoder := json.NewDecoder(strings.NewReader(value))
 	decoder.UseNumber()
-	var object map[string]any
-	if err := decoder.Decode(&object); err != nil {
+	decoded, err := decodeStrictJSONValue(decoder)
+	if err != nil {
 		return nil, err
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		return nil, fmt.Errorf("trailing JSON data")
 	}
-	if object == nil {
+	object, ok := decoded.(map[string]any)
+	if !ok || object == nil {
 		return nil, fmt.Errorf("not an object")
 	}
 	return object, nil
+}
+
+// decodeStrictJSONValue decodes one JSON value and rejects duplicate object
+// keys at any depth. encoding/json silently keeps the last duplicate, which
+// would let an ambiguous pin (for example two different `fingerprint` keys)
+// collapse into one without warning.
+func decodeStrictJSONValue(decoder *json.Decoder) (any, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	delim, isDelim := token.(json.Delim)
+	if !isDelim {
+		return token, nil
+	}
+	switch delim {
+	case '{':
+		object := make(map[string]any)
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return nil, fmt.Errorf("object key is not a string")
+			}
+			if _, exists := object[key]; exists {
+				return nil, fmt.Errorf("duplicate JSON key %q", key)
+			}
+			item, err := decodeStrictJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			object[key] = item
+		}
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+		return object, nil
+	case '[':
+		var items []any
+		for decoder.More() {
+			item, err := decodeStrictJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+		}
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+		return items, nil
+	default:
+		return nil, fmt.Errorf("unexpected JSON delimiter %q", delim)
+	}
 }
 
 func validateDecodedText(field, label, value string, max int) error {
@@ -1220,6 +1282,10 @@ func buildXHTTPDownloadSettings(object map[string]any) (map[string]any, []string
 			if err != nil {
 				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.fingerprint"},
 					"download-settings.fingerprint must be a scalar")
+			}
+			if strings.TrimSpace(text) == "" {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.xhttp.download-settings.fingerprint"},
+					"download-settings.fingerprint is present but empty; a certificate pin must be a SHA-256 fingerprint")
 			}
 			pin, err := node.NormalizeCertificateSHA256(text)
 			if err != nil {

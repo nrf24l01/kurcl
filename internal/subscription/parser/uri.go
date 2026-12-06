@@ -189,8 +189,11 @@ func parseHysteria2(parsed *url.URL) (node.Connection, error) {
 		}
 		conn.ProtocolOptions.DownMbps = value
 	}
-	if _, ok := query["pinSHA256"]; ok {
-		pin, err := parseCertificateSHA256("pinSHA256", query["pinSHA256"])
+	if rawPin, ok := query["pinSHA256"]; ok {
+		if strings.TrimSpace(rawPin) == "" {
+			return node.Connection{}, fmt.Errorf("pinSHA256 is present but empty; a certificate pin must be a SHA-256 fingerprint")
+		}
+		pin, err := parseCertificateSHA256("pinSHA256", rawPin)
 		if err != nil {
 			return node.Connection{}, err
 		}

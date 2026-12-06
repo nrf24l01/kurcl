@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 )
 
@@ -36,4 +37,94 @@ func NormalizeCertificateSHA256(raw string) (string, error) {
 		}
 	}
 	return value, nil
+}
+
+// IsCertificatePinShaped reports whether a string has the shape of a SHA-256
+// certificate fingerprint: 64 hex characters with optional ':' separators and
+// any hex case. It does not normalize or validate a security setting; it is a
+// backend-neutral heuristic used to keep pin-shaped values out of display and
+// log output.
+func IsCertificatePinShaped(raw string) bool {
+	_, err := NormalizeCertificateSHA256(raw)
+	return err == nil && strings.TrimSpace(raw) != ""
+}
+
+// CertificatePinTokens returns every certificate-pin-shaped value carried by a
+// connection: the typed Security.CertificateSHA256 pin and any pin-shaped
+// scalars inside opaque ProtocolOptions.Extra values (including nested JSON).
+// It is used by log redactors and never mutates or validates the connection.
+// Values are returned as found so a redactor can scrub the exact input.
+func CertificatePinTokens(c Connection) []string {
+	var tokens []string
+	seen := make(map[string]bool)
+	add := func(value string) {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			return
+		}
+		seen[value] = true
+		tokens = append(tokens, value)
+	}
+	if c.Security.CertificateSHA256 != "" {
+		add(c.Security.CertificateSHA256)
+		if normalized, err := NormalizeCertificateSHA256(c.Security.CertificateSHA256); err == nil && normalized != "" {
+			add(normalized)
+		}
+	}
+	for _, value := range c.ProtocolOptions.Extra {
+		collectPinTokens(value, add)
+	}
+	return tokens
+}
+
+// collectPinTokens adds a flat pin-shaped value or recurses into JSON data.
+func collectPinTokens(value string, add func(string)) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return
+	}
+	var decoded any
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
+		walkPinTokens(decoded, add)
+		return
+	}
+	if IsCertificatePinShaped(trimmed) {
+		add(trimmed)
+	}
+}
+
+func walkPinTokens(value any, add func(string)) {
+	switch typed := value.(type) {
+	case string:
+		if IsCertificatePinShaped(typed) {
+			add(typed)
+		}
+	case []any:
+		for _, item := range typed {
+			walkPinTokens(item, add)
+		}
+	case map[string]any:
+		for key, item := range typed {
+			if isPinKey(key) {
+				if text, ok := item.(string); ok && strings.TrimSpace(text) != "" {
+					add(text)
+				}
+			}
+			walkPinTokens(item, add)
+		}
+	}
+}
+
+// isPinKey reports whether an opaque option/JSON key names a certificate pin.
+// The list is intentionally backend-neutral and generic.
+func isPinKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	normalized = strings.ReplaceAll(normalized, "_", "-")
+	switch normalized {
+	case "pin", "pinsha256", "pin-sha256", "certificate-pin", "cert-pin",
+		"certificate-sha256", "cert-sha256", "certsha256", "fingerprint":
+		return true
+	default:
+		return false
+	}
 }

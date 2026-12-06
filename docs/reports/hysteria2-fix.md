@@ -2,13 +2,13 @@
 
 Date: 2026-12-06 (UTC)
 Base snapshot: `1c671d9` plus this work
-Code commit: `2142d82` — `fix(hysteria2): enforce certificate SHA-256 pins securely`
-Prepared follow-up (not committed; blocked on the API worker's uncommitted
-neutral contract): `core.DiagnosticsProvider` implementation in
-`internal/core/mihomo/diagnostics.go` and its tests. The contract types
-(`internal/core/diagnostics.go`, `internal/core/types.go`) are present in the
-shared worktree but are still uncommitted and owned by the API worker, so
-committing the adapter now would produce a non-building commit.
+Code commits:
+- `2142d82` — `fix(hysteria2): enforce certificate SHA-256 pins securely`
+- `5f69f96` — synthetic fixture replacement
+- `e05e0e3` / `fb7694c` — reports
+- `b045691` — `core.DiagnosticsProvider` on the committed neutral contract
+  (`4b1f57a`/`26172b7`); this is committed, not blocked
+- follow-up P1/P2/P3/P4 hardening commit (this review cycle)
 Pinned core: `Mihomo Meta v1.19.34 linux amd64 with go1.26.11`
 (only the verified `/tmp/opencode` binary was used; never the system v1.19.3).
 
@@ -59,9 +59,15 @@ Full contract: `docs/redesign/HYSTERIA-CONTRACT.md`.
 - Identity: a non-empty pin is included in the canonical connection, so a
   different effective pin changes the stable ID. Empty pin is omitted, so all
   existing unpinned IDs are byte-identical (literal regression vectors).
-- Redaction: `Node.Redacted()` replaces the pin with `<redacted>`; it is never
-  emitted by display/RPC/log paths as a real value.
+- Redaction: `Node.Redacted()` replaces the typed pin with `<redacted>` and
+  performs backend-neutral structured redaction of pin-shaped values inside
+  opaque `ProtocolOptions.Extra` JSON (for example
+  `xhttp.download-settings.fingerprint`). The RPC converter serializes
+  `Node.Redacted()`, so `NodeDetail.ProtocolOptions` no longer carries the pin.
 - `SecurityOptions.Fingerprint` keeps its existing browser-only meaning.
+- Adapter rendering re-normalizes the typed pin, so the emitted `fingerprint`
+  is always canonical lowercase 64-hex even if a programmatic node supplied a
+  colon-separated or uppercase value.
 
 Parser mapping:
 
@@ -75,7 +81,12 @@ Parser mapping:
 | XHTTP download-settings `client-fingerprint` | browser fingerprint |
 
 `pinSHA256` remains rejected for URI schemes that do not define a certificate
-pin. `fingerprint` and `client-fingerprint` are distinct and may coexist.
+pin. A key that is present but empty/whitespace-only is rejected at every import
+boundary (URI, Clash, XHTTP download-settings); empty means absent only at the
+node normalizer. Duplicate/ambiguous pin aliases (repeated query parameter,
+duplicate nested JSON key) are rejected. A Clash `fingerprint: chrome` error
+suggests `client-fingerprint`. `fingerprint` and `client-fingerprint` are
+distinct and may coexist.
 
 Adapter rendering (pinned v1.19.34, source-verified):
 
@@ -162,10 +173,11 @@ Wrong-pin behavior was demonstrated locally (above) and is also what the remote
 endpoint produced naturally: the configured pin did not match, so no
 production request was allowed.
 
-## Diagnostics follow-up (prepared; blocked on the neutral contract commit)
+## Diagnostics follow-up (committed)
 
-`internal/core/mihomo/diagnostics.go` implements `core.DiagnosticsProvider`
-according to `docs/redesign/API-IMPLEMENTATION-CONTRACT.md`:
+`b045691` implements `core.DiagnosticsProvider` in
+`internal/core/mihomo/diagnostics.go` on the neutral contract committed by the
+API worker (`4b1f57a`/`26172b7`):
 
 - actual `mihomo -v` version is reported even when the pinned gate blocks
   capabilities;
@@ -178,26 +190,49 @@ according to `docs/redesign/API-IMPLEMENTATION-CONTRACT.md`:
 - the pinned v1.19.34 path is asserted `READY` with Hysteria2
   `SUPPORTED`/`READY` in the local end-to-end test.
 
-The implementation and its unit tests pass against the in-flight contract, but
-they are intentionally **not committed** here: `internal/core/diagnostics.go`
-and the `internal/core/types.go` contract additions are still untracked/modified
-by the API worker. Committing only the adapter would not build from `HEAD`.
-Once the worker commits the neutral types, the prepared files can be committed
-unchanged as a separate adapter commit.
+The earlier note that this was blocked is historical and has been corrected.
 
-No protobuf/RPC/daemon/app/cli/tui/go.mod files were modified by this work; the
-API worker owns those. The API worker was notified of the exact
-`CertificateSHA256` field through `docs/redesign/HYSTERIA-CONTRACT.md`.
+## Review closure (P1–P5)
+
+An independent review (`docs/redesign/reviews/hysteria-review.md`) confirmed the
+core pin enforcement and raised P1–P5. This follow-up closes them in the owned
+`internal/node`, `internal/subscription/parser` and `internal/core/mihomo`
+files; no RPC/daemon/UI/proto files were edited.
+
+- **P1 (explicit empty pin fail-open) — fixed.** A present `pinSHA256`,
+  `fingerprint` or XHTTP `download-settings.fingerprint` that is empty or
+  whitespace-only is now rejected at the import boundary; empty remains
+  "absent" only at `node.NormalizeCertificateSHA256`. Duplicate `pinSHA256`
+  query parameters and duplicate nested JSON keys are rejected instead of
+  silently collapsing. Regression tests cover URI empty/whitespace, Clash
+  empty/whitespace, XHTTP nested empty/whitespace, and duplicate nested JSON.
+- **P2 (XHTTP nested pin not redacted) — fixed.** `Node.Redacted()` now performs
+  backend-neutral structured redaction of opaque `ProtocolOptions.Extra` values:
+  pin-shaped scalars and generic pin keys are replaced inside nested JSON while
+  useful non-secret fields and the browser `client-fingerprint` are preserved.
+  Because `internal/rpc/convert.go` serializes `Node.Redacted()`, the pin no
+  longer reaches `NodeDetail.ProtocolOptions`. Node-level regression test
+  marshals the redacted node and asserts the pin is absent. A converter-level
+  RPC regression test remains owned by the API worker (no RPC edit here).
+- **P3 (adapter rendered raw pin) — fixed.** `planNode` normalizes the typed pin
+  before rendering; a colon/uppercase input renders canonical lowercase 64-hex.
+- **P4 (core-log scrubber missing pin) — fixed.** `newRedactor` now includes
+  `node.CertificatePinTokens`, which returns the typed pin and pin-shaped
+  values from opaque options; a unit test proves both are scrubbed.
+- **P5 (report/contract wording) — fixed.** The overstated claims above are
+  corrected, and a Clash browser-name `fingerprint` error now suggests
+  `client-fingerprint`.
 
 ## Limits
 
 - Local Hysteria2 end-to-end uses a self-signed test certificate with
   `insecure=1`; the pin is the enforced identity in that test. A CA-trusted
   positive path was not added because no public CA can sign `127.0.0.1`.
-- Remote Hysteria2 interop is unverified due to the supplied pin mismatch.
+- Remote Hysteria2 interop is unverified due to the supplied pin mismatch. The
+  endpoint was not retried and the pin was not stripped or weakened.
 - The pin is not secret in a cryptographic sense, but it identifies the
   endpoint; it is redacted from display and never written to reports, logs or
-  fixtures.
+  fixtures. All fixtures use synthetic pin values.
 - Private credential files and the fetched URI were removed after testing; no
   owned child processes remain. The user's existing daemon/core process was not
   touched.

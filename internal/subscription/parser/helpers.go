@@ -150,15 +150,13 @@ func extraFromJSON(conn *node.Connection, prefix, raw string) error {
 	if strings.TrimSpace(raw) == "" {
 		return fmt.Errorf("%s must not be empty", prefix)
 	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.UseNumber()
-	var object map[string]any
-	if err := decoder.Decode(&object); err != nil {
-		return fmt.Errorf("%s must be a JSON object", prefix)
+	decoded, err := decodeStrictJSON(raw)
+	if err != nil {
+		return fmt.Errorf("%s must be a JSON object: %v", prefix, err)
 	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		return fmt.Errorf("%s must contain one JSON object", prefix)
+	object, ok := decoded.(map[string]any)
+	if !ok || object == nil {
+		return fmt.Errorf("%s must be a JSON object", prefix)
 	}
 	for key, value := range object {
 		if !allowedXHTTPOption(key) {
@@ -216,6 +214,76 @@ func extraFromJSON(conn *node.Connection, prefix, raw string) error {
 		}
 	}
 	return nil
+}
+
+// decodeStrictJSON decodes one JSON value and rejects duplicate object keys at
+// any depth. encoding/json silently keeps the last duplicate, which would let an
+// ambiguous pin (for example two different nested `fingerprint` keys) collapse
+// into one without warning.
+func decodeStrictJSON(raw string) (any, error) {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	value, err := decodeStrictJSONValue(decoder)
+	if err != nil {
+		return nil, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return nil, fmt.Errorf("must contain one JSON value")
+	}
+	return value, nil
+}
+
+func decodeStrictJSONValue(decoder *json.Decoder) (any, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	delim, isDelim := token.(json.Delim)
+	if !isDelim {
+		return token, nil
+	}
+	switch delim {
+	case '{':
+		object := make(map[string]any)
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return nil, fmt.Errorf("object key is not a string")
+			}
+			if _, exists := object[key]; exists {
+				return nil, fmt.Errorf("duplicate JSON key %q", key)
+			}
+			item, err := decodeStrictJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			object[key] = item
+		}
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+		return object, nil
+	case '[':
+		var items []any
+		for decoder.More() {
+			item, err := decodeStrictJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+		}
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+		return items, nil
+	default:
+		return nil, fmt.Errorf("unexpected JSON delimiter %q", delim)
+	}
 }
 
 func canonicalXHTTPKey(key string) string {
