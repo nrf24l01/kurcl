@@ -19,6 +19,10 @@ def test_f15_40x12_is_not_skipped_and_requires_banner_and_url_text() -> None:
     cell = next(item for item in f15 if (item["width"], item["height"]) == (40, 12))
     assert "TEST FIXTURE" in cell["required"]
     assert "http(s) URL" in cell["required"]
+    for item in f15:
+        assert item["script"] == (
+            REPO / "tests" / "visual" / "scripts" / "F15-add-form-close.json"
+        )
 
 
 def test_transition_plan_covers_compact_standard_and_wide() -> None:
