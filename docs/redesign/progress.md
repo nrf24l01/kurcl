@@ -1,9 +1,40 @@
 # TUI redesign — progress ledger
 
-Status: **Phase 0 complete; foundation/API/page-contract work in progress.** This
-ledger is the single checklist for the redesign. An item is `DONE` only with a
-linked command/result, test name, or screenshot path. `TODO` means no
-implementation evidence yet. Do not mark a phase done because the code compiles.
+Status: **Implementation and scoped code reviews complete; final visual
+acceptance remains open.** This is the architect-owned coordination ledger.
+Current closure work below supersedes the older phase-checkpoint notes.
+An item is `DONE` only with linked tests, review, or reproducible evidence.
+
+## Current acceptance closure — 2026-12-06
+
+Baseline: `6ef1acc` (source baseline `6152e03`). Preserve the user-owned
+`TUI_SPEC.md`, existing review reports, and untracked permanent regression tests.
+No remote credential changes, daemon/core redesign, or history rewrites.
+
+| Card | Outcome / scope | Dependencies | State / owner |
+|---|---|---|---|
+| C1 | Real PTY F10 offline-to-online and F14 node-removal transitions; visible tiny-screen fixture banner; commit the two existing permanent TUI regression tests | — | RUNNING / `ses_db325c668ffeL00PPdi9dg3YvB` |
+| C2 | Capture-script transition controls and assertions; remove the F15 exclusion; maintain strict provenance checks | — | RUNNING / `ses_db32549d0ffe3qqgV2sOWoEE3k` |
+| C3 | Independent review of C1/C2 at their exact integrated revision | C1, C2 | BLOCKED / reviewer |
+| C4 | HEAD-exact full size/theme matrix and actual-daemon captures; architect image inspection | C3 | BLOCKED / capture worker + architect |
+| C5 | Fresh full gates, evidence/README/status reconciliation and scoped artifact commits | C4 | BLOCKED / architect |
+
+Shared contract: the dedicated fixture binary may handle `SIGUSR1` solely to
+advance F10/F14 test-client phases. The PTY driver may send this signal only in
+validated fixture-evidence mode. Phase changes must flow through real client
+responses/events and the production Update/View loop, not direct rendered-state
+mutation. Capture both sides with text/event assertions, without timing-only
+claims. Production `kurctctl` must not install this signal handler.
+
+Tiny-screen decision: preserve a one-row **generic option banner** in the root
+modal canvas when `Options.Banner` is set, resizing the fullscreen modal into the
+remaining rows. This preserves the existing strict in-terminal fixture-label
+contract; it must not change ordinary production modal layout.
+
+Review policy: one scoped independent review after C1/C2, then regenerate
+evidence from a committed source revision. Do not relabel old captures as new.
+All commits use `git commit --only` with explicit owned paths. The old
+24 MB `fixture` binary is not source and must never be staged.
 
 Date: 2026-12-06
 Baseline: `1c671d9`; client `kurctctl`; `TUI_SPEC.md` is user-owned and remains
@@ -21,12 +52,12 @@ state why).
 | ID | Phase | Owner | Status | Evidence |
 |---|---|---|---|---|
 | P0 | Audit, design, API contract, plan, ledger | audit/design lead | DONE | this commit; `AUDIT.md`, `DESIGN.md`, `API-CONTRACT.md`, plan |
-| P1 | Foundation: theme/layout/shell/components/keymap | foundation worker | WIP | `internal/tui/{theme,layout,components,keymap}`, `foundation-contract.md`; phase gate not verified here |
-| P2 | API projection/diagnostics/log independence/subscription edit | API worker | WIP | proto/domain/daemon diagnostics+operations, migration 0004, `API-IMPLEMENTATION-CONTRACT.md`; RPC/client edit wiring still pending |
-| P3 | Overview + Nodes | page worker | WIP (root replaced; Overview+Nodes working) | `root-pages-report.md`, `PAGE-CONTRACT.md`, `FIXTURE-CONTRACT.md`; scoped build/test/race/vet pass |
-| P4 | Subscriptions | page worker | BLOCKED (P2) | — |
-| P5 | Logs + Settings/Diagnostics | page worker | BLOCKED (P2) | — |
-| P6 | Verification, perf, screenshots, docs | screenshot/verification worker | BLOCKED (P3–P5) | — |
+| P1 | Foundation: theme/layout/shell/components/keymap | architect | CODE / REVIEW COMPLETE | `reviews/foundation-review.md` |
+| P2 | API projection/diagnostics/log independence/subscription edit | architect | CODE / REVIEW COMPLETE | `reviews/api-review.md`; native-counter traffic and coherent snapshot regressions |
+| P3 | Overview + Nodes | architect | CODE / REVIEW COMPLETE | `reviews/root-review.md`; final live-fixture evidence still C1/C4 |
+| P4 | Subscriptions | architect | CODE / REVIEW COMPLETE | `reviews/subscriptions-review.md`; final tiny-screen fixture evidence still C1/C4 |
+| P5 | Logs + Settings/Diagnostics | architect | CODE / REVIEW COMPLETE | `reviews/logs-settings-review.md` |
+| P6 | Verification, perf, screenshots, docs | architect | IN PROGRESS | C1–C5 above; previous matrix 506/507, not final acceptance |
 
 Phase gates:
 

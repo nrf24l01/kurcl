@@ -305,12 +305,69 @@ of launching anything itself.
 The TUI is a pure RPC client with dashboard, nodes, subscriptions, logs and
 settings views; quitting it never disconnects the proxy.
 
+### Terminal interface
+
+Start the daemon, then run `kurctctl tui`. The five pages are Overview, Nodes,
+Subscriptions, Logs and Settings. RPC connectivity, core availability and
+verified proxy connectivity are displayed separately.
+
+| Key | Context | Action |
+|---|---|---|
+| `1`–`5` | Normal mode | Switch pages |
+| `Tab` / `Shift+Tab` | Page or form | Move focus |
+| `Enter` / `Esc` | Table, detail or dialog | Inspect / close or cancel |
+| `c` / `x` / `R` | Overview | Connect / disconnect / reconnect |
+| `s`, `t`, `T` | Nodes | Select explicitly / test focused / test eligible |
+| `/`, `f`, `o` | Nodes | Search / filter / sort |
+| `a`, `e`, `d`, `Space` | Subscriptions | Add / edit / remove / enable or disable |
+| `r` / `R` | Subscriptions | Refresh focused / all |
+| `/`, `f`, `l`, `Space`, `End` | Logs | Search / source / level / pause / follow |
+| `L` / `C` | Relevant Settings category | Validate config reload / restart core |
+| `?` | Normal mode | Contextual full help |
+| `q` / `Ctrl+C` | Normal / all modes | Quit the UI, not the daemon |
+
+Focused fields and dialogs consume their own keys; typing page numbers or `q`
+in an input does not navigate or quit. Moving the node cursor never changes the
+production selection. Destructive or disruptive actions use confirmations.
+Read-only settings are labelled as such; reload is not a hot-apply operation.
+Use the contextual footer and `?` for the actions available in the current mode.
+
+The UI uses Bubble Tea v2, Bubbles v2 and Lip Gloss v2, with embedded Huh v2
+subscription forms. A bounded Lip Gloss sparkline displays real traffic;
+ntcharts is not included because the evaluated release depends on Charm v1.
+The terminal background selects the light/dark palette, `TERM` controls the
+color fallback, and `NO_COLOR=1 kurctctl tui` selects no-color/ASCII styling.
+No mouse, patched font, graphical session or clipboard utility is required.
+
+### Visual evidence and reproduction
+
+[Screenshot documentation](docs/redesign/SCREENSHOTS.md) describes the
+real-PTY capture tooling; the [matrix report](docs/screenshots/redesign/final/README.md)
+records coverage and the exact binary/source provenance. Fixture images are
+explicitly labelled and are not evidence of live remote proxy connectivity.
+The separate fixture launcher is never installed or imported by `kurctctl`.
+
+```sh
+scripts/tui-capture-setup
+/tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts
+go build -o /tmp/opencode/kurcl-fixture ./internal/tui/cmd/fixture
+/tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture smoke-fixtures \
+  --out /tmp/opencode/kurcl-fixture-smoke --size 80x24 \
+  -- /tmp/opencode/kurcl-fixture
+```
+
+See [STATUS.md](STATUS.md) for visual-acceptance gaps; do not infer acceptance
+from the existence of images or a passing manifest validator.
+
 `kurctctl traffic` and the TUI dashboard stream real core samples. The
 `up_bytes`/`down_bytes` values are **byte deltas since the previous sample**, not
 cumulative totals (`internal/core.TrafficSample` and the `kurcl.v1.TrafficSample`
-comment agree). A client derives a rate from the delta over the elapsed time; it
-must not assume monotonic counters. Samples are never synthesized when the core
-does not advertise traffic support.
+comment agree). Mihomo's cumulative native counters, not its one-second rate
+blips, provide those deltas. A rate requires a positive reported interval;
+priming samples do not imply zero throughput. Daemon session totals are shared
+across clients and survive stream reconnects, while counter resets are reported
+explicitly. Samples are never synthesized when the core does not advertise
+traffic support.
 
 ---
 
@@ -386,21 +443,25 @@ Optional real-backend tests are opt-in and skip when the environment variable is
 absent:
 
 ```sh
-MIHOMO_BINARY=/path/to/verified/mihomo-v1.19.34 go test -run Integration ./internal/core/mihomo/...
+MIHOMO_BINARY=/path/to/verified/mihomo-v1.19.34 go test -race ./internal/core/mihomo/...
 ```
 
 They exercise a real Mihomo process against deterministic local endpoints,
-including a local Shadowsocks fixture. No paid subscription or remote
-credentials are required. Real remote VLESS XHTTP and Hysteria2 endpoints are
-**not** part of the default suite.
+including local Shadowsocks and Hysteria2 fixtures. The Hysteria2 test verifies
+that a correct certificate pin succeeds and a wrong pin fails even when chain
+verification was explicitly disabled. No paid subscription or remote credentials
+are required. Real remote endpoints are **not** part of the default suite.
 
 ---
 
 ## Truthful limitations
 
-- **Remote interoperability is unverified.** VLESS XHTTP and Hysteria2 parser
-  support and local integration are not proof of working remote protocols. No
-  remote credentials were available for this implementation.
+- **Remote interoperability is only partially verified.** Bounded checks of a
+  supplied subscription reached two VLESS/XHTTP nodes; two others failed with
+  TLS EOF/timeouts. The supplied Hysteria2 endpoint presented a certificate that
+  did not match its supplied pin and remains fail-closed. These point-in-time
+  diagnostics do not establish interoperability for every provider or protocol;
+  no certificate pin is removed to obtain a successful result.
 - **Client SOCKS5 UDP is unimplemented; node UDP flags are preserved.** The
   production listener advertises only TCP CONNECT. Kurcl does not expose SOCKS5
   UDP ASSOCIATE and reports `udp_associate=false` in core capabilities, so

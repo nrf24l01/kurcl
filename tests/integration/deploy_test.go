@@ -300,7 +300,7 @@ func TestSystemdFreshHomeStartup(t *testing.T) {
 }
 
 // TestReadmeDocumentsTruthfulLimitations ensures the README states the pinned
-// core version, the node cap, the UDP limitation, the unverified remote
+// core version, the node cap, the UDP limitation, the limited remote
 // interoperability, and the honest reload/shutdown semantics.
 func TestReadmeDocumentsTruthfulLimitations(t *testing.T) {
 	readme := repoFile(t, "README.md")
@@ -313,7 +313,9 @@ func TestReadmeDocumentsTruthfulLimitations(t *testing.T) {
 		"udp_associate=false",
 		"UDP ASSOCIATE",
 		"preserved",
-		"Remote interoperability is unverified",
+		"Remote interoperability is only partially verified",
+		"did not match its supplied pin and remains fail-closed",
+		"no certificate pin is removed",
 		"auto_connect",
 		"fail closed",
 		"restart",
