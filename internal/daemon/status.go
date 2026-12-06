@@ -203,15 +203,18 @@ func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.Nod
 		view.Eligibility = EligibilityNotInPool
 		view.EligibilityReason = core.Reason{Code: core.ReasonNodeNotInPool, Message: "node is not referenced by an enabled source"}
 	} else if excluded {
-		view.EligibilityReason = core.Reason{Code: core.ReasonNodeIncompatible, Message: excludedReason}
+		reasonCode := core.ReasonNodeIncompatible
 		switch excludedState {
 		case core.SupportUnknown:
 			view.Eligibility = EligibilityUnknown
+			reasonCode = core.ReasonCapabilityUnknown
 		case core.SupportSupported:
-			view.Eligibility = EligibilityEligible
+			view.Eligibility = EligibilityCapacityExcluded
+			reasonCode = core.ReasonNodeCapacityExceeded
 		default:
 			view.Eligibility = EligibilityIncompatible
 		}
+		view.EligibilityReason = core.Reason{Code: reasonCode, Message: excludedReason}
 	} else if eligible {
 		view.Eligibility = EligibilityEligible
 		view.EligibilityReason = core.Reason{Code: core.ReasonNone}
