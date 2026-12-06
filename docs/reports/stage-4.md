@@ -266,6 +266,24 @@ before the fix where practical.
 | P2-12 partial defaults | `withDefaults` fills health/selector fields individually, preserving partial overrides. | `TestConfigPreservesPartialOverrides` |
 | P2-5 reload API | `ReloadResult` gains `RestartRequired` and `MembershipChanged`; reload never signals a spurious pool change. | documented in `daemon-contract.md` |
 
+Additional re-review fixes (post-review, in `internal/daemon`):
+
+- **Reload storm / degraded backoff.** A failed reload that rolls back emits a
+  neutral `LifecycleDegraded` event. The daemon previously started a round
+  synchronously on every degraded event, which reloaded again, failed again and
+  re-emitted degraded — a reload storm that bypassed retry backoff (observed
+  ~2400 reloads in 2s). The degraded handler now fails closed, clears selection
+  and bumps retry; recovery happens through the bounded retry timer, not an
+  immediate reselect. Regression:
+  `TestReloadRollbackDoesNotStorm` (fixture adapted with attribution from the
+  independent re-review's temporary repro).
+- **TestNodes wire convention clarified (no wire change).** `TestResult.Status`
+  is the aggregate cycle outcome on every per-check event, while `Target` /
+  `StatusCode` / samples carry the actual per-check probe. This is documented
+  explicitly in `daemon-contract.md`; a fallback-only stream reports
+  `DEGRADED/DEGRADED`, never `HEALTHY`. Regression:
+  `TestTestNodesFallbackOnlyIsNotSuccessMock`.
+
 Additional hardening: `Status` avoids a per-node `ListHealth`/`core.Supports`
 call after the first cycle by caching checks and warnings; health exposes an
 independent `InProgress` flag. `TestNodes` rejects an empty request instead of

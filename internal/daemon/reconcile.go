@@ -536,12 +536,14 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.bumpRetry()
 	case core.LifecycleDegraded:
 		// A degraded core is not safe to route through until production has been
-		// re-verified. Fail closed and run a fresh round.
+		// re-verified. Fail closed and let the bounded retry loop reselect. Do NOT
+		// start a round synchronously here: adapters emit a degraded event from a
+		// failed reload rollback, and an immediate round would reload again and
+		// storm (each failed reload re-emits degraded), bypassing backoff.
 		s.cancelRound()
 		s.clearSelection(ctx)
 		s.setError(StateFailover, "core degraded; production is fail-closed")
 		s.bumpRetry()
-		s.startRound("")
 	case core.LifecycleError:
 		s.cancelRound()
 		s.clearSelection(ctx)

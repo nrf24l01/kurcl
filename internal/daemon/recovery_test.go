@@ -82,8 +82,23 @@ func TestCoreCrashRecoveryRestoresDesiredState(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	// Supervised restart: the core re-emits ready then the daemon reselects.
+	// Supervised restart: the core emits degraded (production fail-closed). The
+	// daemon must fail closed and recover via the bounded retry timer, not an
+	// immediate reselect (which would storm on reload rollbacks).
 	h.core.EmitLifecycle(core.LifecycleEvent{At: h.clock.Now(), Type: core.LifecycleDegraded, Message: "core restarted; production fail-closed"})
+	waitUntil(t, 2*time.Second, func() bool {
+		status, _ := h.svc.Status(context.Background())
+		return status.State == StateFailover
+	})
+	// Advance the fake clock past the retry backoff to trigger recovery.
+	for i := 0; i < 12; i++ {
+		h.clock.Advance(2 * time.Second)
+		status, _ := h.svc.Status(context.Background())
+		if status.State == StateConnected {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	status := h.waitState(t, StateConnected)
 	if status.Selection == nil || status.Selection.NodeID != a.ID {
 		t.Fatalf("selection after recovery = %+v, want A", status.Selection)

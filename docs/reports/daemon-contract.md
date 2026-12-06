@@ -108,6 +108,46 @@ Nodes:
 | `DisableNode(ctx, id)` | `DisableNode(ctx, id) (NodeView, error)` |
 | `TestNodes(ctx, req, emit)` | `TestNodes(ctx, TestRequest, func(TestEvent) error) error` |
 
+### TestNodes / `TestResult` wire semantics (aggregate vs per-check)
+
+`TestNodes` emits one `TestEvent` per requested check (`vpn_connect`,
+`fallback_connect`, `ping`), each with a `*TestResult`. The convention is frozen
+for this review and is intentionally **not** changed here; it is documented
+exactly so consumers (RPC adapter, CLI, TUI) interpret it correctly:
+
+- `TestResult.Status` (`selector.HealthStatus`) is the **aggregate connectivity
+  outcome of the cycle** — `HEALTHY`, `DEGRADED` or `UNHEALTHY` — not the outcome
+  of the single check. In a fallback-only cycle (primary fails, same-node fallback
+  succeeds) **both** the `vpn_connect` and `fallback_connect` events carry
+  `Status = DEGRADED`. It is never `HEALTHY` for that cycle.
+- `TestResult.Target`, `StatusCode`, `SamplesTotal`, `SamplesFailed` and
+  `Failure` are the **actual per-check probe** for the event's `Kind`:
+  - `vpn_connect` uses the primary probe (VPN target and its status code);
+  - `fallback_connect` uses the fallback probe (fallback target and its status
+    code);
+  - `ping` uses the ping probe (target, latency, sample counts).
+- Therefore `Status == HEALTHY` must not be read as "this individual check
+  passed". Per-check success is `StatusCode == the expected status for that
+  check's target` (and `SamplesFailed`/`Failure` for failures). In a
+  fallback-only cycle the `vpn_connect` event targets the VPN URL with a status
+  code other than the expected status, while the `fallback_connect` event targets
+  the fallback URL with the expected status. This makes the stream truthful: it
+  never reports a failed check with a successful status code (no "mock success").
+
+RPC mapping (`internal/app`): `TestResult.Status` → `contract.HealthResult.State`;
+`TestResult.Failure` → both `contract.HealthResult.ErrorCategory` and
+`FailureReason`; `Target`, `StatusCode`, samples and `At` pass through. So the
+wire `State` is the aggregate cycle state on both events; the per-check
+distinction is carried by `Target` + `StatusCode`.
+
+Known gap (for a future additive contract change, not this review): `TestResult`
+has no explicit per-check `OK`/`State` field, and for `DEGRADED` the aggregate
+`Failure` string is empty, so the failed primary is identifiable only by
+`Target`/`StatusCode`/`SamplesFailed`. Adding per-check `State`/`OK` fields would
+let consumers render each check independently without changing the aggregate.
+
+Regression: `internal/daemon.TestTestNodesFallbackOnlyIsNotSuccessMock`.
+
 Core:
 
 | contract.Core | daemon.Service |

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/core/fake"
 	"github.com/Technik12345/kurcl/internal/events"
 	"github.com/Technik12345/kurcl/internal/healthcheck"
 	"github.com/Technik12345/kurcl/internal/node"
@@ -594,5 +595,136 @@ func waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
 			t.Fatal("condition not met before timeout")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestTestNodesFallbackOnlyIsNotSuccessMock verifies the documented TestNodes
+// wire convention: TestResult.Status is the aggregate connectivity outcome for
+// the cycle, while Target/StatusCode/Samples carry the actual per-check probe.
+// A fallback-only success must not be reported as HEALTHY (a mock success); the
+// per-check distinction is carried by Target and StatusCode.
+func TestTestNodesFallbackOnlyIsNotSuccessMock(t *testing.T) {
+	a := testNode(t, "A")
+	h := newHarness(t, []node.Node{a}, nil)
+	h.script.set(func(req core.ProbeRequest) core.ProbeResult {
+		if req.VerifyProductionPath {
+			return probeSuccess(req, 5*time.Millisecond)
+		}
+		switch req.Kind {
+		case core.ProbeVPNConnect:
+			return probeFailure(req, core.ProbeFailureTimeout)
+		case core.ProbeFallbackConnect:
+			return probeSuccess(req, 20*time.Millisecond)
+		case core.ProbePing:
+			return probeSuccess(req, 25*time.Millisecond)
+		}
+		return probeFailure(req, core.ProbeFailureNetwork)
+	})
+	h.start(t)
+	h.waitState(t, StateConnected)
+
+	var vpn, fallback *TestResult
+	err := h.svc.TestNodes(context.Background(), TestRequest{
+		NodeIDs: []node.ID{a.ID},
+		Checks:  []core.ProbeKind{core.ProbeVPNConnect, core.ProbeFallbackConnect},
+	}, func(event TestEvent) error {
+		if event.Result == nil {
+			return nil
+		}
+		switch event.Check {
+		case core.ProbeVPNConnect:
+			vpn = event.Result
+		case core.ProbeFallbackConnect:
+			fallback = event.Result
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("TestNodes() error = %v", err)
+	}
+	if vpn == nil || fallback == nil {
+		t.Fatalf("missing per-check results: vpn=%v fallback=%v", vpn, fallback)
+	}
+
+	// Both events carry the aggregate cycle status (DEGRADED). This is the
+	// documented current convention: Status is the aggregate, not per-check.
+	if vpn.Status != selector.HealthDegraded || fallback.Status != selector.HealthDegraded {
+		t.Fatalf("aggregate status = %s/%s, want DEGRADED/DEGRADED", vpn.Status, fallback.Status)
+	}
+	// The stream must not claim HEALTHY (a success mock).
+	if vpn.Status == selector.HealthHealthy || fallback.Status == selector.HealthHealthy {
+		t.Fatal("fallback-only test stream reported HEALTHY (mock success)")
+	}
+	// Per-check signal is carried by Target and StatusCode: the primary check
+	// targets the vpn URL and did not return the expected status; the fallback
+	// check targets the fallback URL and returned it.
+	if vpn.Target != h.svc.cfg.Health.VPNConnect.URL {
+		t.Fatalf("vpn target = %q", vpn.Target)
+	}
+	if vpn.StatusCode == h.svc.cfg.Health.VPNConnect.ExpectedStatus {
+		t.Fatalf("vpn check reported expected status %d despite failing", vpn.StatusCode)
+	}
+	if fallback.Target != h.svc.cfg.Health.FallbackConnect.URL {
+		t.Fatalf("fallback target = %q", fallback.Target)
+	}
+	if fallback.StatusCode != h.svc.cfg.Health.FallbackConnect.ExpectedStatus {
+		t.Fatalf("fallback status = %d, want %d", fallback.StatusCode, h.svc.cfg.Health.FallbackConnect.ExpectedStatus)
+	}
+}
+
+// reloadRollbackCore simulates an adapter whose Reload fails and rolls back,
+// emitting a degraded lifecycle event. Adapted from the independent Stage 4
+// re-review fixture (internal/daemon/zz_rereview_test.go) with attribution; the
+// regression guards against a reload storm that bypasses retry backoff.
+type reloadRollbackCore struct {
+	*fake.Core
+	reloads atomic.Int32
+}
+
+func (c *reloadRollbackCore) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
+	c.reloads.Add(1)
+	c.EmitLifecycle(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleDegraded, Message: "reload rolled back"})
+	return core.NewError(core.ErrorKindUnavailable, "reload", nil, "reload failed; previous config restored")
+}
+
+// TestReloadRollbackDoesNotStorm guards against a reload storm: a failed reload
+// that emits a degraded lifecycle event must be retried with bounded backoff,
+// not re-triggered synchronously by the degraded handler.
+func TestReloadRollbackDoesNotStorm(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	script := &probeScript{}
+	script.set(func(req core.ProbeRequest) core.ProbeResult { return probeSuccess(req, 5*time.Millisecond) })
+	base := fake.New(fake.Config{ID: "fake", Version: "fake-1", Probe: script.probe})
+	coreImpl := &reloadRollbackCore{Core: base}
+	store := newFakeStore()
+	store.addNode(a)
+	store.addNode(b)
+	subs := &fakeSubs{store: store}
+	clock := newFakeClock(time.Unix(1_700_000_000, 0))
+	cfg := DefaultConfig()
+	cfg.SubscriptionTick = time.Hour
+	cfg.RetryInitial = time.Second
+	cfg.RetryMax = 4 * time.Second
+	svc, err := New(cfg, Deps{Core: coreImpl, Store: store, Subscriptions: subs, Clock: clock, AutoConnect: true})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := svc.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	defer svc.Stop(context.Background())
+	waitForState(t, svc, StateConnected, 3*time.Second)
+
+	if err := store.SetNodeEnabled(context.Background(), a.ID, false); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	svc.NotifyPoolChanged()
+
+	time.Sleep(300 * time.Millisecond)
+	if got := coreImpl.reloads.Load(); got > 4 {
+		t.Fatalf("reload attempted %d times; degraded handler bypasses retry backoff", got)
 	}
 }
