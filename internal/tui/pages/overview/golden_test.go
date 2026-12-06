@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/Technik12345/kurcl/internal/tui/fixtures"
 	"github.com/Technik12345/kurcl/internal/tui/layout"
+	"github.com/charmbracelet/x/ansi"
 )
 
 var update = flag.Bool("update", false, "update golden files")
