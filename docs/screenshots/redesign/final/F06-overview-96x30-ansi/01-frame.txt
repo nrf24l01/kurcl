@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                 RPC ● online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                               c Connect   R Reconnect
+╭────────────────────────────────────────────────────────────────────────────────────────────╮
+│ CORE STOPPED                                                                               │
+│ The daemon is alive, but the proxy core is not running.                                    │
+│ Daemon logs remain available. Proxy routing is fail-closed. · [ 4 Logs ]                   │
+╰────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                                                 │
+│ 4 imported · 4 eligible · 4 loaded · 4 tested · 4 healthy · 0 degraded · 0 failed          │
+│ 0 untested · 0 incompat · 0 disabled                                                       │
+╰────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                                         │
+│ Not tested yet · 2 Nodes · t test                                                          │
+│                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Traffic unavailable — core not running
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  c connect  C restart core  y copy SOCKS … NO AVAILABLE NODES · v0.1.0-fixture

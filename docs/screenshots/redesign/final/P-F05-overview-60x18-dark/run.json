@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "P-F05-overview-60x18-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "23007a89ed1cac11fbeddcc91f6b1cd7709e101d0594df2c4cfeba8e62c03cf3"
+      "c52e65b9cba1ea28365d079dc85ae496d13bd2bd98d3739694bcc6cc5e8fec37"
     ],
     "quiet_ms": 300,
-    "sha256": "2db2f972fb1bdd8bb0a5cecd4549d18560d084f848ffefe27511bca273575a75",
+    "sha256": "658aa8f2edb77cfc861c6aedc96b2a1b34a1de2eb75f5fd98458cb1bf5238535",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -123,7 +151,7 @@
   "session_ansi": {
     "bytes": 2669,
     "path": "P-F05-overview-60x18-dark/session.ansi",
-    "sha256": "99fa102ebb41f6759c51ed5ec948e72a9aa32091d7b349d390bb4d125204e305"
+    "sha256": "52aef4e2d4b207072a76b822330cc454551889ebcd8b590449d46616a56e5e1e"
   },
   "started_at": null,
   "status": "pass",
@@ -134,5 +162,6 @@
     "rows": 18,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

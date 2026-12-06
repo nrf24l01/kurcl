@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC ● online   PROXY ● ok
+1 Over  2 Nodes  3 Subs  [ 4 Logs ]  5 Set
+───────────────────────────────────────────────────────────────────────────────────────────────
+Logs  Source [All]   Level [INFO+]   FOLLOW                                      128 retained
+Search: / filter messages
+  23:59:44 INFO daemon   daemon started
+  23:59:46 INFO health   initial probe completed: 12 healthy / 18 nodes
+  23:59:48 INFO selector selected Finland 3 · main
+  23:59:50 WARN daemon   node compatibility check rejected 1 node
+  23:59:52 INFO subscrip refreshed Personal
+  23:59:54 INFO core     listener started on 127.0.0.1:1080
+  23:59:56 INFO health   fallback not needed; primary succeeded
+› 23:59:58 INFO daemon   SOCKS5 production path verified
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  / search  f source  l level  space pause  end fo… CONNECTED · v0.1.0-fixture

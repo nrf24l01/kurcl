@@ -1,0 +1,165 @@
+{
+  "binary": {
+    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
+  "captures": [
+    "F04-overview-100x30-light/01-frame"
+  ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
+  "command": [
+    "$TMP/opencode/c4-final/kurcl-fixture-c4"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "ae6df30f26d0e241a8473fceb177e295dcc69ace6f88657bd2e423a5fadd1232"
+    ],
+    "quiet_ms": 300,
+    "sha256": "e6cec24cfcc7eccef187268e4e8693304f6d994e88fecc65bc3b1dc51434caa3",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "COLORTERM": "truecolor",
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F04",
+    "KURCL_FIXTURE_SCENARIO": "F04",
+    "KURCL_FIXTURE_SCREEN": "overview",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "light",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "xterm-256color",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F04",
+  "id": "F04-overview-100x30-light",
+  "label": "F04-overview-100x30-light",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F04",
+  "scenario_contract": {
+    "id": "F04",
+    "initial_input": "key:2",
+    "name": "Active node fails both checks",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes"
+    ]
+  },
+  "screen": "overview",
+  "script": {
+    "source": "default"
+  },
+  "session_ansi": {
+    "bytes": 6073,
+    "path": "F04-overview-100x30-light/session.ansi",
+    "sha256": "8b022dab6c8d6a5d83a109360be6bfc8a54391e336389b00a21c312453680114"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": "truecolor",
+    "columns": 100,
+    "no_color": false,
+    "rows": 30,
+    "term": "xterm-256color"
+  },
+  "theme": "light",
+  "transition": null
+}

@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+Nodes (18)  Filter: all · Sort: laten...
++--------------------------------------+
+| > Node pool                          |
+|    NAME              STATE      PING |
+| >* Finland 3 · main  DEGRADED  24 ms |
+|    Finland 3 · alt   HEALTHY   31 ms |
+|    Netherlands 1     HEALTHY   41 ms |
+|    Sweden 3          HEALTHY   68 ms |
+| 18 matching / 18 total               |
++--------------------------------------+
+? help  q ... CONNECTED · v0.1.0-fixture

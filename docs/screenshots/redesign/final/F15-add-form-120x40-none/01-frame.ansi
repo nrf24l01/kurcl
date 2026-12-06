@@ -1,0 +1,82 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                     a Add   r Refresh   R Refresh all
++-------------------------------------------------------------------------------+ +----------------------------------+
+| > Sources                                                                     | | Subscription                     |
+|    NAME                           STATE       NODES   LAST REFRESH ERROR      | | Name         Personal            |
+| >  Personal                       ENABLED        12         4m ago            | | Source                           |
+|    Backup                         ENABLED         8         4m ago            | | https://provider.example         |
+|                                                                               | | Enabled      ENABLED             |
+|                                                                               | | Unique nodes 12                  |
+|                                                                               | | Shared nodes 2                   |
+|                                                                               | | Exclusive    10                  |
+|                                                                               | | Refresh      6h                  |
+|                                                                               | | Fetch mode   Direct              |
+|                                                                               | | Last attempt 4m ago · 23:56:00   |
+|                                                                               | | Last success 4m ago · 23:56:00   |
+|                                                                               | | Next refresh in 5h 56m           |
+|                                                                               | | Next at      2026-01-01 05:56:00 |
+|                                                                               | | Last error   None                |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | | e edit  r refresh  space disable |
++-------------------------------------------------------------------------------+ +----------------------------------+
+------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all  d remove  space enable/... CONNECTED · v0.1.0-fixtur[?7le[?7h[11;25H+----------------------------------------------------------------------+[12;25H| > Add subscription                                                   |[13;25H| ┃ Display name (optional)                                            |[14;25H| ┃ > Personal                                                         |[15;25H|   Source URL                                                         |[16;25H|   Full URL; credentials stay private and are never shown.            |[17;25H|   > https://provider.example/subscription                            |[18;25H|   Fetch mode                                                         |[19;25H|   Through proxy uses the verified SOCKS5 path.                       |[20;25H|   > Direct                                                           |[21;25H|     Through active proxy                                             |[22;25H|   Refresh interval                                                   |[23;25H|   > 6h                                                               |[24;25H|   Enabled                                                            |[25;25H|                                                                      |[26;25H|    Yes  No                                                           |[27;25H|                                                                      |[28;25H| Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |[29;25H|  [ Cancel ]   [ Add subscription ]                                   |[30;25H+----------------------------------------------------------------------+[10Besc back/cancel  ? help                                                                      [13;27H  
+  > Personal                                                        [15;27H┃ 
+┃ 
+┃ > https://provider.example/subscription                           [H[2JKURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                     a Add   r Refresh   R Refresh all
++-------------------------------------------------------------------------------+ +----------------------------------+
+| > Sources                                                                     | | Subscription                     |
+|    NAME                           STATE       NODES   LAST REFRESH ERROR      | | Name         Personal            |
+| >  Personal                       ENABLED        12         4m ago            | | Source                           |
+|    Backup                         ENABLED         8         4m ago            | | https://provider.example         |
+|                                                                               | | Enabled      ENABLED             |
+|                       +----------------------------------------------------------------------+ 12                  |
+|                       | > Add subscription                                                   | 2                   |
+|                       |   Display name (optional)                                            | 10                  |
+|                       |   > Personal                                                         | 6h                  |
+|                       | ┃ Source URL                                                         | Direct              |
+|                       | ┃ Full URL; credentials stay private and are never shown.            | 4m ago · 23:56:00   |
+|                       | ┃ > https://provider.example/subscription                            | 4m ago · 23:56:00   |
+|                       |   Fetch mode                                                         | in 5h 56m           |
+|                       |   Through proxy uses the verified SOCKS5 path.                       | 2026-01-01 05:56:00 |
+|                       |   > Direct                                                           | None                |
+|                       |     Through active proxy                                             |                     |
+|                       |   Refresh interval                                                   |                     |
+|                       |   > 6h                                                               |                     |
+|                       |   Enabled                                                            |                     |
+|                       |                                                                      |                     |
+|                       |    Yes  No                                                           |                     |
+|                       |                                                                      |                     |
+|                       | Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |                     |
+|                       |  [ Cancel ]   [ Add subscription ]                                   |                     |
+|                       +----------------------------------------------------------------------+                     |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | |                                  |
+|                                                                               | | e edit  r refresh  space disable |
++-------------------------------------------------------------------------------+ +----------------------------------+
+------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixtur[?7le[?7h[17;31H*                                    [17;32H*  *  *  *  *  *  *  *  [28;27Henter a single-line http(s) URL with a host            

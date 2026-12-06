@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Logs  Source [All]   Level… 128 retained
+/ search
+                rejected 1 node
+  23:59:52 I    refreshed Personal
+  23:59:54 I    listener started on
+                127.0.0.1:1080
+  23:59:56 I    fallback not needed;
+                primary succeeded
+› 23:59:58 I    SOCKS5 production path
+                verified
+? help  q qu… CONNECTED · v0.1.0-fixture

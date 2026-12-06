@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Overview 2 Inspect nodes   5 Diagnostics
+CORE ERROR
+SOCKS5 127.0.0.1:1080
+
+Resize for full dashboard.
+
+
+
+
+
+? help  q q… CORE ERROR · v0.1.0-fixture

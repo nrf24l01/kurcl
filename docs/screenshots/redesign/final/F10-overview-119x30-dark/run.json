@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F10-overview-119x30-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/opencode/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "597cc9e83ae4377da1fa9ce57327e35e2c9ab3bee14fe37104b1eeea6ba77f74"
+      "6ad5ebf61a16e88f4e9f8e653eeeab31eec43f6c3edc62a608b2e4841ba90136"
     ],
     "quiet_ms": 300,
-    "sha256": "9cf9aa9f03f6c6835f893c4284fd037edac20c5fcf15426a34147a9d788c4db5",
+    "sha256": "4e8b8e4736f77be6dd8320fc1a06ce784a83c65f5523a1b271908de6d0f76853",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -107,9 +135,9 @@
   "scenario": "F10",
   "scenario_contract": {
     "id": "F10",
-    "initial_input": "key:4",
+    "initial_input": null,
     "name": "RPC disconnected then reconnects",
-    "notes": "",
+    "notes": "dedicated launcher advances on SIGUSR1: initial online -> offline/stale -> recovered online; exactly two signals",
     "screens": [
       "overview",
       "logs"
@@ -120,9 +148,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 6717,
+    "bytes": 7828,
     "path": "F10-overview-119x30-dark/session.ansi",
-    "sha256": "c268cea7c72046ba6744adf5135285fa81e5cb1ca32d0b39ac89ac95e7656684"
+    "sha256": "340c8d1aa2c9f0d817b5fd071b363d817abeb99e8e650eb1224fc0c73a2be583"
   },
   "started_at": null,
   "status": "pass",
@@ -133,5 +161,6 @@
     "rows": 30,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

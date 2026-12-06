@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                 RPC ● online   PROXY stopped
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (4)  Filter: all · Sort: latency ↑ · / Search
+╭─────────────────────────────────────────────────────────────╮ ╭────────────────────────────╮
+│ Node pool                                                   │ │ Node details · XHTTP Node  │
+│    NAME                                STATE           PING │ │ XHTTP Node 1               │
+│ ›  XHTTP Node 1                        BLOCKED            — │ │ BLOCKED                    │
+│    XHTTP Node 2                        BLOCKED            — │ │                            │
+│    XHTTP Node 3                        BLOCKED            — │ │ Stable I n-xhttp-1         │
+│    XHTTP Node 4                        BLOCKED            — │ │ Issuer   Personal          │
+│                                                             │ │ Endpoint 203.0.113.1:443   │
+│                                                             │ │ Protocol VLESS/XHTTP       │
+│                                                             │ │ Security TLS               │
+│                                                             │ │ Admin    enabled           │
+│                                                             │ │ Eligibil BLOCKED           │
+│                                                             │ │ Load sta NOT LOADED        │
+│                                                             │ │ Compat   UNKNOWN —         │
+│                                                             │ │          requires Mihomo   │
+│                                                             │ │          v1.19.34;         │
+│                                                             │ │          detected v1.19.3  │
+│                                                             │ │ Health   UNKNOWN           │
+│                                                             │ │ Latency  —                 │
+│                                                             │ │ Checked  —                 │
+│                                                             │ │                            │
+│ 4 matching / 4 total                                        │ │ Checks                     │
+╰─────────────────────────────────────────────────────────────╯ ╰────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect  s select node  t test  T … NO AVAILABLE NODES · v0.1.0-fixture

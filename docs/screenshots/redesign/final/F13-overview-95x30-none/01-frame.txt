@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC * online   PROXY * ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+-----------------------------------------------------------------------------------------------
+> Overview                                          x Disconnect   R Reconnect   y Copy SOCKS
++-------------------------------------------------------------------------------------------+
+| > Connection                                                                              |
+| * CONNECTED  Finland 3 · main  24 ms                                                      |
+| SOCKS5 127.0.0.1:1080 · up 7m 00s · mihomo 1.19.34                                        |
++-------------------------------------------------------------------------------------------+
+
++-------------------------------------------------------------------------------------------+
+| Proxy pool                                                                                |
+| 18 imported · 16 eligible · 16 loaded · 16 tested · 14 healthy · 1 degraded · 1 failed    |
+| 2 untested · 1 incompat · 1 disabled                                                      |
++-------------------------------------------------------------------------------------------+
+
++-------------------------------------------------------------------------------------------+
+| Active node checks                                                                        |
+| VPN PASS 24 ms · Fallback NOT NEEDED · Ping PASS 24 ms · Checked 3s ago                   |
+|                                                                                           |
++-------------------------------------------------------------------------------------------+
+
+Traffic metrics not supported by this core
+
+
+
+
+-----------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter... CONNECTED · v0.1.0-fixture

@@ -1,79 +1,92 @@
-# FINAL VISUAL MATRIX — development fixture + real daemon
+# FINAL VISUAL MATRIX — C4 regeneration (development fixture + real daemon)
 
-**Verdict: `PASS_WITH_DOCUMENTED_DEFECT`.** 507 captures, 0 manifest issues,
-0 missing glyphs, one documented contract failure (F15 add-form at 40×12) and
-two explicit fixture limitations (F10 reconnect phase, F14 row-disappearance
-transition). This is not a claim of full acceptance: the failing cell and the
-limitations are listed below and in `index.json`.
+**Verdict: `PASS`** for the automated capture contract: **868/868 required
+cells**, **1364/1364** matrix cells (required + boundary), **78/78**
+representative PNG plan cells, **9/9** signal-transition runs (24 frames),
+**3/3** real-daemon captures, **0** manifest issues, **0** provenance issues,
+**0** gaps and **0** failures.
 
-Parent must read the PNGs listed in §4 before accepting.
+This is **not** human visual acceptance. Passing cell bounds, provenance and
+metadata is not the same as a person approving the rendered images. The parent
+must open the PNGs listed in §4 before sign-off.
+
+The previous 507-capture artifacts were removed and replaced by this single C4
+run; no old frame is cropped, relabelled or reused.
 
 ## 1. Provenance
 
-See `PROVENANCE.json`. Summary:
+See `PROVENANCE.json`, `index.json` and `revision.json`. Summary:
 
 | Item | Value |
 |---|---|
-| Build-time HEAD | `b440b81` (`8c09ec8..157192b..6a191f1..b440b81`) |
-| Fixture binary | `/tmp/opencode/kurcl-fixture-final`, sha256 `ed1f6a817ce4…` |
-| Build | `go build -trimpath -o <path> ./internal/tui/cmd/fixture`, first attempt |
-| Dirty at build | `docs/redesign/api-progress.md`, `internal/app/subscription_impact_test.go`, `internal/daemon/reconcile.go`, `internal/tui/pages/subscriptions/page.go`, `internal/tui/pages/subscriptions/subscriptions_test.go`, `internal/tui/render_once.go`, plus untracked reports/`TUI_SPEC.md`/`fixture` |
+| Source HEAD | `c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4` |
+| Tracked tree | `9ce24685ac90c646b7bc8379cb92843772a90421` |
+| Fixture binary | `/tmp/opencode/c4-final/kurcl-fixture-c4` |
+| Fixture binary SHA-256 | `2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c` |
+| Fixture build | `go build -trimpath -buildvcs=false -o <path> ./internal/tui/cmd/fixture` |
+| Build isolation | `git-archive`, archive SHA-256 `eec11fa470232a07e2522eef7e7d746e5751021a0abef1782a4a3c2f8ae59545`, 3045 members, `source_worktree_used=false` |
+| Build env | `GOWORK=off`, `GOENV=off`, `GO111MODULE=on`, `CGO_ENABLED=0`, `SOURCE_DATE_EPOCH=0`, `GOFLAGS=-mod=readonly` |
+| Worktree at build | `tracked_dirty_source=[]`, `untracked_source=[]`; allowed `tracked_dirty_other=[docs/redesign/progress.md]`, `untracked_user=[TUI_SPEC.md, docs/redesign/reviews/**, fixture]` |
 | Smoke | 31/31 frozen scenario/screen pairs at 80×24 |
-| Fonts | JetBrains Mono Regular 15px + pinned Noto Sans CJK SC and Noto Color Emoji; `doctor --require-unicode` = pass |
-| Concurrency | 3 bounded workers for fixture captures, 1 for the real daemon |
+| Fonts | JetBrains Mono Regular 15 px + pinned Noto Sans CJK SC and Noto Color Emoji; `doctor --require-unicode` pass |
+| Concurrency | 3 bounded workers for fixture captures and PNG plan, 1 for the real daemon |
 
-The dirty `internal/tui/render_once.go` is the owner's in-progress headless
-fix. It is compiled into the fixture binary but is not used: every frame here
-is a real PTY capture, not `RenderOnce`.
+The fixture binary was built once, before any capture, from a private
+`git archive` export of `c8cf4128…`; the live worktree was never the build cwd.
+Every fixture run in `manifest.json` records the same HEAD, tree and binary
+SHA-256, cross-checked by `aggregate_final.py --build-record revision.json`.
 
-**Post-build caveat.** Four commits landed while the matrix ran and are **not**
-in the binary: `15bc4f3` (root modal host refactor), `1556aef` (RenderOnce
-bound), `a468956` (age-stale detail refresh), `6152e03` (API CONNECTED naming).
-The frames reflect `b440b81` plus the six worktree files that were dirty at
-build time. `PROVENANCE.json.post_build_commits` lists them; `15bc4f3` touches
-`internal/tui/app.go` and could affect modal behaviour, so a re-run after those
-commits is a reasonable follow-up if the parent wants HEAD-exact frames.
+### Real-daemon build (truthful, separate from the fixture archive)
+
+`run_real_daemon.py` builds the **actual** `kurcld` and `kurctctl` from the live
+clean worktree (`GOWORK=off`, `GOENV=off`, `GOFLAGS=-mod=readonly`,
+`CGO_ENABLED` default), not from the fixture archive. The archive isolation
+statement applies only to the fixture binary. The worktree compiled here is the
+same committed source `c8cf4128…` (tree `9ce24685…`); there were no ignored or
+untracked `*.go` files and no `go.work`, verified with `git status --ignored`
+and `git status --porcelain` before the run. Binaries:
+
+- `kurcld` SHA-256 `e1e1b114d0a3c7d723f3a4ab970abc27c003882ee6e04c49dbecf42292eaffd7`
+- `kurctctl` SHA-256 `2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b`
 
 ## 2. Exact matrix counts
 
 | Block | Planned | Passed | Failed |
-|---|---|---|---|
-| Frozen dark matrix (31 scenario/screen pairs × 7 sizes + 4 boundary widths = 11) | 341 | 340 | 1 |
-| Theme matrix (31 pairs × 120×40 × light/ansi/none) | 93 | 93 | 0 |
-| Representative PNG plan | 70 | 70 | 0 |
-| Real daemon | 3 | 3 | 0 |
-| **Captures total** | **507** | **506** | **1** |
+|---|---:|---:|---:|
+| Matrix: 31 pairs × 7 required sizes × 4 themes | 868 | 868 | 0 |
+| Matrix: 31 pairs × 4 boundary widths (119/120/95/96×30) × 4 themes | 496 | 496 | 0 |
+| **Matrix total** | **1364** | **1364** | **0** |
+| Representative PNG plan | 78 cells / 93 frames | 78 | 0 |
+| Signal transitions (F10 overview, F10 logs, F14 nodes × 72×24, 120×40, 150×70) | 9 runs / 24 frames | 9 | 0 |
+| Real daemon (overview, logs, settings-diagnostics) | 3 | 3 | 0 |
 
-- 341 = 31 pairs × 11 sizes (7 required + 119/120/95/96 boundary).
-- Themes: dark is covered by the 341 block at every size; light, ANSI-16 and
-  no-color/ASCII are covered for all 31 pairs at 120×40.
-- PNG: 74 frames (70 fixture + 3 real daemon + 1 defect diagnostic), 32 SVG,
-  507 text frames, 581 ANSI transcripts.
+Aggregate totals: **1445 runs**, **1460 captures**, **96 PNG frames**, **54 SVG
+frames**, **24 transition frames**, **868/868 required coverage**, `verdict=PASS`.
 
 ## 3. Coverage
 
-Base pages, PNG at every required size (7/7 each):
+Required cells: every frozen scenario/screen pair (31) × seven required sizes
+(`60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12`) × four themes
+(`dark, light, ansi, none`). `index.json.coverage_requirements` reports
+`cells=868, present=868, missing=0`.
 
-| Page | Fixture | Sizes |
-|---|---|---|
-| overview | F01 | 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 |
-| nodes | F01 | 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 |
-| subscriptions | F01 | 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 |
-| logs | F06 | 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 |
-| settings-diagnostics | F07 | 60×18, 72×24, 80×24, 100×30, 120×40, 150×70, 40×12 |
+Boundary widths `119×30, 120×30, 95×30, 96×30` were additionally captured for
+all 31 pairs in all four themes (496 cells) and all passed.
 
-Variants:
+Representative PNG groups (each at 7 required sizes unless noted):
 
-| Variant | Fixture / screen | Sizes |
-|---|---|---|
-| no-loadable | F05 overview | 7/7 |
-| core-stopped diagnostics | F06 settings-diagnostics | 7/7 |
-| unicode | F11 nodes | 7/7 |
-| add-form | F15 add-form | **6/7** (40×12 defect) |
+| Page / fixture | Sizes |
+|---|---|
+| F01 overview, nodes, subscriptions | 7/7 |
+| F05 overview (no loadable nodes) | 7/7 |
+| F06 logs, settings-diagnostics (core stopped) | 7/7 |
+| F07 settings-diagnostics (missing/invalid core) | 7/7 |
+| F11 nodes (Unicode) | 7/7 |
+| F15 add-form (validation error) | **7/7, including 40×12** |
+| F01 overview and nodes at 120×40 | dark, light, ansi, none (8/8) |
 
-Themes at 120×40 for overview and nodes: dark, light, ANSI-16, no-color — 8/8.
-
-Every fixture frame shows `TEST FIXTURE`; the 3 real-daemon frames do not.
+Every fixture frame shows `TEST FIXTURE`, including F15 at 40×12. The three
+real-daemon frames do not.
 
 ## 4. PNG paths (parent should read these)
 
@@ -84,103 +97,112 @@ P-F01-overview-{60x18,72x24,80x24,100x30,120x40,150x70,40x12}-dark/01-frame.png
 P-F01-nodes-{...same 7...}-dark/01-frame.png
 P-F01-subscriptions-{...same 7...}-dark/01-frame.png
 P-F06-logs-{...same 7...}-dark/01-frame.png
-P-F07-settings-diagnostics-{...same 7...}-dark/01-diagnostics.png
+P-F07-settings-diagnostics-{...same 7...}-dark/01-*.png
 ```
 
-Variants and themes:
+Variants, themes and transitions:
 
 ```text
 P-F05-overview-{7 sizes}-dark/01-frame.png
-P-F06-settings-diagnostics-{7 sizes}-dark/01-diagnostics.png
+P-F06-settings-diagnostics-{7 sizes}-dark/01-*.png
 P-F11-nodes-{7 sizes}-dark/01-frame.png
-P-F15-add-form-{60x18,72x24,80x24,100x30,120x40,150x70}-dark/01-frame.png
+P-F15-add-form-{7 sizes incl 40x12}-dark/01-add-form.png      # tiny-banner guard
 P-F01-overview-120x40-{light,ansi,none}/01-frame.png
 P-F01-nodes-120x40-{light,ansi,none}/01-frame.png
+P-F10-overview-transition-{72x24,120x40,150x70}-dark/0{1,2,3}-{initial,offline,recovered}.png
+P-F10-logs-transition-{72x24,120x40,150x70}-dark/0{1,2,3}-{initial,offline,recovered}.png
+P-F14-nodes-transition-{72x24,120x40,150x70}-dark/0{1,2}-{before,after}.png
 ```
 
-Semantic and real daemon:
+Real daemon (actual `kurcld`/`kurctctl`, no fixture banner):
 
 ```text
-P-F10-overview-120x40-dark/01-frame.png
-P-F14-nodes-120x40-dark/01-frame.png
-D-REAL-overview-120x40/01-frame.png
-D-REAL-logs-120x40/01-logs.png
-D-REAL-settings-diagnostics-120x40/01-settings.png
-FAIL-F15-add-form-40x12-dark/01-frame.png
+D-REAL-overview-120x40/01-*.png
+D-REAL-logs-120x40/01-*.png
+D-REAL-settings-diagnostics-120x40/01-*.png
 ```
 
-Each PNG has a sibling `.svg` where listed in `index.json`/manifest, plus
-`.txt` (plain grid) and `.ansi` (terminal transcript).
+Each PNG has sibling `.txt` (plain grid) and `.ansi` (terminal transcript);
+rich groups also carry `.svg` and `.cells.json` as listed in `manifest.json`.
 
-## 5. Defects and limitations (not silently rendered as success)
+## 5. Semantic evidence (metadata-level; images still need human review)
 
-1. **F15 add-form at 40×12 — FAIL.** The fullscreen modal replaces the shell,
-   so `TEST FIXTURE` is not visible. The capture tool refuses the frame; the
-   diagnostic frame is in `FAIL-F15-add-form-40x12-dark/` and the exact reason
-   is in `index.json.failures`. This violates FIXTURE-CONTRACT §2 ("banner
-   visible at 40×12").
-2. **F10 reconnect phase — limitation.** The fixture client is permanently
-   stale, so the frame shows RPC offline + stale + "reconnecting"; the
-   reconnect-to-online phase is not simulated. `P-F10-overview-120x40-dark`.
-3. **F14 row-disappearance — limitation.** The fixture exposes the transition
-   only through `SnapshotCount()`; the PTY root does not re-snapshot, so the
-   frame shows the initial 18-node pool. `P-F14-nodes-120x40-dark`.
-
-Verified fixed from the v2 review: Activity panel bottom border closes at
-100×30/120×40/150×70; Diagnostics `Gate reason` appears once; Overview pool
-counts are spaced (`2 untested · 1 failed`).
+- **F10 reconnect** — one PTY child, two `SIGUSR1` advances, phases
+  `initial → offline → recovered`. Overview: `CONNECTED` → `DAEMON UNREACHABLE`
+  (last known snapshot preserved) → `CONNECTED`. Logs: no `RPC reconnecting` →
+  `RPC reconnecting` → no `RPC reconnecting`. `same_process=true`,
+  `fixture_advance_signals=2`.
+- **F14 row disappearance** — one PTY child, one `SIGUSR1` advance. `Nodes (18)`
+  with `Finland 3 · main` → `Nodes (17)` with the focused row
+  `›● Finland 3 · alt`; `Finland 3 · main` is absent. Production selection is
+  unchanged; the cursor moved to the nearest survivor.
+- **F15 40×12** — the fullscreen add-form modal keeps `TEST FIXTURE` visible,
+  shows the `http(s) URL` validation text and masks the typed value (`*********`).
+  There is no expected-failure or documented-defect exception.
+- **F05** — `NO AVAILABLE NODES`, `CORE VERSION BLOCKED`, `4 imported · 0
+  eligible · 0 loaded · 0 tested`; no fabricated ping.
+- **F11** — CJK (`日本`), regional-indicator emoji, combining marks and a
+  malicious OSC/CSI node name render; the control payload is neutralised to
+  `Evil node`.
 
 ## 6. Real daemon capture
 
-Actual `kurcld` + `kurctctl` from HEAD, private 0700 XDG paths, socket `0600`,
-loopback port **18081**, configured core binary `/opt/kurcl/bin/mihomo`
-deliberately missing, no subscriptions, no credentials.
+Actual `kurcld` + `kurctctl` from the clean `c8cf4128…` worktree, private `0700`
+XDG paths, socket `0600`, loopback port **18081**, configured core binary
+`/opt/kurcl/bin/mihomo` deliberately missing, no subscriptions, no credentials,
+no systemd, no network.
 
-Observed (from `status --json` and the frames):
+Observed from `status --json` and the frames:
 
 - state `DAEMON_STATE_IDLE`, desired `DESIRED_CONNECTIVITY_DISCONNECTED`
 - core `mihomo` / `CORE_LIFECYCLE_STATE_STOPPED`, version detection failed
 - SOCKS5 configured `127.0.0.1:18081`, listener stopped, 0 nodes
-- Overview shows `FIRST RUN`; Logs shows the real daemon log line; Diagnostics
+- Overview shows `FIRST RUN`; Logs shows a real daemon log line; Diagnostics
   leads with `Runtime` and reports `VERSION_DETECTION_FAILED`
 - concurrent `kurctctl status --json` on the same socket while the TUI was open
 - `q` exited the TUI; the daemon PID stayed alive; `SIGTERM` exited 0 and
   removed the socket
 - no `TEST FIXTURE` banner in any real frame
 
-No connected-proxy screenshot: no verified local backend harness was used, so
-none is claimed.
+No connected-proxy screenshot is claimed: no verified local backend harness was
+used. The real-daemon evidence is the idle/first-use missing-core case.
 
 ## 7. Reproduce
 
 ```sh
-scripts/tui-capture-setup
-/tmp/opencode/tui-capture-venv/bin/python scripts/tui-capture-fonts
-GOCACHE=/tmp/opencode/tui-capture-build/cache \
-GOTMPDIR=/tmp/opencode/tui-capture-build/tmp GOFLAGS=-mod=readonly \
-  go build -trimpath -o /tmp/opencode/kurcl-fixture-final ./internal/tui/cmd/fixture
-
 TOOL=/tmp/opencode/tui-capture-venv/bin/python
-OUT=docs/screenshots/redesign/final
+export TMPDIR=/tmp/opencode/k PYTHONDONTWRITEBYTECODE=1
 
-$TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/final/smoke --size 80x24 \
-  -- /tmp/opencode/kurcl-fixture-final
+$TOOL tests/visual/scripts/build_fixture_revision.py \
+  --repo . --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
+  --out /tmp/opencode/c4-final/record --tmp-root /tmp/opencode
 
-$TOOL scripts/tui-capture matrix --out $OUT --boundary --themes dark --jobs 3 \
-  --cell-formats text --png-formats text --evidence fixture -- /tmp/opencode/kurcl-fixture-final
-$TOOL scripts/tui-capture matrix --out $OUT --sizes 120x40 --themes light,ansi,none --jobs 3 \
-  --cell-formats text --png-formats text --evidence fixture -- /tmp/opencode/kurcl-fixture-final
+$TOOL scripts/tui-capture smoke-fixtures --out /tmp/opencode/c4-final/smoke \
+  --size 80x24 -- /tmp/opencode/c4-final/kurcl-fixture-c4
 
-$TOOL tests/visual/scripts/run_final_pngs.py --binary /tmp/opencode/kurcl-fixture-final --out $OUT --jobs 3
-$TOOL tests/visual/scripts/run_real_daemon.py --out $OUT
-$TOOL tests/visual/scripts/aggregate_final.py --out $OUT --binary /tmp/opencode/kurcl-fixture-final
-$TOOL scripts/tui-capture validate --manifest $OUT/manifest.json --check-files
+$TOOL scripts/tui-capture matrix --out /tmp/opencode/c4-final/out --boundary \
+  --themes dark,light,ansi,none --jobs 3 --cell-formats text,ansi \
+  --png-formats text --evidence fixture -- /tmp/opencode/c4-final/kurcl-fixture-c4
+
+$TOOL tests/visual/scripts/run_final_pngs.py \
+  --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
+  --out /tmp/opencode/c4-final/out --jobs 3
+
+GOWORK=off GOENV=off $TOOL tests/visual/scripts/run_real_daemon.py \
+  --out /tmp/opencode/c4-final/out --base /tmp/opencode/c4-final/daemon
+
+$TOOL tests/visual/scripts/aggregate_final.py --out /tmp/opencode/c4-final/out \
+  --binary /tmp/opencode/c4-final/kurcl-fixture-c4 \
+  --build-record /tmp/opencode/c4-final/record/revision.json
+
+$TOOL scripts/tui-capture validate \
+  --manifest /tmp/opencode/c4-final/out/manifest.json --check-files
 ```
 
 ## 8. Artifact budget
 
-`.runs/` holds the intermediate per-capture manifests and can be deleted after
-`aggregate_final.py`; the aggregated `manifest.json` is ~3.2 MB and
-`index.json` is the compact coverage view. The full 341+93 matrix keeps text and
-metadata only; PNG/SVG are limited to the representative set to avoid
-duplicating large assets.
+The intermediate `.runs/` directory (48 MB of per-capture manifests) is **not**
+committed; the aggregated `manifest.json` (11 MB) and `index.json` are the
+machine index. Total published artifact payload is about 66 MB. PNG/SVG are
+limited to the representative and transition set to avoid duplicating large
+assets for all 1364 text cells.

@@ -1,18 +1,45 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F05-overview-120x30-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "874887ca5a7ff32060e0961b781402fed5abda7c2f5aca38605c863271fac200"
+      "37b6e95e9e7907ea32fd299ff41da131d7d829b576d9ae28faf0cbbd50bd4f94"
     ],
     "quiet_ms": 300,
-    "sha256": "6d4281aa0b4fbf7d31f430f29454cfc2216e597666713e090c9284c246fd8253",
+    "sha256": "51cd93ac6c9577db85c9db0de7d3065003c2911a8321244eb5a7f764c91602b2",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -123,7 +150,7 @@
   "session_ansi": {
     "bytes": 7306,
     "path": "F05-overview-120x30-dark/session.ansi",
-    "sha256": "6fc7e2ae19f3611ed6c704314f179766441e495db240e70a72a4396bf5d25c96"
+    "sha256": "5b62730dbfa7e140a04439578f538bf82525f8ca99d6b11689e3ea1e163d85a2"
   },
   "started_at": null,
   "status": "pass",
@@ -134,5 +161,6 @@
     "rows": 30,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

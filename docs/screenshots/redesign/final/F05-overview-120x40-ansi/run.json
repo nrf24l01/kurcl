@@ -1,18 +1,45 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F05-overview-120x40-ansi/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/opencode/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "c9e08ecabacac59986ebef2bf6e3db3793695a4da6fda2f7c0ef7825eb0ee8d3"
+      "f8b6eeb0989abe4b5bc32f611ebe54905f4c22b436af2a0ccf70dd351f9a36f3"
     ],
     "quiet_ms": 300,
-    "sha256": "dab82372dbdd2632648f699026df7e8de3500573d9e86f61f08989396b128205",
+    "sha256": "b1468fb12314a9f7180bd09e4832d5117711719ea9d838a4b25b13e9d8d3b0f8",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -122,7 +149,7 @@
   "session_ansi": {
     "bytes": 6669,
     "path": "F05-overview-120x40-ansi/session.ansi",
-    "sha256": "f313e07c1329f49c5572ab9f7772fb8505f522bf117171a144842fbdbb0c4e3b"
+    "sha256": "7321708572af37568216e352def704cceebc0a664de3989fdf40065756dcde82"
   },
   "started_at": null,
   "status": "pass",
@@ -133,5 +160,6 @@
     "rows": 40,
     "term": "xterm"
   },
-  "theme": "ansi"
+  "theme": "ansi",
+  "transition": null
 }

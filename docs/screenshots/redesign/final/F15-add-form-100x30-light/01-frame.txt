@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                        RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Subscriptions (2)  2 sources · 18 unique nodes                   a Add   r Refresh   R Refresh all
+╭─────────────────────────────────────────────────────────────╮ ╭────────────────────────────────╮
+│ Sources     ╭──────────────────────────────────────────────────────────────────────╮           │
+│    NAME     │ Add subscription                                                     │l          │
+│ ›  Personal │   Display name (optional)                                            │           │
+│    Backup   │   > Personal                                                         │mple       │
+│             │ ┃ Source URL                                                         │           │
+│             │ ┃ Full URL; credentials stay private and are never shown.            │           │
+│             │ ┃ > *********                                                        │           │
+│             │   Fetch mode                                                         │           │
+│             │   Through proxy uses the verified SOCKS5 path.                       │           │
+│             │   > Direct                                                           │           │
+│             │     Through active proxy                                             │· 23:56:00 │
+│             │   Refresh interval                                                   │· 23:56:00 │
+│             │   > 6h                                                               │6m         │
+│             │   Enabled                                                            │           │
+│             │                                                                      │           │
+│             │    Yes  No                                                           │           │
+│             │                                                                      │           │
+│             │ enter a single-line http(s) URL with a host                          │           │
+│             │  [ Cancel ]   [ Add subscription ]                                   │           │
+│             ╰──────────────────────────────────────────────────────────────────────╯           │
+│                                                             │ │ e edit  r refresh  space disab │
+╰─────────────────────────────────────────────────────────────╯ ╰────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                   CONNECTED · v0.1.0-fixture

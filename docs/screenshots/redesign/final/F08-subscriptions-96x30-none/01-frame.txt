@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                 RPC * online   PROXY stopped
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------
+> Subscriptions (0)  0 sources · 0 unique nodes                                          a Add
+NO SUBSCRIPTIONS
+
+Add your first subscription URL. The daemon imports nodes from every enabled source and can
+auto-connect.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ > [ Add subscription ]
+------------------------------------------------------------------------------------------------
+Daemon idle
+? help  q quit UI  a add  1–5 tabs                                         IDLE · v0.1.0-fixture

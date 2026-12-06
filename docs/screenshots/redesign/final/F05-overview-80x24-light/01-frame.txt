@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                                 RPC ● online   PROXY stopped
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────────────
+Overview                                       2 Inspect nodes   5 Diagnostics
+╭────────────────────────────────────────────────────────────────────────────╮
+│ CORE VERSION BLOCKED                                                       │
+│ Proxy core is not usable; no node can be loaded.                           │
+│ 4 imported · 0 eligible · 0 loaded · 0 tested · Installed  1.19.3  require │
+╰────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                                 │
+│ 4 imported · 0 eligible · 0 loaded · 0 tested · 0 healthy · 0 degraded     │
+│ 0 failed · 4 untested · 0 incompat · 0 disabled                            │
+╰────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                         │
+│ Not tested yet · 2 Nodes · t test                                          │
+│                                                                            │
+╰────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  c connect  C restart cor… NO AVAILABLE NODES · v0.1.0-fixture

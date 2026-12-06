@@ -1,20 +1,24 @@
 {
+  "build_record": {
+    "binary_sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c",
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "method": "git-archive",
+    "path": "revision.json",
+    "source_worktree_used": false,
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421"
+  },
   "counts": {
-    "captures": 507,
-    "fixture_runs": 504,
-    "matrix_dark_cells": null,
-    "matrix_dark_cells_failed": 1,
-    "matrix_dark_cells_passed": 341,
-    "matrix_theme_cells": null,
-    "matrix_theme_cells_failed": 0,
-    "matrix_theme_cells_passed": 93,
-    "png_frames": 74,
-    "png_plan_cells": 70,
+    "captures": 1460,
+    "fixture_runs": 1442,
+    "png_frames": 96,
+    "png_plan_cells": 78,
     "png_plan_cells_failed": 0,
-    "png_plan_cells_passed": 70,
+    "png_plan_cells_passed": 78,
     "real_daemon_runs": 3,
-    "runs": 507,
-    "svg_frames": 32
+    "runs": 1445,
+    "svg_frames": 54,
+    "transition_frames": 24,
+    "transition_runs": 9
   },
   "coverage": {
     "base:logs": {
@@ -62,14 +66,44 @@
       "72x24": "P-F01-subscriptions-72x24-dark/01-frame.png",
       "80x24": "P-F01-subscriptions-80x24-dark/01-frame.png"
     },
+    "transition:F10-logs": {
+      "120x40:initial": "P-F10-logs-transition-120x40-dark/01-initial.png",
+      "120x40:offline": "P-F10-logs-transition-120x40-dark/02-offline.png",
+      "120x40:recovered": "P-F10-logs-transition-120x40-dark/03-recovered.png",
+      "150x70:initial": "P-F10-logs-transition-150x70-dark/01-initial.png",
+      "150x70:offline": "P-F10-logs-transition-150x70-dark/02-offline.png",
+      "150x70:recovered": "P-F10-logs-transition-150x70-dark/03-recovered.png",
+      "72x24:initial": "P-F10-logs-transition-72x24-dark/01-initial.png",
+      "72x24:offline": "P-F10-logs-transition-72x24-dark/02-offline.png",
+      "72x24:recovered": "P-F10-logs-transition-72x24-dark/03-recovered.png"
+    },
+    "transition:F10-overview": {
+      "120x40:initial": "P-F10-overview-transition-120x40-dark/01-initial.png",
+      "120x40:offline": "P-F10-overview-transition-120x40-dark/02-offline.png",
+      "120x40:recovered": "P-F10-overview-transition-120x40-dark/03-recovered.png",
+      "150x70:initial": "P-F10-overview-transition-150x70-dark/01-initial.png",
+      "150x70:offline": "P-F10-overview-transition-150x70-dark/02-offline.png",
+      "150x70:recovered": "P-F10-overview-transition-150x70-dark/03-recovered.png",
+      "72x24:initial": "P-F10-overview-transition-72x24-dark/01-initial.png",
+      "72x24:offline": "P-F10-overview-transition-72x24-dark/02-offline.png",
+      "72x24:recovered": "P-F10-overview-transition-72x24-dark/03-recovered.png"
+    },
+    "transition:F14-nodes": {
+      "120x40:after": "P-F14-nodes-transition-120x40-dark/02-after.png",
+      "120x40:before": "P-F14-nodes-transition-120x40-dark/01-before.png",
+      "150x70:after": "P-F14-nodes-transition-150x70-dark/02-after.png",
+      "150x70:before": "P-F14-nodes-transition-150x70-dark/01-before.png",
+      "72x24:after": "P-F14-nodes-transition-72x24-dark/02-after.png",
+      "72x24:before": "P-F14-nodes-transition-72x24-dark/01-before.png"
+    },
     "variant:add-form": {
-      "100x30": "P-F15-add-form-100x30-dark/01-frame.png",
-      "120x40": "P-F15-add-form-120x40-dark/01-frame.png",
-      "150x70": "P-F15-add-form-150x70-dark/01-frame.png",
-      "40x12": null,
-      "60x18": "P-F15-add-form-60x18-dark/01-frame.png",
-      "72x24": "P-F15-add-form-72x24-dark/01-frame.png",
-      "80x24": "P-F15-add-form-80x24-dark/01-frame.png"
+      "100x30": "P-F15-add-form-100x30-dark/01-add-form.png",
+      "120x40": "P-F15-add-form-120x40-dark/01-add-form.png",
+      "150x70": "P-F15-add-form-150x70-dark/01-add-form.png",
+      "40x12": "P-F15-add-form-40x12-dark/01-add-form.png",
+      "60x18": "P-F15-add-form-60x18-dark/01-add-form.png",
+      "72x24": "P-F15-add-form-72x24-dark/01-add-form.png",
+      "80x24": "P-F15-add-form-80x24-dark/01-add-form.png"
     },
     "variant:core-stopped-diagnostics": {
       "100x30": "P-F06-settings-diagnostics-100x30-dark/01-diagnostics.png",
@@ -99,29 +133,32 @@
       "80x24": "P-F11-nodes-80x24-dark/01-frame.png"
     }
   },
-  "failures": [
-    {
-      "diagnostic": "{\"error\": \"required text 'TEST FIXTURE' is not visible in capture 'frame'\", \"status\": \"failed\"}\n",
-      "fixture": "F15",
-      "label": "F15-add-form-40x12-dark",
-      "screen": "add-form",
-      "size": "40x12",
-      "source": "matrix-plan-dark.json",
-      "status": "failed",
-      "theme": "dark"
-    }
-  ],
-  "gaps": [
-    {
-      "fixture": "F15",
-      "kind": "variant",
-      "reason": "known defect: fullscreen modal hides TEST FIXTURE banner",
-      "screen": "add-form",
-      "size": "40x12",
-      "variant": "add-form"
-    }
-  ],
+  "coverage_requirements": {
+    "cells": 868,
+    "missing": 0,
+    "missing_sample": [],
+    "present": 868,
+    "schema": "tui-capture/coverage-requirements/v1",
+    "sizes": [
+      "60x18",
+      "72x24",
+      "80x24",
+      "100x30",
+      "120x40",
+      "150x70",
+      "40x12"
+    ],
+    "themes": [
+      "dark",
+      "light",
+      "ansi",
+      "none"
+    ]
+  },
+  "failures": [],
+  "gaps": [],
   "manifest_issues": [],
+  "provenance_issues": [],
   "real_daemon": {
     "core": "CORE_LIFECYCLE_STATE_STOPPED (configured binary missing)",
     "desired": "DESIRED_CONNECTIVITY_DISCONNECTED",
@@ -135,14 +172,32 @@
     "socket_mode": "0600",
     "state": "DAEMON_STATE_IDLE"
   },
+  "run_provenance": {
+    "binary_sha256": [
+      "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    ],
+    "consistent": true,
+    "fixture_runs": 1442,
+    "heads": [
+      "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4"
+    ],
+    "missing_provenance": [],
+    "real_daemon_binary_sha256": [
+      "2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b"
+    ],
+    "real_daemon_runs": 3,
+    "trees": [
+      "9ce24685ac90c646b7bc8379cb92843772a90421"
+    ]
+  },
   "schema": "tui-capture/final-index/v1",
   "semantics": {
     "F01_activity": "Recent activity shows real typed WatchEvents history (3 entries), not static text",
     "F05_no_loadable": "CORE VERSION BLOCKED; 4 imported · 0 eligible · 0 loaded · 0 tested; no fabricated ping",
-    "F10_rpc_offline": "RPC offline + stale markers + 'reconnecting' footer; the fixture client is permanently stale so the reconnect-to-online phase is NOT simulated — limitation, not a pass claim",
+    "F10_rpc_reconnect": "One PTY child advanced twice by SIGUSR1: initial online -> offline/stale (last known state preserved) -> recovered online; phases initial/offline/recovered share one run and manifest",
     "F11_unicode": "CJK, regional-indicator emoji, combining marks and a malicious OSC/CSI node name all render; the control payload is neutralized to 'Evil node'",
-    "F14_row_disappears": "Fixture exposes the transition only via SnapshotCount(); the PTY root does not re-snapshot, so the frame shows the initial 18-node pool — limitation, not a pass claim",
-    "F15_url_validation": "Real Source URL field error visible at 60x18..150x70 with the typed value masked; 40x12 fails the TEST FIXTURE banner contract (documented defect)",
+    "F14_row_disappears": "One PTY child advanced once by SIGUSR1: typed NodeRemoved + resnapshot 18 -> 17; the after frame proves the removed row is absent and the focused row is the nearest survivor (regex assertion), not a metadata-only change",
+    "F15_url_validation": "Real Source URL field error visible at all seven required sizes including 40x12; the tiny-banner modal keeps TEST FIXTURE visible and the typed value masked",
     "v2_defects": "Activity panel bottom border closes at 100x30/120x40/150x70; Diagnostics Gate reason appears once; pool counts are spaced"
   },
   "sizes": [
@@ -154,7 +209,7 @@
     "150x70",
     "40x12"
   ],
-  "status": "failed",
+  "status": "pass",
   "theme_pngs": {
     "ansi": {
       "nodes": "P-F01-nodes-120x40-ansi/01-frame.png",
@@ -179,5 +234,5 @@
     "ansi",
     "none"
   ],
-  "verdict": "PASS_WITH_DOCUMENTED_DEFECT"
+  "verdict": "PASS"
 }

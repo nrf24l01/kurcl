@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE                RPC * online   PROXY * ok
+1 Over  [ 2 Nodes ]  3 Subs  4 Logs  5 Set
+------------------------------------------------------------
+Nodes (18)  Filter: all · Sort: latency ↑ · / Search
++--------------------------------------------------------+
+| > Node pool                                            |
+|    NAME                           STATE           PING |
+| >* Finland 3 · main — a very long HEALTHY        24 ms |
+|    日本 · 東京ノード · 非常に長い HEALTHY        31 ms |
+|    Flag 🇫🇮 emoji name · combining HEALTHY        41 ms |
+|    Evil node                      HEALTHY        68 ms |
+|    Germany 1                      DEGRADED       88 ms |
+|    Denmark 1                      HEALTHY        90 ms |
+|    Norway 2                       HEALTHY       103 ms |
+| 18 matching / 18 total                                 |
++--------------------------------------------------------+
+------------------------------------------------------------
+? help  q quit UI  enter inspe... CONNECTED · v0.1.0-fixture

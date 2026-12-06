@@ -1,0 +1,32 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                         RPC * online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Overview                                                                                                   c Connect
++------------------------------------------------------------------------+ +-----------------------------------------+
+| > DISCONNECTED (manual)                                                | | Proxy pool                              |
+| Desired connectivity is manual-off. The proxy is not routing traffic.  | | Imported          6 Eligible          5 |
+| Auto-connect will not run until you connect explicitly.                | | Loaded            5 Tested            5 |
+| [ c Connect ]                                                          | | Healthy           4 Degraded          1 |
+|                                                                        | | Failed            0 Untested          1 |
+|                                                                        | | Incompat          1 Disabled          0 |
+|                                                                        | | Sources   1 subscriptions · sticky      |
++------------------------------------------------------------------------+ +-----------------------------------------+
++------------------------------------------------------------------------+ +-----------------------------------------+
+| Live traffic                                                           | | Active node checks                      |
+| Traffic idle — proxy disconnected (manual)                             | | No check results for the active node ye |
+|                                                                        | | Press 2 to inspect the pool and run a t |
+|                                                                        | |                                         |
+|                                                                        | |                                         |
+|                                                                        | |                                         |
++------------------------------------------------------------------------+ +-----------------------------------------+
++--------------------------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                                    |
+| No meaningful state changes yet.                                                                                   |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
+|                                                                                                                    |
++--------------------------------------------------------------------------------------------------------------------+[8B------------------------------------------------------------------------------------------------------------------------
+Disconnected (manual) — proxy is not routing
+? help  q quit UI  c connect  y copy SOCKS  1–5 tabs                                               IDLE · v0.1.0-fixtur[?7le[?7h

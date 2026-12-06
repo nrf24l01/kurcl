@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "P-F01-nodes-120x40-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "9fc8e15217cfa22f704b046cb421ade5b5dff6d5fe7c0782d0e64a8a282edf83"
+      "dbe27a25b0619b9e2dc0841d825da154e23409e78792e762ea86ef0d276f01c5"
     ],
     "quiet_ms": 300,
-    "sha256": "8d76ac2b7354c8ce3718e5de86531c687463881c16827e55a9ba9b901235837d",
+    "sha256": "7e303ccac840bfa5cdca6d2c111129bd98907e99ce79528f34b85939a5f98b1c",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -124,7 +152,7 @@
   "session_ansi": {
     "bytes": 13075,
     "path": "P-F01-nodes-120x40-dark/session.ansi",
-    "sha256": "94334a2adbf7ea0e8ce22b629cea5f8028320e2b318ca7cd45f921eb2de27752"
+    "sha256": "cff6dca444b75c3e5db7bedc0204a8083f92c3fd4a22fbbd621ddbee71aa5138"
   },
   "started_at": null,
   "status": "pass",
@@ -135,5 +163,6 @@
     "rows": 40,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

@@ -16,7 +16,7 @@ Settings  Diagnostics                                                           
 │                           │ │ Last start error           None reported                                             │
 │                           │ │                                                                                      │
 │                           │ │ Pool                                                                                 │
-│                           │ │      Imported              4                                                         │
+│                           │ │ GeneImported               4                                                         │
 │                           │ │ Eligible                   4                                                         │
 │                           │ │ Loaded                     4                                                         │
 │                           │ │ Tested                     4                                                         │

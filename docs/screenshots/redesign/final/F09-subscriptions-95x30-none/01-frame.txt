@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC * online   PROXY * ok
+1 Over  2 Nodes  [ 3 Subs ]  4 Logs  5 Set
+-----------------------------------------------------------------------------------------------
+> Subscriptions (1)  1 sources · 4 unique nodes             a Add   r Refresh   R Refresh all
++-------------------------------------------------------------------------------------------+
+| > Sources                                                                                 |
+|    NAME                                     STATE       NODES   LAST REFRESH ERROR        |
+| >  Personal                                 ENABLED        12         4h ago failed       |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
++-------------------------------------------------------------------------------------------+
+-----------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all... CONNECTED · v0.1.0-fixture

@@ -1,0 +1,40 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                                                          RPC * online   PROXY * ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+> Overview                                                                                                 x Disconnect   R Reconnect   y Copy SOCKS
++--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
+| > Connection                                                                               | | Proxy pool                                        |
+| * CONNECTED                                                                                | | Imported               4 Eligible               4 |
+| Finland 3 · main                                                                     24 ms | | Loaded                 4 Tested                 4 |
+| SOCKS5 127.0.0.1:1080                                                                      | | Healthy                4 Degraded               0 |
+| up 40m 00s · mihomo 1.19.34                                                                | | Failed                 0 Untested               0 |
+| VLESS/XHTTP · TLS                                                                          | | Incompat               0 Disabled               0 |
+|                                                                                            | | Sources   1 subscriptions · sticky                |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
++--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
++--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
+| Live traffic                                                                               | | Active node checks                                |
+| Measuring traffic… (first sample)                                                          | | No check results for the active node yet.         |
+|                                                                                            | | Press 2 to inspect the pool and run a test.       |
+| Session v 0 B   ^ 0 B                                                                      | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
+|                                                                                            | |                                                   |
++--------------------------------------------------------------------------------------------+ +---------------------------------------------------+
++--------------------------------------------------------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                                                                  |
+| No meaningful state changes yet.                                                                                                                 |
+|                                                                                                                                                  |
+|                                                                                                                                                  |
+|                                                                                                                                                  |
+|                                                                                                                                                  |
+|                                                                                                                                                  |
++--------------------------------------------------------------------------------------------------------------------------------------------------+[30B------------------------------------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs                                         CONNECTED · v0.1.0-fixtur[?7le[?7h[20;98HVPN connect                           PASS  24 ms[21;98HFallback                               NOT NEEDED[22;98HPing (median)                         PASS  24 ms[23;98HChecked 3s ago[32;3H00:00:00 INFO proxy core ready  [20;3Hv 23.4 KiB/s    ^ 1.2 KiB/s      [21;92H@ [22;13H23.4 KiB   ^ 1.2 KiB[33;3H00:00:00 INFO initial probe completed: 12 healthy / 18 nodes[20;5H0 B/s    ^ 0 B/s         [21;89H%@%  [22;13H73.2 KiB   ^ 3.9[34;3H00:00:00 INFO selected Finland 3 · main (24 ms)[20;5H11.7 KiB/s    ^ 900 B/s[21;85H#%% +@ =[22;13H140.6 KiB   ^ 7.9 KiB  (counter reset)[20;5H22.5 KiB/s    ^ 1.2 KiB/s[21;83H#%% +@ =##[22;14H83.6 KiB   ^ 10.2 KiB  (counter reset)

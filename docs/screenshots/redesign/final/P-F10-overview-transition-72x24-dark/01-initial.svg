@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="648" height="548" viewBox="0 0 648 548" role="img">
+<title>F10 initial</title>
+<desc>Rendered from recorded terminal cells by tui-capture; not a mockup.</desc>
+<rect x="0" y="0" width="648" height="548" fill="#11151c"/>
+<text x="0" y="16" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">KURCL</text>
+<text x="45" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="63" y="16" fill="#f0c36b" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">TEST FIXTURE</text>
+<text x="171" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                            </text>
+<text x="423" y="16" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">RPC ● online</text>
+<text x="531" y="16" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">   </text>
+<text x="558" y="16" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">PROXY ● ok</text>
+<rect x="0" y="21" width="90" height="21" fill="#1b2330"/>
+<text x="0" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">[</text>
+<line x1="0" y1="38" x2="8" y2="38" stroke="#81b7ff"/>
+<text x="9" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="9" y1="38" x2="17" y2="38" stroke="#81b7ff"/>
+<text x="18" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">1</text>
+<line x1="18" y1="38" x2="26" y2="38" stroke="#81b7ff"/>
+<text x="27" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="27" y1="38" x2="35" y2="38" stroke="#81b7ff"/>
+<text x="36" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">O</text>
+<line x1="36" y1="38" x2="44" y2="38" stroke="#81b7ff"/>
+<text x="45" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">v</text>
+<line x1="45" y1="38" x2="53" y2="38" stroke="#81b7ff"/>
+<text x="54" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">e</text>
+<line x1="54" y1="38" x2="62" y2="38" stroke="#81b7ff"/>
+<text x="63" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">r</text>
+<line x1="63" y1="38" x2="71" y2="38" stroke="#81b7ff"/>
+<text x="72" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<line x1="72" y1="38" x2="80" y2="38" stroke="#81b7ff"/>
+<text x="81" y="37" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">]</text>
+<line x1="81" y1="38" x2="89" y2="38" stroke="#81b7ff"/>
+<text x="90" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="108" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">2 Nodes</text>
+<text x="171" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="189" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">3 Subs</text>
+<text x="243" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="261" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">4 Logs</text>
+<text x="315" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="333" y="37" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">5 Set</text>
+<text x="378" y="37" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                              </text>
+<text x="0" y="58" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">────────────────────────────────────────────────────────────────────────</text>
+<text x="0" y="79" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Overview</text>
+<text x="72" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                     </text>
+<text x="261" y="79" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">x Disconnect   R Reconnect   y Copy SOCKS</text>
+<text x="630" y="79" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="100" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╭────────────────────────────────────────────────────────────────────╮</text>
+<text x="630" y="100" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="121" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="121" fill="#81b7ff" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Connection</text>
+<text x="108" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                         </text>
+<text x="621" y="121" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="121" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="142" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="142" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">● CONNECTED</text>
+<text x="117" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  Finland 3 · main  24 ms                               </text>
+<text x="621" y="142" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="142" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="163" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="163" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">SOCKS5 127.0.0.1:1080 · up 18m 42s · mihomo 1.19.34               </text>
+<text x="612" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="621" y="163" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="163" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="184" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╰────────────────────────────────────────────────────────────────────╯</text>
+<text x="630" y="184" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="205" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                        </text>
+<text x="0" y="226" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╭────────────────────────────────────────────────────────────────────╮</text>
+<text x="630" y="226" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="247" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Proxy pool</text>
+<text x="108" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                         </text>
+<text x="621" y="247" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="247" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="268" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="268" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">18 imported · 16 eligible · 16 loaded · 16 tested · 14 healthy    </text>
+<text x="612" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="621" y="268" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="268" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="289" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="289" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">1 degraded · 1 failed · 2 untested · 1 incompat · 1 disabled      </text>
+<text x="612" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="621" y="289" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="289" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="310" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╰────────────────────────────────────────────────────────────────────╯</text>
+<text x="630" y="310" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="331" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                                        </text>
+<text x="0" y="352" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╭────────────────────────────────────────────────────────────────────╮</text>
+<text x="630" y="352" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="373" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">Active node checks</text>
+<text x="180" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                                 </text>
+<text x="621" y="373" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="373" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="394" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> VPN PASS 24 ms · Fallback NOT NEEDED · Ping PASS 24 ms             </text>
+<text x="621" y="394" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="394" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="415" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="9" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> Checked 3s ago                                                     </text>
+<text x="621" y="415" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">│</text>
+<text x="630" y="415" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="436" fill="#344155" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">╰────────────────────────────────────────────────────────────────────╯</text>
+<text x="630" y="436" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="0" y="457" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">────────────────────────────────────────────────────────────────────────</text>
+<text x="0" y="478" fill="#69d9a5" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">Connected · automatic failover enabled</text>
+<text x="342" y="478" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">                                  </text>
+<text x="0" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">?</text>
+<text x="9" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="18" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">help</text>
+<text x="54" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="72" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">q</text>
+<text x="81" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="90" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">quit UI</text>
+<text x="153" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="171" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">x</text>
+<text x="180" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="189" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">disconnect</text>
+<text x="279" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">  </text>
+<text x="297" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre" font-weight="bold">R</text>
+<text x="306" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre"> </text>
+<text x="315" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">reconnect</text>
+<text x="396" y="499" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">… </text>
+<text x="414" y="499" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="15" style="white-space:pre">CONNECTED · v0.1.0-fixture</text>
+<rect x="0" y="504" width="648" height="44" fill="#11151c"/>
+<text x="9" y="519" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">TEST FIXTURE F10 · overview · initial · 72x24 · dark</text>
+<text x="9" y="537" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11">label: P-F10-overview-transition-72x24-dark · rendered from recorded terminal cells, not a mockup</text>
+</svg>

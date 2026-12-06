@@ -1,0 +1,30 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                   RPC * online   PROXY listening
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+----------------------------------------------------------------------------------------------------
+> Overview                                                                 c Connect   R Reconnect
++------------------------------------------------------------+ +---------------------------------+
+| > CONNECTING                                               | | Proxy pool                      |
+| Testing candidates and verifying the production SOCKS path | | 18 imported · 16 eligible       |
+| Testing 7/18 eligible nodes                                | | 16 loaded · 16 tested           |
+| Retry in 12s (attempt 1)                                   | | 14 healthy · 1 degraded         |
+|                                                            | | 2 untested · 1 failed           |
+|                                                            | | 1 incompat · 1 disabled         |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------+ +---------------------------------+
+| Live traffic                                               | | Active node checks              |
+| Traffic unavailable — core not running                     | | No check results for the active |
+|                                                            | | Press 2 to inspect the pool and |
+|                                                            | |                                 |
+|                                                            | |                                 |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                |
+| No meaningful state changes yet.                                                               |
+|                                                                                                |
+|                                                                                                |
++------------------------------------------------------------------------------------------------+
+
+
+----------------------------------------------------------------------------------------------------
+Connecting — testing candidates
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  1–5 tabs     CONNECTING · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

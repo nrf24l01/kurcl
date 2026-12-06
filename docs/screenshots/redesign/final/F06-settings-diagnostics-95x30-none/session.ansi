@@ -1,0 +1,30 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                RPC * online   PROXY stopped
+1 Over  2 Nodes  3 Subs  4 Logs  [ 5 Set ]
+-----------------------------------------------------------------------------------------------
+Settings  General                                                                   Read-only
++-------------------------------------------------------------------------------------------+
+| > Categories                                                                              |
+| > General                                                                                 |
+|   SOCKS5                                                                                  |
+|   Core                                                                                    |
+|   Selection                                                                               |
+|   Health checks                                                                           |
+|   Subscriptions                                                                           |
+|   Logging                                                                                 |
+|   Diagnostics                                                                             |
+|   Raw config                                                                              |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
+|                                                                                           |
++-------------------------------------------------------------------------------------------+
+-----------------------------------------------------------------------------------------------
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect  L reload config  C res... NO AVAILABLE NODES · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

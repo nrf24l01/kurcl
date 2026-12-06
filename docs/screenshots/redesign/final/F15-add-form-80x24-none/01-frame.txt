@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                                    RPC * online   PROXY * ok
+1 Over  2 Nodes  [ 3 Subs ]  4 Logs  5 Set
+----+----------------------------------------------------------------------+----
+> Su| > Add subscription                                                   |ll
++---|   Display name (optional)                                            |-+
+| > |   > Personal                                                         | |
+|   | ┃ Source URL                                                         | |
+| > | ┃ Full URL; credentials stay private and are never shown.            | |
+|   | ┃ > *********                                                        | |
+|   |   Fetch mode                                                         | |
+|   |   Through proxy uses the verified SOCKS5 path.                       | |
+|   |   > Direct                                                           | |
+|   |     Through active proxy                                             | |
+|   |   Refresh interval                                                   | |
+|   |   > 6h                                                               | |
+|   |   Enabled                                                            | |
+|   |                                                                      | |
+|   |    Yes  No                                                           | |
+|   |                                                                      | |
+|   | enter a single-line http(s) URL with a host                          | |
++---|  [ Cancel ]   [ Add subscription ]                                   |-+
+----+----------------------------------------------------------------------+----
+Connected · automatic failover enabled
+esc back/cancel  ? help                               CONNECTED · v0.1.0-fixture

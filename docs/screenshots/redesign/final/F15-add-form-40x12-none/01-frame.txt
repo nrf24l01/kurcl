@@ -1,0 +1,12 @@
+TEST FIXTURE
++--------------------------------------+
+| > Add subscription                   |
+| ┃ Source URL                         |
+| ┃ Full URL; credentials stay private |
+| ┃ and are never shown.               |
+| ┃ > *********                        |
+|                                      |
+| enter a single-line http(s) URL with |
+| a host                               |
+|  [ Cancel ]   [ Add subscription ]   |
++--------------------------------------+

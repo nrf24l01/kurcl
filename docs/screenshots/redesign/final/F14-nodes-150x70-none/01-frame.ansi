@@ -1,0 +1,90 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                                                   RPC - connecting   PROXY unknown
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Nodes (0)  Filter: all · Sort: latency ↑ · / Search
++-----------------------------------------------------------------------------------------------------+ Node details
+| > Node pool                                                                                         |
+| No nodes match the current search or filter                                                         | This node's detail is loading. Select a node
+|                                                                                                     | to inspect its redacted connection details,
+|                                                                                                     | eligibility and check results.
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+| 0 matching / 0 total                                                                                |
++-----------------------------------------------------------------------------------------------------+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Daemon
+? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o sort  space enable/disable  a add  r re... UNKNOWN · kurcl[?7ld[?7h[1;119H       RPC * online   PROXY * ok[4;8H18[4h)[4l[7;3H   NAME                                   PROTOCOL     STATE           PING      AGE SOURCE
+| >* Finland 3 · main                       VLESS/XHTTP  HEALTHY        24 ms   3s ago Personal[9;6HFinland 3 · alt                        VLESS/XHTTP  HEALTHY        31 ms   3s ago Personal
+[90DNetherlands 1                          HY2/QUIC     HEALTHY        41 ms   3s ago Personal
+[90DSweden 3                               VLESS/XHTTP  HEALTHY        68 ms   3s ago Backup
+[88DGermany 1                              HY2/QUIC     DEGRADED       88 ms   3s ago Backup
+[88DDenmark 1                              VLESS/XHTTP  HEALTHY        90 ms   3s ago Personal
+[90DNorway 2                               HY2/QUIC     HEALTHY       103 ms   3s ago Backup
+[88DFrance 3                               VMESS/WS     HEALTHY       116 ms   3s ago Personal
+[90DSpain 4                                VLESS/XHTTP  HEALTHY       129 ms   3s ago Backup
+[88DItaly 5                                HY2/QUIC     HEALTHY       142 ms   3s ago Personal
+[90DJapan 6                                VMESS/WS     HEALTHY       155 ms   3s ago Backup
+[88DCanada 7                               VLESS/XHTTP  HEALTHY       168 ms   3s ago Personal
+[90DBrazil 8                               HY2/QUIC     HEALTHY       181 ms   3s ago Backup
+[88DIndia 9                                VMESS/WS     HEALTHY       194 ms   3s ago Personal
+[90DAustralia 10                           VLESS/XHTTP  HEALTHY       207 ms   3s ago Backup
+[88DAustria 2                              TROJAN/TCP   FAILED             —   3s ago Backup
+[88DPoland 1                               VLESS/XHTTP  INCOMPAT           —        — Backup
+[88DSwitzerland 2                          SS/TCP       DISABLED           —        — Backup[66;3H18 matching / 18 total
+
+
+Connected · automatic failover enabled[70;121H... CONNECTED · v0.1.0-fixtur[?7le[?7h[5;105H+------------------------------------------+[6;105H| Node details · Finland 3 · main          |[7;105H| Finland 3 · main                         |[8;105H| * ACTIVE  HEALTHY                        |[9;105H|                                          |[10;105H| Stable ID     n-fi-3-main                |[11;105H| Issuer        Personal                   |[12;105H| Endpoint      198.51.100.10:443          |[13;105H| Protocol      VLESS/XHTTP                |[14;105H| Security      TLS                        |[15;105H| Admin         enabled                    |[16;105H| Eligibility   ELIGIBLE                   |[17;105H| Load state    LOADED                     |[18;105H| Compat        SUPPORTED                  |[19;105H| Health        HEALTHY                    |[20;105H| Latency       24 ms                      |[21;105H| Checked       3s ago                     |[22;105H|                                          |[23;105H| Checks                                   |[24;105H| VPN connect  PASS  24 ms  3s ago         |[25;105H|   expected HTTP 204                      |[26;105H| Fallback  NOT NEEDED  3s ago             |[27;105H| Reason        PRIMARY SUCCEEDED          |[28;105H|   expected HTTP 204                      |[29;105H| Ping  PASS  24 ms  3s ago                |[30;105H|   expected HTTP 204                      |[31;105H|                                          |[32;105H| Connection (redacted)                    |[33;105H| Server name   example.net                |[34;105H| ALPN          h2, http/1.1               |[35;105H| Mode          auto                       |[36;105H| gRPC service  —                          |[37;105H| Flow          —                          |[38;105H| UDP           no                         |[39;105H| Fingerprint   —                          |[40;105H|                                          |[41;105H|                                          |[42;105H|                                          |[43;105H|                                          |[44;105H|                                          |[45;105H|                                          |[46;105H|                                          |[47;105H|                                          |[48;105H|                                          |[49;105H|                                          |[50;105H|                                          |[51;105H|                                          |[52;105H|                                          |[53;105H|                                          |[54;105H|                                          |[55;105H|                                          |[56;105H|                                          |[57;105H|                                          |[58;105H|                                          |[59;105H|                                          |[60;105H|                                          |[61;105H|                                          |[62;105H|                                          |[63;105H|                                          |[64;105H|                                          |[65;105H|                                          |[66;105H|                                          |[67;105H+------------------------------------------+

@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                           RPC ✗ offline   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────
+Overview                                                       R Retry
+╭────────────────────────────────────────────────────────────────────╮
+│ DAEMON UNREACHABLE                                                 │
+│ RPC is disconnected. Last known state is marked stale; live action │
+│ Start or check the daemon: · systemctl --user status kurcld        │
+╰────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                         │
+│ 18 imported · 16 eligible · 16 loaded · 16 tested · 14 healthy     │
+│ 1 degraded · 1 failed · 2 untested · 1 incompat · 1 disabled       │
+╰────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                 │
+│ VPN PASS 24 ms · Fallback NOT NEEDED · Ping PASS 24 ms             │
+│ Checked 3s ago                                                     │
+╰────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────
+Daemon unreachable — live actions disabled, reconnecting
+? help  q quit UI  x disconnect  R reconnect… CONNECTED · v0.1.0-fixture

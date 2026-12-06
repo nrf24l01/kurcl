@@ -1,0 +1,25 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                 RPC * online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------
+> Overview                                                     2 Inspect nodes   5 Diagnostics
++--------------------------------------------------------------------------------------------+
+| > CORE NOT FOUND                                                                           |
+| Proxy core is not usable; no node can be loaded.                                           |
+| 0 imported · 0 eligible · 0 loaded · 0 tested · Installed  —  required 1.19.34             |
++--------------------------------------------------------------------------------------------+
+
++--------------------------------------------------------------------------------------------+
+| Proxy pool                                                                                 |
+| 0 imported · 0 eligible · 0 loaded · 0 tested · 0 healthy · 0 degraded · 0 failed          |
+| 0 untested · 0 incompat · 0 disabled                                                       |
++--------------------------------------------------------------------------------------------+
+
++--------------------------------------------------------------------------------------------+
+| Active node checks                                                                         |
+| Not tested yet · 2 Nodes · t test                                                          |
+|                                                                                            |
++--------------------------------------------------------------------------------------------+
+
+Traffic unavailable — core not running[5B------------------------------------------------------------------------------------------------
+Core error — see Settings diagnostics
+? help  q quit UI  c connect  C restart core  a add  y copy SOCKS... CORE ERROR · v0.1.0-fixtur[?7le[?7h

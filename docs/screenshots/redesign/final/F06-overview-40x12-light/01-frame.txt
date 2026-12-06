@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Overview         c Connect   R Reconnect
+NO AVAILABLE NODES
+SOCKS5 127.0.0.1:1080
+
+Resize for full dashboard.
+
+
+
+
+
+? h… NO AVAILABLE NODES · v0.1.0-fixture

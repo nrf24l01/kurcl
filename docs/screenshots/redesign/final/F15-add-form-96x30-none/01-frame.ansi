@@ -1,0 +1,59 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                    RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes             a Add   r Refresh   R Refresh all
++--------------------------------------------------------------------------------------------+
+| > Sources +----------------------------------------------------------------------+         |
+|    NAME   | > Add subscription                                                   |         |
+| >  Persona| ┃ Display name (optional)                                            |         |
+|    Backup | ┃ > Personal                                                         |         |
+|           |   Source URL                                                         |         |
+|           |   Full URL; credentials stay private and are never shown.            |         |
+|           |   > https://provider.example/subscription                            |         |
+|           |   Fetch mode                                                         |         |
+|           |   Through proxy uses the verified SOCKS5 path.                       |         |
+|           |   > Direct                                                           |         |
+|           |     Through active proxy                                             |         |
+|           |   Refresh interval                                                   |         |
+|           |   > 6h                                                               |         |
+|           |   Enabled                                                            |         |
+|           |                                                                      |         |
+|           |    Yes  No                                                           |         |
+|           |                                                                      |         |
+|           | Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |         |
+|           |  [ Cancel ]   [ Add subscription ]                                   |         |
+|           +----------------------------------------------------------------------+         |
+|                                                                                            |
++--------------------------------------------------------------------------------------------+
+------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                               CONNECTED · v0.1.0-fixtur[?7le[?7h[H[2JKURCL  TEST FIXTURE                                                    RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes             a Add   r Refresh   R Refresh all
++--------------------------------------------------------------------------------------------+
+| > Sources +----------------------------------------------------------------------+         |
+|    NAME   | > Add subscription                                                   |         |
+| >  Persona|   Display name (optional)                                            |         |
+|    Backup |   > Personal                                                         |         |
+|           | ┃ Source URL                                                         |         |
+|           | ┃ Full URL; credentials stay private and are never shown.            |         |
+|           | ┃ > https://provider.example/subscription                            |         |
+|           |   Fetch mode                                                         |         |
+|           |   Through proxy uses the verified SOCKS5 path.                       |         |
+|           |   > Direct                                                           |         |
+|           |     Through active proxy                                             |         |
+|           |   Refresh interval                                                   |         |
+|           |   > 6h                                                               |         |
+|           |   Enabled                                                            |         |
+|           |                                                                      |         |
+|           |    Yes  No                                                           |         |
+|           |                                                                      |         |
+|           | Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |         |
+|           |  [ Cancel ]   [ Add subscription ]                                   |         |
+|           +----------------------------------------------------------------------+         |
+|                                                                                            |
++--------------------------------------------------------------------------------------------+
+------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                               CONNECTED · v0.1.0-fixtur[?7le[?7h[12;19H*                                    [12;20H*  *  *  *  *  *  *  *  [23;15Henter a single-line http(s) URL with a host            

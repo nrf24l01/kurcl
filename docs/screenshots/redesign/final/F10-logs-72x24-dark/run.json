@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F10-logs-72x24-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "6c1c2fcef12139d35ed089e6f447fd5a00b33d5cab4507895d06b2584cfb73ea"
+      "c3db0674ae3a2f930548bc580eb18814fe49806f6a8b878aea3a7050e3141ce9"
     ],
     "quiet_ms": 300,
-    "sha256": "973a6f375c5f9f57c9101d73905e97448b2fbefdfea939851eeb497813999a0c",
+    "sha256": "e3e279819b81facd1073b587e1a58db33fa0ff7bdde841cb833c653ba85e3c2f",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -107,9 +135,9 @@
   "scenario": "F10",
   "scenario_contract": {
     "id": "F10",
-    "initial_input": "key:4",
+    "initial_input": null,
     "name": "RPC disconnected then reconnects",
-    "notes": "",
+    "notes": "dedicated launcher advances on SIGUSR1: initial online -> offline/stale -> recovered online; exactly two signals",
     "screens": [
       "overview",
       "logs"
@@ -120,9 +148,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 1844,
+    "bytes": 2457,
     "path": "F10-logs-72x24-dark/session.ansi",
-    "sha256": "d1e186490b0d1001e37a831b7b78c44848cc6166f442cbe4ad553cafa5981aed"
+    "sha256": "6c220e011b6e94910608e5bbed2670db8e1d82baa69e68309c293b623b517420"
   },
   "started_at": null,
   "status": "pass",
@@ -133,5 +161,6 @@
     "rows": 24,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

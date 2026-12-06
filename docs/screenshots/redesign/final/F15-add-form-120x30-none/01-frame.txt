@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                     a Add   r Refresh   R Refresh all
++-------------------------------------------------------------------------------+ +----------------------------------+
+| > Sources             +----------------------------------------------------------------------+                     |
+|    NAME               | > Add subscription                                                   | Personal            |
+| >  Personal           |   Display name (optional)                                            |                     |
+|    Backup             |   > Personal                                                         |ider.example         |
+|                       | ┃ Source URL                                                         | ENABLED             |
+|                       | ┃ Full URL; credentials stay private and are never shown.            | 12                  |
+|                       | ┃ > *********                                                        | 2                   |
+|                       |   Fetch mode                                                         | 10                  |
+|                       |   Through proxy uses the verified SOCKS5 path.                       | 6h                  |
+|                       |   > Direct                                                           | Direct              |
+|                       |     Through active proxy                                             | 4m ago · 23:56:00   |
+|                       |   Refresh interval                                                   | 4m ago · 23:56:00   |
+|                       |   > 6h                                                               | in 5h 56m           |
+|                       |   Enabled                                                            | 2026-01-01 05:56:00 |
+|                       |                                                                      | None                |
+|                       |    Yes  No                                                           |                     |
+|                       |                                                                      |                     |
+|                       | enter a single-line http(s) URL with a host                          |                     |
+|                       |  [ Cancel ]   [ Add subscription ]                                   |                     |
+|                       +----------------------------------------------------------------------+                     |
+|                                                                               | | e edit  r refresh  space disable |
++-------------------------------------------------------------------------------+ +----------------------------------+
+------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

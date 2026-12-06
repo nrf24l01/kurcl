@@ -1,0 +1,73 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                                                       RPC * online   PROXY stopped
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Nodes (4)  Filter: all · Sort: latency ↑ · / Search
++-----------------------------------------------------------------------------------------------------+ Node details
+| > Node pool                                                                                         |
+|    NAME                                   PROTOCOL     STATE           PING      AGE SOURCE         | This node's detail is loading. Select a node
+| >  XHTTP Node 1                           VLESS/XHTTP  BLOCKED            —        — Personal       | to inspect its redacted connection details,
+|    XHTTP Node 2                           VLESS/XHTTP  BLOCKED            —        — Personal       | eligibility and check results.
+|    XHTTP Node 3                           VLESS/XHTTP  BLOCKED            —        — Personal       |
+|    XHTTP Node 4                           VLESS/XHTTP  BLOCKED            —        — Personal       |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+| 4 matching / 4 total                                                                                |
++-----------------------------------------------------------------------------------------------------+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o sort  space enable/d... NO AVAILABLE NODES · v0.1.0-fixtur[?7le[?7h[5;105H+------------------------------------------+[6;105H| Node details · XHTTP Node 1              |[7;105H| XHTTP Node 1                             |[8;105H| BLOCKED                                  |[9;105H|                                          |[10;105H| Stable ID     n-xhttp-1                  |[11;105H| Issuer        Personal                   |[12;105H| Endpoint      203.0.113.1:443            |[13;105H| Protocol      VLESS/XHTTP                |[14;105H| Security      TLS                        |[15;105H| Admin         enabled                    |[16;105H| Eligibility   BLOCKED                    |[17;105H| Load state    NOT LOADED                 |[18;105H| Compat        UNKNOWN — requires Mihomo  |[19;105H|               v1.19.34; detected v1.19.3 |[20;105H| Health        UNKNOWN                    |[21;105H| Latency       —                          |[22;105H| Checked       —                          |[23;105H|                                          |[24;105H| Checks                                   |[25;105H| VPN connect  NOT RUN  3s ago             |[26;105H|   expected HTTP 204                      |[27;105H| Fallback  NOT RUN  3s ago                |[28;105H|   expected HTTP 204                      |[29;105H| Ping  NOT RUN  3s ago                    |[30;105H|   expected HTTP 204                      |[31;105H|                                          |[32;105H| Connection (redacted)                    |[33;105H| Server name   example.net                |[34;105H| ALPN          h2, http/1.1               |[35;105H| Mode          auto                       |[36;105H| gRPC service  —                          |[37;105H| Flow          —                          |[38;105H| UDP           no                         |[39;105H| Fingerprint   —                          |[40;105H|                                          |[41;105H|                                          |[42;105H|                                          |[43;105H|                                          |[44;105H|                                          |[45;105H|                                          |[46;105H|                                          |[47;105H|                                          |[48;105H|                                          |[49;105H|                                          |[50;105H|                                          |[51;105H|                                          |[52;105H|                                          |[53;105H|                                          |[54;105H|                                          |[55;105H|                                          |[56;105H|                                          |[57;105H|                                          |[58;105H|                                          |[59;105H|                                          |[60;105H|                                          |[61;105H|                                          |[62;105H|                                          |[63;105H|                                          |[64;105H|                                          |[65;105H|                                          |[66;105H|                                          |[67;105H+------------------------------------------+[>4m[<1u
+
+
+[?1049l[?25h[?2004l[c

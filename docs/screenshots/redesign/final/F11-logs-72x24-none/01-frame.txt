@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC * online   PROXY * ok
+1 Over  2 Nodes  3 Subs  [ 4 Logs ]  5 Set
+------------------------------------------------------------------------
+> Logs  Source [All]   Level [INFO+]   FOLLOW             128 retained
+Search: / filter messages
+  23:59:42 INFO daemon started
+  23:59:44 INFO initial probe completed: 12 healthy / 18 nodes
+  23:59:46 INFO selected Finland 3 · main
+  23:59:48 WARN node compatibility check rejected 1 node
+  23:59:50 INFO refreshed Personal
+  23:59:52 INFO listener started on 127.0.0.1:1080
+  23:59:54 INFO fallback not needed; primary succeeded
+  23:59:56 INFO SOCKS5 production path verified
+> 23:59:58 ERROR upstream error: 界界界 repeated long message that
+                 must wrap safely without splitting graphemes
+
+
+
+
+
+
+------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  / search  f source  l l... CONNECTED · v0.1.0-fixture

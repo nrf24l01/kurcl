@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                     RPC ● online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                           2 Inspect nodes   5 Diagnostics
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ CORE VERSION BLOCKED                                       │ │ Proxy pool                      │
+│ Proxy core is not usable; no node can be loaded.           │ │ 4 imported · 0 eligible         │
+│ 4 imported · 0 eligible · 0 loaded · 0 tested              │ │ 0 loaded · 0 tested             │
+│ Installed  1.19.3  required 1.19.34                        │ │ 0 healthy · 0 degraded          │
+│ Binary     /usr/bin/mihomo                                 │ │ 4 untested · 0 failed           │
+│ requires Mihomo v1.19.34; detected v1.19.3                 │ │ 0 incompat · 0 disabled         │
+│ [ 5 Core diagnostics ]  [ R Retry ]                        │ │                                 │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮
+│ Live traffic                                               │ │ Active node checks              │
+│ Traffic unavailable — core not running                     │ │ No check results for the active │
+│                                                            │ │ Press 2 to inspect the pool and │
+│                                                            │ │                                 │
+│                                                            │ │                                 │
+╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                │
+│ No meaningful state changes yet.                                                               │
+│                                                                                                │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+No usable nodes — proxy fail-closed
+? help  q quit UI  c connect  C restart core  a add  y copy SOC… NO AVAILABLE NODES · v0.1.0-fixture

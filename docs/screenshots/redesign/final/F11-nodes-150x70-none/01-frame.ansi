@@ -1,0 +1,79 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                                                          RPC * online   PROXY * ok
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Nodes (18)  Filter: all · Sort: latency ↑ · / Search
++-----------------------------------------------------------------------------------------------------+ Node details
+| > Node pool                                                                                         |
+|    NAME                                   PROTOCOL     STATE           PING      AGE SOURCE         | This node's detail is loading. Select a node[?7l
+[K| >* Finland 3 · main — a very long node na VLESS/XHTTP  HEALTHY        24 ms   3s ago Personal — 日  | to inspect its redacted connection details,[?7h[8;148H[?7l
+[K|    日本 · 東京ノード · 非常に長い名前のテ VLESS/XHTTP  HEALTHY        31 ms   3s ago Personal — 日  | eligibility and check results.[?7h[9;135H[?7l
+[K|    Flag 🇫🇮 emoji name · combining ééé · z HY2/QUIC     HEALTHY        41 ms   3s ago Personal — 日  |[?7h[10;104H
+|    Evil node                              VLESS/XHTTP  HEALTHY        68 ms   3s ago Backup         |
+|    Germany 1                              HY2/QUIC     DEGRADED       88 ms   3s ago Backup         |[?7l
+[K|    Denmark 1                              VLESS/XHTTP  HEALTHY        90 ms   3s ago Personal — 日  |[?7h[13;104H
+|    Norway 2                               HY2/QUIC     HEALTHY       103 ms   3s ago Backup         |[?7l
+[K|    France 3                               VMESS/WS     HEALTHY       116 ms   3s ago Personal — 日  |[?7h[15;104H
+|    Spain 4                                VLESS/XHTTP  HEALTHY       129 ms   3s ago Backup         |[?7l
+[K|    Italy 5                                HY2/QUIC     HEALTHY       142 ms   3s ago Personal — 日  |[?7h[17;104H
+|    Japan 6                                VMESS/WS     HEALTHY       155 ms   3s ago Backup         |[?7l
+[K|    Canada 7                               VLESS/XHTTP  HEALTHY       168 ms   3s ago Personal — 日  |[?7h[19;104H
+|    Brazil 8                               HY2/QUIC     HEALTHY       181 ms   3s ago Backup         |[?7l
+[K|    India 9                                VMESS/WS     HEALTHY       194 ms   3s ago Personal — 日  |[?7h[21;104H
+|    Australia 10                           VLESS/XHTTP  HEALTHY       207 ms   3s ago Backup         |
+|    Austria 2                              TROJAN/TCP   FAILED             —   3s ago Backup         |
+|    Poland 1                               VLESS/XHTTP  INCOMPAT           —        — Backup         |
+|    Switzerland 2                          SS/TCP       DISABLED           —        — Backup         |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+|                                                                                                     |
+| 18 matching / 18 total                                                                              |
++-----------------------------------------------------------------------------------------------------+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o sort  space enable/disable  a... CONNECTED · v0.1.0-fixtur[?7le[?7h[5;105H+------------------------------------------+[6;105H| Node details · Finland 3 · main — a very |[7;105H| Finland 3 · main — a very long node name |[?7l
+[K| >* Finland 3 · main — a very long node na VLESS/XHTTP  HEALTHY        24 ms   3s ago Personal — 日  | | * ACTIVE  HEALTHY                        |[?7h[8;149H[?7l
+[K|    日本 · 東京ノード · 非常に長い名前のテ VLESS/XHTTP  HEALTHY        31 ms   3s ago Personal — 日  | |                                          |[?7h[9;149H[?7l
+[K|    Flag 🇫🇮 emoji name · combining ééé · z HY2/QUIC     HEALTHY        41 ms   3s ago Personal — 日  | | Stable ID     n-fi-3-main                |[?7h[10;149H[?7l
+[K|    Evil node                              VLESS/XHTTP  HEALTHY        68 ms   3s ago Backup         | | Issuer        Personal — 日本語 · very   |[?7h[11;149H[12;105H|               long source name that      |[?7l
+[K|    Denmark 1                              VLESS/XHTTP  HEALTHY        90 ms   3s ago Personal — 日  | |               clips safely               |[?7h[13;149H[14;105H| Endpoint      198.51.100.10:443          |[?7l
+[K|    France 3                               VMESS/WS     HEALTHY       116 ms   3s ago Personal — 日  | | Protocol      VLESS/XHTTP                |[?7h[15;149H[16;105H| Security      TLS                        |[?7l
+[K|    Italy 5                                HY2/QUIC     HEALTHY       142 ms   3s ago Personal — 日  | | Admin         enabled                    |[?7h[17;149H[18;105H| Eligibility   ELIGIBLE                   |[?7l
+[K|    Canada 7                               VLESS/XHTTP  HEALTHY       168 ms   3s ago Personal — 日  | | Load state    LOADED                     |[?7h[19;149H[20;105H| Compat        SUPPORTED                  |[?7l
+[K|    India 9                                VMESS/WS     HEALTHY       194 ms   3s ago Personal — 日  | | Health        HEALTHY                    |[?7h[21;149H[22;105H| Latency       24 ms                      |[23;105H| Checked       3s ago                     |[24;105H|                                          |[25;105H| Checks                                   |[26;105H| VPN connect  PASS  24 ms  3s ago         |[27;105H|   expected HTTP 204                      |[28;105H| Fallback  NOT NEEDED  3s ago             |[29;105H| Reason        PRIMARY SUCCEEDED          |[30;105H|   expected HTTP 204                      |[31;105H| Ping  PASS  24 ms  3s ago                |[32;105H|   expected HTTP 204                      |[33;105H|                                          |[34;105H| Connection (redacted)                    |[35;105H| Server name   example.net                |[36;105H| ALPN          h2, http/1.1               |[37;105H| Mode          auto                       |[38;105H| gRPC service  —                          |[39;105H| Flow          —                          |[40;105H| UDP           no                         |[41;105H| Fingerprint   —                          |[42;105H|                                          |[43;105H|                                          |[44;105H|                                          |[45;105H|                                          |[46;105H|                                          |[47;105H|                                          |[48;105H|                                          |[49;105H|                                          |[50;105H|                                          |[51;105H|                                          |[52;105H|                                          |[53;105H|                                          |[54;105H|                                          |[55;105H|                                          |[56;105H|                                          |[57;105H|                                          |[58;105H|                                          |[59;105H|                                          |[60;105H|                                          |[61;105H|                                          |[62;105H|                                          |[63;105H|                                          |[64;105H|                                          |[65;105H|                                          |[66;105H|                                          |[67;105H+------------------------------------------+

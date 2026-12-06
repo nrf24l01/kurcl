@@ -1,12 +1,12 @@
-KURCL  TEST FIXTURE RPC ✗ offline   PRO…
-Logs  Source [All]   Level [INFO+]… live
-! RPC reconnecting
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Logs  Source [All]   Level… 128 retained
 / search
-Disconnected from daemon
-
-Reconnecting automatically. Retained
-entries remain visible when available.
-Live logs from now.
-
-journal fallback: journalctl --user -u …
-? help  q quit UI  / s… UNKNOWN · kurcld
+                rejected 1 node
+  23:59:52 I    refreshed Personal
+  23:59:54 I    listener started on
+                127.0.0.1:1080
+  23:59:56 I    fallback not needed;
+                primary succeeded
+› 23:59:58 I    SOCKS5 production path
+                verified
+? help  q qu… CONNECTED · v0.1.0-fixture

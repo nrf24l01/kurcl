@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F11-logs-95x30-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/opencode/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "70e87c412b26c994ddeba6df6bcb6a2805874e7eceb47cf33849ad73d65ca82f"
+      "ffe2ffaa0e8f294ea2c28e9183c0dadedc5a1c94653e7a056d80bd18dbad91ac"
     ],
     "quiet_ms": 300,
-    "sha256": "5c58c80f9fea293e756273405d5d794024e4de537947d5f67e0c4879766fdb2f",
+    "sha256": "db99bbd8eefa6b4bb530b9d20416f779955b38407c45c523fd3cdd5d579e367a",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -121,9 +149,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 3446,
+    "bytes": 3439,
     "path": "F11-logs-95x30-dark/session.ansi",
-    "sha256": "9e9de4f84233235f2fa5e69bb474376270cd38d19a31b52dac752675f122c4e4"
+    "sha256": "58314aa32d19afe85c4ffdbd84d2300f4eec6bda1b70da5435ba19b0d1366fff"
   },
   "started_at": null,
   "status": "pass",
@@ -134,5 +162,6 @@
     "rows": 30,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

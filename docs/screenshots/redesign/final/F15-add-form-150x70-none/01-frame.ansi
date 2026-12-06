@@ -1,0 +1,142 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                                                          RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                                                   a Add   r Refresh   R Refresh all
++-----------------------------------------------------------------------------------------------------+ +------------------------------------------+
+| > Sources                                                                                           | | Subscription                             |
+|    NAME                                     STATE       NODES   LAST REFRESH ERROR                  | | Name         Personal                    |
+| >  Personal                                 ENABLED        12         4m ago                        | | Source                                   |
+|    Backup                                   ENABLED         8         4m ago                        | | https://provider.example                 |
+|                                                                                                     | | Enabled      ENABLED                     |
+|                                                                                                     | | Unique nodes 12                          |
+|                                                                                                     | | Shared nodes 2                           |
+|                                                                                                     | | Exclusive    10                          |
+|                                                                                                     | | Refresh      6h                          |
+|                                                                                                     | | Fetch mode   Direct                      |
+|                                                                                                     | | Last attempt 4m ago · 23:56:00           |
+|                                                                                                     | | Last success 4m ago · 23:56:00           |
+|                                                                                                     | | Next refresh in 5h 56m                   |
+|                                                                                                     | | Next at      2026-01-01 05:56:00         |
+|                                                                                                     | | Last error   None                        |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | | e edit  r refresh  space disable  d remo |
++-----------------------------------------------------------------------------------------------------+ +------------------------------------------+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all  d remove  space enable/disable  e edit  1–5 tabs         CONNECTED · v0.1.0-fixtur[?7le[?7h[26;40H+----------------------------------------------------------------------+[27;40H| > Add subscription                                                   |[28;40H| ┃ Display name (optional)                                            |[29;40H| ┃ > Personal                                                         |[30;40H|   Source URL                                                         |[31;40H|   Full URL; credentials stay private and are never shown.            |[32;40H|   > https://provider.example/subscription                            |[33;40H|   Fetch mode                                                         |[34;40H|   Through proxy uses the verified SOCKS5 path.                       |[35;40H|   > Direct                                                           |[36;40H|     Through active proxy                                             |[37;40H|   Refresh interval                                                   |[38;40H|   > 6h                                                               |[39;40H|   Enabled                                                            |[40;40H|                                                                      |[41;40H|    Yes  No                                                           |[42;40H|                                                                      |[43;40H| Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |[44;40H|  [ Cancel ]   [ Add subscription ]                                   |[45;40H+----------------------------------------------------------------------+[25Besc back/cancel  ? help                                                                                            [28;42H  
+  > Personal                                                        [30;42H┃ 
+┃ 
+┃ > https://provider.example/subscription                           [H[2JKURCL  TEST FIXTURE                                                                                                          RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+------------------------------------------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                                                   a Add   r Refresh   R Refresh all
++-----------------------------------------------------------------------------------------------------+ +------------------------------------------+
+| > Sources                                                                                           | | Subscription                             |
+|    NAME                                     STATE       NODES   LAST REFRESH ERROR                  | | Name         Personal                    |
+| >  Personal                                 ENABLED        12         4m ago                        | | Source                                   |
+|    Backup                                   ENABLED         8         4m ago                        | | https://provider.example                 |
+|                                                                                                     | | Enabled      ENABLED                     |
+|                                                                                                     | | Unique nodes 12                          |
+|                                                                                                     | | Shared nodes 2                           |
+|                                                                                                     | | Exclusive    10                          |
+|                                                                                                     | | Refresh      6h                          |
+|                                                                                                     | | Fetch mode   Direct                      |
+|                                                                                                     | | Last attempt 4m ago · 23:56:00           |
+|                                                                                                     | | Last success 4m ago · 23:56:00           |
+|                                                                                                     | | Next refresh in 5h 56m                   |
+|                                                                                                     | | Next at      2026-01-01 05:56:00         |
+|                                                                                                     | | Last error   None                        |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                      +----------------------------------------------------------------------+                                    |
+|                                      | > Add subscription                                                   |                                    |
+|                                      |   Display name (optional)                                            |                                    |
+|                                      |   > Personal                                                         |                                    |
+|                                      | ┃ Source URL                                                         |                                    |
+|                                      | ┃ Full URL; credentials stay private and are never shown.            |                                    |
+|                                      | ┃ > https://provider.example/subscription                            |                                    |
+|                                      |   Fetch mode                                                         |                                    |
+|                                      |   Through proxy uses the verified SOCKS5 path.                       |                                    |
+|                                      |   > Direct                                                           |                                    |
+|                                      |     Through active proxy                                             |                                    |
+|                                      |   Refresh interval                                                   |                                    |
+|                                      |   > 6h                                                               |                                    |
+|                                      |   Enabled                                                            |                                    |
+|                                      |                                                                      |                                    |
+|                                      |    Yes  No                                                           |                                    |
+|                                      |                                                                      |                                    |
+|                                      | Esc cancel · Ctrl+R reveal/hide URL · Enter next/submit              |                                    |
+|                                      |  [ Cancel ]   [ Add subscription ]                                   |                                    |
+|                                      +----------------------------------------------------------------------+                                    |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | |                                          |
+|                                                                                                     | | e edit  r refresh  space disable  d remo |
++-----------------------------------------------------------------------------------------------------+ +------------------------------------------+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                                                     CONNECTED · v0.1.0-fixtur[?7le[?7h[32;46H*                                    [32;47H*  *  *  *  *  *  *  *  [43;42Henter a single-line http(s) URL with a host            

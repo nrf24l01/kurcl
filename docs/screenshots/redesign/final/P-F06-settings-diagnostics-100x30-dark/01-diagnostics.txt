@@ -14,12 +14,12 @@ Settings  Diagnostics                                                           
 │ › Diagnostics        │ │ Gate reason             —                                             │
 │   Raw config         │ │ Last validation         None reported                                 │
 │                      │ │ Last start error        None reported                                 │
+│                      │ │ Config projection       Not loaded yet                                │
+│                      │ │ Auto connect (configured)                                             │
+│                      │ │ Not reported by daemon                                                │
 │                      │ │                                                                       │
 │                      │ │ Pool                                                                  │
 │                      │ │ Imported                4                                             │
-│                      │ │ Eligible                4                                             │
-│                      │ │ Loaded                  4                                             │
-│                      │ │ Tested                  4                                             │
 │                      │ │ Health counts           healthy 4 · degraded 0 · failed 0             │
 │                      │ │ Rejected / incompatible 0                                             │
 │                      │ │                                                                       │

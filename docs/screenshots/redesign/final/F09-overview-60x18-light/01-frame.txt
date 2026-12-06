@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE                RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────
+Overview         x Disconnect   R Reconnect   y Copy SOCKS
+╭────────────────────────────────────────────────────────╮
+│ Connection                                             │
+│ ● CONNECTED  Finland 3 · main  24 ms                   │
+│ SOCKS5 127.0.0.1:1080 · up 40m 00s · mihomo 1.19.34    │
+╰────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────╮
+│ Proxy pool                                             │
+│ 4 imp · 4 elig · 4 ld · 4 tst · 4 ok · 0 deg · 0 fail  │
+│ 0 unt · 0 inc · 0 dis                                  │
+╰────────────────────────────────────────────────────────╯
+
+────────────────────────────────────────────────────────────
+? help  q quit UI  x disconnect … CONNECTED · v0.1.0-fixture

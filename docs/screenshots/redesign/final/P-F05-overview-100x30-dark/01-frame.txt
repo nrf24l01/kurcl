@@ -8,7 +8,7 @@ Overview                                                           2 Inspect nod
 │ 4 imported · 0 eligible · 0 loaded · 0 tested              │ │ 0 loaded · 0 tested             │
 │ Installed  1.19.3  required 1.19.34                        │ │ 0 healthy · 0 degraded          │
 │ Binary     /usr/bin/mihomo                                 │ │ 4 untested · 0 failed           │
-│ requires Mihomo v1.19.34; detected v1.19.3                 │ │ 4 incompat · 0 disabled         │
+│ requires Mihomo v1.19.34; detected v1.19.3                 │ │ 0 incompat · 0 disabled         │
 │ [ 5 Core diagnostics ]  [ R Retry ]                        │ │                                 │
 ╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮

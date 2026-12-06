@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+> Logs  Source [All]   L... 128 retained
+/ search
+                primary succeeded
+  23:59:56 I    SOCKS5 production path
+                verified
+> 23:59:58 E    upstream error: 界界界
+                repeated long message
+                that must wrap safely
+                without splitting
+                graphemes
+? help  q ... CONNECTED · v0.1.0-fixture

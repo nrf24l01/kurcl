@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                                       RPC ● online   PROXY listening
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                                       c Connect   R Reconnect
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ CONNECTING                                                             │ │ Proxy pool                              │
+│ Testing candidates and verifying the production SOCKS path.            │ │ Imported         18 Eligible         16 │
+│ Testing 7/18 eligible nodes                                            │ │ Loaded           16 Tested           16 │
+│ Retry in 12s (attempt 1)                                               │ │ Healthy          14 Degraded          1 │
+│                                                                        │ │ Failed            1 Untested          2 │
+│                                                                        │ │ Incompat          1 Disabled          1 │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Live traffic                                                           │ │ Active node checks                      │
+│ Traffic unavailable — core not running                                 │ │ No check results for the active node ye │
+│                                                                        │ │ Press 2 to inspect the pool and run a t │
+│                                                                        │ │                                         │
+│                                                                        │ │                                         │
+╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Recent activity                                                                                                    │
+│ No meaningful state changes yet.                                                                                   │
+│                                                                                                                    │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connecting — testing candidates
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  1–5 tabs                         CONNECTING · v0.1.0-fixture

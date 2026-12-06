@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                                         RPC ● online   PROXY stopped
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  General                                                                                            Read-only
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ General                                                                              │
+│ › General                 │ │ Daemon                                                                               │
+│   SOCKS5                  │ │ State                      CORE_ERROR                                                │
+│   Core                    │ │ Desired connectivity       AUTO                                                      │
+│   Selection               │ │ RPC                        Online                                                    │
+│   Health checks           │ │ Uptime                     0m                                                        │
+│   Subscriptions           │ │ App version                v0.1.0-fixture                                            │
+│   Logging                 │ │ Config path                /home/user/.config/kurcl/config.yaml                      │
+│   Diagnostics             │ │ Last error                 configured core executable was not found                  │
+│   Raw config              │ │                                                                                      │
+│                           │ │ Configuration                                                                        │
+│                           │ │ Config projection          Not loaded yet                                            │
+│                           │ │ Auto connect (configured)  Not reported by daemon                                    │
+│                           │ │                                                                                      │
+│                           │ │ Pool                                                                                 │
+│                           │ │ Imported                   0                                                         │
+│                           │ │ Eligible                   0                                                         │
+│                           │ │ Loaded                     0                                                         │
+│                           │ │ Tested                     0                                                         │
+│                           │ │                                                                                      │
+│                           │ │ Read-only · L reload · C restart                                                     │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Core error — see Settings diagnostics
+? help  q quit UI  enter inspect  L reload config  C restart core  1–5 tabs                  CORE ERROR · v0.1.0-fixture

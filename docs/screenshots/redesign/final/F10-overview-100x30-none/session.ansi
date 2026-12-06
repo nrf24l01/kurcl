@@ -1,0 +1,30 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                        RPC * online   PROXY * ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+----------------------------------------------------------------------------------------------------
+> Overview                                               x Disconnect   R Reconnect   y Copy SOCKS
++------------------------------------------------------------+ +---------------------------------+
+| > Connection                                               | | Proxy pool                      |
+| * CONNECTED                                                | | 18 imported · 16 eligible       |
+| Finland 3 · main                                     24 ms | | 16 loaded · 16 tested           |
+| SOCKS5 127.0.0.1:1080                                      | | 14 healthy · 1 degraded         |
+| up 18m 42s · mihomo 1.19.34                                | | 2 untested · 1 failed           |
+| VLESS/XHTTP · TLS                                          | | 1 incompat · 1 disabled         |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------+ +---------------------------------+
+| Live traffic                                               | | Active node checks              |
+| v 25.4 KiB/s    ^ 1.5 KiB/s                                | | VPN connect         PASS  24 ms |
+|                                                         %@ | | Fallback             NOT NEEDED |
+| Session v 48.8 KiB   ^ 2.6 KiB                             | | Ping (median)       PASS  24 ms |
+|                                                            | | Checked 3s ago                  |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                |
+| 00:00:00 INFO proxy core ready                                                                 |
+| 00:00:00 INFO selection verified                                                               |
+| 00:00:00 INFO SOCKS5 path verified                                                             |
++------------------------------------------------------------------------------------------------+
+
+
+----------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter insp... CONNECTED · v0.1.0-fixtur[?7le[?7h[15;6H2.5 KiB/s    ^ 1.2[16;51H#%% +@ =##[17;13H183.6 KiB   ^ 10.2 KiB  (counter reset)[>4m[<1u[13B[?1049l[?25h[?2004l[c

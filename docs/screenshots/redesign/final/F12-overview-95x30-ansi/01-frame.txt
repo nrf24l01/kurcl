@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                RPC ● online   PROXY stopped
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+───────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                            c Connect
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ DISCONNECTED (manual)                                                                     │
+│ Desired connectivity is manual-off. The proxy is not routing traffic.                     │
+│ Auto-connect will not run until you connect explicitly. · [ c Connect ]                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                                                │
+│ 6 imported · 5 eligible · 5 loaded · 5 tested · 4 healthy · 1 degraded · 0 failed         │
+│ 1 untested · 1 incompat · 0 disabled                                                      │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                                        │
+│ Not tested yet · 2 Nodes · t test                                                         │
+│                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+Traffic idle — proxy disconnected (manual)
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+Disconnected (manual) — proxy is not routing
+? help  q quit UI  c connect  y copy SOCKS  1–5 tabs                      IDLE · v0.1.0-fixture

@@ -1,0 +1,6 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2J[38;5;69;1mKURCL[m  [38;5;214mTEST FIXTURE[m [38;5;42mRPC ● online[m   [38;5;42mPROX…[m
+[38;5;69;1mLogs[m  [38;5;241mSource [All]   Level…[m [38;5;241m128 retained[m
+[38;5;241m/ search[m[4;17H[38;5;252mprimary succeeded[m
+  [38;5;241m23:59:56[m [38;5;111mI   [m [38;5;252mSOCKS5 production path[m[6;17H[38;5;252mverified[?7l[m
+[K› [38;5;241m23:59:58[m [38;5;203mE   [m [38;5;252mupstream error: 界界界[?7h[7;39H[m[8;17H[38;5;252mrepeated long message[m[9;17H[38;5;252mthat must wrap safely[m[10;17H[38;5;252mwithout splitting[m[11;17H[38;5;252mgraphemes[m
+[38;5;252;1m?[m [38;5;241mhelp[m  [38;5;252;1mq[m [38;5;241mqu…[m [38;5;241mCONNECTED · v0.1.0-fixtur[?7le[?7h[m[?7l[7d[K› [38;5;241m23:59:58[m [38;5;203mE   [m [38;5;252mupstream error: 界界界[?7h[7;39H[m[>4m[<1u[5B[?1049l[?25h[?2004l[c

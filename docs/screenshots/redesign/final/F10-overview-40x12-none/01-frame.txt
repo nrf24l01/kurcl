@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+
+CONNECTED
+Finland 3 · main  24 ms
+VLESS/XHTTP
+SOCKS5 127.0.0.1:1080
+
+Resize for full dashboard.
+
+
+
+? help  q ... CONNECTED · v0.1.0-fixture

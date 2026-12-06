@@ -1,0 +1,30 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                           RPC * online   PROXY * ok
+1 Overview  2 Nodes  [ 3 Subscriptions ]  4 Logs  5 Settings
+-----------------------------------------------------------------------------------------------------------------------
+> Subscriptions (2)  2 sources · 18 unique nodes                                    a Add   r Refresh   R Refresh all
++------------------------------------------------------------------------------+ +----------------------------------+
+| > Sources                                                                    | | Subscription                     |
+|    NAME                          STATE       NODES   LAST REFRESH ERROR      | | Name         Personal            |
+| >  Personal                      ENABLED        12         4m ago            | | Source                           |
+|    Backup                        ENABLED         8         4m ago            | | https://provider.example         |
+|                                                                              | | Enabled      ENABLED             |
+|                                                                              | | Unique nodes 12                  |
+|                                                                              | | Shared nodes 2                   |
+|                                                                              | | Exclusive    10                  |
+|                                                                              | | Refresh      6h                  |
+|                                                                              | | Fetch mode   Direct              |
+|                                                                              | | Last attempt 4m ago · 23:56:00   |
+|                                                                              | | Last success 4m ago · 23:56:00   |
+|                                                                              | | Next refresh in 5h 56m           |
+|                                                                              | | Next at      2026-01-01 05:56:00 |
+|                                                                              | | Last error   None                |
+|                                                                              | |                                  |
+|                                                                              | |                                  |
+|                                                                              | |                                  |
+|                                                                              | |                                  |
+|                                                                              | |                                  |
+|                                                                              | | e edit  r refresh  space disable |
++------------------------------------------------------------------------------+ +----------------------------------+
+-----------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  a add  enter inspect  r refresh  R refresh all  d remove  space enable... CONNECTED · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

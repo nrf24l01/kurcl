@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC ● online   PROXY ● ok
+1 Over  2 Nodes  3 Subs  4 Logs  [ 5 Set ]
+───────────────────────────────────────────────────────────────────────────────────────────────
+Settings  General                                                                   Read-only
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                                                                                │
+│ › General                                                                                 │
+│   SOCKS5                                                                                  │
+│   Core                                                                                    │
+│   Selection                                                                               │
+│   Health checks                                                                           │
+│   Subscriptions                                                                           │
+│   Logging                                                                                 │
+│   Diagnostics                                                                             │
+│   Raw config                                                                              │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+│                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+───────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  L reload config  C restart core  … CONNECTED · v0.1.0-fixture

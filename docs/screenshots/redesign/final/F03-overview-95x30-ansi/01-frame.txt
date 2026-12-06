@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                   RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+───────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                            x Disconnect   R Reconnect   y Copy SOCKS
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Connection                                                                                │
+│ ● CONNECTED  Finland 3 · main  24 ms  DEGRADED                                            │
+│ SOCKS5 127.0.0.1:1080 · up 9m 06s · mihomo 1.19.34                                        │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Proxy pool                                                                                │
+│ 18 imported · 16 eligible · 16 loaded · 16 tested · 13 healthy · 2 degraded · 1 failed    │
+│ 2 untested · 1 incompat · 1 disabled                                                      │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────────────────╮
+│ Active node checks                                                                        │
+│ VPN FAIL · Fallback PASS · Ping PASS 24 ms · Checked 3s ago                               │
+│                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────╯
+
+↓ 22.5 KiB/s   ↑ 1.2 KiB/s   ·  Session 183.6 KiB / 10.2 KiB
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter i… CONNECTED · v0.1.0-fixture

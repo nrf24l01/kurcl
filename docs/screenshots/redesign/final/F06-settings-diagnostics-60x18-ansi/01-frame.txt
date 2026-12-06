@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE             RPC ● online   PROXY stopped
+1 Over  2 Nodes  3 Subs  4 Logs  [ 5 Set ]
+────────────────────────────────────────────────────────────
+Settings  General                                Read-only
+╭────────────────────────────────────────────────────────╮
+│ Categories                                             │
+│ › General                                              │
+│   SOCKS5                                               │
+│   Core                                                 │
+│   Selection                                            │
+│   Health checks                                        │
+│   Subscriptions                                        │
+│   Logging                                              │
+│   Diagnostics                                          │
+│   Raw config                                           │
+╰────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────
+? help  q quit UI  ente… NO AVAILABLE NODES · v0.1.0-fixture

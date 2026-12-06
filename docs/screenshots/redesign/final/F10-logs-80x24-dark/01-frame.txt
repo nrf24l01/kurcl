@@ -1,16 +1,16 @@
-KURCL  TEST FIXTURE                                RPC ✗ offline   PROXY unknown
+KURCL  TEST FIXTURE                                    RPC ● online   PROXY ● ok
 1 Over  2 Nodes  3 Subs  [ 4 Logs ]  5 Set
 ────────────────────────────────────────────────────────────────────────────────
-Logs  Source [All]   Level [INFO+]   FOLLOW                               live
-! RPC reconnecting
+Logs  Source [All]   Level [INFO+]   FOLLOW                       128 retained
 Search: / filter messages
-Disconnected from daemon
-
-Reconnecting automatically. Retained entries remain visible when available.
-Live logs from now.
-
-journal fallback: journalctl --user -u kurcld.service -f
-
+  23:59:44 INFO daemon started
+  23:59:46 INFO initial probe completed: 12 healthy / 18 nodes
+  23:59:48 INFO selected Finland 3 · main
+  23:59:50 WARN node compatibility check rejected 1 node
+  23:59:52 INFO refreshed Personal
+  23:59:54 INFO listener started on 127.0.0.1:1080
+  23:59:56 INFO fallback not needed; primary succeeded
+› 23:59:58 INFO SOCKS5 production path verified
 
 
 
@@ -20,5 +20,5 @@ journal fallback: journalctl --user -u kurcld.service -f
 
 
 ────────────────────────────────────────────────────────────────────────────────
-Daemon unreachable — live actions disabled, reconnecting
-? help  q quit UI  / search  f source  l level  space pause  e… UNKNOWN · kurcld
+Connected · automatic failover enabled
+? help  q quit UI  / search  f source  l level  spac… CONNECTED · v0.1.0-fixture

@@ -1,0 +1,25 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                   RPC * online   PROXY * ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+-----------------------------------------------------------------------------------------------
+> Overview                                          x Disconnect   R Reconnect   y Copy SOCKS
++-------------------------------------------------------------------------------------------+
+| > Connection                                                                              |
+| * CONNECTED  Finland 3 · main — a very long node name that must be clipped with an ellips |
+| SOCKS5 127.0.0.1:1080 · up 18m 42s · mihomo 1.19.34                                       |
++-------------------------------------------------------------------------------------------+
+
++-------------------------------------------------------------------------------------------+
+| Proxy pool                                                                                |
+| 18 imported · 16 eligible · 16 loaded · 16 tested · 14 healthy · 1 degraded · 1 failed    |
+| 2 untested · 1 incompat · 1 disabled                                                      |
++-------------------------------------------------------------------------------------------+
+
++-------------------------------------------------------------------------------------------+
+| Active node checks                                                                        |
+| VPN PASS 24 ms · Fallback NOT NEEDED · Ping PASS 24 ms · Checked 3s ago                   |
+|                                                                                           |
++-------------------------------------------------------------------------------------------+
+
+v 0 B/s   ^ 0 B/s   ·  Session 73.2 KiB / 3.9 KiB[5B-----------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter... CONNECTED · v0.1.0-fixtur[?7le[?7h[23;3H22.5 KiB/s   ^ 1.2 KiB/s   ·  Session 183.6 [4hKiB / 10.2 [4l

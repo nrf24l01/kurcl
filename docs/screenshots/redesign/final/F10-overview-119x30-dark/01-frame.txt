@@ -1,30 +1,30 @@
-KURCL  TEST FIXTURE                                                                       RPC ✗ offline   PROXY unknown
+KURCL  TEST FIXTURE                                                                           RPC ● online   PROXY ● ok
 [ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Overview                                                                                                      R Retry
+Overview                                                                    x Disconnect   R Reconnect   y Copy SOCKS
 ╭────────────────────────────────────────────────────────────────────────╮ ╭────────────────────────────────────────╮
-│ DAEMON UNREACHABLE                                                     │ │ Proxy pool                             │
-│ RPC is disconnected. Last known state is marked stale; live actions ar │ │ Imported         0 Eligible          0 │
-│ Start or check the daemon:                                             │ │ Loaded           0 Tested            0 │
-│ systemctl --user status kurcld                                         │ │ Healthy          0 Degraded          0 │
-│                                                                        │ │ Failed           0 Untested          0 │
-│                                                                        │ │ Incompat         0 Disabled          0 │
+│ Connection                                                             │ │ Proxy pool                             │
+│ ● CONNECTED                                                            │ │ Imported        18 Eligible         16 │
+│ Finland 3 · main                                                 24 ms │ │ Loaded          16 Tested           16 │
+│ SOCKS5 127.0.0.1:1080                                                  │ │ Healthy         14 Degraded          1 │
+│ up 18m 42s · mihomo 1.19.34                                            │ │ Failed           1 Untested          2 │
+│ VLESS/XHTTP · TLS                                                      │ │ Incompat         1 Disabled          1 │
 ╰────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────╮ ╭────────────────────────────────────────╮
 │ Live traffic                                                           │ │ Active node checks                     │
-│ Traffic paused — daemon unreachable                                    │ │ No check results for the active node y │
-│                                                                        │ │ Press 2 to inspect the pool and run a  │
-│                                                                        │ │                                        │
-│                                                                        │ │                                        │
+│ ↓ 22.5 KiB/s    ↑ 1.2 KiB/s                                            │ │ VPN connect                PASS  24 ms │
+│                                                             ▇▇▇▁▄█ ▄▆▆ │ │ Fallback                    NOT NEEDED │
+│ Session ↓ 183.6 KiB   ↑ 10.2 KiB  (counter reset)                      │ │ Ping (median)              PASS  24 ms │
+│                                                                        │ │ Checked 3s ago                         │
 ╰────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────╯
 ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Recent activity                                                                                                   │
-│ No meaningful state changes yet.                                                                                  │
-│                                                                                                                   │
-│                                                                                                                   │
+│ 00:00:00 INFO proxy core ready                                                                                    │
+│ 00:00:00 INFO selection verified                                                                                  │
+│ 00:00:00 INFO SOCKS5 path verified                                                                                │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Daemon unreachable — live actions disabled, reconnecting
-? help  q quit UI  c connect  a add  1–5 tabs                                                          UNKNOWN · kurcld
+Connected · automatic failover enabled
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  1–5 tabs          CONNECTED · v0.1.0-fixture

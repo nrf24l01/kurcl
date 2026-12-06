@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+> Overview                     c Connect
+DISCONNECTED (manual)
+SOCKS5 127.0.0.1:1080
+
+Resize for full dashboard.
+
+
+
+
+
+? help  q quit ... IDLE · v0.1.0-fixture

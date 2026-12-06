@@ -1,0 +1,30 @@
+KURCL  TEST FIXTURE                                                     RPC * online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+----------------------------------------------------------------------------------------------------
+> Overview                                                                               c Connect
++------------------------------------------------------------+ +---------------------------------+
+| > DISCONNECTED (manual)                                    | | Proxy pool                      |
+| Desired connectivity is manual-off. The proxy is not routi | | 6 imported · 5 eligible         |
+| Auto-connect will not run until you connect explicitly.    | | 5 loaded · 5 tested             |
+| [ c Connect ]                                              | | 4 healthy · 1 degraded          |
+|                                                            | | 1 untested · 0 failed           |
+|                                                            | | 1 incompat · 0 disabled         |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------+ +---------------------------------+
+| Live traffic                                               | | Active node checks              |
+| Traffic idle — proxy disconnected (manual)                 | | No check results for the active |
+|                                                            | | Press 2 to inspect the pool and |
+|                                                            | |                                 |
+|                                                            | |                                 |
++------------------------------------------------------------+ +---------------------------------+
++------------------------------------------------------------------------------------------------+
+| Recent activity                                                                                |
+| No meaningful state changes yet.                                                               |
+|                                                                                                |
+|                                                                                                |
++------------------------------------------------------------------------------------------------+
+
+
+----------------------------------------------------------------------------------------------------
+Disconnected (manual) — proxy is not routing
+? help  q quit UI  c connect  y copy SOCKS  1–5 tabs                           IDLE · v0.1.0-fixture

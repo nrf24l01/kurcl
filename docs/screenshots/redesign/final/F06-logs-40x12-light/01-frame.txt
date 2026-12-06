@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Logs  Source [All]   Level… 128 retained
+/ search
+Waiting for daemon log entries
+
+Daemon logs are independent of the proxy
+core.
+
+journal fallback: journalctl --user -u
+kurcld.service -f
+
+? h… NO AVAILABLE NODES · v0.1.0-fixture

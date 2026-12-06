@@ -1,0 +1,27 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JTEST FIXTURE
++--------------------------------------+
+| > Add subscription                   |
+| ┃ Display name (optional)            |
+| ┃ > Personal                         |
+|   Source URL                         |
+|   Full URL; credentials stay private |
+|   > https://provider.example/subscri |
+|                                      |
+| Esc cancel · Ctrl+R reveal/hide U... |
+|  [ Cancel ]   [ Add subscription ]   |
++--------------------------------------[?7l+[?7h[4;5HSource URL             [5;5HFull URL; credentials stay private
+| ┃ and are never shown.
+| ┃ > https://provider.example/subscri[8;5HFetch mode                        [H[2JTEST FIXTURE
++--------------------------------------+
+| > Add subscription                   |
+| ┃ Source URL                         |
+| ┃ Full URL; credentials stay private |
+| ┃ and are never shown.               |
+| ┃ > https://provider.example/subscri |
+|   Fetch mode                         |
+|                                      |
+| Esc cancel · Ctrl+R reveal/hide U... |
+|  [ Cancel ]   [ Add subscription ]   |
++--------------------------------------[?7l+[?7h[7;7H*                               [31D* * * * * * * * [8;5H          
+| enter a single-line http(s) URL with
+| a host                              

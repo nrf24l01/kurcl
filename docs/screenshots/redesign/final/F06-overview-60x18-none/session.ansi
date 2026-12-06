@@ -1,0 +1,18 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE             RPC * online   PROXY stopped
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+------------------------------------------------------------
+> Overview                         c Connect   R Reconnect
++--------------------------------------------------------+
+| > CORE STOPPED                                         |
+| The daemon is alive, but the proxy core is not running |
+| Daemon logs remain available. Proxy routing is fail-cl |
++--------------------------------------------------------+
+
++--------------------------------------------------------+
+| Proxy pool                                             |
+| 4 imp · 4 elig · 4 ld · 4 tst · 4 ok · 0 deg · 0 fail  |
+| 0 unt · 0 inc · 0 dis                                  |
++--------------------------------------------------------+
+
+------------------------------------------------------------
+? help  q quit UI  c ... NO AVAILABLE NODES · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

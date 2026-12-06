@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                         RPC * online   PROXY stopped
+1 Over  [ 2 Nodes ]  3 Subs  4 Logs  5 Set
+------------------------------------------------------------------------
+Nodes (4)  Filter: all · Sort: latency ↑ · / Search
++--------------------------------------------------------------------+
+| > Node pool                                                        |
+|    NAME                                 STATE           PING       |
+| >  XHTTP Node 1                         BLOCKED            —       |
+|    XHTTP Node 2                         BLOCKED            —       |
+|    XHTTP Node 3                         BLOCKED            —       |
+|    XHTTP Node 4                         BLOCKED            —       |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+|                                                                    |
+| 4 matching / 4 total                                               |
++--------------------------------------------------------------------+
+------------------------------------------------------------------------
+No usable nodes — proxy fail-closed
+? help  q quit UI  enter inspect ... NO AVAILABLE NODES · v0.1.0-fixture

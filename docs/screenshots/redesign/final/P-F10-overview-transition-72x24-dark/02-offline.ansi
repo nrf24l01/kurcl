@@ -1,0 +1,6 @@
+[1;47H[38;2;255;129;139mRPC ✗ offline[m[4;30H[34X[4;64H[38;2;148;163;184mR Retry[m
+[38;2;255;129;139m╭────────────────────────────────────────────────────────────────────╮[m
+[38;2;255;129;139m│[m [38;2;129;183;255;1mDAEMON UNREACHABLE[m[49X[70G[38;2;255;129;139m│[m
+[38;2;255;129;139m│[m RPC is disconnected. Last known state is marked stale; live action [38;2;255;129;139m│[m
+[38;2;255;129;139m│[m [38;2;148;163;184mStart or check the daemon: · systemctl --user status kurcld[m        [38;2;255;129;139m│[m
+[38;2;255;129;139m╰────────────────────────────────────────────────────────────────────╯[m[23d[38;2;240;195;107mDaemon unreachable — live actions disabled, reconnecting[m

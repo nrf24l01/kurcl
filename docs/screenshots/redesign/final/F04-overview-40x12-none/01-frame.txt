@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+> Overview       c Connect   R Reconnect
+FAILOVER
+Finland 3 · main  —
+VLESS/XHTTP
+SOCKS5 127.0.0.1:1080
+Testing 7/18 eligible nodes
+
+Resize for full dashboard.
+
+
+? help  q q... FAILOVER · v0.1.0-fixture

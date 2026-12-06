@@ -3,7 +3,7 @@ KURCL                                                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Logs  Source [All]   Level [INFO+]   FOLLOW                                                                 1 retained
 Search: / filter messages
-› 16:29:29.724 INFO daemon       daemon control plane started
+› 20:53:28.191 INFO daemon       daemon control plane started
 
 
 

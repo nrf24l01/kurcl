@@ -1,0 +1,16 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                                                                            RPC * online   PROXY * ok
+1 Overview  2 Nodes  3 Subscriptions  [ 4 Logs ]  5 Settings
+------------------------------------------------------------------------------------------------------------------------
+> Logs  Source [All]   Level [INFO+]   FOLLOW                                                             128 retained
+Search: / filter messages
+  23:59:42.000 INFO daemon       daemon started
+  23:59:44.000 INFO health       initial probe completed: 12 healthy / 18 nodes
+  23:59:46.000 INFO selector     selected Finland 3 · main
+  23:59:48.000 WARN daemon       node compatibility check rejected 1 node
+  23:59:50.000 INFO subscription refreshed Personal
+  23:59:52.000 INFO core         listener started on 127.0.0.1:1080
+  23:59:54.000 INFO health       fallback not needed; primary succeeded
+  23:59:56.000 INFO daemon       SOCKS5 production path verified[?7l
+[K> 23:59:58.000 ERROR core         upstream error: 界界界 repeated long message that must wrap safely without splitting[?7h[14;119H[15;35Hgraphemes[13B------------------------------------------------------------------------------------------------------------------------
+Connected · automatic failover enabled
+? help  q quit UI  / search  f source  l level  space pause  end follow  enter inspect  1–... CONNECTED · v0.1.0-fixtur[?7le[?7h

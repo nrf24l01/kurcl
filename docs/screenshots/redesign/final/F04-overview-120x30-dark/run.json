@@ -1,18 +1,45 @@
 {
+  "binary": {
+    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F04-overview-120x30-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/opencode/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "318f1b29bacea300890c82632e6c15a67453540e07ebbb6bff4079caa447e36e"
+      "a461868500a895316340e7016a86a72551c3a947cc45c07f38c6d759d961ca61"
     ],
     "quiet_ms": 300,
-    "sha256": "4713b7c21ab9d430d2a0cd0e640320dd04b955bf0f2e8c771f6fd38085087ac4",
+    "sha256": "b509794c95fe34172e7c84e9b89eb84e2a1a30b5cce14ca7040731853be72cf6",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -120,9 +147,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 7007,
+    "bytes": 7027,
     "path": "F04-overview-120x30-dark/session.ansi",
-    "sha256": "bc088acc3964cbd169518c1897ffdaf7c54e3bdc0a454b4e58eee6ab8ea6614d"
+    "sha256": "f03d5da065a7e8bb65b5def82913a5df4e95bd87282c250cbc40b9eacbab3d5f"
   },
   "started_at": null,
   "status": "pass",
@@ -133,5 +160,6 @@
     "rows": 30,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

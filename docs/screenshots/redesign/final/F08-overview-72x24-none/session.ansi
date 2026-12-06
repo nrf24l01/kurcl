@@ -1,0 +1,24 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE                         RPC * online   PROXY stopped
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+------------------------------------------------------------------------
+> Overview                                          a Add subscription
++--------------------------------------------------------------------+
+| > FIRST RUN                                                        |
+| No subscriptions yet. Add a provider URL to import nodes.          |
+| Adding the first subscription starts auto-connect automatically. · |
++--------------------------------------------------------------------+
+
++--------------------------------------------------------------------+
+| Proxy pool                                                         |
+| 0 imported · 0 eligible · 0 loaded · 0 tested · 0 healthy          |
+| 0 degraded · 0 failed · 0 untested · 0 incompat · 0 disabled       |
++--------------------------------------------------------------------+
+
++--------------------------------------------------------------------+
+| Active node checks                                                 |
+| Not tested yet · 2 Nodes · t test                                  |
+|                                                                    |
++--------------------------------------------------------------------+
+------------------------------------------------------------------------
+Daemon idle
+? help  q quit UI  c connect  a add  y copy SOC... IDLE · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l[c

@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (17)  Filter: all · Sort: latency ↑ · / Search
+╭──────────────────────────────────────────────────────────────────────────────╮ ╭───────────────────────────────────╮
+│ Node pool                                                                    │ │ Node details · Finland 3 · alt    │
+│    NAME                         PROTOCOL     STATE      PING    AGE SOURCE   │ │ Finland 3 · alt                   │
+│ ›● Finland 3 · alt              VLESS/XHTTP  HEALTHY   31 ms 3s ago Personal │ │ ● ACTIVE  HEALTHY                 │
+│    Netherlands 1                HY2/QUIC     HEALTHY   41 ms 3s ago Personal │ │                                   │
+│    Sweden 3                     VLESS/XHTTP  HEALTHY   68 ms 3s ago Backup   │ │ Stable ID   n-fi-3-alt            │
+│    Germany 1                    HY2/QUIC     DEGRADED  88 ms 3s ago Backup   │ │ Issuer      Personal              │
+│    Denmark 1                    VLESS/XHTTP  HEALTHY   90 ms 3s ago Personal │ │ Endpoint    198.51.100.11:443     │
+│    Norway 2                     HY2/QUIC     HEALTHY  103 ms 3s ago Backup   │ │ Protocol    VLESS/XHTTP           │
+│    France 3                     VMESS/WS     HEALTHY  116 ms 3s ago Personal │ │ Security    TLS                   │
+│    Spain 4                      VLESS/XHTTP  HEALTHY  129 ms 3s ago Backup   │ │ Admin       enabled               │
+│    Italy 5                      HY2/QUIC     HEALTHY  142 ms 3s ago Personal │ │ Eligibility ELIGIBLE              │
+│    Japan 6                      VMESS/WS     HEALTHY  155 ms 3s ago Backup   │ │ Load state  LOADED                │
+│    Canada 7                     VLESS/XHTTP  HEALTHY  168 ms 3s ago Personal │ │ Compat      SUPPORTED             │
+│    Brazil 8                     HY2/QUIC     HEALTHY  181 ms 3s ago Backup   │ │ Health      HEALTHY               │
+│    India 9                      VMESS/WS     HEALTHY  194 ms 3s ago Personal │ │ Latency     31 ms                 │
+│    Australia 10                 VLESS/XHTTP  HEALTHY  207 ms 3s ago Backup   │ │ Checked     3s ago                │
+│    Austria 2                    TROJAN/TCP   FAILED        — 3s ago Backup   │ │                                   │
+│    Poland 1                     VLESS/XHTTP  INCOMPAT      —      — Backup   │ │ Checks                            │
+│    Switzerland 2                SS/TCP       DISABLED      —      — Backup   │ │ VPN connect  PASS  31 ms  3s ago  │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │ Fallback  NOT NEEDED  3s ago      │
+│                                                                              │ │ Reason      PRIMARY SUCCEEDED     │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │ Ping  PASS  31 ms  3s ago         │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │                                   │
+│                                                                              │ │ Connection (redacted)             │
+│                                                                              │ │ Server name example.net           │
+│                                                                              │ │ ALPN        h2, http/1.1          │
+│                                                                              │ │ Mode        auto                  │
+│ 17 matching / 17 total                                                       │ │ gRPC servic —                     │
+╰──────────────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Selected node is no longer in the pool — cursor moved to the nearest row; production selection unchanged
+? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o s… CONNECTED · v0.1.0-fixture

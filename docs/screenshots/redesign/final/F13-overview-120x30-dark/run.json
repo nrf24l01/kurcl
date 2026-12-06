@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "F13-overview-120x30-dark/01-frame"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "5bd261d1225e24c32124a255733d16a2de915f99ee24f9fee92bbaff1a543ab9"
+      "f6e1f38e5ba4e0154cbfe3df1bf75aa03d0d8c772c3d24fd9575735dfd87ce45"
     ],
     "quiet_ms": 300,
-    "sha256": "455f2860f5e13508b66d4fa33902dbc9bb8bbe7cc148e9d6eb8bc55e0bd4cfc6",
+    "sha256": "8ca497a02ff60955ac5f389469578b2f1d0d2dc021b851aa87badc855676b599",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -119,9 +147,9 @@
     "source": "default"
   },
   "session_ansi": {
-    "bytes": 7139,
+    "bytes": 7159,
     "path": "F13-overview-120x30-dark/session.ansi",
-    "sha256": "83510c4d1fcea633bf35a2e096864f74d7efc3f143f9d8dc5ed99027978ca016"
+    "sha256": "d0c78088b23b5e83975ee077dcb4fd8f2602e94e488fbcf4084d2dad9ff53df8"
   },
   "started_at": null,
   "status": "pass",
@@ -132,5 +160,6 @@
     "rows": 30,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }

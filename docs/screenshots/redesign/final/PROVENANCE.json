@@ -1,35 +1,16 @@
 {
-  "build_worktree_dirty": [
-    "docs/redesign/api-progress.md",
-    "internal/app/subscription_impact_test.go",
-    "internal/daemon/reconcile.go",
-    "internal/tui/pages/subscriptions/page.go",
-    "internal/tui/pages/subscriptions/subscriptions_test.go",
-    "internal/tui/render_once.go"
-  ],
+  "build_record": {
+    "binary_sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c",
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "method": "git-archive",
+    "path": "revision.json",
+    "source_worktree_used": false,
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421"
+  },
   "concurrency": {
     "fixture_matrix_jobs": 3,
     "real_daemon_jobs": 1
   },
-  "dirty_at_write": [
-    "M scripts/tui_capture/cli.py",
-    " M scripts/tui_capture/render.py",
-    " M scripts/tui_capture/sanitize.py",
-    " M tests/visual/test_sanitize.py",
-    "?? TUI_SPEC.md",
-    "?? docs/redesign/reviews/",
-    "?? docs/screenshots/redesign/final/",
-    "?? fixture",
-    "?? internal/tui/detail_age_refresh_test.go",
-    "?? internal/tui/viewmodel/project_extended_test.go",
-    "?? scripts/tui_capture/__pycache__/",
-    "?? tests/visual/__pycache__/",
-    "?? tests/visual/scripts/aggregate_final.py",
-    "?? tests/visual/scripts/real-logs.json",
-    "?? tests/visual/scripts/real-settings.json",
-    "?? tests/visual/scripts/run_final_pngs.py",
-    "?? tests/visual/scripts/run_real_daemon.py"
-  ],
   "environment": {
     "TERM": {
       "ansi": "xterm",
@@ -43,9 +24,9 @@
     "seed": 0
   },
   "fixture_binary": {
-    "build_command": "go build -trimpath -o <path> ./internal/tui/cmd/fixture",
-    "path": "/tmp/opencode/kurcl-fixture-final",
-    "sha256": "ed1f6a817ce497cb5e3ab64a014a7f518d8a0d5deeadf9c2e390a547ffdaa7c1"
+    "build_command": "go build -trimpath -buildvcs=false -o <path> ./internal/tui/cmd/fixture (cwd: private git-archive export)",
+    "path": "/tmp/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
   },
   "fonts": {
     "pinned": {
@@ -64,58 +45,35 @@
     },
     "primary": "JetBrains Mono Regular 15px (unpatched)"
   },
-  "head_at_build": "b440b81",
-  "head_at_write": "6152e03e580c75155f5109d7ed94aab66e79e96b",
+  "head_at_build": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+  "head_at_write": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
   "kind": "FINAL VISUAL MATRIX (development fixture + real daemon)",
   "notes": [
     "All fixture frames are real PTY captures, not render-once.",
     "Real daemon frames come from the actual kurcld/kurctctl with private 0700 XDG paths, socket 0600, port 18081.",
     "No user credentials, subscription URLs or provider endpoints are used."
   ],
-  "post_build_caveat": "The fixture binary was built once at head_at_build. Commits listed in post_build_commits landed during the capture run and are NOT in the binary; frames reflect head_at_build plus the worktree files that were dirty at build time.",
-  "post_build_commits": [
-    {
-      "affects_tui": false,
-      "files": [
-        "docs/redesign/api-progress.md",
-        "internal/app/subscription_impact_test.go",
-        "internal/daemon/reconcile.go",
-        "internal/daemon/selection_invariant_test.go"
-      ],
-      "sha": "6152e03e580c75155f5109d7ed94aab66e79e96b",
-      "subject": "fix(api): CONNECTED always names selection after membership reconcile"
-    },
-    {
-      "affects_tui": true,
-      "files": [
-        "docs/redesign/root-review-closure.md",
-        "internal/tui/app.go",
-        "internal/tui/session.go"
-      ],
-      "sha": "a468956e397c6434a733d9f8314c64748bc1bd20",
-      "subject": "fix(tui): make the age-stale active-detail refresh reachable"
-    },
-    {
-      "affects_tui": true,
-      "files": [
-        "docs/redesign/root-review-closure.md",
-        "internal/tui/render_once.go",
-        "internal/tui/render_once_test.go"
-      ],
-      "sha": "1556aeff42655d19444d764353e0bb52b9ac2504",
-      "subject": "fix(tui): bound headless RenderOnce so a blocking command cannot hang the tool"
-    },
-    {
-      "affects_tui": true,
-      "files": [
-        "docs/redesign/subscriptions-report.md",
-        "internal/tui/pages/subscriptions/page.go",
-        "internal/tui/pages/subscriptions/subscriptions_test.go"
-      ],
-      "sha": "15bc4f38124fe2aa991de20f0bff47d8114dc836",
-      "subject": "refactor(tui): root modal host is the sole MutationResult/snapshot deliverer"
-    }
-  ],
+  "post_build_caveat": "The fixture binary must be built once from a clean committed revision. Commits listed in post_build_commits are NOT in the binary. User-owned untracked files are allowed; dirty or untracked source files are not.",
+  "post_build_commits": [],
+  "provenance_issues": [],
+  "run_provenance": {
+    "binary_sha256": [
+      "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+    ],
+    "consistent": true,
+    "fixture_runs": 1442,
+    "heads": [
+      "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4"
+    ],
+    "missing_provenance": [],
+    "real_daemon_binary_sha256": [
+      "2331ef01e92a9236cb582ca8c76e40f1d4c2429dd00a846bc7b67128db8a489b"
+    ],
+    "real_daemon_runs": 3,
+    "trees": [
+      "9ce24685ac90c646b7bc8379cb92843772a90421"
+    ]
+  },
   "schema": "tui-capture/final-provenance/v1",
   "tool": {
     "dependencies": {
@@ -127,8 +85,31 @@
     "name": "tui-capture",
     "python": "3.14.10",
     "schema": "tui-capture/v1",
-    "source_commit": "6152e03e580c75155f5109d7ed94aab66e79e96b",
+    "source_commit": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
     "source_dirty": true,
     "version": "0.1.0"
+  },
+  "tree_at_build": "9ce24685ac90c646b7bc8379cb92843772a90421",
+  "worktree": {
+    "clean_source": true,
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
   }
 }

@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC * online   PR...
+Settings  General              Read-only
++--------------------------------------+
+| > Categories                         |
+| > General                            |
+|   SOCKS5                             |
+|   Core                               |
+|   Selection                          |
+|   Health checks                      |
+|   Subscriptions                      |
++--------------------------------------+
+?... NO AVAILABLE NODES · v0.1.0-fixture

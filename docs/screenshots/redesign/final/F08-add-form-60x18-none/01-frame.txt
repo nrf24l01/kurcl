@@ -1,0 +1,18 @@
+KURCL  TEST FIXTURE             RPC * online   PROXY stopped
+1 Over  2 Nodes  [ 3 Subs ]  4 Logs  5 Set
+------------------------------------------------------------
+Subscriptions (0)
+No subscriptions yet
+a Add · r Refresh · Enter details · ? Help
+
+
+
+
+
+
+
+
+
+
+------------------------------------------------------------
+? help  q quit UI  a add  1–5 tabs     IDLE · v0.1.0-fixture

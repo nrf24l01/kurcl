@@ -1,18 +1,18 @@
-KURCL  TEST FIXTURE            RPC ✗ offline   PROXY unknown
+KURCL  TEST FIXTURE                RPC ● online   PROXY ● ok
 [ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
 ────────────────────────────────────────────────────────────
-Overview                                           R Retry
+Overview         x Disconnect   R Reconnect   y Copy SOCKS
 ╭────────────────────────────────────────────────────────╮
-│ DAEMON UNREACHABLE                                     │
-│ RPC is disconnected. Last known state is marked stale; │
-│ Start or check the daemon: · systemctl --user status k │
+│ Connection                                             │
+│ ● CONNECTED  Finland 3 · main  24 ms                   │
+│ SOCKS5 127.0.0.1:1080 · up 18m 42s · mihomo 1.19.34    │
 ╰────────────────────────────────────────────────────────╯
 
 ╭────────────────────────────────────────────────────────╮
 │ Proxy pool                                             │
-│ 0 imp · 0 elig · 0 ld · 0 tst · 0 ok · 0 deg · 0 fail  │
-│ 0 unt · 0 inc · 0 dis                                  │
+│ 18 imp · 16 elig · 16 ld · 16 tst · 14 ok · 1 deg      │
+│ 1 fail · 2 unt · 1 inc · 1 dis                         │
 ╰────────────────────────────────────────────────────────╯
 
 ────────────────────────────────────────────────────────────
-? help  q quit UI  c connect  a add  1–5 t… UNKNOWN · kurcld
+? help  q quit UI  x disconnect … CONNECTED · v0.1.0-fixture

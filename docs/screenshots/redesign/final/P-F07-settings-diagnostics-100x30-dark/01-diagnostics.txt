@@ -15,12 +15,12 @@ Settings  Diagnostics                                                           
 │   Raw config         │ │ Detection error         exec: no such file or directory               │
 │                      │ │ Last validation         None reported                                 │
 │                      │ │ Last start error        None reported                                 │
+│                      │ │ Auto connect (configured)                                             │
+│                      │ │ Not reported by daemon                                                │
 │                      │ │                                                                       │
 │                      │ │ Pool                                                                  │
 │                      │ │ Imported                0                                             │
 │                      │ │ Eligible                0                                             │
-│                      │ │ Loaded                  0                                             │
-│                      │ │ Tested                  0                                             │
 │                      │ │ Health counts           healthy 0 · degraded 0 · failed 0             │
 │                      │ │ Rejected / incompatible 0                                             │
 │                      │ │ Read-only · L reload · C restart                                      │

@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+
+CONNECTED
+Finland 3 · main — a very long node name
+VLESS/XHTTP
+SOCKS5 127.0.0.1:1080
+
+Resize for full dashboard.
+
+
+
+? help  q qu… CONNECTED · v0.1.0-fixture

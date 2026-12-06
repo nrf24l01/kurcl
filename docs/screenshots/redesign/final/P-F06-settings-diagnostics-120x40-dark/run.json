@@ -1,18 +1,46 @@
 {
+  "binary": {
+    "path": "$TMP/opencode/c4-final/kurcl-fixture-c4",
+    "sha256": "2f1ead2d6c4b9f79ccdefe9d466eed132eb5b09abc3559fa7ef2ed55da04763c"
+  },
   "captures": [
     "P-F06-settings-diagnostics-120x40-dark/01-diagnostics"
   ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "c8cf4128eff61bdf4326c75ce5e4dfd8b29dc7e4",
+    "tracked_dirty_other": [
+      "docs/redesign/progress.md"
+    ],
+    "tracked_dirty_source": [],
+    "tree": "9ce24685ac90c646b7bc8379cb92843772a90421",
+    "untracked_generated": [],
+    "untracked_other": [],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "docs/redesign/reviews/acceptance-closure-review.md",
+      "docs/redesign/reviews/api-review.md",
+      "docs/redesign/reviews/foundation-review.md",
+      "docs/redesign/reviews/health-clock-test-review.md",
+      "docs/redesign/reviews/hysteria-review.md",
+      "docs/redesign/reviews/logs-settings-review.md",
+      "docs/redesign/reviews/root-review.md",
+      "docs/redesign/reviews/subscriptions-review.md",
+      "fixture"
+    ]
+  },
   "command": [
-    "$TMP/kurcl-fixture-final"
+    "$TMP/opencode/c4-final/kurcl-fixture-c4"
   ],
   "cwd": "$HOME/vscodeprojects/kurcl",
   "deterministic": {
     "enabled": true,
     "frame_hashes": [
-      "6a08daf29f75e79bb5adb32ce2a760f3cd87fc576f861ceed7fae7b297108bc6"
+      "6498fb383d843249cfa6edb3306f254d7482955e1bdd76ba47376de223a51d89"
     ],
     "quiet_ms": 300,
-    "sha256": "db8f38d40308e08398cf970118024fb76b95c3641f8e148cb956004b8bc450bc",
+    "sha256": "3f41a9e969c374528d9014e92a5039a373a081a2c0fb1e3106a9312c0811a9d9",
     "stable_frames": 2,
     "stable_interval_ms": 100
   },
@@ -121,9 +149,9 @@
     "source": "$HOME/vscodeprojects/kurcl/tests/visual/scripts/settings-diagnostics.json"
   },
   "session_ansi": {
-    "bytes": 11214,
+    "bytes": 11513,
     "path": "P-F06-settings-diagnostics-120x40-dark/session.ansi",
-    "sha256": "9a915fe6f763f448ba7aa2ce2ea6f460b3b956a2d125d71034a3b024123b720e"
+    "sha256": "535606fea58e5a1211ad00d67a9a55d06b37a3325bb018f1b29ad4d09465a411"
   },
   "started_at": null,
   "status": "pass",
@@ -134,5 +162,6 @@
     "rows": 40,
     "term": "xterm-256color"
   },
-  "theme": "dark"
+  "theme": "dark",
+  "transition": null
 }
