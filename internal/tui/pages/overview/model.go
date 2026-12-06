@@ -256,7 +256,7 @@ func (m *Model) viewWide(r layout.Rect) string {
 	heroH := clamp(r.H*30/100, 7, 10)
 	row2H := clamp(r.H*26/100, 6, 9)
 	remaining := r.H - heroH - row2H - 2*gap
-	activityH := min(activityPanelCap(m.snap.Activity), max(0, remaining))
+	activityH := min(activityPanelHeight(m.snap.Activity), max(0, remaining))
 	used := heroH + row2H + 2*gap
 	if activityH > 0 {
 		used += activityH
@@ -289,12 +289,14 @@ func (m *Model) viewWide(r layout.Rect) string {
 	return components.FitBlock(strings.Join(lines, "\n"), r.W, r.H)
 }
 
-func activityPanelCap(items []viewmodel.ActivityView) int {
+// activityPanelHeight is the exact outer height (borders + title + body) needed
+// for a bounded activity card. It never stretches to fill the terminal.
+func activityPanelHeight(items []viewmodel.ActivityView) int {
 	n := len(items)
 	if n == 0 {
-		return 3
+		return 4 // top, title, empty line, bottom
 	}
-	return min(10, max(3, n+2))
+	return min(12, n+3) // top, title, n events, bottom
 }
 
 func (m *Model) viewStacked(r layout.Rect) string {
@@ -306,7 +308,7 @@ func (m *Model) viewStacked(r layout.Rect) string {
 	if r.W >= 72 {
 		plan = append(plan, section{6}, section{4}) // checks, traffic rates
 	}
-	plan = append(plan, section{activityPanelCap(m.snap.Activity)})
+	plan = append(plan, section{activityPanelHeight(m.snap.Activity)})
 	remaining := r.H
 	var blocks []string
 	for i, sec := range plan {
@@ -387,7 +389,7 @@ func (m *Model) heroPanel(r layout.Rect) string {
 	h := m.hero()
 	cap := max(0, inner.H-1) // panel title
 	lines := m.fitHeroLines(h, cap)
-	return components.BoundedPanel(m.th, components.PanelSpec{
+	panel := components.BoundedPanel(m.th, components.PanelSpec{
 		Rect:     r,
 		Title:    h.title,
 		Body:     strings.Join(lines, "\n"),
@@ -395,6 +397,7 @@ func (m *Model) heroPanel(r layout.Rect) string {
 		Status:   h.status,
 		PaddingH: 1,
 	})
+	return fitPanelRows(panel, r.W, r.H)
 }
 
 // fitHeroLines prioritizes facts when the hero is short. The SOCKS endpoint and
@@ -534,9 +537,12 @@ func (m *Model) sparkline(width int) string {
 }
 
 func (m *Model) activityPanel(r layout.Rect) string {
-	inner := components.PanelInner(r, 1, 0, false)
-	bodyCap := max(0, inner.H-1)
-	lines := make([]string, 0, min(len(m.snap.Activity), bodyCap))
+	if r.H < 4 {
+		return components.FitBlock("", r.W, r.H)
+	}
+	// Body capacity excludes the top/bottom borders and the title row.
+	bodyCap := max(1, r.H-3)
+	lines := make([]string, 0, bodyCap)
 	if len(m.snap.Activity) == 0 {
 		lines = append(lines, m.th.Styles.Muted.Render("No meaningful state changes yet."))
 	} else {
@@ -554,7 +560,35 @@ func (m *Model) activityPanel(r layout.Rect) string {
 			lines = append(lines, line)
 		}
 	}
-	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Recent activity", Body: strings.Join(lines, "\n"), PaddingH: 1})
+	panel := components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Recent activity", Body: strings.Join(lines, "\n"), PaddingH: 1})
+	return fitPanelRows(panel, r.W, r.H)
+}
+
+// fitPanelRows guarantees an exact w x h block while preserving the panel's
+// closing border. Some render paths return one row short of the requested
+// height; padding must go above the final border, never after it.
+func fitPanelRows(panel string, w, h int) string {
+	if h <= 0 || w <= 0 {
+		return ""
+	}
+	rows := strings.Split(panel, "\n")
+	if len(rows) == h {
+		return components.FitBlock(panel, w, h)
+	}
+	if len(rows) > h {
+		// Keep the top and the closing border; drop body rows from the middle.
+		kept := append([]string{}, rows[:h-1]...)
+		kept = append(kept, rows[len(rows)-1])
+		return components.FitBlock(strings.Join(kept, "\n"), w, h)
+	}
+	// Too short: insert blanks before the closing border.
+	pad := h - len(rows)
+	kept := append([]string{}, rows[:len(rows)-1]...)
+	for i := 0; i < pad; i++ {
+		kept = append(kept, "")
+	}
+	kept = append(kept, rows[len(rows)-1])
+	return components.FitBlock(strings.Join(kept, "\n"), w, h)
 }
 
 // hero is the state-specific connection anchor.

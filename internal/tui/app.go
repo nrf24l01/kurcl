@@ -297,6 +297,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// While a modal is open it owns every non-global message, not just keys.
+	// Huh/Bubbles emit command messages (next-field, blink, cursor) that must
+	// return to the modal or its focus controller never advances.
+	if len(m.modals) > 0 {
+		top := m.modals[len(m.modals)-1]
+		next, cmd := top.Update(msg)
+		m.modals[len(m.modals)-1] = next
+		if next.Closed() {
+			if closeCmd := m.closeTopModal(); closeCmd != nil {
+				return m, tea.Batch(cmd, closeCmd)
+			}
+		}
+		return m, cmd
+	}
+
 	// Any other message is forwarded to the active page (widget ticks, form
 	// messages, mutation results already handled above).
 	return m.forwardPage(msg)

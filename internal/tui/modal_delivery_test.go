@@ -126,3 +126,62 @@ func TestRootOwnsSingleMutationDelivery(t *testing.T) {
 
 var _ pages.Modal = (*closingModal)(nil)
 var _ = theme.StatusNeutral
+
+// recordingModal counts every message it receives so root routing can be
+// asserted without depending on Huh internals or blocking ticks.
+type recordingModal struct {
+	closed bool
+	keys   int
+	others int
+}
+
+func (r *recordingModal) Kind() keymap.ModalKind { return keymap.ModalAddSubscription }
+func (r *recordingModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
+		if key.String() == "esc" {
+			r.closed = true
+			return r, nil
+		}
+		r.keys++
+		return r, nil
+	}
+	r.others++
+	return r, nil
+}
+func (r *recordingModal) View(int, int) string { return "" }
+func (r *recordingModal) Resize(int, int)      {}
+func (r *recordingModal) DesiredSize(int, int) (int, int, bool) {
+	return 60, 18, false
+}
+func (r *recordingModal) Closed() bool              { return r.closed }
+func (r *recordingModal) Result() tea.Msg           { return nil }
+func (r *recordingModal) ReturnFocus() keymap.Focus { return keymap.FocusPrimary }
+func (r *recordingModal) Destructive() bool         { return false }
+func (r *recordingModal) Reset()                    {}
+
+type probeCmdMsg struct{ value int }
+
+func TestOpenModalOwnsNonKeyCommandMessages(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	m.setPage(keymap.PageSubscriptions)
+	modal := &recordingModal{}
+	m.Update(pages.OpenModal{Modal: modal})
+	if len(m.modals) != 1 {
+		t.Fatal("modal not pushed")
+	}
+	// A Huh/Bubbles command message (focus advance, blink) must return to the
+	// modal, not be forwarded to the background page.
+	m.Update(probeCmdMsg{value: 7})
+	if modal.others != 1 {
+		t.Fatalf("modal received %d non-key messages, want 1", modal.others)
+	}
+	// A key must also reach the modal.
+	m.Update(keyCode(tea.KeyTab))
+	if modal.keys != 1 {
+		t.Fatalf("modal received %d keys, want 1", modal.keys)
+	}
+	// Background page must not have consumed the Tab as focus movement.
+	if m.page != keymap.PageSubscriptions {
+		t.Fatalf("background navigation occurred while a modal was open: %v", m.page)
+	}
+}
