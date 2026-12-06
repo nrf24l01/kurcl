@@ -109,11 +109,13 @@ go vet ./internal/tui/theme ./internal/tui/layout \
 Result: **PASS** (no diagnostics).
 
 ```sh
-go test ./internal/tui
+go test ./internal/tui/...
 ```
 
-Result: **PASS** (existing flat TUI package still builds/tests; foundation is
-additive and did not modify it).
+Result: **PASS** at final verification (existing flat TUI package, foundation
+packages, and the concurrently added `pages`/`viewmodel` packages all build;
+`pages`/`viewmodel` currently have no tests). The foundation itself is additive
+and did not modify the flat package.
 
 ### Benchmarks
 
@@ -135,22 +137,21 @@ off-window rows are absent.
 
 ### External blockers (not foundation)
 
-At the time of this report the shared tree is being edited concurrently by the
-API/root/viewmodel workers. Full-module commands fail outside the foundation:
+At final verification the shared tree is still being edited concurrently by the
+API worker. `go build ./...` fails outside the foundation:
 
 ```text
 go build ./...:
-  internal/rpc/contract: undefined: core.ListenerState
-  internal/daemon: undefined: core.ListenerState / core.ReasonNoAvailable
+  internal/rpc/subscription_service.go: unknown field ActiveNodeAffected /
+    ActiveNodeId in kurclv1.RemoveSubscriptionResponse
   internal/daemon/status.go: undefined: time
-
-go test -race ./internal/tui/...:
-  internal/tui/viewmodel: c.GetName undefined (*kurclv1.CapabilityStatus)
-  pkg/client: *Client does not implement ExtendedAPI (missing CoreDiagnostics)
+  internal/daemon/reconcile.go: undefined: core.ReasonNoAvailable
 ```
 
 These failures are in files owned by other workers and were not modified by the
-foundation. The four foundation packages pass independently, as above.
+foundation. `go test ./internal/tui/...`, `go test -race ./internal/tui/...`
+and `go vet ./internal/tui/...` pass; the four foundation packages also pass
+independently with `-count=1`.
 
 ## 4. Tests added
 
