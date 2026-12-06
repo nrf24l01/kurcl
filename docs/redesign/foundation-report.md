@@ -159,23 +159,12 @@ rather than claiming O(1).
 ### Whole-tree status (not foundation)
 
 At final verification `go build ./...` passes. The four foundation packages
-pass `go test -count=1`, `go test -race` and `go vet` independently. The
-whole-tree `go test ./internal/tui/...` is currently blocked by a concurrently
-added root-owned benchmark file outside the foundation:
-
-```text
-internal/tui/bench_test.go:16:26: cannot use b (*testing.B) as *testing.T
-  in argument to newModelForTest
-```
-
-`go vet ./internal/tui/...` also still reports a root-owned diagnostic:
-
-```text
-internal/tui/app.go:961:2: self-assignment of m.snap.Config
-```
-
-No root/page/proto/`go.mod` file was edited by the foundation worker; the
-shared tree contains concurrent changes by other workers, and only
+pass `go test -count=1`, `go test -race` and `go vet` independently. Whole-tree
+`go test ./internal/tui/...` and `go vet ./internal/tui/...` currently report
+concurrent root/fixture-owned issues outside this scope (for example the
+fixture-boundary import check and `app.go:964` self-assignment of
+`m.snap.Config`). No root/page/proto/`go.mod` file was edited by the foundation
+worker; the shared tree contains concurrent changes by other workers, and only
 foundation-owned paths are committed here.
 
 ## 4. Tests added
