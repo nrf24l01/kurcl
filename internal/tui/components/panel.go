@@ -130,7 +130,7 @@ func BoundedPanel(t theme.Theme, spec PanelSpec) string {
 	if bodyH > 0 {
 		body := spec.Body
 		if spec.WrapBody {
-			body = WrapBlock(body, innerW, bodyH, spec.Scroll)
+			body = WrapBlockTail(body, innerW, bodyH, spec.Scroll, t.Symbols.Ellipsis)
 		} else {
 			body = FitBlock(body, innerW, bodyH)
 		}

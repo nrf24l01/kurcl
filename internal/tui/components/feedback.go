@@ -171,7 +171,7 @@ func ErrorBanner(t theme.Theme, spec ErrorBannerSpec) string {
 	bodyH := max(0, inner.H-titleH-footerH)
 	body := ""
 	if bodyH > 0 {
-		body = WrapBlock(message, inner.W, bodyH, spec.Scroll)
+		body = WrapBlockTail(message, inner.W, bodyH, spec.Scroll, t.Symbols.Ellipsis)
 	}
 	return BoundedPanel(t, PanelSpec{
 		Rect:      r,

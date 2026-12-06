@@ -336,6 +336,7 @@ func FitLine(s string, width int) string
 func FitBlock(s string, width, height int) string
 func Wrap(s string, width int) string
 func WrapBlock(s string, width, height, offset int) string
+func WrapBlockTail(s string, width, height, offset int, tail string) string
 func ScrollBlock(s string, width, height, offset int) string
 func TruncateMiddle(s string, width int) string
 func Lines(s string) int

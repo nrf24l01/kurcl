@@ -279,6 +279,12 @@ func Wrap(s string, width int) string {
 // receives an ellipsis. Scroll offsets are owned by the caller (the root hands
 // them to a Bubbles viewport); this function is pure.
 func WrapBlock(s string, width, height, offset int) string {
+	return WrapBlockTail(s, width, height, offset, "…")
+}
+
+// WrapBlockTail is WrapBlock with a caller-selected truncation marker, so
+// no-color/ASCII screens can use "..." instead of a Unicode ellipsis.
+func WrapBlockTail(s string, width, height, offset int, tail string) string {
 	if width <= 0 || height <= 0 {
 		return ""
 	}
@@ -289,7 +295,10 @@ func WrapBlock(s string, width, height, offset int) string {
 	view := lines[offset:end]
 	if end < len(lines) && len(view) > 0 {
 		last := view[len(view)-1]
-		view[len(view)-1] = ClipTail(last+" …", width, "")
+		if tail == "" {
+			tail = "…"
+		}
+		view[len(view)-1] = ClipTail(last+" "+tail, width, "")
 	}
 	return FitBlock(strings.Join(view, "\n"), width, height)
 }
