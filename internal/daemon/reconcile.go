@@ -243,6 +243,8 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			s.failClosedEmpty(ctx, res.errMsg)
 		} else if res.connected {
 			s.setSelection(ctx, res.nodeID, res.generation)
+			s.registerNodeLoaded(res.nodeID)
+			s.markSocksVerified()
 			s.setState(StateConnected, "")
 			s.resetRetry()
 			s.updateSchedulerActive(res.nodeID)
@@ -252,6 +254,7 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 				s.stopCoreQuietly()
 			}
 			s.clearSelection(ctx)
+			s.markSocksFailure(core.ReasonNoAvailableNodes, res.errMsg)
 			s.updateSchedulerActive("")
 			s.setError(res.state, res.errMsg)
 			if res.bumpRetry {
@@ -289,6 +292,7 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 			_ = s.managedStop(stopCtx)
 			cancel()
 		}
+		s.clearLoaded()
 		s.sched.Update(healthcheck.Update{})
 		return nil, nil
 	}
@@ -312,6 +316,7 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		s.setMembershipSignature(signature)
 		s.setAppliedGen(cfg.Generation)
 		s.clearManagedStops()
+		s.setLoaded(eligible)
 		s.updateScheduler(eligible)
 		return eligible, nil
 	}
@@ -324,11 +329,13 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 	err = s.core.Start(startCtx, cfg)
 	cancel()
 	if err != nil {
+		s.clearLoaded()
 		return nil, err
 	}
 	s.setMembershipSignature(signature)
 	s.setAppliedGen(cfg.Generation)
 	s.clearManagedStops()
+	s.setLoaded(eligible)
 	s.updateScheduler(eligible)
 	return eligible, nil
 }
@@ -404,7 +411,12 @@ func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	diagnostics, _ := s.CoreDiagnostics(ctx)
+	versionBlocked := diagnostics.VersionCheck.Support == core.SupportUnknown ||
+		diagnostics.VersionCheck.Availability == core.AvailabilityBlocked ||
+		diagnostics.VersionCheck.Availability == core.AvailabilityUnknown
 	excluded := make(map[node.ID]string)
+	excludedState := make(map[node.ID]core.SupportState)
 	warnings := make(map[node.ID][]string, len(pool))
 	eligible := make([]node.Node, 0, len(pool))
 	for _, n := range pool {
@@ -415,6 +427,12 @@ func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node
 				reason = "incompatible with the configured core"
 			}
 			excluded[n.ID] = reason
+			excludedState[n.ID] = core.SupportUnsupported
+			if versionBlocked {
+				// A closed version/capability gate is not proof that the node is
+				// incompatible. Keep the exclusion but report UNKNOWN.
+				excludedState[n.ID] = core.SupportUnknown
+			}
 			warnings[n.ID] = append([]string(nil), result.Warnings...)
 			continue
 		}
@@ -432,9 +450,13 @@ func (s *Service) filterSupported(ctx context.Context, pool []node.Node) ([]node
 	if limit > 0 && len(eligible) > limit {
 		for _, n := range eligible[limit:] {
 			excluded[n.ID] = fmt.Sprintf("excluded: core node capacity reached (%d nodes)", limit)
+			excludedState[n.ID] = core.SupportSupported
 		}
 		eligible = eligible[:limit]
 	}
+	s.mu.Lock()
+	s.excludedState = excludedState
+	s.mu.Unlock()
 	return eligible, excluded, warnings, nil
 }
 
@@ -611,6 +633,7 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 	case core.LifecycleExited:
 		s.cancelRound()
 		s.clearSelection(ctx)
+		s.clearLoaded()
 		s.setError(StateCoreError, "core process exited; awaiting supervised restart")
 		s.bumpRetry()
 	case core.LifecycleDegraded:
@@ -621,11 +644,13 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		// storm (each failed reload re-emits degraded), bypassing backoff.
 		s.cancelRound()
 		s.clearSelection(ctx)
+		s.clearLoaded()
 		s.setError(StateFailover, "core degraded; production is fail-closed")
 		s.bumpRetry()
 	case core.LifecycleError:
 		s.cancelRound()
 		s.clearSelection(ctx)
+		s.clearLoaded()
 		s.setError(StateCoreError, event.Message)
 		s.bumpRetry()
 	case core.LifecycleStopped:
@@ -647,6 +672,7 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		}
 		s.cancelRound()
 		s.clearSelection(ctx)
+		s.clearLoaded()
 		s.setError(StateCoreError, "core stopped unexpectedly")
 		s.bumpRetry()
 	}

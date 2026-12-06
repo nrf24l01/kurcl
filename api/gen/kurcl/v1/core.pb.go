@@ -27,6 +27,7 @@ type ProtocolCapability struct {
 	Supported     bool                   `protobuf:"varint,2,opt,name=supported,proto3" json:"supported,omitempty"`
 	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	Missing       []string               `protobuf:"bytes,4,rep,name=missing,proto3" json:"missing,omitempty"`
+	Status        *CapabilityStatus      `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -89,12 +90,20 @@ func (x *ProtocolCapability) GetMissing() []string {
 	return nil
 }
 
+func (x *ProtocolCapability) GetStatus() *CapabilityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 type ReloadCapability struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Supported        bool                   `protobuf:"varint,1,opt,name=supported,proto3" json:"supported,omitempty"`
 	Atomic           bool                   `protobuf:"varint,2,opt,name=atomic,proto3" json:"atomic,omitempty"`
 	DisruptsSessions bool                   `protobuf:"varint,3,opt,name=disrupts_sessions,json=disruptsSessions,proto3" json:"disrupts_sessions,omitempty"`
 	Reason           string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Status           *CapabilityStatus      `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -157,13 +166,23 @@ func (x *ReloadCapability) GetReason() string {
 	return ""
 }
 
+func (x *ReloadCapability) GetStatus() *CapabilityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 type StreamCapabilities struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Traffic       bool                   `protobuf:"varint,1,opt,name=traffic,proto3" json:"traffic,omitempty"`
-	Logs          bool                   `protobuf:"varint,2,opt,name=logs,proto3" json:"logs,omitempty"`
-	Lifecycle     bool                   `protobuf:"varint,3,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Traffic         bool                   `protobuf:"varint,1,opt,name=traffic,proto3" json:"traffic,omitempty"`
+	Logs            bool                   `protobuf:"varint,2,opt,name=logs,proto3" json:"logs,omitempty"`
+	Lifecycle       bool                   `protobuf:"varint,3,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
+	TrafficStatus   *CapabilityStatus      `protobuf:"bytes,4,opt,name=traffic_status,json=trafficStatus,proto3" json:"traffic_status,omitempty"`
+	LogsStatus      *CapabilityStatus      `protobuf:"bytes,5,opt,name=logs_status,json=logsStatus,proto3" json:"logs_status,omitempty"`
+	LifecycleStatus *CapabilityStatus      `protobuf:"bytes,6,opt,name=lifecycle_status,json=lifecycleStatus,proto3" json:"lifecycle_status,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StreamCapabilities) Reset() {
@@ -217,12 +236,34 @@ func (x *StreamCapabilities) GetLifecycle() bool {
 	return false
 }
 
+func (x *StreamCapabilities) GetTrafficStatus() *CapabilityStatus {
+	if x != nil {
+		return x.TrafficStatus
+	}
+	return nil
+}
+
+func (x *StreamCapabilities) GetLogsStatus() *CapabilityStatus {
+	if x != nil {
+		return x.LogsStatus
+	}
+	return nil
+}
+
+func (x *StreamCapabilities) GetLifecycleStatus() *CapabilityStatus {
+	if x != nil {
+		return x.LifecycleStatus
+	}
+	return nil
+}
+
 type ProbeCapabilities struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Supported       bool                   `protobuf:"varint,1,opt,name=supported,proto3" json:"supported,omitempty"`
 	ExactHttpStatus bool                   `protobuf:"varint,2,opt,name=exact_http_status,json=exactHttpStatus,proto3" json:"exact_http_status,omitempty"`
 	Latency         bool                   `protobuf:"varint,3,opt,name=latency,proto3" json:"latency,omitempty"`
 	Reason          string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Status          *CapabilityStatus      `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -285,11 +326,19 @@ func (x *ProbeCapabilities) GetReason() string {
 	return ""
 }
 
+func (x *ProbeCapabilities) GetStatus() *CapabilityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 type RejectCapability struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Supported     bool                   `protobuf:"varint,1,opt,name=supported,proto3" json:"supported,omitempty"`
 	StopsListener bool                   `protobuf:"varint,2,opt,name=stops_listener,json=stopsListener,proto3" json:"stops_listener,omitempty"`
 	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Status        *CapabilityStatus      `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -345,6 +394,13 @@ func (x *RejectCapability) GetReason() string {
 	return ""
 }
 
+func (x *RejectCapability) GetStatus() *CapabilityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 // CoreCapabilities is a truthful inventory. Unsupported optional features are
 // visible to users instead of being silently simulated.
 type CoreCapabilities struct {
@@ -357,6 +413,8 @@ type CoreCapabilities struct {
 	Reject        *RejectCapability      `protobuf:"bytes,6,opt,name=reject,proto3" json:"reject,omitempty"`
 	UdpAssociate  bool                   `protobuf:"varint,7,opt,name=udp_associate,json=udpAssociate,proto3" json:"udp_associate,omitempty"`
 	MaxNodes      uint32                 `protobuf:"varint,8,opt,name=max_nodes,json=maxNodes,proto3" json:"max_nodes,omitempty"`
+	SelectStatus  *CapabilityStatus      `protobuf:"bytes,9,opt,name=select_status,json=selectStatus,proto3" json:"select_status,omitempty"`
+	UdpStatus     *CapabilityStatus      `protobuf:"bytes,10,opt,name=udp_status,json=udpStatus,proto3" json:"udp_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -445,6 +503,20 @@ func (x *CoreCapabilities) GetMaxNodes() uint32 {
 		return x.MaxNodes
 	}
 	return 0
+}
+
+func (x *CoreCapabilities) GetSelectStatus() *CapabilityStatus {
+	if x != nil {
+		return x.SelectStatus
+	}
+	return nil
+}
+
+func (x *CoreCapabilities) GetUdpStatus() *CapabilityStatus {
+	if x != nil {
+		return x.UdpStatus
+	}
+	return nil
 }
 
 type GetCoreStatusRequest struct {
@@ -719,6 +791,86 @@ func (x *GetCoreCapabilitiesResponse) GetCapabilities() *CoreCapabilities {
 	return nil
 }
 
+type GetCoreDiagnosticsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCoreDiagnosticsRequest) Reset() {
+	*x = GetCoreDiagnosticsRequest{}
+	mi := &file_kurcl_v1_core_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCoreDiagnosticsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCoreDiagnosticsRequest) ProtoMessage() {}
+
+func (x *GetCoreDiagnosticsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_core_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCoreDiagnosticsRequest.ProtoReflect.Descriptor instead.
+func (*GetCoreDiagnosticsRequest) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{12}
+}
+
+type GetCoreDiagnosticsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Diagnostics   *CoreDiagnostics       `protobuf:"bytes,1,opt,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCoreDiagnosticsResponse) Reset() {
+	*x = GetCoreDiagnosticsResponse{}
+	mi := &file_kurcl_v1_core_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCoreDiagnosticsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCoreDiagnosticsResponse) ProtoMessage() {}
+
+func (x *GetCoreDiagnosticsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_core_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCoreDiagnosticsResponse.ProtoReflect.Descriptor instead.
+func (*GetCoreDiagnosticsResponse) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetCoreDiagnosticsResponse) GetDiagnostics() *CoreDiagnostics {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
 type RestartCoreRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When true the daemon restores desired connectivity after restart. When
@@ -730,7 +882,7 @@ type RestartCoreRequest struct {
 
 func (x *RestartCoreRequest) Reset() {
 	*x = RestartCoreRequest{}
-	mi := &file_kurcl_v1_core_proto_msgTypes[12]
+	mi := &file_kurcl_v1_core_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +894,7 @@ func (x *RestartCoreRequest) String() string {
 func (*RestartCoreRequest) ProtoMessage() {}
 
 func (x *RestartCoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_core_proto_msgTypes[12]
+	mi := &file_kurcl_v1_core_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +907,7 @@ func (x *RestartCoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartCoreRequest.ProtoReflect.Descriptor instead.
 func (*RestartCoreRequest) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{12}
+	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RestartCoreRequest) GetRestoreConnectivity() bool {
@@ -775,7 +927,7 @@ type RestartCoreResponse struct {
 
 func (x *RestartCoreResponse) Reset() {
 	*x = RestartCoreResponse{}
-	mi := &file_kurcl_v1_core_proto_msgTypes[13]
+	mi := &file_kurcl_v1_core_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -787,7 +939,7 @@ func (x *RestartCoreResponse) String() string {
 func (*RestartCoreResponse) ProtoMessage() {}
 
 func (x *RestartCoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_core_proto_msgTypes[13]
+	mi := &file_kurcl_v1_core_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,7 +952,7 @@ func (x *RestartCoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartCoreResponse.ProtoReflect.Descriptor instead.
 func (*RestartCoreResponse) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{13}
+	return file_kurcl_v1_core_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RestartCoreResponse) GetStatus() *CoreStatus {
@@ -821,30 +973,38 @@ var File_kurcl_v1_core_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x13kurcl/v1/core.proto\x12\bkurcl.v1\x1a\x15kurcl/v1/common.proto\"\x94\x01\n" +
+	"\x13kurcl/v1/core.proto\x12\bkurcl.v1\x1a\x15kurcl/v1/common.proto\"\xc8\x01\n" +
 	"\x12ProtocolCapability\x12.\n" +
 	"\bprotocol\x18\x01 \x01(\x0e2\x12.kurcl.v1.ProtocolR\bprotocol\x12\x1c\n" +
 	"\tsupported\x18\x02 \x01(\bR\tsupported\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x18\n" +
-	"\amissing\x18\x04 \x03(\tR\amissing\"\x8d\x01\n" +
+	"\amissing\x18\x04 \x03(\tR\amissing\x122\n" +
+	"\x06status\x18\x05 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xc1\x01\n" +
 	"\x10ReloadCapability\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x16\n" +
 	"\x06atomic\x18\x02 \x01(\bR\x06atomic\x12+\n" +
 	"\x11disrupts_sessions\x18\x03 \x01(\bR\x10disruptsSessions\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"`\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x122\n" +
+	"\x06status\x18\x05 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xa7\x02\n" +
 	"\x12StreamCapabilities\x12\x18\n" +
 	"\atraffic\x18\x01 \x01(\bR\atraffic\x12\x12\n" +
 	"\x04logs\x18\x02 \x01(\bR\x04logs\x12\x1c\n" +
-	"\tlifecycle\x18\x03 \x01(\bR\tlifecycle\"\x8f\x01\n" +
+	"\tlifecycle\x18\x03 \x01(\bR\tlifecycle\x12A\n" +
+	"\x0etraffic_status\x18\x04 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\rtrafficStatus\x12;\n" +
+	"\vlogs_status\x18\x05 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\n" +
+	"logsStatus\x12E\n" +
+	"\x10lifecycle_status\x18\x06 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x0flifecycleStatus\"\xc3\x01\n" +
 	"\x11ProbeCapabilities\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12*\n" +
 	"\x11exact_http_status\x18\x02 \x01(\bR\x0fexactHttpStatus\x12\x18\n" +
 	"\alatency\x18\x03 \x01(\bR\alatency\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"o\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x122\n" +
+	"\x06status\x18\x05 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xa3\x01\n" +
 	"\x10RejectCapability\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12%\n" +
 	"\x0estops_listener\x18\x02 \x01(\bR\rstopsListener\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xfb\x02\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x122\n" +
+	"\x06status\x18\x04 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xf7\x03\n" +
 	"\x10CoreCapabilities\x12:\n" +
 	"\tprotocols\x18\x01 \x03(\v2\x1c.kurcl.v1.ProtocolCapabilityR\tprotocols\x122\n" +
 	"\x06reload\x18\x02 \x01(\v2\x1a.kurcl.v1.ReloadCapabilityR\x06reload\x126\n" +
@@ -853,7 +1013,11 @@ const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\x06select\x18\x05 \x01(\bR\x06select\x122\n" +
 	"\x06reject\x18\x06 \x01(\v2\x1a.kurcl.v1.RejectCapabilityR\x06reject\x12#\n" +
 	"\rudp_associate\x18\a \x01(\bR\fudpAssociate\x12\x1b\n" +
-	"\tmax_nodes\x18\b \x01(\rR\bmaxNodes\"\x16\n" +
+	"\tmax_nodes\x18\b \x01(\rR\bmaxNodes\x12?\n" +
+	"\rselect_status\x18\t \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\fselectStatus\x129\n" +
+	"\n" +
+	"udp_status\x18\n" +
+	" \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\tudpStatus\"\x16\n" +
 	"\x14GetCoreStatusRequest\"\x85\x01\n" +
 	"\x15GetCoreStatusResponse\x12,\n" +
 	"\x06status\x18\x01 \x01(\v2\x14.kurcl.v1.CoreStatusR\x06status\x12>\n" +
@@ -866,16 +1030,20 @@ const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\x1bGetCoreCapabilitiesResponse\x12\x17\n" +
 	"\acore_id\x18\x01 \x01(\tR\x06coreId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12>\n" +
-	"\fcapabilities\x18\x03 \x01(\v2\x1a.kurcl.v1.CoreCapabilitiesR\fcapabilities\"G\n" +
+	"\fcapabilities\x18\x03 \x01(\v2\x1a.kurcl.v1.CoreCapabilitiesR\fcapabilities\"\x1b\n" +
+	"\x19GetCoreDiagnosticsRequest\"Y\n" +
+	"\x1aGetCoreDiagnosticsResponse\x12;\n" +
+	"\vdiagnostics\x18\x01 \x01(\v2\x19.kurcl.v1.CoreDiagnosticsR\vdiagnostics\"G\n" +
 	"\x12RestartCoreRequest\x121\n" +
 	"\x14restore_connectivity\x18\x01 \x01(\bR\x13restoreConnectivity\"s\n" +
 	"\x13RestartCoreResponse\x12,\n" +
 	"\x06status\x18\x01 \x01(\v2\x14.kurcl.v1.CoreStatusR\x06status\x12.\n" +
-	"\x06daemon\x18\x02 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06daemon2\xcb\x02\n" +
+	"\x06daemon\x18\x02 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06daemon2\xa8\x03\n" +
 	"\vCoreService\x12I\n" +
 	"\x06Status\x12\x1e.kurcl.v1.GetCoreStatusRequest\x1a\x1f.kurcl.v1.GetCoreStatusResponse\x12L\n" +
 	"\aVersion\x12\x1f.kurcl.v1.GetCoreVersionRequest\x1a .kurcl.v1.GetCoreVersionResponse\x12[\n" +
-	"\fCapabilities\x12$.kurcl.v1.GetCoreCapabilitiesRequest\x1a%.kurcl.v1.GetCoreCapabilitiesResponse\x12F\n" +
+	"\fCapabilities\x12$.kurcl.v1.GetCoreCapabilitiesRequest\x1a%.kurcl.v1.GetCoreCapabilitiesResponse\x12[\n" +
+	"\x0eGetDiagnostics\x12#.kurcl.v1.GetCoreDiagnosticsRequest\x1a$.kurcl.v1.GetCoreDiagnosticsResponse\x12F\n" +
 	"\aRestart\x12\x1c.kurcl.v1.RestartCoreRequest\x1a\x1d.kurcl.v1.RestartCoreResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
@@ -890,7 +1058,7 @@ func file_kurcl_v1_core_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_core_proto_rawDescData
 }
 
-var file_kurcl_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_kurcl_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_kurcl_v1_core_proto_goTypes = []any{
 	(*ProtocolCapability)(nil),          // 0: kurcl.v1.ProtocolCapability
 	(*ReloadCapability)(nil),            // 1: kurcl.v1.ReloadCapability
@@ -904,37 +1072,53 @@ var file_kurcl_v1_core_proto_goTypes = []any{
 	(*GetCoreVersionResponse)(nil),      // 9: kurcl.v1.GetCoreVersionResponse
 	(*GetCoreCapabilitiesRequest)(nil),  // 10: kurcl.v1.GetCoreCapabilitiesRequest
 	(*GetCoreCapabilitiesResponse)(nil), // 11: kurcl.v1.GetCoreCapabilitiesResponse
-	(*RestartCoreRequest)(nil),          // 12: kurcl.v1.RestartCoreRequest
-	(*RestartCoreResponse)(nil),         // 13: kurcl.v1.RestartCoreResponse
-	(Protocol)(0),                       // 14: kurcl.v1.Protocol
-	(*CoreStatus)(nil),                  // 15: kurcl.v1.CoreStatus
-	(*DaemonStatus)(nil),                // 16: kurcl.v1.DaemonStatus
+	(*GetCoreDiagnosticsRequest)(nil),   // 12: kurcl.v1.GetCoreDiagnosticsRequest
+	(*GetCoreDiagnosticsResponse)(nil),  // 13: kurcl.v1.GetCoreDiagnosticsResponse
+	(*RestartCoreRequest)(nil),          // 14: kurcl.v1.RestartCoreRequest
+	(*RestartCoreResponse)(nil),         // 15: kurcl.v1.RestartCoreResponse
+	(Protocol)(0),                       // 16: kurcl.v1.Protocol
+	(*CapabilityStatus)(nil),            // 17: kurcl.v1.CapabilityStatus
+	(*CoreStatus)(nil),                  // 18: kurcl.v1.CoreStatus
+	(*CoreDiagnostics)(nil),             // 19: kurcl.v1.CoreDiagnostics
+	(*DaemonStatus)(nil),                // 20: kurcl.v1.DaemonStatus
 }
 var file_kurcl_v1_core_proto_depIdxs = []int32{
-	14, // 0: kurcl.v1.ProtocolCapability.protocol:type_name -> kurcl.v1.Protocol
-	0,  // 1: kurcl.v1.CoreCapabilities.protocols:type_name -> kurcl.v1.ProtocolCapability
-	1,  // 2: kurcl.v1.CoreCapabilities.reload:type_name -> kurcl.v1.ReloadCapability
-	2,  // 3: kurcl.v1.CoreCapabilities.streams:type_name -> kurcl.v1.StreamCapabilities
-	3,  // 4: kurcl.v1.CoreCapabilities.probe:type_name -> kurcl.v1.ProbeCapabilities
-	4,  // 5: kurcl.v1.CoreCapabilities.reject:type_name -> kurcl.v1.RejectCapability
-	15, // 6: kurcl.v1.GetCoreStatusResponse.status:type_name -> kurcl.v1.CoreStatus
-	5,  // 7: kurcl.v1.GetCoreStatusResponse.capabilities:type_name -> kurcl.v1.CoreCapabilities
-	5,  // 8: kurcl.v1.GetCoreCapabilitiesResponse.capabilities:type_name -> kurcl.v1.CoreCapabilities
-	15, // 9: kurcl.v1.RestartCoreResponse.status:type_name -> kurcl.v1.CoreStatus
-	16, // 10: kurcl.v1.RestartCoreResponse.daemon:type_name -> kurcl.v1.DaemonStatus
-	6,  // 11: kurcl.v1.CoreService.Status:input_type -> kurcl.v1.GetCoreStatusRequest
-	8,  // 12: kurcl.v1.CoreService.Version:input_type -> kurcl.v1.GetCoreVersionRequest
-	10, // 13: kurcl.v1.CoreService.Capabilities:input_type -> kurcl.v1.GetCoreCapabilitiesRequest
-	12, // 14: kurcl.v1.CoreService.Restart:input_type -> kurcl.v1.RestartCoreRequest
-	7,  // 15: kurcl.v1.CoreService.Status:output_type -> kurcl.v1.GetCoreStatusResponse
-	9,  // 16: kurcl.v1.CoreService.Version:output_type -> kurcl.v1.GetCoreVersionResponse
-	11, // 17: kurcl.v1.CoreService.Capabilities:output_type -> kurcl.v1.GetCoreCapabilitiesResponse
-	13, // 18: kurcl.v1.CoreService.Restart:output_type -> kurcl.v1.RestartCoreResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	16, // 0: kurcl.v1.ProtocolCapability.protocol:type_name -> kurcl.v1.Protocol
+	17, // 1: kurcl.v1.ProtocolCapability.status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 2: kurcl.v1.ReloadCapability.status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 3: kurcl.v1.StreamCapabilities.traffic_status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 4: kurcl.v1.StreamCapabilities.logs_status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 5: kurcl.v1.StreamCapabilities.lifecycle_status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 6: kurcl.v1.ProbeCapabilities.status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 7: kurcl.v1.RejectCapability.status:type_name -> kurcl.v1.CapabilityStatus
+	0,  // 8: kurcl.v1.CoreCapabilities.protocols:type_name -> kurcl.v1.ProtocolCapability
+	1,  // 9: kurcl.v1.CoreCapabilities.reload:type_name -> kurcl.v1.ReloadCapability
+	2,  // 10: kurcl.v1.CoreCapabilities.streams:type_name -> kurcl.v1.StreamCapabilities
+	3,  // 11: kurcl.v1.CoreCapabilities.probe:type_name -> kurcl.v1.ProbeCapabilities
+	4,  // 12: kurcl.v1.CoreCapabilities.reject:type_name -> kurcl.v1.RejectCapability
+	17, // 13: kurcl.v1.CoreCapabilities.select_status:type_name -> kurcl.v1.CapabilityStatus
+	17, // 14: kurcl.v1.CoreCapabilities.udp_status:type_name -> kurcl.v1.CapabilityStatus
+	18, // 15: kurcl.v1.GetCoreStatusResponse.status:type_name -> kurcl.v1.CoreStatus
+	5,  // 16: kurcl.v1.GetCoreStatusResponse.capabilities:type_name -> kurcl.v1.CoreCapabilities
+	5,  // 17: kurcl.v1.GetCoreCapabilitiesResponse.capabilities:type_name -> kurcl.v1.CoreCapabilities
+	19, // 18: kurcl.v1.GetCoreDiagnosticsResponse.diagnostics:type_name -> kurcl.v1.CoreDiagnostics
+	18, // 19: kurcl.v1.RestartCoreResponse.status:type_name -> kurcl.v1.CoreStatus
+	20, // 20: kurcl.v1.RestartCoreResponse.daemon:type_name -> kurcl.v1.DaemonStatus
+	6,  // 21: kurcl.v1.CoreService.Status:input_type -> kurcl.v1.GetCoreStatusRequest
+	8,  // 22: kurcl.v1.CoreService.Version:input_type -> kurcl.v1.GetCoreVersionRequest
+	10, // 23: kurcl.v1.CoreService.Capabilities:input_type -> kurcl.v1.GetCoreCapabilitiesRequest
+	12, // 24: kurcl.v1.CoreService.GetDiagnostics:input_type -> kurcl.v1.GetCoreDiagnosticsRequest
+	14, // 25: kurcl.v1.CoreService.Restart:input_type -> kurcl.v1.RestartCoreRequest
+	7,  // 26: kurcl.v1.CoreService.Status:output_type -> kurcl.v1.GetCoreStatusResponse
+	9,  // 27: kurcl.v1.CoreService.Version:output_type -> kurcl.v1.GetCoreVersionResponse
+	11, // 28: kurcl.v1.CoreService.Capabilities:output_type -> kurcl.v1.GetCoreCapabilitiesResponse
+	13, // 29: kurcl.v1.CoreService.GetDiagnostics:output_type -> kurcl.v1.GetCoreDiagnosticsResponse
+	15, // 30: kurcl.v1.CoreService.Restart:output_type -> kurcl.v1.RestartCoreResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_core_proto_init() }
@@ -949,7 +1133,7 @@ func file_kurcl_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_core_proto_rawDesc), len(file_kurcl_v1_core_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

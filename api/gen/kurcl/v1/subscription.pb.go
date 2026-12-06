@@ -108,8 +108,12 @@ type AddSubscriptionRequest struct {
 	Url             string               `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	Name            string               `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	RefreshInterval *durationpb.Duration `protobuf:"bytes,3,opt,name=refresh_interval,json=refreshInterval,proto3" json:"refresh_interval,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	Enabled         *bool                `protobuf:"varint,4,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
+	// direct | proxy. Validated by the daemon; proxy requires a working
+	// configured SOCKS fetch proxy and never falls back silently to direct.
+	FetchMode     string `protobuf:"bytes,5,opt,name=fetch_mode,json=fetchMode,proto3" json:"fetch_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AddSubscriptionRequest) Reset() {
@@ -161,6 +165,20 @@ func (x *AddSubscriptionRequest) GetRefreshInterval() *durationpb.Duration {
 		return x.RefreshInterval
 	}
 	return nil
+}
+
+func (x *AddSubscriptionRequest) GetEnabled() bool {
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
+	}
+	return false
+}
+
+func (x *AddSubscriptionRequest) GetFetchMode() string {
+	if x != nil {
+		return x.FetchMode
+	}
+	return ""
 }
 
 type AddSubscriptionResponse struct {
@@ -215,6 +233,153 @@ func (x *AddSubscriptionResponse) GetImportedNodes() uint32 {
 	return 0
 }
 
+type EditSubscriptionRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SubscriptionId string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	// Required. A mismatch returns ERROR_CODE_REVISION_CONFLICT; the caller must
+	// re-read the subscription before retrying.
+	ExpectedRevision uint64               `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Name             *string              `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Enabled          *bool                `protobuf:"varint,4,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
+	RefreshInterval  *durationpb.Duration `protobuf:"bytes,5,opt,name=refresh_interval,json=refreshInterval,proto3,oneof" json:"refresh_interval,omitempty"`
+	FetchMode        *string              `protobuf:"bytes,6,opt,name=fetch_mode,json=fetchMode,proto3,oneof" json:"fetch_mode,omitempty"`
+	// Only used when replace_url is true. Empty means retain the stored URL.
+	Url           *string `protobuf:"bytes,7,opt,name=url,proto3,oneof" json:"url,omitempty"`
+	ReplaceUrl    bool    `protobuf:"varint,8,opt,name=replace_url,json=replaceUrl,proto3" json:"replace_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditSubscriptionRequest) Reset() {
+	*x = EditSubscriptionRequest{}
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditSubscriptionRequest) ProtoMessage() {}
+
+func (x *EditSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*EditSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *EditSubscriptionRequest) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
+func (x *EditSubscriptionRequest) GetExpectedRevision() uint64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *EditSubscriptionRequest) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *EditSubscriptionRequest) GetEnabled() bool {
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
+	}
+	return false
+}
+
+func (x *EditSubscriptionRequest) GetRefreshInterval() *durationpb.Duration {
+	if x != nil {
+		return x.RefreshInterval
+	}
+	return nil
+}
+
+func (x *EditSubscriptionRequest) GetFetchMode() string {
+	if x != nil && x.FetchMode != nil {
+		return *x.FetchMode
+	}
+	return ""
+}
+
+func (x *EditSubscriptionRequest) GetUrl() string {
+	if x != nil && x.Url != nil {
+		return *x.Url
+	}
+	return ""
+}
+
+func (x *EditSubscriptionRequest) GetReplaceUrl() bool {
+	if x != nil {
+		return x.ReplaceUrl
+	}
+	return false
+}
+
+type EditSubscriptionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditSubscriptionResponse) Reset() {
+	*x = EditSubscriptionResponse{}
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditSubscriptionResponse) ProtoMessage() {}
+
+func (x *EditSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*EditSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EditSubscriptionResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
 type RemoveSubscriptionRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	SubscriptionId  string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
@@ -225,7 +390,7 @@ type RemoveSubscriptionRequest struct {
 
 func (x *RemoveSubscriptionRequest) Reset() {
 	*x = RemoveSubscriptionRequest{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[4]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -237,7 +402,7 @@ func (x *RemoveSubscriptionRequest) String() string {
 func (*RemoveSubscriptionRequest) ProtoMessage() {}
 
 func (x *RemoveSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[4]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -250,7 +415,7 @@ func (x *RemoveSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*RemoveSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{4}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RemoveSubscriptionRequest) GetSubscriptionId() string {
@@ -268,16 +433,18 @@ func (x *RemoveSubscriptionRequest) GetKeepManualNodes() bool {
 }
 
 type RemoveSubscriptionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Removed       bool                   `protobuf:"varint,1,opt,name=removed,proto3" json:"removed,omitempty"`
-	RemovedNodes  uint32                 `protobuf:"varint,2,opt,name=removed_nodes,json=removedNodes,proto3" json:"removed_nodes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Removed            bool                   `protobuf:"varint,1,opt,name=removed,proto3" json:"removed,omitempty"`
+	RemovedNodes       uint32                 `protobuf:"varint,2,opt,name=removed_nodes,json=removedNodes,proto3" json:"removed_nodes,omitempty"`
+	ActiveNodeAffected bool                   `protobuf:"varint,3,opt,name=active_node_affected,json=activeNodeAffected,proto3" json:"active_node_affected,omitempty"`
+	ActiveNodeId       string                 `protobuf:"bytes,4,opt,name=active_node_id,json=activeNodeId,proto3" json:"active_node_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RemoveSubscriptionResponse) Reset() {
 	*x = RemoveSubscriptionResponse{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[5]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -289,7 +456,7 @@ func (x *RemoveSubscriptionResponse) String() string {
 func (*RemoveSubscriptionResponse) ProtoMessage() {}
 
 func (x *RemoveSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[5]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -302,7 +469,7 @@ func (x *RemoveSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*RemoveSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{5}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RemoveSubscriptionResponse) GetRemoved() bool {
@@ -319,6 +486,20 @@ func (x *RemoveSubscriptionResponse) GetRemovedNodes() uint32 {
 	return 0
 }
 
+func (x *RemoveSubscriptionResponse) GetActiveNodeAffected() bool {
+	if x != nil {
+		return x.ActiveNodeAffected
+	}
+	return false
+}
+
+func (x *RemoveSubscriptionResponse) GetActiveNodeId() string {
+	if x != nil {
+		return x.ActiveNodeId
+	}
+	return ""
+}
+
 type EnableSubscriptionRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SubscriptionId string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
@@ -328,7 +509,7 @@ type EnableSubscriptionRequest struct {
 
 func (x *EnableSubscriptionRequest) Reset() {
 	*x = EnableSubscriptionRequest{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[6]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -340,7 +521,7 @@ func (x *EnableSubscriptionRequest) String() string {
 func (*EnableSubscriptionRequest) ProtoMessage() {}
 
 func (x *EnableSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[6]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -353,7 +534,7 @@ func (x *EnableSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*EnableSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{6}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EnableSubscriptionRequest) GetSubscriptionId() string {
@@ -372,7 +553,7 @@ type EnableSubscriptionResponse struct {
 
 func (x *EnableSubscriptionResponse) Reset() {
 	*x = EnableSubscriptionResponse{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[7]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -384,7 +565,7 @@ func (x *EnableSubscriptionResponse) String() string {
 func (*EnableSubscriptionResponse) ProtoMessage() {}
 
 func (x *EnableSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[7]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -397,7 +578,7 @@ func (x *EnableSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*EnableSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{7}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EnableSubscriptionResponse) GetSubscription() *Subscription {
@@ -416,7 +597,7 @@ type DisableSubscriptionRequest struct {
 
 func (x *DisableSubscriptionRequest) Reset() {
 	*x = DisableSubscriptionRequest{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[8]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +609,7 @@ func (x *DisableSubscriptionRequest) String() string {
 func (*DisableSubscriptionRequest) ProtoMessage() {}
 
 func (x *DisableSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[8]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +622,7 @@ func (x *DisableSubscriptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*DisableSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{8}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DisableSubscriptionRequest) GetSubscriptionId() string {
@@ -460,7 +641,7 @@ type DisableSubscriptionResponse struct {
 
 func (x *DisableSubscriptionResponse) Reset() {
 	*x = DisableSubscriptionResponse{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[9]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -472,7 +653,7 @@ func (x *DisableSubscriptionResponse) String() string {
 func (*DisableSubscriptionResponse) ProtoMessage() {}
 
 func (x *DisableSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[9]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -485,7 +666,7 @@ func (x *DisableSubscriptionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*DisableSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{9}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DisableSubscriptionResponse) GetSubscription() *Subscription {
@@ -501,14 +682,16 @@ type RefreshSubscriptionsRequest struct {
 	//
 	//	*RefreshSubscriptionsRequest_SubscriptionId
 	//	*RefreshSubscriptionsRequest_All
-	Target        isRefreshSubscriptionsRequest_Target `protobuf_oneof:"target"`
+	Target isRefreshSubscriptionsRequest_Target `protobuf_oneof:"target"`
+	// Optional client-supplied operation id. Empty means the daemon allocates one.
+	OperationId   string `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RefreshSubscriptionsRequest) Reset() {
 	*x = RefreshSubscriptionsRequest{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[10]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +703,7 @@ func (x *RefreshSubscriptionsRequest) String() string {
 func (*RefreshSubscriptionsRequest) ProtoMessage() {}
 
 func (x *RefreshSubscriptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[10]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +716,7 @@ func (x *RefreshSubscriptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshSubscriptionsRequest.ProtoReflect.Descriptor instead.
 func (*RefreshSubscriptionsRequest) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{10}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RefreshSubscriptionsRequest) GetTarget() isRefreshSubscriptionsRequest_Target {
@@ -561,6 +744,13 @@ func (x *RefreshSubscriptionsRequest) GetAll() bool {
 	return false
 }
 
+func (x *RefreshSubscriptionsRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
 type isRefreshSubscriptionsRequest_Target interface {
 	isRefreshSubscriptionsRequest_Target()
 }
@@ -585,13 +775,14 @@ type RefreshEvent struct {
 	Subscription   *Subscription          `protobuf:"bytes,3,opt,name=subscription,proto3" json:"subscription,omitempty"`
 	Error          string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
 	Done           bool                   `protobuf:"varint,5,opt,name=done,proto3" json:"done,omitempty"`
+	Operation      *Operation             `protobuf:"bytes,6,opt,name=operation,proto3" json:"operation,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RefreshEvent) Reset() {
 	*x = RefreshEvent{}
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[11]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -603,7 +794,7 @@ func (x *RefreshEvent) String() string {
 func (*RefreshEvent) ProtoMessage() {}
 
 func (x *RefreshEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_subscription_proto_msgTypes[11]
+	mi := &file_kurcl_v1_subscription_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -616,7 +807,7 @@ func (x *RefreshEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshEvent.ProtoReflect.Descriptor instead.
 func (*RefreshEvent) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{11}
+	return file_kurcl_v1_subscription_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RefreshEvent) GetSubscriptionId() string {
@@ -654,6 +845,13 @@ func (x *RefreshEvent) GetDone() bool {
 	return false
 }
 
+func (x *RefreshEvent) GetOperation() *Operation {
+	if x != nil {
+		return x.Operation
+	}
+	return nil
+}
+
 var File_kurcl_v1_subscription_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_subscription_proto_rawDesc = "" +
@@ -661,20 +859,46 @@ const file_kurcl_v1_subscription_proto_rawDesc = "" +
 	"\x1bkurcl/v1/subscription.proto\x12\bkurcl.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x15kurcl/v1/common.proto\"\x1a\n" +
 	"\x18ListSubscriptionsRequest\"Y\n" +
 	"\x19ListSubscriptionsResponse\x12<\n" +
-	"\rsubscriptions\x18\x01 \x03(\v2\x16.kurcl.v1.SubscriptionR\rsubscriptions\"\x84\x01\n" +
+	"\rsubscriptions\x18\x01 \x03(\v2\x16.kurcl.v1.SubscriptionR\rsubscriptions\"\xce\x01\n" +
 	"\x16AddSubscriptionRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12D\n" +
-	"\x10refresh_interval\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0frefreshInterval\"|\n" +
+	"\x10refresh_interval\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0frefreshInterval\x12\x1d\n" +
+	"\aenabled\x18\x04 \x01(\bH\x00R\aenabled\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"fetch_mode\x18\x05 \x01(\tR\tfetchModeB\n" +
+	"\n" +
+	"\b_enabled\"|\n" +
 	"\x17AddSubscriptionResponse\x12:\n" +
 	"\fsubscription\x18\x01 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\x12%\n" +
-	"\x0eimported_nodes\x18\x02 \x01(\rR\rimportedNodes\"p\n" +
+	"\x0eimported_nodes\x18\x02 \x01(\rR\rimportedNodes\"\x8f\x03\n" +
+	"\x17EditSubscriptionRequest\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12+\n" +
+	"\x11expected_revision\x18\x02 \x01(\x04R\x10expectedRevision\x12\x17\n" +
+	"\x04name\x18\x03 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1d\n" +
+	"\aenabled\x18\x04 \x01(\bH\x01R\aenabled\x88\x01\x01\x12I\n" +
+	"\x10refresh_interval\x18\x05 \x01(\v2\x19.google.protobuf.DurationH\x02R\x0frefreshInterval\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"fetch_mode\x18\x06 \x01(\tH\x03R\tfetchMode\x88\x01\x01\x12\x15\n" +
+	"\x03url\x18\a \x01(\tH\x04R\x03url\x88\x01\x01\x12\x1f\n" +
+	"\vreplace_url\x18\b \x01(\bR\n" +
+	"replaceUrlB\a\n" +
+	"\x05_nameB\n" +
+	"\n" +
+	"\b_enabledB\x13\n" +
+	"\x11_refresh_intervalB\r\n" +
+	"\v_fetch_modeB\x06\n" +
+	"\x04_url\"V\n" +
+	"\x18EditSubscriptionResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\"p\n" +
 	"\x19RemoveSubscriptionRequest\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12*\n" +
-	"\x11keep_manual_nodes\x18\x02 \x01(\bR\x0fkeepManualNodes\"[\n" +
+	"\x11keep_manual_nodes\x18\x02 \x01(\bR\x0fkeepManualNodes\"\xb3\x01\n" +
 	"\x1aRemoveSubscriptionResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x01(\bR\aremoved\x12#\n" +
-	"\rremoved_nodes\x18\x02 \x01(\rR\fremovedNodes\"D\n" +
+	"\rremoved_nodes\x18\x02 \x01(\rR\fremovedNodes\x120\n" +
+	"\x14active_node_affected\x18\x03 \x01(\bR\x12activeNodeAffected\x12$\n" +
+	"\x0eactive_node_id\x18\x04 \x01(\tR\factiveNodeId\"D\n" +
 	"\x19EnableSubscriptionRequest\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\"X\n" +
 	"\x1aEnableSubscriptionResponse\x12:\n" +
@@ -682,20 +906,23 @@ const file_kurcl_v1_subscription_proto_rawDesc = "" +
 	"\x1aDisableSubscriptionRequest\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\"Y\n" +
 	"\x1bDisableSubscriptionResponse\x12:\n" +
-	"\fsubscription\x18\x01 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\"f\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\"\x89\x01\n" +
 	"\x1bRefreshSubscriptionsRequest\x12)\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tH\x00R\x0esubscriptionId\x12\x12\n" +
-	"\x03all\x18\x02 \x01(\bH\x00R\x03allB\b\n" +
-	"\x06target\"\xcd\x01\n" +
+	"\x03all\x18\x02 \x01(\bH\x00R\x03all\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationIdB\b\n" +
+	"\x06target\"\x80\x02\n" +
 	"\fRefreshEvent\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12.\n" +
 	"\bprogress\x18\x02 \x01(\v2\x12.kurcl.v1.ProgressR\bprogress\x12:\n" +
 	"\fsubscription\x18\x03 \x01(\v2\x16.kurcl.v1.SubscriptionR\fsubscription\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x12\n" +
-	"\x04done\x18\x05 \x01(\bR\x04done2\x80\x04\n" +
+	"\x04done\x18\x05 \x01(\bR\x04done\x121\n" +
+	"\toperation\x18\x06 \x01(\v2\x13.kurcl.v1.OperationR\toperation2\xcf\x04\n" +
 	"\x13SubscriptionService\x12O\n" +
 	"\x04List\x12\".kurcl.v1.ListSubscriptionsRequest\x1a#.kurcl.v1.ListSubscriptionsResponse\x12J\n" +
-	"\x03Add\x12 .kurcl.v1.AddSubscriptionRequest\x1a!.kurcl.v1.AddSubscriptionResponse\x12S\n" +
+	"\x03Add\x12 .kurcl.v1.AddSubscriptionRequest\x1a!.kurcl.v1.AddSubscriptionResponse\x12M\n" +
+	"\x04Edit\x12!.kurcl.v1.EditSubscriptionRequest\x1a\".kurcl.v1.EditSubscriptionResponse\x12S\n" +
 	"\x06Remove\x12#.kurcl.v1.RemoveSubscriptionRequest\x1a$.kurcl.v1.RemoveSubscriptionResponse\x12S\n" +
 	"\x06Enable\x12#.kurcl.v1.EnableSubscriptionRequest\x1a$.kurcl.v1.EnableSubscriptionResponse\x12V\n" +
 	"\aDisable\x12$.kurcl.v1.DisableSubscriptionRequest\x1a%.kurcl.v1.DisableSubscriptionResponse\x12J\n" +
@@ -713,49 +940,57 @@ func file_kurcl_v1_subscription_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_subscription_proto_rawDescData
 }
 
-var file_kurcl_v1_subscription_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_kurcl_v1_subscription_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_kurcl_v1_subscription_proto_goTypes = []any{
 	(*ListSubscriptionsRequest)(nil),    // 0: kurcl.v1.ListSubscriptionsRequest
 	(*ListSubscriptionsResponse)(nil),   // 1: kurcl.v1.ListSubscriptionsResponse
 	(*AddSubscriptionRequest)(nil),      // 2: kurcl.v1.AddSubscriptionRequest
 	(*AddSubscriptionResponse)(nil),     // 3: kurcl.v1.AddSubscriptionResponse
-	(*RemoveSubscriptionRequest)(nil),   // 4: kurcl.v1.RemoveSubscriptionRequest
-	(*RemoveSubscriptionResponse)(nil),  // 5: kurcl.v1.RemoveSubscriptionResponse
-	(*EnableSubscriptionRequest)(nil),   // 6: kurcl.v1.EnableSubscriptionRequest
-	(*EnableSubscriptionResponse)(nil),  // 7: kurcl.v1.EnableSubscriptionResponse
-	(*DisableSubscriptionRequest)(nil),  // 8: kurcl.v1.DisableSubscriptionRequest
-	(*DisableSubscriptionResponse)(nil), // 9: kurcl.v1.DisableSubscriptionResponse
-	(*RefreshSubscriptionsRequest)(nil), // 10: kurcl.v1.RefreshSubscriptionsRequest
-	(*RefreshEvent)(nil),                // 11: kurcl.v1.RefreshEvent
-	(*Subscription)(nil),                // 12: kurcl.v1.Subscription
-	(*durationpb.Duration)(nil),         // 13: google.protobuf.Duration
-	(*Progress)(nil),                    // 14: kurcl.v1.Progress
+	(*EditSubscriptionRequest)(nil),     // 4: kurcl.v1.EditSubscriptionRequest
+	(*EditSubscriptionResponse)(nil),    // 5: kurcl.v1.EditSubscriptionResponse
+	(*RemoveSubscriptionRequest)(nil),   // 6: kurcl.v1.RemoveSubscriptionRequest
+	(*RemoveSubscriptionResponse)(nil),  // 7: kurcl.v1.RemoveSubscriptionResponse
+	(*EnableSubscriptionRequest)(nil),   // 8: kurcl.v1.EnableSubscriptionRequest
+	(*EnableSubscriptionResponse)(nil),  // 9: kurcl.v1.EnableSubscriptionResponse
+	(*DisableSubscriptionRequest)(nil),  // 10: kurcl.v1.DisableSubscriptionRequest
+	(*DisableSubscriptionResponse)(nil), // 11: kurcl.v1.DisableSubscriptionResponse
+	(*RefreshSubscriptionsRequest)(nil), // 12: kurcl.v1.RefreshSubscriptionsRequest
+	(*RefreshEvent)(nil),                // 13: kurcl.v1.RefreshEvent
+	(*Subscription)(nil),                // 14: kurcl.v1.Subscription
+	(*durationpb.Duration)(nil),         // 15: google.protobuf.Duration
+	(*Progress)(nil),                    // 16: kurcl.v1.Progress
+	(*Operation)(nil),                   // 17: kurcl.v1.Operation
 }
 var file_kurcl_v1_subscription_proto_depIdxs = []int32{
-	12, // 0: kurcl.v1.ListSubscriptionsResponse.subscriptions:type_name -> kurcl.v1.Subscription
-	13, // 1: kurcl.v1.AddSubscriptionRequest.refresh_interval:type_name -> google.protobuf.Duration
-	12, // 2: kurcl.v1.AddSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
-	12, // 3: kurcl.v1.EnableSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
-	12, // 4: kurcl.v1.DisableSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
-	14, // 5: kurcl.v1.RefreshEvent.progress:type_name -> kurcl.v1.Progress
-	12, // 6: kurcl.v1.RefreshEvent.subscription:type_name -> kurcl.v1.Subscription
-	0,  // 7: kurcl.v1.SubscriptionService.List:input_type -> kurcl.v1.ListSubscriptionsRequest
-	2,  // 8: kurcl.v1.SubscriptionService.Add:input_type -> kurcl.v1.AddSubscriptionRequest
-	4,  // 9: kurcl.v1.SubscriptionService.Remove:input_type -> kurcl.v1.RemoveSubscriptionRequest
-	6,  // 10: kurcl.v1.SubscriptionService.Enable:input_type -> kurcl.v1.EnableSubscriptionRequest
-	8,  // 11: kurcl.v1.SubscriptionService.Disable:input_type -> kurcl.v1.DisableSubscriptionRequest
-	10, // 12: kurcl.v1.SubscriptionService.Refresh:input_type -> kurcl.v1.RefreshSubscriptionsRequest
-	1,  // 13: kurcl.v1.SubscriptionService.List:output_type -> kurcl.v1.ListSubscriptionsResponse
-	3,  // 14: kurcl.v1.SubscriptionService.Add:output_type -> kurcl.v1.AddSubscriptionResponse
-	5,  // 15: kurcl.v1.SubscriptionService.Remove:output_type -> kurcl.v1.RemoveSubscriptionResponse
-	7,  // 16: kurcl.v1.SubscriptionService.Enable:output_type -> kurcl.v1.EnableSubscriptionResponse
-	9,  // 17: kurcl.v1.SubscriptionService.Disable:output_type -> kurcl.v1.DisableSubscriptionResponse
-	11, // 18: kurcl.v1.SubscriptionService.Refresh:output_type -> kurcl.v1.RefreshEvent
-	13, // [13:19] is the sub-list for method output_type
-	7,  // [7:13] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	14, // 0: kurcl.v1.ListSubscriptionsResponse.subscriptions:type_name -> kurcl.v1.Subscription
+	15, // 1: kurcl.v1.AddSubscriptionRequest.refresh_interval:type_name -> google.protobuf.Duration
+	14, // 2: kurcl.v1.AddSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
+	15, // 3: kurcl.v1.EditSubscriptionRequest.refresh_interval:type_name -> google.protobuf.Duration
+	14, // 4: kurcl.v1.EditSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
+	14, // 5: kurcl.v1.EnableSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
+	14, // 6: kurcl.v1.DisableSubscriptionResponse.subscription:type_name -> kurcl.v1.Subscription
+	16, // 7: kurcl.v1.RefreshEvent.progress:type_name -> kurcl.v1.Progress
+	14, // 8: kurcl.v1.RefreshEvent.subscription:type_name -> kurcl.v1.Subscription
+	17, // 9: kurcl.v1.RefreshEvent.operation:type_name -> kurcl.v1.Operation
+	0,  // 10: kurcl.v1.SubscriptionService.List:input_type -> kurcl.v1.ListSubscriptionsRequest
+	2,  // 11: kurcl.v1.SubscriptionService.Add:input_type -> kurcl.v1.AddSubscriptionRequest
+	4,  // 12: kurcl.v1.SubscriptionService.Edit:input_type -> kurcl.v1.EditSubscriptionRequest
+	6,  // 13: kurcl.v1.SubscriptionService.Remove:input_type -> kurcl.v1.RemoveSubscriptionRequest
+	8,  // 14: kurcl.v1.SubscriptionService.Enable:input_type -> kurcl.v1.EnableSubscriptionRequest
+	10, // 15: kurcl.v1.SubscriptionService.Disable:input_type -> kurcl.v1.DisableSubscriptionRequest
+	12, // 16: kurcl.v1.SubscriptionService.Refresh:input_type -> kurcl.v1.RefreshSubscriptionsRequest
+	1,  // 17: kurcl.v1.SubscriptionService.List:output_type -> kurcl.v1.ListSubscriptionsResponse
+	3,  // 18: kurcl.v1.SubscriptionService.Add:output_type -> kurcl.v1.AddSubscriptionResponse
+	5,  // 19: kurcl.v1.SubscriptionService.Edit:output_type -> kurcl.v1.EditSubscriptionResponse
+	7,  // 20: kurcl.v1.SubscriptionService.Remove:output_type -> kurcl.v1.RemoveSubscriptionResponse
+	9,  // 21: kurcl.v1.SubscriptionService.Enable:output_type -> kurcl.v1.EnableSubscriptionResponse
+	11, // 22: kurcl.v1.SubscriptionService.Disable:output_type -> kurcl.v1.DisableSubscriptionResponse
+	13, // 23: kurcl.v1.SubscriptionService.Refresh:output_type -> kurcl.v1.RefreshEvent
+	17, // [17:24] is the sub-list for method output_type
+	10, // [10:17] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_subscription_proto_init() }
@@ -764,7 +999,9 @@ func file_kurcl_v1_subscription_proto_init() {
 		return
 	}
 	file_kurcl_v1_common_proto_init()
-	file_kurcl_v1_subscription_proto_msgTypes[10].OneofWrappers = []any{
+	file_kurcl_v1_subscription_proto_msgTypes[2].OneofWrappers = []any{}
+	file_kurcl_v1_subscription_proto_msgTypes[4].OneofWrappers = []any{}
+	file_kurcl_v1_subscription_proto_msgTypes[12].OneofWrappers = []any{
 		(*RefreshSubscriptionsRequest_SubscriptionId)(nil),
 		(*RefreshSubscriptionsRequest_All)(nil),
 	}
@@ -774,7 +1011,7 @@ func file_kurcl_v1_subscription_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_subscription_proto_rawDesc), len(file_kurcl_v1_subscription_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

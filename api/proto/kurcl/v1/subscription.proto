@@ -10,6 +10,7 @@ import "kurcl/v1/common.proto";
 service SubscriptionService {
   rpc List(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
   rpc Add(AddSubscriptionRequest) returns (AddSubscriptionResponse);
+  rpc Edit(EditSubscriptionRequest) returns (EditSubscriptionResponse);
   rpc Remove(RemoveSubscriptionRequest) returns (RemoveSubscriptionResponse);
   rpc Enable(EnableSubscriptionRequest) returns (EnableSubscriptionResponse);
   rpc Disable(DisableSubscriptionRequest) returns (DisableSubscriptionResponse);
@@ -26,10 +27,31 @@ message AddSubscriptionRequest {
   string url = 1;
   string name = 2;
   google.protobuf.Duration refresh_interval = 3;
+  optional bool enabled = 4;
+  // direct | proxy. Validated by the daemon; proxy requires a working
+  // configured SOCKS fetch proxy and never falls back silently to direct.
+  string fetch_mode = 5;
 }
 message AddSubscriptionResponse {
   Subscription subscription = 1;
   uint32 imported_nodes = 2;
+}
+
+message EditSubscriptionRequest {
+  string subscription_id = 1;
+  // Required. A mismatch returns ERROR_CODE_REVISION_CONFLICT; the caller must
+  // re-read the subscription before retrying.
+  uint64 expected_revision = 2;
+  optional string name = 3;
+  optional bool enabled = 4;
+  optional google.protobuf.Duration refresh_interval = 5;
+  optional string fetch_mode = 6;
+  // Only used when replace_url is true. Empty means retain the stored URL.
+  optional string url = 7;
+  bool replace_url = 8;
+}
+message EditSubscriptionResponse {
+  Subscription subscription = 1;
 }
 
 message RemoveSubscriptionRequest {
@@ -39,6 +61,8 @@ message RemoveSubscriptionRequest {
 message RemoveSubscriptionResponse {
   bool removed = 1;
   uint32 removed_nodes = 2;
+  bool active_node_affected = 3;
+  string active_node_id = 4;
 }
 
 message EnableSubscriptionRequest {
@@ -60,6 +84,8 @@ message RefreshSubscriptionsRequest {
     string subscription_id = 1;
     bool all = 2;
   }
+  // Optional client-supplied operation id. Empty means the daemon allocates one.
+  string operation_id = 3;
 }
 
 // RefreshEvent reports real completed/total counters and the committed result.
@@ -69,4 +95,5 @@ message RefreshEvent {
   Subscription subscription = 3;
   string error = 4;
   bool done = 5;
+  Operation operation = 6;
 }

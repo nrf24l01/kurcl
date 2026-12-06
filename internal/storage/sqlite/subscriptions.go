@@ -18,9 +18,11 @@ import (
 	sqlitedriver "modernc.org/sqlite"
 )
 
-const subscriptionSelect = `SELECT s.id, s.name, s.url, s.enabled, s.refresh_interval_ns,
-	s.last_refresh, s.last_error, s.created_at, s.updated_at,
-	(SELECT COUNT(*) FROM node_sources ns WHERE ns.subscription_id = s.id)
+const subscriptionSelect = `SELECT s.id, s.name, s.url, s.enabled, s.refresh_interval_ns, s.fetch_mode,
+	s.revision, s.last_refresh, s.last_attempt_at, s.last_success_at, s.last_error, s.created_at, s.updated_at,
+	(SELECT COUNT(*) FROM node_sources ns WHERE ns.subscription_id = s.id),
+	(SELECT COUNT(*) FROM node_sources ns1 WHERE ns1.subscription_id = s.id AND EXISTS
+		(SELECT 1 FROM node_sources ns2 WHERE ns2.node_id = ns1.node_id AND ns2.subscription_id <> s.id))
 	FROM subscriptions s`
 
 func (db *DB) CreateSubscription(ctx context.Context, sub storage.Subscription) (storage.Subscription, error) {
@@ -33,16 +35,27 @@ func (db *DB) CreateSubscription(ctx context.Context, sub storage.Subscription) 
 	if sub.RefreshInterval <= 0 {
 		return storage.Subscription{}, fmt.Errorf("%w: refresh interval must be positive", storage.ErrInvalid)
 	}
+	if sub.FetchMode == "" {
+		sub.FetchMode = "direct"
+	}
+	if err := validateFetchMode(sub.FetchMode); err != nil {
+		return storage.Subscription{}, err
+	}
 	now := time.Now()
 	if sub.CreatedAt.IsZero() {
 		sub.CreatedAt = now
 	}
+	if sub.Revision == 0 {
+		sub.Revision = 1
+	}
 	sub.UpdatedAt = now
 	_, err := db.sql.ExecContext(ctx, `INSERT INTO subscriptions
-		(id, name, url, url_hash, enabled, refresh_interval_ns, last_refresh, last_error, created_at, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, name, url, url_hash, enabled, refresh_interval_ns, fetch_mode, revision,
+		 last_refresh, last_attempt_at, last_success_at, last_error, created_at, updated_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sub.ID, sub.Name, sub.URL, urlHash(sub.URL), boolInt(sub.Enabled), sub.RefreshInterval.Nanoseconds(),
-		formatTime(sub.LastRefresh), sub.LastError, formatTime(sub.CreatedAt), formatTime(sub.UpdatedAt))
+		sub.FetchMode, sub.Revision, formatTime(sub.LastRefresh), formatTime(sub.LastAttempt),
+		formatTime(sub.LastSuccess), sub.LastError, formatTime(sub.CreatedAt), formatTime(sub.UpdatedAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return storage.Subscription{}, fmt.Errorf("%w: subscription already exists", storage.ErrConflict)
@@ -90,7 +103,7 @@ func (db *DB) SetSubscriptionEnabled(ctx context.Context, id string, enabled boo
 		return storage.Subscription{}, fmt.Errorf("sqlite: begin subscription enable: %w", err)
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE subscriptions SET enabled = ?, updated_at = ? WHERE id = ?`,
+	result, err := tx.ExecContext(ctx, `UPDATE subscriptions SET enabled = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
 		boolInt(enabled), formatTime(time.Now()), id)
 	if err != nil {
 		return storage.Subscription{}, fmt.Errorf("sqlite: set subscription enabled: %w", err)
@@ -107,6 +120,85 @@ func (db *DB) SetSubscriptionEnabled(ctx context.Context, id string, enabled boo
 	}
 	if err := tx.Commit(); err != nil {
 		return storage.Subscription{}, fmt.Errorf("sqlite: commit subscription enable: %w", err)
+	}
+	return db.GetSubscription(ctx, id)
+}
+
+// UpdateSubscription applies an editable metadata patch only when the caller's
+// expected revision still matches. A URL replacement is explicit; an empty or
+// nil URL retains the stored secret. The revision is bumped on success.
+func (db *DB) UpdateSubscription(ctx context.Context, id string, patch storage.SubscriptionPatch) (storage.Subscription, error) {
+	if patch.ExpectedRevision == 0 {
+		return storage.Subscription{}, fmt.Errorf("%w: expected revision is required", storage.ErrInvalid)
+	}
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return storage.Subscription{}, fmt.Errorf("sqlite: begin subscription edit: %w", err)
+	}
+	defer tx.Rollback()
+
+	var currentRevision uint64
+	var currentURL string
+	if err := tx.QueryRowContext(ctx, `SELECT revision, url FROM subscriptions WHERE id = ?`, id).Scan(&currentRevision, &currentURL); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.Subscription{}, storage.ErrNotFound
+		}
+		return storage.Subscription{}, fmt.Errorf("sqlite: read subscription edit target: %w", err)
+	}
+	if currentRevision != patch.ExpectedRevision {
+		return storage.Subscription{}, fmt.Errorf("%w: subscription revision is %d, expected %d",
+			storage.ErrRevisionConflict, currentRevision, patch.ExpectedRevision)
+	}
+
+	sets := []string{"revision = revision + 1", "updated_at = ?"}
+	args := []any{formatTime(time.Now())}
+	if patch.Name != nil {
+		sets = append(sets, "name = ?")
+		args = append(args, strings.TrimSpace(*patch.Name))
+	}
+	if patch.ReplaceURL {
+		if patch.URL == nil || strings.TrimSpace(*patch.URL) == "" {
+			return storage.Subscription{}, fmt.Errorf("%w: replacement URL is required", storage.ErrInvalid)
+		}
+		if err := validateSubscriptionURL(*patch.URL); err != nil {
+			return storage.Subscription{}, err
+		}
+		sets = append(sets, "url = ?", "url_hash = ?")
+		args = append(args, strings.TrimSpace(*patch.URL), urlHash(strings.TrimSpace(*patch.URL)))
+	}
+	if patch.Enabled != nil {
+		sets = append(sets, "enabled = ?")
+		args = append(args, boolInt(*patch.Enabled))
+	}
+	if patch.RefreshInterval != nil {
+		if *patch.RefreshInterval <= 0 {
+			return storage.Subscription{}, fmt.Errorf("%w: refresh interval must be positive", storage.ErrInvalid)
+		}
+		sets = append(sets, "refresh_interval_ns = ?")
+		args = append(args, patch.RefreshInterval.Nanoseconds())
+	}
+	if patch.FetchMode != nil {
+		if err := validateFetchMode(*patch.FetchMode); err != nil {
+			return storage.Subscription{}, err
+		}
+		sets = append(sets, "fetch_mode = ?")
+		args = append(args, *patch.FetchMode)
+	}
+	args = append(args, id)
+	query := `UPDATE subscriptions SET ` + strings.Join(sets, ", ") + ` WHERE id = ?`
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if isUniqueViolation(err) {
+			return storage.Subscription{}, fmt.Errorf("%w: subscription URL already exists", storage.ErrConflict)
+		}
+		return storage.Subscription{}, fmt.Errorf("sqlite: edit subscription: %w", err)
+	}
+	if patch.Enabled != nil {
+		if _, err := clearLastSelectedIfNotInPool(ctx, tx); err != nil {
+			return storage.Subscription{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return storage.Subscription{}, fmt.Errorf("sqlite: commit subscription edit: %w", err)
 	}
 	return db.GetSubscription(ctx, id)
 }
@@ -143,11 +235,12 @@ func (db *DB) DeleteSubscription(ctx context.Context, id string, keepManual bool
 }
 
 func (db *DB) RecordSubscriptionRefresh(ctx context.Context, id string, at time.Time, lastErr string) error {
-	// A zero at means "failed attempt": preserve the last successful refresh
-	// timestamp while recording the sanitized error.
+	// A zero at means "failed attempt": record the attempt time and sanitized
+	// error, preserve last successful refresh/success timestamps.
 	result, err := db.sql.ExecContext(ctx, `UPDATE subscriptions SET
-		last_refresh = COALESCE(?, last_refresh), last_error = ?, updated_at = ? WHERE id = ?`,
-		formatTime(at), lastErr, formatTime(time.Now()), id)
+		last_attempt_at = ?, last_refresh = COALESCE(?, last_refresh),
+		last_success_at = COALESCE(?, last_success_at), last_error = ?, updated_at = ? WHERE id = ?`,
+		formatTime(time.Now()), formatTime(at), formatTime(at), lastErr, formatTime(time.Now()), id)
 	if err != nil {
 		return fmt.Errorf("sqlite: record subscription refresh: %w", err)
 	}
@@ -259,8 +352,9 @@ func (db *DB) ApplySubscriptionRefresh(ctx context.Context, id string, nodes []n
 		return storage.RefreshCommit{}, err
 	}
 	commit.LastSelectedCleared = cleared
-	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET last_refresh = ?, last_error = '', updated_at = ? WHERE id = ?`,
-		formatTime(at), formatTime(now), id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET last_refresh = ?, last_attempt_at = ?,
+		last_success_at = ?, last_error = '', updated_at = ? WHERE id = ?`,
+		formatTime(at), formatTime(at), formatTime(at), formatTime(now), id); err != nil {
 		return storage.RefreshCommit{}, fmt.Errorf("sqlite: update refreshed subscription: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -311,15 +405,28 @@ func scanSubscription(scanner interface{ Scan(...any) error }) (storage.Subscrip
 	var sub storage.Subscription
 	var enabled int
 	var refreshNS int64
-	var lastRefresh sql.NullString
+	var revision int64
+	var lastRefresh, lastAttempt, lastSuccess sql.NullString
 	var created, updated string
-	if err := scanner.Scan(&sub.ID, &sub.Name, &sub.URL, &enabled, &refreshNS, &lastRefresh, &sub.LastError, &created, &updated, &sub.NodeCount); err != nil {
+	if err := scanner.Scan(&sub.ID, &sub.Name, &sub.URL, &enabled, &refreshNS, &sub.FetchMode,
+		&revision, &lastRefresh, &lastAttempt, &lastSuccess, &sub.LastError, &created, &updated,
+		&sub.NodeCount, &sub.SharedNodeCount); err != nil {
 		return storage.Subscription{}, err
 	}
 	sub.Enabled = enabled == 1
 	sub.RefreshInterval = time.Duration(refreshNS)
+	if revision < 0 {
+		revision = 0
+	}
+	sub.Revision = uint64(revision)
 	var err error
 	if sub.LastRefresh, err = parseTime(lastRefresh); err != nil {
+		return storage.Subscription{}, err
+	}
+	if sub.LastAttempt, err = parseTime(lastAttempt); err != nil {
+		return storage.Subscription{}, err
+	}
+	if sub.LastSuccess, err = parseTime(lastSuccess); err != nil {
 		return storage.Subscription{}, err
 	}
 	if sub.CreatedAt, err = parseTime(sql.NullString{String: created, Valid: created != ""}); err != nil {
@@ -329,6 +436,15 @@ func scanSubscription(scanner interface{ Scan(...any) error }) (storage.Subscrip
 		return storage.Subscription{}, err
 	}
 	return sub, nil
+}
+
+func validateFetchMode(mode string) error {
+	switch mode {
+	case "", "direct", "proxy":
+		return nil
+	default:
+		return fmt.Errorf("%w: fetch mode must be direct or proxy", storage.ErrInvalid)
+	}
 }
 
 func validateSubscriptionURL(raw string) error {

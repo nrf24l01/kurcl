@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	SubscriptionService_List_FullMethodName    = "/kurcl.v1.SubscriptionService/List"
 	SubscriptionService_Add_FullMethodName     = "/kurcl.v1.SubscriptionService/Add"
+	SubscriptionService_Edit_FullMethodName    = "/kurcl.v1.SubscriptionService/Edit"
 	SubscriptionService_Remove_FullMethodName  = "/kurcl.v1.SubscriptionService/Remove"
 	SubscriptionService_Enable_FullMethodName  = "/kurcl.v1.SubscriptionService/Enable"
 	SubscriptionService_Disable_FullMethodName = "/kurcl.v1.SubscriptionService/Disable"
@@ -33,6 +34,7 @@ const (
 type SubscriptionServiceClient interface {
 	List(ctx context.Context, in *ListSubscriptionsRequest, opts ...grpc.CallOption) (*ListSubscriptionsResponse, error)
 	Add(ctx context.Context, in *AddSubscriptionRequest, opts ...grpc.CallOption) (*AddSubscriptionResponse, error)
+	Edit(ctx context.Context, in *EditSubscriptionRequest, opts ...grpc.CallOption) (*EditSubscriptionResponse, error)
 	Remove(ctx context.Context, in *RemoveSubscriptionRequest, opts ...grpc.CallOption) (*RemoveSubscriptionResponse, error)
 	Enable(ctx context.Context, in *EnableSubscriptionRequest, opts ...grpc.CallOption) (*EnableSubscriptionResponse, error)
 	Disable(ctx context.Context, in *DisableSubscriptionRequest, opts ...grpc.CallOption) (*DisableSubscriptionResponse, error)
@@ -61,6 +63,16 @@ func (c *subscriptionServiceClient) Add(ctx context.Context, in *AddSubscription
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AddSubscriptionResponse)
 	err := c.cc.Invoke(ctx, SubscriptionService_Add_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *subscriptionServiceClient) Edit(ctx context.Context, in *EditSubscriptionRequest, opts ...grpc.CallOption) (*EditSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EditSubscriptionResponse)
+	err := c.cc.Invoke(ctx, SubscriptionService_Edit_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +134,7 @@ type SubscriptionService_RefreshClient = grpc.ServerStreamingClient[RefreshEvent
 type SubscriptionServiceServer interface {
 	List(context.Context, *ListSubscriptionsRequest) (*ListSubscriptionsResponse, error)
 	Add(context.Context, *AddSubscriptionRequest) (*AddSubscriptionResponse, error)
+	Edit(context.Context, *EditSubscriptionRequest) (*EditSubscriptionResponse, error)
 	Remove(context.Context, *RemoveSubscriptionRequest) (*RemoveSubscriptionResponse, error)
 	Enable(context.Context, *EnableSubscriptionRequest) (*EnableSubscriptionResponse, error)
 	Disable(context.Context, *DisableSubscriptionRequest) (*DisableSubscriptionResponse, error)
@@ -141,6 +154,9 @@ func (UnimplementedSubscriptionServiceServer) List(context.Context, *ListSubscri
 }
 func (UnimplementedSubscriptionServiceServer) Add(context.Context, *AddSubscriptionRequest) (*AddSubscriptionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Add not implemented")
+}
+func (UnimplementedSubscriptionServiceServer) Edit(context.Context, *EditSubscriptionRequest) (*EditSubscriptionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Edit not implemented")
 }
 func (UnimplementedSubscriptionServiceServer) Remove(context.Context, *RemoveSubscriptionRequest) (*RemoveSubscriptionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Remove not implemented")
@@ -207,6 +223,24 @@ func _SubscriptionService_Add_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(SubscriptionServiceServer).Add(ctx, req.(*AddSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SubscriptionService_Edit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EditSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SubscriptionServiceServer).Edit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SubscriptionService_Edit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SubscriptionServiceServer).Edit(ctx, req.(*EditSubscriptionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -290,6 +324,10 @@ var SubscriptionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Add",
 			Handler:    _SubscriptionService_Add_Handler,
+		},
+		{
+			MethodName: "Edit",
+			Handler:    _SubscriptionService_Edit_Handler,
 		},
 		{
 			MethodName: "Remove",

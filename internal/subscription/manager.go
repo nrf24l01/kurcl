@@ -70,19 +70,78 @@ func (m *Manager) AddSubscription(ctx context.Context, req AddRequest) (Subscrip
 	if interval <= 0 {
 		interval = m.opts.RefreshInterval
 	}
+	fetchMode := strings.TrimSpace(req.FetchMode)
+	if fetchMode == "" {
+		fetchMode = m.opts.DefaultFetchMode
+	}
+	if err := m.validateFetchMode(fetchMode); err != nil {
+		return SubscriptionView{}, err
+	}
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
 	sub := storage.Subscription{
 		ID:              randomID(),
 		Name:            name,
 		URL:             rawURL,
-		Enabled:         true,
+		Enabled:         enabled,
 		RefreshInterval: interval,
+		FetchMode:       fetchMode,
+		Revision:        1,
 	}
 	created, err := m.store.CreateSubscription(ctx, sub)
 	if err != nil {
 		return SubscriptionView{}, err
 	}
-	m.logger.Info("subscription added", "subscription_id", created.ID)
+	m.logger.Info("subscription added", "subscription_id", created.ID, "fetch_mode", created.FetchMode)
 	return subscriptionView(created), nil
+}
+
+// EditSubscription applies a revision-checked metadata update. An unchanged URL
+// is never round-tripped: only ReplaceURL with a non-empty replacement changes
+// the stored secret.
+func (m *Manager) EditSubscription(ctx context.Context, id string, req EditRequest) (SubscriptionView, error) {
+	patch := storage.SubscriptionPatch{
+		ExpectedRevision: req.ExpectedRevision,
+		Enabled:          req.Enabled,
+		RefreshInterval:  req.RefreshInterval,
+	}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" {
+			return SubscriptionView{}, fmt.Errorf("%w: subscription name must not be empty", storage.ErrInvalid)
+		}
+		patch.Name = &name
+	}
+	if req.ReplaceURL {
+		if req.URL == nil || strings.TrimSpace(*req.URL) == "" {
+			return SubscriptionView{}, fmt.Errorf("%w: replacement URL is required", storage.ErrInvalid)
+		}
+		raw := strings.TrimSpace(*req.URL)
+		parsed, err := url.Parse(raw)
+		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+			return SubscriptionView{}, fmt.Errorf("%w: subscription URL must be an absolute http(s) URL", storage.ErrInvalid)
+		}
+		if parsed.Scheme != "http" && parsed.Scheme != "https" {
+			return SubscriptionView{}, fmt.Errorf("%w: subscription URL must use http or https", storage.ErrInvalid)
+		}
+		patch.URL = &raw
+		patch.ReplaceURL = true
+	}
+	if req.FetchMode != nil {
+		mode := strings.TrimSpace(*req.FetchMode)
+		if err := m.validateFetchMode(mode); err != nil {
+			return SubscriptionView{}, err
+		}
+		patch.FetchMode = &mode
+	}
+	updated, err := m.store.UpdateSubscription(ctx, id, patch)
+	if err != nil {
+		return SubscriptionView{}, err
+	}
+	m.logger.Info("subscription edited", "subscription_id", id, "revision", updated.Revision)
+	return subscriptionView(updated), nil
 }
 
 // GetSubscription returns a redacted source view.
@@ -296,7 +355,11 @@ func (m *Manager) AddManualNode(ctx context.Context, uri string) (storage.NodeRe
 }
 
 func (m *Manager) fetchAndParse(ctx context.Context, sub storage.Subscription) (parser.Result, error) {
-	fetched, err := m.fetcher.Fetch(ctx, sub.URL, FetchOptions{
+	fetcher, err := m.fetcherFor(sub.FetchMode)
+	if err != nil {
+		return parser.Result{}, err
+	}
+	fetched, err := fetcher.Fetch(ctx, sub.URL, FetchOptions{
 		Timeout:      m.opts.FetchTimeout,
 		MaxBytes:     m.opts.MaxResponseBytes,
 		MaxAttempts:  m.opts.MaxAttempts,
@@ -325,6 +388,34 @@ func (m *Manager) fetchAndParse(ctx context.Context, sub storage.Subscription) (
 	return parsed, nil
 }
 
+func (m *Manager) validateFetchMode(mode string) error {
+	switch mode {
+	case "direct":
+		return nil
+	case "proxy":
+		if m.opts.ProxyFetcher == nil {
+			return fmt.Errorf("%w: proxy fetch mode requires a working configured SOCKS fetch proxy", storage.ErrInvalid)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: fetch mode must be direct or proxy", storage.ErrInvalid)
+	}
+}
+
+func (m *Manager) fetcherFor(mode string) (Fetcher, error) {
+	switch mode {
+	case "", "direct":
+		return m.fetcher, nil
+	case "proxy":
+		if m.opts.ProxyFetcher == nil {
+			return nil, fmt.Errorf("%w: proxy fetch mode requires a working configured SOCKS fetch proxy", storage.ErrInvalid)
+		}
+		return m.opts.ProxyFetcher, nil
+	default:
+		return nil, fmt.Errorf("%w: fetch mode must be direct or proxy", storage.ErrInvalid)
+	}
+}
+
 func (m *Manager) parserOptions() parser.Options {
 	return parser.Options{
 		MaxBytes:     m.opts.MaxResponseBytes,
@@ -334,15 +425,25 @@ func (m *Manager) parserOptions() parser.Options {
 }
 
 func subscriptionView(sub storage.Subscription) SubscriptionView {
+	next := time.Time{}
+	if sub.Enabled && !sub.LastSuccess.IsZero() && sub.RefreshInterval > 0 {
+		next = sub.LastSuccess.Add(sub.RefreshInterval)
+	}
 	return SubscriptionView{
 		ID:              sub.ID,
 		Name:            sub.Name,
 		RedactedURL:     storage.RedactURL(sub.URL),
 		Enabled:         sub.Enabled,
 		RefreshInterval: sub.RefreshInterval,
+		FetchMode:       sub.FetchMode,
+		Revision:        sub.Revision,
 		LastRefresh:     sub.LastRefresh,
+		LastAttempt:     sub.LastAttempt,
+		LastSuccess:     sub.LastSuccess,
+		NextRefresh:     next,
 		LastError:       sub.LastError,
 		NodeCount:       sub.NodeCount,
+		SharedNodeCount: sub.SharedNodeCount,
 	}
 }
 

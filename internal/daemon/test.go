@@ -46,8 +46,17 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 			}
 		}
 	}
+	entityIDs := make([]string, 0, len(req.NodeIDs))
+	for _, id := range req.NodeIDs {
+		entityIDs = append(entityIDs, string(id))
+	}
+	if req.All {
+		entityIDs = []string{"all"}
+	}
+	operation := s.beginOperation(OperationTest, entityIDs, req.OperationID)
 	if len(selected) == 0 {
-		return nil
+		done := s.completeOperation(operation.ID, OperationSucceeded, Progress{}, core.Reason{Code: core.ReasonNone})
+		return emit(TestEvent{Done: true, Operation: &done})
 	}
 
 	checks := req.Checks
@@ -56,26 +65,42 @@ func (s *Service) TestNodes(ctx context.Context, req TestRequest, emit func(Test
 	}
 	total := uint32(len(selected) * len(checks))
 	completed := uint32(0)
+	operation = s.updateOperation(operation.ID, OperationAccepted, Progress{Total: total}, core.Reason{})
+	accepted := operation
+	if emitErr := emit(TestEvent{Progress: Progress{Total: total}, Operation: &accepted}); emitErr != nil {
+		s.completeOperation(operation.ID, OperationFailed, Progress{Total: total}, core.Reason{Code: core.ReasonCapabilityUnknown, Message: emitErr.Error()})
+		return emitErr
+	}
+	operation = s.updateOperation(operation.ID, OperationRunning, Progress{Total: total}, core.Reason{})
 
 	for _, n := range selected {
 		if err := ctx.Err(); err != nil {
+			canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone, Message: err.Error()})
+			_ = emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &canceled})
 			return err
 		}
 		for _, check := range checks {
 			if err := ctx.Err(); err != nil {
+				canceled := s.completeOperation(operation.ID, OperationCanceled, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone, Message: err.Error()})
+				_ = emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &canceled})
 				return err
 			}
 			event := s.runOneTest(ctx, n, check)
 			completed++
 			event.Progress = Progress{Completed: completed, Total: total}
+			operation = s.updateOperation(operation.ID, OperationRunning, event.Progress, core.Reason{})
+			opCopy := operation
+			event.Operation = &opCopy
 			if emitErr := emit(event); emitErr != nil {
+				s.completeOperation(operation.ID, OperationFailed, event.Progress, core.Reason{Code: core.ReasonCapabilityUnknown, Message: emitErr.Error()})
 				return emitErr
 			}
 		}
 	}
 	// A final done event lets clients release progress UI even when the last
 	// per-check event already reported Done=false.
-	return emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true})
+	done := s.completeOperation(operation.ID, OperationSucceeded, Progress{Completed: completed, Total: total}, core.Reason{Code: core.ReasonNone})
+	return emit(TestEvent{Progress: Progress{Completed: completed, Total: total}, Done: true, Operation: &done})
 }
 
 func (s *Service) runOneTest(ctx context.Context, n node.Node, check core.ProbeKind) TestEvent {
@@ -99,19 +124,28 @@ func (s *Service) runOneTest(ctx context.Context, n node.Node, check core.ProbeK
 			errStr = err.Error()
 		} else {
 			result = TestResult{
-				NodeID:        n.ID,
-				Kind:          core.ProbePing,
-				Status:        selector.HealthUnknown,
-				At:            ping.At,
-				Failure:       ping.Failure,
-				SamplesTotal:  ping.SamplesTotal,
-				SamplesFailed: ping.SamplesFailed,
+				NodeID:         n.ID,
+				Kind:           core.ProbePing,
+				Status:         selector.HealthUnknown,
+				Outcome:        core.CheckFail,
+				At:             ping.At,
+				Failure:        ping.Failure,
+				ExpectedStatus: s.cfg.Health.Ping.ExpectedStatus,
+				SamplesTotal:   ping.SamplesTotal,
+				SamplesFailed:  ping.SamplesFailed,
 			}
 			if ping.Valid && ping.Latency > 0 {
 				latency := ping.Latency
 				result.Status = selector.HealthHealthy
+				result.Outcome = core.CheckPass
 				result.Latency = &latency
 				result.Target = ping.Target
+				result.Failure = ""
+			} else if ping.SamplesTotal == 0 && ping.At.IsZero() {
+				result.Outcome = core.CheckNotRun
+			}
+			if result.Failure != "" {
+				result.FailureCode = core.Reason{Code: core.ReasonProbeUnavailable, Message: result.Failure}
 			}
 		}
 	default:
@@ -133,20 +167,43 @@ func (s *Service) probeConnectivity(ctx context.Context, n node.Node, kind core.
 		return TestResult{}, err
 	}
 	probe := outcome.Primary
+	expected := s.cfg.Health.VPNConnect.ExpectedStatus
 	if kind == core.ProbeFallbackConnect {
 		probe = outcome.Fallback
+		expected = s.cfg.Health.FallbackConnect.ExpectedStatus
 	}
 	result := TestResult{
-		NodeID:     n.ID,
-		Kind:       kind,
-		Status:     outcome.Status,
-		At:         outcome.At,
-		StatusCode: probe.StatusCode,
-		Target:     probe.Target,
-		Failure:    outcome.Failure,
+		NodeID:         n.ID,
+		Kind:           kind,
+		Status:         outcome.Status,
+		Outcome:        core.CheckFail,
+		At:             outcome.At,
+		StatusCode:     probe.StatusCode,
+		ExpectedStatus: expected,
+		Target:         probe.Target,
+		Failure:        outcome.Failure,
+		SamplesTotal:   len(probe.Samples),
+		SamplesFailed:  int(probeSamplesFailed(probe)),
+	}
+	if kind == core.ProbeVPNConnect && outcome.PrimaryOK {
+		result.Outcome = core.CheckPass
+		result.Failure = ""
+	}
+	if kind == core.ProbeFallbackConnect && outcome.FallbackOK {
+		result.Outcome = core.CheckPass
+		result.Failure = ""
+	}
+	if result.Failure != "" {
+		result.FailureCode = core.Reason{Code: core.ReasonProbeUnavailable, Message: result.Failure}
+	}
+	if probe.HasLatency && probe.Latency > 0 {
+		latency := probe.Latency
+		result.Latency = &latency
 	}
 	if outcome.Fault != nil {
 		result.Failure = outcome.Fault.Error()
+		result.Outcome = core.CheckUnavailable
+		result.FailureCode = core.Reason{Code: core.ReasonProbeUnavailable, Message: result.Failure}
 	}
 	return result, nil
 }
@@ -186,18 +243,14 @@ func (s *Service) GetCoreCapabilities(ctx context.Context) (string, string, core
 	return s.core.ID(), version, capabilities, nil
 }
 
-// MonitorCapabilities reports which optional streams are available. Logs are
-// advertised only because the daemon runs a real core-log pump.
+// MonitorCapabilities reports which optional streams are available. Daemon logs
+// are always available; core log support is reported separately.
 func (s *Service) MonitorCapabilities(ctx context.Context) (MonitorCapabilities, error) {
 	caps, err := s.core.Capabilities(ctx)
 	if err != nil {
-		return MonitorCapabilities{}, err
+		return s.monitorCapabilitiesWith(ctx, core.Capabilities{})
 	}
-	return MonitorCapabilities{
-		Traffic:   caps.Streams.Traffic,
-		Logs:      caps.Streams.Logs,
-		Lifecycle: caps.Streams.Lifecycle,
-	}, nil
+	return s.monitorCapabilitiesWith(ctx, caps)
 }
 
 // WatchEvents subscribes to the sequenced event stream, replaying after the
@@ -249,13 +302,6 @@ func (s *Service) WatchEvents(ctx context.Context, after EventCursor, maxReplay 
 //
 // It returns core.ErrUnsupported when the backend does not support logs.
 func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.LogLevel, source string, follow bool, buffer uint32) (<-chan LogRecord, error) {
-	caps, err := s.core.Capabilities(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !caps.Streams.Logs {
-		return nil, core.NewError(core.ErrorKindUnsupported, "daemon.WatchLogs", nil, "core does not support logs")
-	}
 	if after.SnapshotID != "" && after.SnapshotID != s.logHub.SnapshotID() {
 		return nil, events.ErrResyncRequired
 	}
@@ -310,13 +356,52 @@ func (s *Service) WatchLogs(ctx context.Context, after EventCursor, min core.Log
 	return out, nil
 }
 
-// WatchTraffic forwards core traffic samples. The adapter controls the sample
-// cadence; interval is advisory and not enforced by the daemon. It returns
-// core.ErrUnsupported when the backend does not support traffic streams, never
-// fabricated data.
+// WatchTraffic forwards core traffic samples and adds daemon-coherent session
+// counters and the actual elapsed interval. It returns core.ErrUnsupported when
+// the backend does not support traffic streams, never fabricated data.
 func (s *Service) WatchTraffic(ctx context.Context, interval time.Duration) (<-chan core.TrafficSample, error) {
+	caps, err := s.core.Capabilities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !caps.Streams.Traffic {
+		return nil, core.NewError(core.ErrorKindUnsupported, "daemon.WatchTraffic", nil, "core does not support traffic streams")
+	}
+	raw, err := s.core.WatchTraffic(ctx)
+	if err != nil {
+		return nil, err
+	}
 	_ = interval
-	return s.core.WatchTraffic(ctx)
+	out := make(chan core.TrafficSample, 16)
+	go func() {
+		defer close(out)
+		var previous time.Time
+		var sessionUp, sessionDown uint64
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case sample, ok := <-raw:
+				if !ok {
+					return
+				}
+				if !previous.IsZero() && sample.At.After(previous) {
+					sample.Interval = sample.At.Sub(previous)
+				}
+				previous = sample.At
+				sessionUp += sample.UpBytes
+				sessionDown += sample.DownBytes
+				sample.SessionUpBytes = sessionUp
+				sample.SessionDownBytes = sessionDown
+				select {
+				case out <- sample:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out, nil
 }
 
 func bufferOrDefault(buffer uint32) int {

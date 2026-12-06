@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/node"
@@ -25,6 +26,11 @@ func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Stat
 	selection := cloneSelection(s.selection)
 	lastError := s.lastError
 	startedAt := s.startedAt
+	retryAt := s.retryAt
+	retryAttempt := s.retryAttempt
+	socksVerifiedAt := s.socksVerifiedAt
+	socksLastResult := s.socksLastResult
+	socksLastReason := s.socksLastReason
 	s.mu.Unlock()
 
 	coreStatus := CoreStatus{ID: s.core.ID(), State: core.StateError}
@@ -45,21 +51,69 @@ func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Stat
 		coreStatus.LastError = err.Error()
 	}
 
+	retryPhase := "idle"
+	if !retryAt.IsZero() {
+		retryPhase = "backoff"
+	}
 	out := Status{
 		State:         state,
 		Desired:       desired,
 		Core:          coreStatus,
 		Selection:     selection,
 		SOCKS5Address: s.cfg.SOCKS5Address,
+		SOCKS5:        s.socksStatus(coreStatus, socksVerifiedAt, socksLastResult, socksLastReason),
 		EventSequence: sequence,
+		Revision:      sequence,
 		AppVersion:    s.cfg.AppVersion,
 		ConfigPath:    s.cfg.ConfigPath,
 		LastError:     lastError,
+		RetryPhase:    retryPhase,
+		RetryAt:       retryAt,
+		RetryAttempt:  retryAttempt,
+		LogHistory:    s.logHistory(),
 	}
 	if !startedAt.IsZero() {
 		out.Uptime = s.clock.Now().Sub(startedAt)
 	}
 	return out, nil
+}
+
+func (s *Service) socksStatus(coreStatus CoreStatus, verifiedAt time.Time, lastResult core.CheckOutcome, reason core.Reason) Socks5Status {
+	status := Socks5Status{
+		ConfiguredAddress: s.cfg.SOCKS5Address,
+		State:             core.ListenerStateConfigured,
+		VerifiedAt:        verifiedAt,
+		LastResult:        lastResult,
+		Reason:            reason,
+	}
+	if lastResult == "" {
+		status.LastResult = core.CheckNotRun
+	}
+	switch coreStatus.State {
+	case core.StateReady, core.StateDegraded:
+		status.State = core.ListenerStateListening
+	case core.StateStopped:
+		status.State = core.ListenerStateStopped
+	case core.StateError:
+		status.State = core.ListenerStateError
+	default:
+		status.State = core.ListenerStateUnknown
+	}
+	for _, listener := range coreStatus.Listeners {
+		if listener.Name != "socks5" {
+			continue
+		}
+		if listener.Listening {
+			status.State = core.ListenerStateListening
+			if !listener.VerifiedAt.IsZero() {
+				status.State = core.ListenerStateVerified
+				status.VerifiedAt = listener.VerifiedAt
+			}
+		} else if coreStatus.State != core.StateError {
+			status.State = core.ListenerStateStopped
+		}
+	}
+	return status
 }
 
 // Snapshot returns an internally consistent view plus a replay cursor.
@@ -78,6 +132,18 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	// While explicitly disconnected, no selection round has run. Still evaluate
+	// static eligibility so imported != eligible remains observable without
+	// starting the core or changing sticky/fail-closed behavior.
+	if !s.desiredConnected() && len(records) > 0 {
+		pool := make([]node.Node, 0, len(records))
+		for _, record := range records {
+			if record.Node.Enabled && record.InPool {
+				pool = append(pool, record.Node)
+			}
+		}
+		_, _, _, _ = s.filterSupported(ctx, pool)
+	}
 	selection := status.Selection
 	nodes := make([]NodeView, 0, len(records))
 	for _, record := range records {
@@ -88,11 +154,21 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	capabilities, _ := s.core.Capabilities(ctx)
+	diagnostics, _ := s.CoreDiagnostics(ctx)
+	monitor, _ := s.monitorCapabilitiesWith(ctx, capabilities)
+	status.TrafficStream = monitor.TrafficStatus
+	status.LogStream = monitor.LogStatus
+	status.LogSources = cloneLogSources(monitor.LogSources)
+	status.LogHistory = monitor.LogHistory
+	operations := s.listOperations()
 	return Snapshot{
 		Status:           status,
 		Nodes:            nodes,
 		Subscriptions:    subs,
 		CoreCapabilities: capabilities,
+		CoreDiagnostics:  diagnostics,
+		Pool:             summarizePool(nodes),
+		Operations:       operations,
 		Cursor:           EventCursor{Sequence: sequence, SnapshotID: snapshotID},
 	}, nil
 }
@@ -101,14 +177,81 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 // snapshot as the single source of truth for the active marker.
 func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.NodeRecord, selection *Selection) NodeView {
 	active := selection != nil && selection.NodeID == record.Node.ID
-	return NodeView{
+	s.mu.Lock()
+	excludedReason, excluded := s.excluded[record.Node.ID]
+	excludedState := s.excludedState[record.Node.ID]
+	eligibleSet := nodeSet(s.eligible)
+	_, eligible := eligibleSet[record.Node.ID]
+	loaded := s.loaded[record.Node.ID]
+	warnings := append([]string(nil), s.warnings[record.Node.ID]...)
+	s.mu.Unlock()
+
+	view := NodeView{
 		Node:      record.Node,
 		Manual:    record.Manual,
 		SourceIDs: append([]string(nil), record.Node.Metadata.SubscriptionIDs...),
 		Active:    active,
 		Health:    s.healthFor(ctx, record.Node),
-		Warnings:  s.nodeWarnings(record.Node),
+		Warnings:  mergeStrings(warnings, s.nodeWarnings(record.Node)),
+		InPool:    record.InPool,
+		Loaded:    loaded,
 	}
+	if !record.Node.Enabled {
+		view.Eligibility = EligibilityDisabled
+		view.EligibilityReason = core.Reason{Code: core.ReasonNodeDisabled, Message: "node is administratively disabled"}
+	} else if !record.InPool {
+		view.Eligibility = EligibilityNotInPool
+		view.EligibilityReason = core.Reason{Code: core.ReasonNodeNotInPool, Message: "node is not referenced by an enabled source"}
+	} else if excluded {
+		view.EligibilityReason = core.Reason{Code: core.ReasonNodeIncompatible, Message: excludedReason}
+		switch excludedState {
+		case core.SupportUnknown:
+			view.Eligibility = EligibilityUnknown
+		case core.SupportSupported:
+			view.Eligibility = EligibilityEligible
+		default:
+			view.Eligibility = EligibilityIncompatible
+		}
+	} else if eligible {
+		view.Eligibility = EligibilityEligible
+		view.EligibilityReason = core.Reason{Code: core.ReasonNone}
+	} else {
+		view.Eligibility = EligibilityUnknown
+		view.EligibilityReason = core.Reason{Code: core.ReasonCapabilityUnknown, Message: "eligibility has not been evaluated"}
+	}
+
+	support := s.core.Supports(record.Node)
+	compat := core.CapabilityStatus{Name: "node", Support: core.SupportUnknown}
+	if support.Supported {
+		compat.Support = core.SupportSupported
+		compat.Reason = core.Reason{Code: core.ReasonNone}
+	} else {
+		compat.Support = core.SupportUnsupported
+		if excludedState == core.SupportUnknown {
+			compat.Support = core.SupportUnknown
+		}
+		compat.Reason = core.Reason{Code: core.ReasonNodeIncompatible, Message: support.Reason}
+	}
+	if !support.Supported && !excluded {
+		// Supports is not authoritative before the adapter version check has
+		// run. Do not claim UNSUPPORTED without a completed capability decision.
+		compat.Support = core.SupportUnknown
+		compat.Reason = core.Reason{Code: core.ReasonCapabilityUnknown, Message: support.Reason}
+	}
+	view.Compatibility = compat
+	view.Tested = !view.Health.LastChecked.IsZero() || len(view.Health.Checks) > 0
+	switch {
+	case loaded:
+		view.LoadState = LoadStateLoaded
+	case view.Eligibility == EligibilityEligible:
+		view.LoadState = LoadStateNotLoaded
+	default:
+		view.LoadState = LoadStateUnknown
+	}
+	if until, ok := s.sel.Cooldown(record.Node.ID); ok {
+		view.CooldownUntil = until
+	}
+	return view
 }
 
 // healthFor returns the last known health for a node, preferring the in-memory
@@ -144,11 +287,45 @@ func (s *Service) healthFor(ctx context.Context, n node.Node) Health {
 		s.applyPersistedHealth(&health, records)
 	}
 
-	// In-progress state is independent of the last completed health.
-	if live, ok := s.checker.Snapshot(n.ID); ok && live.InProgress {
-		health.InProgress = true
+	// In-progress state is independent of the last completed health. Staleness is
+	// also exposed per check; neither overwrites the aggregate health state.
+	if live, ok := s.checker.Snapshot(n.ID); ok {
+		if live.InProgress {
+			health.InProgress = true
+			for i := range health.Checks {
+				health.Checks[i].Outcome = core.CheckChecking
+			}
+		} else if !live.Fresh && !live.ConnectivityAt.IsZero() {
+			for i := range health.Checks {
+				if health.Checks[i].Outcome != core.CheckNotRun && health.Checks[i].Outcome != core.CheckNotNeeded {
+					health.Checks[i].Outcome = core.CheckStale
+					health.Checks[i].Stale = true
+					health.Checks[i].FailureCode = core.Reason{Code: core.ReasonCheckStale}
+				}
+			}
+		}
 	}
 	return health
+}
+
+func inferCheckOutcome(result HealthResult) core.CheckOutcome {
+	if result.InProgress {
+		return core.CheckChecking
+	}
+	switch result.State {
+	case selector.HealthHealthy:
+		return core.CheckPass
+	case selector.HealthUnhealthy:
+		return core.CheckFail
+	case selector.HealthDisabled:
+		return core.CheckSkipped
+	case selector.HealthIncompatible:
+		return core.CheckUnsupported
+	}
+	if result.FailureReason != "" {
+		return core.CheckFail
+	}
+	return core.CheckNotRun
 }
 
 // applyPersistedHealth reconstructs health from persisted records with explicit
@@ -157,18 +334,26 @@ func (s *Service) applyPersistedHealth(health *Health, records []storage.HealthR
 	var vpnHealthy, vpnUnhealthy, fallbackHealthy bool
 	for _, record := range records {
 		result := HealthResult{
-			NodeID:        record.NodeID,
-			Check:         core.ProbeKind(record.CheckType),
-			State:         selector.HealthStatus(record.State),
-			At:            record.At,
-			Duration:      record.Duration,
-			StatusCode:    record.StatusCode,
-			ErrorCategory: record.ErrorCategory,
-			Target:        record.Target,
-			InProgress:    record.InProgress,
-			SamplesTotal:  uint32(record.SamplesTotal),
-			SamplesFailed: uint32(record.SamplesFailed),
-			FailureReason: record.FailureReason,
+			NodeID:         record.NodeID,
+			Check:          core.ProbeKind(record.CheckType),
+			State:          selector.HealthStatus(record.State),
+			Outcome:        core.CheckOutcome(record.Outcome),
+			At:             record.At,
+			Duration:       record.Duration,
+			StatusCode:     record.StatusCode,
+			ExpectedStatus: record.ExpectedStatus,
+			ErrorCategory:  record.ErrorCategory,
+			Target:         record.Target,
+			InProgress:     record.InProgress,
+			SamplesTotal:   uint32(record.SamplesTotal),
+			SamplesFailed:  uint32(record.SamplesFailed),
+			FailureReason:  record.FailureReason,
+		}
+		if result.Outcome == "" {
+			result.Outcome = inferCheckOutcome(result)
+		}
+		if result.FailureReason != "" {
+			result.FailureCode = core.Reason{Code: core.ReasonCheckNotRun, Message: result.FailureReason}
 		}
 		if record.HasLatency && record.Latency > 0 {
 			latency := record.Latency

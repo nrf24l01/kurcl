@@ -75,8 +75,15 @@ type Runtime struct {
 	service  *daemon.Service
 	rpc      *rpc.Server
 
-	mu     sync.Mutex
-	cfgNow config.Config
+	mu                    sync.Mutex
+	cfgNow                config.Config
+	configRevision        uint64
+	configApplyState      daemon.ConfigApplyState
+	configRestartRequired []string
+
+	opMu           sync.Mutex
+	operations     map[string]daemon.Operation
+	operationOrder []string
 
 	// lifecycleMu serializes Start and Stop so the exported API is safe if a
 	// caller races them. startErr preserves the first failure across repeated
@@ -163,14 +170,36 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	fetcher := opts.Fetcher
+	var proxyFetcher subscription.Fetcher
 	if fetcher == nil {
 		fetcher = subscription.NewHTTPFetcher(subscription.HTTPOptions{
 			Timeout:      opts.Config.Subscriptions.FetchTimeout.Duration(),
 			MaxBytes:     opts.Config.Subscriptions.MaxResponseBytes,
 			MaxAttempts:  opts.Config.Subscriptions.MaxAttempts,
-			ProxyURL:     fetchProxy(opts.Config),
 			RetryBackoff: 500 * time.Millisecond,
 		})
+		if proxyURL := fetchProxyURL(opts.Config); proxyURL != "" {
+			checked, proxyErr := subscription.NewHTTPFetcherChecked(subscription.HTTPOptions{
+				Timeout:      opts.Config.Subscriptions.FetchTimeout.Duration(),
+				MaxBytes:     opts.Config.Subscriptions.MaxResponseBytes,
+				MaxAttempts:  opts.Config.Subscriptions.MaxAttempts,
+				ProxyURL:     proxyURL,
+				RetryBackoff: 500 * time.Millisecond,
+			})
+			if proxyErr != nil {
+				if opts.Config.Subscriptions.FetchMode == "proxy" {
+					cleanupStore()
+					return nil, fmt.Errorf("app: invalid subscription fetch proxy: %w", proxyErr)
+				}
+				logger.Warn("subscription proxy fetch disabled by invalid proxy configuration", "error", proxyErr)
+			} else {
+				proxyFetcher = checked
+			}
+		}
+	} else {
+		// Tests and embedders may inject one deterministic fetcher; it serves
+		// both modes so the manager does not silently fall back.
+		proxyFetcher = fetcher
 	}
 	manager, err := subscription.New(store, fetcher, subscription.Options{
 		RefreshInterval:      opts.Config.Subscriptions.RefreshInterval.Duration(),
@@ -181,6 +210,8 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 		MaxNodes:             opts.Config.Subscriptions.MaxNodes,
 		MaxLineBytes:         opts.Config.Subscriptions.MaxLineBytes,
 		MaxConcurrentFetches: opts.Config.Subscriptions.MaxConcurrentFetches,
+		DefaultFetchMode:     opts.Config.Subscriptions.FetchMode,
+		ProxyFetcher:         proxyFetcher,
 		Logger:               logger,
 	})
 	if err != nil {
@@ -201,15 +232,18 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	rt := &Runtime{
-		cfgNow:   opts.Config,
-		paths:    opts.Paths,
-		logger:   logger,
-		registry: opts.Registry,
-		store:    store,
-		ownStore: ownStore,
-		core:     coreImpl,
-		manager:  manager,
-		service:  service,
+		cfgNow:           opts.Config,
+		paths:            opts.Paths,
+		logger:           logger,
+		registry:         opts.Registry,
+		store:            store,
+		ownStore:         ownStore,
+		core:             coreImpl,
+		manager:          manager,
+		service:          service,
+		configRevision:   1,
+		configApplyState: daemon.ConfigApplied,
+		operations:       make(map[string]daemon.Operation),
 	}
 	service.SetConfigController(rt)
 
@@ -375,9 +409,12 @@ func ensurePrivateDir(dir string) error {
 	return nil
 }
 
-func fetchProxy(cfg config.Config) string {
-	if cfg.Subscriptions.FetchMode == "proxy" {
-		return cfg.Subscriptions.ProxyURL
+func fetchProxyURL(cfg config.Config) string {
+	// A per-subscription fetch mode may select proxy even when the global
+	// default is direct. A configured proxy URL is the daemon-validated working
+	// SOCKS endpoint; without one, proxy mode is rejected by the manager.
+	if cfg.Subscriptions.ProxyURL == "" {
+		return ""
 	}
-	return ""
+	return cfg.Subscriptions.ProxyURL
 }

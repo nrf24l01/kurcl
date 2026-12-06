@@ -144,6 +144,15 @@ type GetSnapshotResponse struct {
 	Subscriptions    []*Subscription        `protobuf:"bytes,3,rep,name=subscriptions,proto3" json:"subscriptions,omitempty"`
 	CoreCapabilities *CoreCapabilities      `protobuf:"bytes,4,opt,name=core_capabilities,json=coreCapabilities,proto3" json:"core_capabilities,omitempty"`
 	Cursor           *EventCursor           `protobuf:"bytes,5,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Pool             *PoolSummary           `protobuf:"bytes,6,opt,name=pool,proto3" json:"pool,omitempty"`
+	Socks5           *Socks5Status          `protobuf:"bytes,7,opt,name=socks5,proto3" json:"socks5,omitempty"`
+	Operations       []*Operation           `protobuf:"bytes,8,rep,name=operations,proto3" json:"operations,omitempty"`
+	CoreDiagnostics  *CoreDiagnostics       `protobuf:"bytes,9,opt,name=core_diagnostics,json=coreDiagnostics,proto3" json:"core_diagnostics,omitempty"`
+	Revision         uint64                 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	TrafficStream    *CapabilityStatus      `protobuf:"bytes,11,opt,name=traffic_stream,json=trafficStream,proto3" json:"traffic_stream,omitempty"`
+	LogStream        *CapabilityStatus      `protobuf:"bytes,12,opt,name=log_stream,json=logStream,proto3" json:"log_stream,omitempty"`
+	LogHistory       *LogHistory            `protobuf:"bytes,13,opt,name=log_history,json=logHistory,proto3" json:"log_history,omitempty"`
+	LogSources       []*LogSourceStatus     `protobuf:"bytes,14,rep,name=log_sources,json=logSources,proto3" json:"log_sources,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -209,6 +218,69 @@ func (x *GetSnapshotResponse) GetCoreCapabilities() *CoreCapabilities {
 func (x *GetSnapshotResponse) GetCursor() *EventCursor {
 	if x != nil {
 		return x.Cursor
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetPool() *PoolSummary {
+	if x != nil {
+		return x.Pool
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetSocks5() *Socks5Status {
+	if x != nil {
+		return x.Socks5
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetOperations() []*Operation {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetCoreDiagnostics() *CoreDiagnostics {
+	if x != nil {
+		return x.CoreDiagnostics
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GetSnapshotResponse) GetTrafficStream() *CapabilityStatus {
+	if x != nil {
+		return x.TrafficStream
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetLogStream() *CapabilityStatus {
+	if x != nil {
+		return x.LogStream
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetLogHistory() *LogHistory {
+	if x != nil {
+		return x.LogHistory
+	}
+	return nil
+}
+
+func (x *GetSnapshotResponse) GetLogSources() []*LogSourceStatus {
+	if x != nil {
+		return x.LogSources
 	}
 	return nil
 }
@@ -486,13 +558,28 @@ const file_kurcl_v1_daemon_proto_rawDesc = "" +
 	"\x10GetStatusRequest\"C\n" +
 	"\x11GetStatusResponse\x12.\n" +
 	"\x06status\x18\x01 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status\"\x14\n" +
-	"\x12GetSnapshotRequest\"\xa8\x02\n" +
+	"\x12GetSnapshotRequest\"\x8b\x06\n" +
 	"\x13GetSnapshotResponse\x12.\n" +
 	"\x06status\x18\x01 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status\x12+\n" +
 	"\x05nodes\x18\x02 \x03(\v2\x15.kurcl.v1.NodeSummaryR\x05nodes\x12<\n" +
 	"\rsubscriptions\x18\x03 \x03(\v2\x16.kurcl.v1.SubscriptionR\rsubscriptions\x12G\n" +
 	"\x11core_capabilities\x18\x04 \x01(\v2\x1a.kurcl.v1.CoreCapabilitiesR\x10coreCapabilities\x12-\n" +
-	"\x06cursor\x18\x05 \x01(\v2\x15.kurcl.v1.EventCursorR\x06cursor\"\x10\n" +
+	"\x06cursor\x18\x05 \x01(\v2\x15.kurcl.v1.EventCursorR\x06cursor\x12)\n" +
+	"\x04pool\x18\x06 \x01(\v2\x15.kurcl.v1.PoolSummaryR\x04pool\x12.\n" +
+	"\x06socks5\x18\a \x01(\v2\x16.kurcl.v1.Socks5StatusR\x06socks5\x123\n" +
+	"\n" +
+	"operations\x18\b \x03(\v2\x13.kurcl.v1.OperationR\n" +
+	"operations\x12D\n" +
+	"\x10core_diagnostics\x18\t \x01(\v2\x19.kurcl.v1.CoreDiagnosticsR\x0fcoreDiagnostics\x12\x1a\n" +
+	"\brevision\x18\n" +
+	" \x01(\x04R\brevision\x12A\n" +
+	"\x0etraffic_stream\x18\v \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\rtrafficStream\x129\n" +
+	"\n" +
+	"log_stream\x18\f \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\tlogStream\x125\n" +
+	"\vlog_history\x18\r \x01(\v2\x14.kurcl.v1.LogHistoryR\n" +
+	"logHistory\x12:\n" +
+	"\vlog_sources\x18\x0e \x03(\v2\x19.kurcl.v1.LogSourceStatusR\n" +
+	"logSources\"\x10\n" +
 	"\x0eConnectRequest\"\x93\x01\n" +
 	"\x0fConnectResponse\x12P\n" +
 	"\x14desired_connectivity\x18\x01 \x01(\x0e2\x1d.kurcl.v1.DesiredConnectivityR\x13desiredConnectivity\x12.\n" +
@@ -542,7 +629,14 @@ var file_kurcl_v1_daemon_proto_goTypes = []any{
 	(*Subscription)(nil),        // 12: kurcl.v1.Subscription
 	(*CoreCapabilities)(nil),    // 13: kurcl.v1.CoreCapabilities
 	(*EventCursor)(nil),         // 14: kurcl.v1.EventCursor
-	(DesiredConnectivity)(0),    // 15: kurcl.v1.DesiredConnectivity
+	(*PoolSummary)(nil),         // 15: kurcl.v1.PoolSummary
+	(*Socks5Status)(nil),        // 16: kurcl.v1.Socks5Status
+	(*Operation)(nil),           // 17: kurcl.v1.Operation
+	(*CoreDiagnostics)(nil),     // 18: kurcl.v1.CoreDiagnostics
+	(*CapabilityStatus)(nil),    // 19: kurcl.v1.CapabilityStatus
+	(*LogHistory)(nil),          // 20: kurcl.v1.LogHistory
+	(*LogSourceStatus)(nil),     // 21: kurcl.v1.LogSourceStatus
+	(DesiredConnectivity)(0),    // 22: kurcl.v1.DesiredConnectivity
 }
 var file_kurcl_v1_daemon_proto_depIdxs = []int32{
 	10, // 0: kurcl.v1.GetStatusResponse.status:type_name -> kurcl.v1.DaemonStatus
@@ -551,26 +645,34 @@ var file_kurcl_v1_daemon_proto_depIdxs = []int32{
 	12, // 3: kurcl.v1.GetSnapshotResponse.subscriptions:type_name -> kurcl.v1.Subscription
 	13, // 4: kurcl.v1.GetSnapshotResponse.core_capabilities:type_name -> kurcl.v1.CoreCapabilities
 	14, // 5: kurcl.v1.GetSnapshotResponse.cursor:type_name -> kurcl.v1.EventCursor
-	15, // 6: kurcl.v1.ConnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	10, // 7: kurcl.v1.ConnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	15, // 8: kurcl.v1.DisconnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	10, // 9: kurcl.v1.DisconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	10, // 10: kurcl.v1.ReconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	0,  // 11: kurcl.v1.DaemonService.GetStatus:input_type -> kurcl.v1.GetStatusRequest
-	2,  // 12: kurcl.v1.DaemonService.GetSnapshot:input_type -> kurcl.v1.GetSnapshotRequest
-	4,  // 13: kurcl.v1.DaemonService.Connect:input_type -> kurcl.v1.ConnectRequest
-	6,  // 14: kurcl.v1.DaemonService.Disconnect:input_type -> kurcl.v1.DisconnectRequest
-	8,  // 15: kurcl.v1.DaemonService.Reconnect:input_type -> kurcl.v1.ReconnectRequest
-	1,  // 16: kurcl.v1.DaemonService.GetStatus:output_type -> kurcl.v1.GetStatusResponse
-	3,  // 17: kurcl.v1.DaemonService.GetSnapshot:output_type -> kurcl.v1.GetSnapshotResponse
-	5,  // 18: kurcl.v1.DaemonService.Connect:output_type -> kurcl.v1.ConnectResponse
-	7,  // 19: kurcl.v1.DaemonService.Disconnect:output_type -> kurcl.v1.DisconnectResponse
-	9,  // 20: kurcl.v1.DaemonService.Reconnect:output_type -> kurcl.v1.ReconnectResponse
-	16, // [16:21] is the sub-list for method output_type
-	11, // [11:16] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	15, // 6: kurcl.v1.GetSnapshotResponse.pool:type_name -> kurcl.v1.PoolSummary
+	16, // 7: kurcl.v1.GetSnapshotResponse.socks5:type_name -> kurcl.v1.Socks5Status
+	17, // 8: kurcl.v1.GetSnapshotResponse.operations:type_name -> kurcl.v1.Operation
+	18, // 9: kurcl.v1.GetSnapshotResponse.core_diagnostics:type_name -> kurcl.v1.CoreDiagnostics
+	19, // 10: kurcl.v1.GetSnapshotResponse.traffic_stream:type_name -> kurcl.v1.CapabilityStatus
+	19, // 11: kurcl.v1.GetSnapshotResponse.log_stream:type_name -> kurcl.v1.CapabilityStatus
+	20, // 12: kurcl.v1.GetSnapshotResponse.log_history:type_name -> kurcl.v1.LogHistory
+	21, // 13: kurcl.v1.GetSnapshotResponse.log_sources:type_name -> kurcl.v1.LogSourceStatus
+	22, // 14: kurcl.v1.ConnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	10, // 15: kurcl.v1.ConnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	22, // 16: kurcl.v1.DisconnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	10, // 17: kurcl.v1.DisconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	10, // 18: kurcl.v1.ReconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	0,  // 19: kurcl.v1.DaemonService.GetStatus:input_type -> kurcl.v1.GetStatusRequest
+	2,  // 20: kurcl.v1.DaemonService.GetSnapshot:input_type -> kurcl.v1.GetSnapshotRequest
+	4,  // 21: kurcl.v1.DaemonService.Connect:input_type -> kurcl.v1.ConnectRequest
+	6,  // 22: kurcl.v1.DaemonService.Disconnect:input_type -> kurcl.v1.DisconnectRequest
+	8,  // 23: kurcl.v1.DaemonService.Reconnect:input_type -> kurcl.v1.ReconnectRequest
+	1,  // 24: kurcl.v1.DaemonService.GetStatus:output_type -> kurcl.v1.GetStatusResponse
+	3,  // 25: kurcl.v1.DaemonService.GetSnapshot:output_type -> kurcl.v1.GetSnapshotResponse
+	5,  // 26: kurcl.v1.DaemonService.Connect:output_type -> kurcl.v1.ConnectResponse
+	7,  // 27: kurcl.v1.DaemonService.Disconnect:output_type -> kurcl.v1.DisconnectResponse
+	9,  // 28: kurcl.v1.DaemonService.Reconnect:output_type -> kurcl.v1.ReconnectResponse
+	24, // [24:29] is the sub-list for method output_type
+	19, // [19:24] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_daemon_proto_init() }

@@ -22,13 +22,16 @@ func (r *Runtime) Status(ctx context.Context) (contract.Status, error) {
 	return statusFromDaemon(status), nil
 }
 
-// Snapshot returns an internally consistent view plus a replay cursor.
+// Snapshot returns an internally consistent view plus a replay cursor. Refresh
+// operations owned by the composition root are merged into the same projection.
 func (r *Runtime) Snapshot(ctx context.Context) (contract.Snapshot, error) {
 	snapshot, err := r.service.Snapshot(ctx)
 	if err != nil {
 		return contract.Snapshot{}, err
 	}
-	return snapshotFromDaemon(snapshot), nil
+	converted := snapshotFromDaemon(snapshot)
+	converted.Operations = append(converted.Operations, r.appOperations()...)
+	return converted, nil
 }
 
 // Connect enables desired connectivity and starts an automatic selection round.
@@ -124,8 +127,9 @@ func (r *Runtime) DisableNode(ctx context.Context, id string) (contract.Node, er
 func (r *Runtime) TestNodes(ctx context.Context, req contract.TestRequest, emit func(contract.TestEvent) error) error {
 	checks := append([]core.ProbeKind(nil), req.Checks...)
 	daemonReq := daemon.TestRequest{
-		All:    req.All,
-		Checks: checks,
+		All:         req.All,
+		Checks:      checks,
+		OperationID: req.OperationID,
 	}
 	if req.NodeID != "" {
 		daemonReq.NodeIDs = []node.ID{node.ID(req.NodeID)}
@@ -148,6 +152,12 @@ func (r *Runtime) GetCoreVersion(ctx context.Context) (string, string, error) {
 // GetCoreCapabilities returns the backend identity, version and capabilities.
 func (r *Runtime) GetCoreCapabilities(ctx context.Context) (string, string, core.Capabilities, error) {
 	return r.service.GetCoreCapabilities(ctx)
+}
+
+// GetCoreDiagnostics returns truthful core diagnostics or UNKNOWN with a typed
+// reason when the adapter does not implement the optional provider.
+func (r *Runtime) GetCoreDiagnostics(ctx context.Context) (core.Diagnostics, error) {
+	return r.service.GetCoreDiagnostics(ctx)
 }
 
 // RestartCore stops and restarts the supervised core.

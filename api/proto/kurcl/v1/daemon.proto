@@ -27,6 +27,15 @@ message GetSnapshotResponse {
   repeated Subscription subscriptions = 3;
   CoreCapabilities core_capabilities = 4;
   EventCursor cursor = 5;
+  PoolSummary pool = 6;
+  Socks5Status socks5 = 7;
+  repeated Operation operations = 8;
+  CoreDiagnostics core_diagnostics = 9;
+  uint64 revision = 10;
+  CapabilityStatus traffic_stream = 11;
+  CapabilityStatus log_stream = 12;
+  LogHistory log_history = 13;
+  repeated LogSourceStatus log_sources = 14;
 }
 
 message ConnectRequest {}

@@ -68,10 +68,21 @@ type Hub[T any] struct {
 	window     []Record[T]
 	firstSeq   uint64
 	nextSeq    uint64
+	published  uint64
 	snapshotID string
 	subs       map[uint64]*subscriber[T]
 	nextSub    uint64
 	closed     bool
+}
+
+// Stats is a bounded-history retention projection.
+type Stats struct {
+	Capacity      int
+	Retained      int
+	FirstSequence uint64
+	LastSequence  uint64
+	Published     uint64
+	Dropped       uint64
 }
 
 // NewHub creates a hub retaining at most capacity events for replay. A capacity
@@ -126,6 +137,7 @@ func (h *Hub[T]) Publish(at time.Time, value T) uint64 {
 	}
 	seq := h.nextSeq
 	h.nextSeq++
+	h.published++
 	rec := Record[T]{Sequence: seq, At: at, Snapshot: h.snapshotID, Value: value}
 	h.window = append(h.window, rec)
 	if len(h.window) > h.capacity {
@@ -147,6 +159,26 @@ func (h *Hub[T]) Latest() (uint64, string) {
 		return 0, h.snapshotID
 	}
 	return h.nextSeq - 1, h.snapshotID
+}
+
+// Stats reports the bounded retention window. Dropped counts events that have
+// fallen out of the window (published minus retained).
+func (h *Hub[T]) Stats() Stats {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	stats := Stats{
+		Capacity:  h.capacity,
+		Retained:  len(h.window),
+		Published: h.published,
+	}
+	if len(h.window) > 0 {
+		stats.FirstSequence = h.window[0].Sequence
+		stats.LastSequence = h.window[len(h.window)-1].Sequence
+	}
+	if stats.Published > uint64(stats.Retained) {
+		stats.Dropped = stats.Published - uint64(stats.Retained)
+	}
+	return stats
 }
 
 // RecordsAfter returns retained records with a sequence strictly greater than

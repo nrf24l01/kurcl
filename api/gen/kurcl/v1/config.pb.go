@@ -61,11 +61,16 @@ type GetConfigResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Redacted effective configuration. Credentials, tokens and raw subscription
 	// URLs are removed.
-	Yaml          string   `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
-	Path          string   `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	Warnings      []string `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Yaml            string            `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	Path            string            `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Warnings        []string          `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Revision        uint64            `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	ReadOnly        bool              `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	Categories      []*ConfigCategory `protobuf:"bytes,6,rep,name=categories,proto3" json:"categories,omitempty"`
+	Status          ConfigApplyState  `protobuf:"varint,7,opt,name=status,proto3,enum=kurcl.v1.ConfigApplyState" json:"status,omitempty"`
+	RestartRequired []string          `protobuf:"bytes,8,rep,name=restart_required,json=restartRequired,proto3" json:"restart_required,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -119,6 +124,41 @@ func (x *GetConfigResponse) GetWarnings() []string {
 	return nil
 }
 
+func (x *GetConfigResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GetConfigResponse) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
+}
+
+func (x *GetConfigResponse) GetCategories() []*ConfigCategory {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *GetConfigResponse) GetStatus() ConfigApplyState {
+	if x != nil {
+		return x.Status
+	}
+	return ConfigApplyState_CONFIG_APPLY_STATE_UNSPECIFIED
+}
+
+func (x *GetConfigResponse) GetRestartRequired() []string {
+	if x != nil {
+		return x.RestartRequired
+	}
+	return nil
+}
+
 type ReloadConfigRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Optional replacement YAML. Empty reloads the on-disk configuration.
@@ -166,12 +206,15 @@ func (x *ReloadConfigRequest) GetYaml() string {
 }
 
 type ReloadConfigResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Applied       bool                   `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
-	Warnings      string                 `protobuf:"bytes,2,opt,name=warnings,proto3" json:"warnings,omitempty"`
-	Status        *DaemonStatus          `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Applied         bool                   `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
+	Warnings        string                 `protobuf:"bytes,2,opt,name=warnings,proto3" json:"warnings,omitempty"`
+	Status          *DaemonStatus          `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Revision        uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	ApplyState      ConfigApplyState       `protobuf:"varint,5,opt,name=apply_state,json=applyState,proto3,enum=kurcl.v1.ConfigApplyState" json:"apply_state,omitempty"`
+	RestartRequired []string               `protobuf:"bytes,6,rep,name=restart_required,json=restartRequired,proto3" json:"restart_required,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ReloadConfigResponse) Reset() {
@@ -225,22 +268,54 @@ func (x *ReloadConfigResponse) GetStatus() *DaemonStatus {
 	return nil
 }
 
+func (x *ReloadConfigResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ReloadConfigResponse) GetApplyState() ConfigApplyState {
+	if x != nil {
+		return x.ApplyState
+	}
+	return ConfigApplyState_CONFIG_APPLY_STATE_UNSPECIFIED
+}
+
+func (x *ReloadConfigResponse) GetRestartRequired() []string {
+	if x != nil {
+		return x.RestartRequired
+	}
+	return nil
+}
+
 var File_kurcl_v1_config_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x15kurcl/v1/config.proto\x12\bkurcl.v1\x1a\x15kurcl/v1/common.proto\"\x12\n" +
-	"\x10GetConfigRequest\"W\n" +
+	"\x10GetConfigRequest\"\xa9\x02\n" +
 	"\x11GetConfigResponse\x12\x12\n" +
 	"\x04yaml\x18\x01 \x01(\tR\x04yaml\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1a\n" +
-	"\bwarnings\x18\x03 \x03(\tR\bwarnings\")\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\x12\x1b\n" +
+	"\tread_only\x18\x05 \x01(\bR\breadOnly\x128\n" +
+	"\n" +
+	"categories\x18\x06 \x03(\v2\x18.kurcl.v1.ConfigCategoryR\n" +
+	"categories\x122\n" +
+	"\x06status\x18\a \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\x06status\x12)\n" +
+	"\x10restart_required\x18\b \x03(\tR\x0frestartRequired\")\n" +
 	"\x13ReloadConfigRequest\x12\x12\n" +
-	"\x04yaml\x18\x01 \x01(\tR\x04yaml\"|\n" +
+	"\x04yaml\x18\x01 \x01(\tR\x04yaml\"\x80\x02\n" +
 	"\x14ReloadConfigResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x01(\tR\bwarnings\x12.\n" +
-	"\x06status\x18\x03 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status2\x9e\x01\n" +
+	"\x06status\x18\x03 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\x12;\n" +
+	"\vapply_state\x18\x05 \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\n" +
+	"applyState\x12)\n" +
+	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired2\x9e\x01\n" +
 	"\rConfigService\x12D\n" +
 	"\tGetConfig\x12\x1a.kurcl.v1.GetConfigRequest\x1a\x1b.kurcl.v1.GetConfigResponse\x12G\n" +
 	"\x06Reload\x12\x1d.kurcl.v1.ReloadConfigRequest\x1a\x1e.kurcl.v1.ReloadConfigResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
@@ -263,19 +338,24 @@ var file_kurcl_v1_config_proto_goTypes = []any{
 	(*GetConfigResponse)(nil),    // 1: kurcl.v1.GetConfigResponse
 	(*ReloadConfigRequest)(nil),  // 2: kurcl.v1.ReloadConfigRequest
 	(*ReloadConfigResponse)(nil), // 3: kurcl.v1.ReloadConfigResponse
-	(*DaemonStatus)(nil),         // 4: kurcl.v1.DaemonStatus
+	(*ConfigCategory)(nil),       // 4: kurcl.v1.ConfigCategory
+	(ConfigApplyState)(0),        // 5: kurcl.v1.ConfigApplyState
+	(*DaemonStatus)(nil),         // 6: kurcl.v1.DaemonStatus
 }
 var file_kurcl_v1_config_proto_depIdxs = []int32{
-	4, // 0: kurcl.v1.ReloadConfigResponse.status:type_name -> kurcl.v1.DaemonStatus
-	0, // 1: kurcl.v1.ConfigService.GetConfig:input_type -> kurcl.v1.GetConfigRequest
-	2, // 2: kurcl.v1.ConfigService.Reload:input_type -> kurcl.v1.ReloadConfigRequest
-	1, // 3: kurcl.v1.ConfigService.GetConfig:output_type -> kurcl.v1.GetConfigResponse
-	3, // 4: kurcl.v1.ConfigService.Reload:output_type -> kurcl.v1.ReloadConfigResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: kurcl.v1.GetConfigResponse.categories:type_name -> kurcl.v1.ConfigCategory
+	5, // 1: kurcl.v1.GetConfigResponse.status:type_name -> kurcl.v1.ConfigApplyState
+	6, // 2: kurcl.v1.ReloadConfigResponse.status:type_name -> kurcl.v1.DaemonStatus
+	5, // 3: kurcl.v1.ReloadConfigResponse.apply_state:type_name -> kurcl.v1.ConfigApplyState
+	0, // 4: kurcl.v1.ConfigService.GetConfig:input_type -> kurcl.v1.GetConfigRequest
+	2, // 5: kurcl.v1.ConfigService.Reload:input_type -> kurcl.v1.ReloadConfigRequest
+	1, // 6: kurcl.v1.ConfigService.GetConfig:output_type -> kurcl.v1.GetConfigResponse
+	3, // 7: kurcl.v1.ConfigService.Reload:output_type -> kurcl.v1.ReloadConfigResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_config_proto_init() }

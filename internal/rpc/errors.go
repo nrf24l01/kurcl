@@ -15,6 +15,7 @@ import (
 
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
 	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/events"
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/rpc/contract"
 	"github.com/Technik12345/kurcl/internal/storage"
@@ -139,6 +140,10 @@ func classifyError(err error) (codes.Code, kurclv1.ErrorCode, bool) {
 		return codes.DeadlineExceeded, kurclv1.ErrorCode_ERROR_CODE_TIMEOUT, true
 	case errors.Is(err, contract.ErrUnsupported), errors.Is(err, core.ErrUnsupported):
 		return codes.Unimplemented, kurclv1.ErrorCode_ERROR_CODE_UNSUPPORTED, false
+	case errors.Is(err, storage.ErrRevisionConflict):
+		return codes.Aborted, kurclv1.ErrorCode_ERROR_CODE_REVISION_CONFLICT, false
+	case errors.Is(err, events.ErrResyncRequired):
+		return codes.FailedPrecondition, kurclv1.ErrorCode_ERROR_CODE_RESYNC_REQUIRED, false
 	case errors.Is(err, storage.ErrNotFound), errors.Is(err, core.ErrNotFound):
 		return codes.NotFound, kurclv1.ErrorCode_ERROR_CODE_NOT_FOUND, false
 	case errors.Is(err, storage.ErrConflict):

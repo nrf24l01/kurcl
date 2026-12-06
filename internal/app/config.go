@@ -32,6 +32,9 @@ func (r *Runtime) View(ctx context.Context) (daemon.ConfigView, error) {
 	}
 	r.mu.Lock()
 	active := r.cfgNow
+	revision := r.configRevision
+	applyState := r.configApplyState
+	restartRequired := append([]string(nil), r.configRestartRequired...)
 	r.mu.Unlock()
 
 	data, err := active.RedactedYAML()
@@ -40,14 +43,20 @@ func (r *Runtime) View(ctx context.Context) (daemon.ConfigView, error) {
 	}
 	warnings := []string{
 		"this is the active configuration; changes to core, socks5, selector, healthcheck, subscriptions or logging require a daemon restart",
+		"structured settings are read-only in this release; use the external config file and restart kurcld",
 	}
 	if warning := r.diskDriftWarning(active); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	return daemon.ConfigView{
-		YAML:     string(data),
-		Path:     r.paths.ConfigFile,
-		Warnings: warnings,
+		YAML:            string(data),
+		Path:            r.paths.ConfigFile,
+		Warnings:        warnings,
+		Revision:        revision,
+		ReadOnly:        true,
+		Categories:      configCategories(active, r.paths.ConfigFile),
+		Status:          applyState,
+		RestartRequired: restartRequired,
 	}, nil
 }
 
@@ -114,12 +123,18 @@ func (r *Runtime) Reload(ctx context.Context, yamlText string) (daemon.ReloadRes
 		warnings = append(warnings, "replacement configuration was not written; edit the on-disk file and restart kurcld")
 	}
 	status, statusErr := r.service.Status(ctx)
+	r.setConfigApplyState(daemon.ConfigRestartRequired, restart)
+	r.mu.Lock()
+	revision := r.configRevision
+	r.mu.Unlock()
 	return daemon.ReloadResult{
 		Applied:           false,
 		RestartRequired:   restart,
 		MembershipChanged: false,
 		Warnings:          warnings,
 		Status:            status,
+		Revision:          revision,
+		ApplyState:        daemon.ConfigRestartRequired,
 	}, statusErr
 }
 
@@ -128,7 +143,24 @@ func (r *Runtime) Reload(ctx context.Context, yamlText string) (daemon.ReloadRes
 // a transport failure.
 func (r *Runtime) reloadRejected(ctx context.Context, warnings ...string) (daemon.ReloadResult, error) {
 	status, statusErr := r.service.Status(ctx)
-	return daemon.ReloadResult{Applied: false, Warnings: warnings, Status: status}, statusErr
+	r.setConfigApplyState(daemon.ConfigNotApplied, nil)
+	r.mu.Lock()
+	revision := r.configRevision
+	r.mu.Unlock()
+	return daemon.ReloadResult{
+		Applied:    false,
+		Warnings:   warnings,
+		Status:     status,
+		Revision:   revision,
+		ApplyState: daemon.ConfigNotApplied,
+	}, statusErr
+}
+
+func (r *Runtime) setConfigApplyState(state daemon.ConfigApplyState, restart []string) {
+	r.mu.Lock()
+	r.configApplyState = state
+	r.configRestartRequired = append([]string(nil), restart...)
+	r.mu.Unlock()
 }
 
 // restartRequiredReasons lists exactly the categories that differ and cannot be
@@ -157,6 +189,76 @@ func restartRequiredReasons(previous, next config.Config) []string {
 		reasons = append(reasons, "logging")
 	}
 	return reasons
+}
+
+// configCategories builds the typed read-only settings projection. Every field
+// is explicitly read-only; this release has no writable policy RPC.
+func configCategories(cfg config.Config, configPath string) []daemon.ConfigCategory {
+	field := func(key, label, value string) daemon.ConfigField {
+		return daemon.ConfigField{Key: key, Label: label, Value: value, ReadOnly: true}
+	}
+	secretField := func(key, label, value string) daemon.ConfigField {
+		return daemon.ConfigField{Key: key, Label: label, Value: value, ReadOnly: true, Secret: true}
+	}
+	proxyValue := cfg.Subscriptions.ProxyURL
+	if proxyValue != "" {
+		proxyValue = "<configured; redacted>"
+	}
+	return []daemon.ConfigCategory{
+		{Name: "general", Label: "General", Fields: []daemon.ConfigField{
+			field("daemon.auto_connect", "Auto-connect (first initialization)", fmt.Sprintf("%t", cfg.Daemon.AutoConnect)),
+			field("config.path", "Configuration path", configPath),
+		}},
+		{Name: "socks5", Label: "SOCKS5 listener", Fields: []daemon.ConfigField{
+			field("socks5.listen", "Listen address", cfg.SOCKS5.Listen),
+			field("socks5.port", "Port", fmt.Sprintf("%d", cfg.SOCKS5.Port)),
+			field("socks5.direct_fallback", "Direct fallback", "Disabled (required)"),
+		}},
+		{Name: "core", Label: "Core", Fields: []daemon.ConfigField{
+			field("core.type", "Adapter", cfg.Core.Type),
+			field("core.binary", "Executable", cfg.Core.Binary),
+			field("core.max_nodes", "Max loaded nodes", fmt.Sprintf("%d", cfg.Core.MaxNodes)),
+		}},
+		{Name: "selection", Label: "Selection", Fields: []daemon.ConfigField{
+			field("selector.strategy", "Strategy", cfg.Selector.Strategy),
+			field("selector.failback", "Automatic failback", fmt.Sprintf("%t", cfg.Selector.Failback)),
+			field("selector.selection_timeout", "Selection timeout", cfg.Selector.SelectionTimeout.String()),
+			field("selector.cooldown.initial", "Cooldown initial", cfg.Selector.Cooldown.Initial.String()),
+			field("selector.cooldown.maximum", "Cooldown maximum", cfg.Selector.Cooldown.Maximum.String()),
+		}},
+		{Name: "healthcheck", Label: "Health checks", Fields: []daemon.ConfigField{
+			field("healthcheck.active_interval", "Active interval", cfg.Healthcheck.ActiveInterval.String()),
+			field("healthcheck.standby_interval", "Standby interval", cfg.Healthcheck.StandbyInterval.String()),
+			field("healthcheck.concurrency", "Concurrency", fmt.Sprintf("%d", cfg.Healthcheck.Concurrency)),
+			field("healthcheck.failure_threshold", "Failure threshold", fmt.Sprintf("%d", cfg.Healthcheck.FailureThreshold)),
+			field("healthcheck.max_result_age", "Max result age", cfg.Healthcheck.MaxResultAge.String()),
+			field("healthcheck.vpn_connect.url", "VPN connect URL", cfg.Healthcheck.VPNConnect.URL),
+			field("healthcheck.vpn_connect.expected_status", "VPN expected status", fmt.Sprintf("%d", cfg.Healthcheck.VPNConnect.ExpectedStatus)),
+			field("healthcheck.vpn_connect.timeout", "VPN timeout", cfg.Healthcheck.VPNConnect.Timeout.String()),
+			field("healthcheck.fallback_connect.url", "Fallback URL", cfg.Healthcheck.FallbackConnect.URL),
+			field("healthcheck.fallback_connect.expected_status", "Fallback expected status", fmt.Sprintf("%d", cfg.Healthcheck.FallbackConnect.ExpectedStatus)),
+			field("healthcheck.fallback_connect.timeout", "Fallback timeout", cfg.Healthcheck.FallbackConnect.Timeout.String()),
+			field("healthcheck.ping.url", "Ping URL", cfg.Healthcheck.Ping.URL),
+			field("healthcheck.ping.expected_status", "Ping expected status", fmt.Sprintf("%d", cfg.Healthcheck.Ping.ExpectedStatus)),
+			field("healthcheck.ping.samples", "Ping samples", fmt.Sprintf("%d", cfg.Healthcheck.Ping.Samples)),
+			field("healthcheck.ping.timeout", "Ping timeout", cfg.Healthcheck.Ping.Timeout.String()),
+			field("healthcheck.ping.aggregation", "Ping aggregation", cfg.Healthcheck.Ping.Aggregation),
+		}},
+		{Name: "subscriptions", Label: "Subscriptions", Fields: []daemon.ConfigField{
+			field("subscriptions.refresh_interval", "Default refresh interval", cfg.Subscriptions.RefreshInterval.String()),
+			field("subscriptions.fetch_mode", "Default fetch mode", cfg.Subscriptions.FetchMode),
+			secretField("subscriptions.proxy_url", "Fetch proxy", proxyValue),
+			field("subscriptions.fetch_timeout", "Fetch timeout", cfg.Subscriptions.FetchTimeout.String()),
+			field("subscriptions.max_concurrent_fetches", "Max concurrent fetches", fmt.Sprintf("%d", cfg.Subscriptions.MaxConcurrentFetches)),
+			field("subscriptions.max_response_bytes", "Max response bytes", fmt.Sprintf("%d", cfg.Subscriptions.MaxResponseBytes)),
+			field("subscriptions.max_nodes", "Max nodes", fmt.Sprintf("%d", cfg.Subscriptions.MaxNodes)),
+			field("subscriptions.max_attempts", "Max attempts", fmt.Sprintf("%d", cfg.Subscriptions.MaxAttempts)),
+		}},
+		{Name: "logging", Label: "Logging", Fields: []daemon.ConfigField{
+			field("logging.level", "Level", cfg.Logging.Level),
+			field("logging.format", "Format", cfg.Logging.Format),
+		}},
+	}
 }
 
 // WriteSampleConfig writes documented defaults when the config file is absent.

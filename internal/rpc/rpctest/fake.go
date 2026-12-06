@@ -337,11 +337,52 @@ func (f *Fake) AddSubscription(_ context.Context, req contract.AddSubscriptionRe
 	view := subscription.SubscriptionView{
 		ID: "sub-added", Name: req.Name, RedactedURL: "https://example.com",
 		Enabled: true, RefreshInterval: req.RefreshInterval, NodeCount: 1,
+		Revision: 1, FetchMode: req.FetchMode,
+	}
+	if req.Enabled != nil {
+		view.Enabled = *req.Enabled
+	}
+	if view.FetchMode == "" {
+		view.FetchMode = "direct"
 	}
 	f.mu.Lock()
 	f.SubscriptionsValue = append(f.SubscriptionsValue, view)
 	f.mu.Unlock()
 	return view, 1, nil
+}
+
+func (f *Fake) EditSubscription(_ context.Context, req contract.EditSubscriptionRequest) (subscription.SubscriptionView, error) {
+	if err := f.record("EditSubscription"); err != nil {
+		return subscription.SubscriptionView{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.SubscriptionsValue {
+		if f.SubscriptionsValue[i].ID != req.SubscriptionID {
+			continue
+		}
+		if req.ExpectedRevision != 0 && f.SubscriptionsValue[i].Revision != req.ExpectedRevision {
+			return subscription.SubscriptionView{}, storage.ErrRevisionConflict
+		}
+		if req.Name != nil {
+			f.SubscriptionsValue[i].Name = *req.Name
+		}
+		if req.Enabled != nil {
+			f.SubscriptionsValue[i].Enabled = *req.Enabled
+		}
+		if req.RefreshInterval != nil {
+			f.SubscriptionsValue[i].RefreshInterval = *req.RefreshInterval
+		}
+		if req.FetchMode != nil {
+			f.SubscriptionsValue[i].FetchMode = *req.FetchMode
+		}
+		if req.ReplaceURL && req.URL != nil {
+			f.SubscriptionsValue[i].RedactedURL = "https://example.com/replaced"
+		}
+		f.SubscriptionsValue[i].Revision++
+		return f.SubscriptionsValue[i], nil
+	}
+	return subscription.SubscriptionView{}, fmt.Errorf("%w: subscription %s", storage.ErrNotFound, req.SubscriptionID)
 }
 
 func (f *Fake) RemoveSubscription(_ context.Context, id string, _ bool) (contract.RemoveSubscriptionResult, error) {
@@ -431,6 +472,23 @@ func (f *Fake) GetCoreCapabilities(context.Context) (string, string, core.Capabi
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.CoreStatusValue.CoreID, f.CoreStatusValue.Version, f.CapabilitiesValue, nil
+}
+
+func (f *Fake) GetCoreDiagnostics(context.Context) (core.Diagnostics, error) {
+	if err := f.record("CoreDiagnostics"); err != nil {
+		return core.Diagnostics{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return core.Diagnostics{
+		CoreID:           f.CoreStatusValue.CoreID,
+		InstalledVersion: f.CoreStatusValue.Version,
+		ProcessState:     f.CoreStatusValue.State,
+		VersionCheck: core.CapabilityStatus{
+			Name: "version_check", Support: core.SupportSupported, Availability: core.AvailabilityReady,
+			Reason: core.Reason{Code: core.ReasonNone},
+		},
+	}, nil
 }
 
 func (f *Fake) RestartCore(context.Context, bool) (core.Status, contract.Status, error) {

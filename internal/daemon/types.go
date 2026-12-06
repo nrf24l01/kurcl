@@ -49,6 +49,9 @@ type Snapshot struct {
 	Nodes            []NodeView
 	Subscriptions    []subscription.SubscriptionView
 	CoreCapabilities core.Capabilities
+	CoreDiagnostics  core.Diagnostics
+	Pool             PoolSummary
+	Operations       []Operation
 	Cursor           EventCursor
 }
 
@@ -65,11 +68,20 @@ type Status struct {
 	Core          CoreStatus
 	Selection     *Selection
 	SOCKS5Address string
+	SOCKS5        Socks5Status
 	Uptime        time.Duration
 	EventSequence uint64
+	Revision      uint64
 	AppVersion    string
 	ConfigPath    string
 	LastError     string
+	RetryPhase    string
+	RetryAt       time.Time
+	RetryAttempt  int
+	TrafficStream core.CapabilityStatus
+	LogStream     core.CapabilityStatus
+	LogHistory    LogHistory
+	LogSources    []LogSourceStatus
 }
 
 // CoreStatus is a redacted core view.
@@ -82,6 +94,83 @@ type CoreStatus struct {
 	Since     time.Time
 	LastError string
 }
+
+// Socks5Status separates configured from observed/verified listener state.
+type Socks5Status struct {
+	ConfiguredAddress string
+	State             core.ListenerState
+	VerifiedAt        time.Time
+	LastResult        core.CheckOutcome
+	Reason            core.Reason
+}
+
+// LogHistory reports the bounded daemon log retention window.
+type LogHistory struct {
+	Capacity      int
+	Retained      int
+	FirstSequence uint64
+	LastSequence  uint64
+	Dropped       uint64
+}
+
+// LogSourceStatus reports whether a log source is available.
+type LogSourceStatus struct {
+	Source string
+	Status core.CapabilityStatus
+}
+
+// PoolSummary is one coherent projection of the node pool.
+type PoolSummary struct {
+	Imported     uint32
+	Eligible     uint32
+	Loaded       uint32
+	Tested       uint32
+	Healthy      uint32
+	Degraded     uint32
+	Failed       uint32
+	Untested     uint32
+	Incompatible uint32
+	Disabled     uint32
+}
+
+// Operation is a typed asynchronous operation projection. Accepted and
+// completed are distinct states; progress is real completed/total.
+type Operation struct {
+	ID          string
+	Kind        OperationKind
+	State       OperationState
+	EntityIDs   []string
+	Progress    Progress
+	AcceptedAt  time.Time
+	StartedAt   time.Time
+	CompletedAt time.Time
+	Error       core.Reason
+}
+
+// OperationKind identifies an asynchronous operation.
+type OperationKind string
+
+const (
+	OperationTest         OperationKind = "TEST"
+	OperationRefresh      OperationKind = "REFRESH"
+	OperationConnect      OperationKind = "CONNECT"
+	OperationDisconnect   OperationKind = "DISCONNECT"
+	OperationReconnect    OperationKind = "RECONNECT"
+	OperationSelect       OperationKind = "SELECT"
+	OperationRestartCore  OperationKind = "RESTART_CORE"
+	OperationConfigReload OperationKind = "CONFIG_RELOAD"
+)
+
+// OperationState is the lifecycle of an accepted operation.
+type OperationState string
+
+const (
+	OperationAccepted  OperationState = "ACCEPTED"
+	OperationRunning   OperationState = "RUNNING"
+	OperationSucceeded OperationState = "SUCCEEDED"
+	OperationFailed    OperationState = "FAILED"
+	OperationCanceled  OperationState = "CANCELED"
+)
 
 // Selection is the confirmed active node view.
 type Selection struct {
@@ -99,7 +188,39 @@ type NodeView struct {
 	Active    bool
 	Health    Health
 	Warnings  []string
+	// Eligibility/LoadState are explicit projections. Imported != eligible !=
+	// loaded != tested.
+	Eligibility       NodeEligibility
+	EligibilityReason core.Reason
+	LoadState         NodeLoadState
+	Compatibility     core.CapabilityStatus
+	Tested            bool
+	Loaded            bool
+	InPool            bool
+	CooldownUntil     time.Time
 }
+
+// NodeEligibility is the daemon's pool eligibility decision.
+type NodeEligibility string
+
+const (
+	EligibilityEligible         NodeEligibility = "ELIGIBLE"
+	EligibilityDisabled         NodeEligibility = "DISABLED"
+	EligibilityIncompatible     NodeEligibility = "INCOMPATIBLE"
+	EligibilityCapacityExcluded NodeEligibility = "CAPACITY_EXCLUDED"
+	EligibilityNotInPool        NodeEligibility = "NOT_IN_POOL"
+	EligibilityBlocked          NodeEligibility = "BLOCKED"
+	EligibilityUnknown          NodeEligibility = "UNKNOWN"
+)
+
+// NodeLoadState reports whether the node is actually loaded in the core.
+type NodeLoadState string
+
+const (
+	LoadStateLoaded    NodeLoadState = "LOADED"
+	LoadStateNotLoaded NodeLoadState = "NOT_LOADED"
+	LoadStateUnknown   NodeLoadState = "UNKNOWN"
+)
 
 // Health is the last known completed health plus independent in-progress state.
 type Health struct {
@@ -122,19 +243,23 @@ type ProbeSample struct {
 // HealthResult is one logical check result. InProgress never overwrites the
 // last completed health state.
 type HealthResult struct {
-	NodeID        node.ID
-	Check         core.ProbeKind
-	State         selector.HealthStatus
-	At            time.Time
-	Duration      time.Duration
-	Latency       *time.Duration
-	StatusCode    int
-	ErrorCategory string
-	Target        string
-	InProgress    bool
-	SamplesTotal  uint32
-	SamplesFailed uint32
-	FailureReason string
+	NodeID         node.ID
+	Check          core.ProbeKind
+	State          selector.HealthStatus
+	Outcome        core.CheckOutcome
+	At             time.Time
+	Duration       time.Duration
+	Latency        *time.Duration
+	StatusCode     int
+	ExpectedStatus int
+	ErrorCategory  string
+	Target         string
+	InProgress     bool
+	Stale          bool
+	SamplesTotal   uint32
+	SamplesFailed  uint32
+	FailureReason  string
+	FailureCode    core.Reason
 }
 
 // ListNodesOptions filters a node listing.
@@ -146,19 +271,21 @@ type ListNodesOptions struct {
 
 // TestRequest asks the daemon to run explicit per-node checks.
 type TestRequest struct {
-	NodeIDs []node.ID
-	All     bool
-	Checks  []core.ProbeKind
+	NodeIDs     []node.ID
+	All         bool
+	Checks      []core.ProbeKind
+	OperationID string
 }
 
 // TestEvent reports real progress and per-check results for a node test.
 type TestEvent struct {
-	NodeID   node.ID
-	Check    core.ProbeKind
-	Progress Progress
-	Result   *TestResult
-	Error    string
-	Done     bool
+	NodeID    node.ID
+	Check     core.ProbeKind
+	Progress  Progress
+	Result    *TestResult
+	Error     string
+	Done      bool
+	Operation *Operation
 }
 
 // Progress is a real completed/total counter.
@@ -169,25 +296,61 @@ type Progress struct {
 
 // TestResult is a completed single-check result.
 type TestResult struct {
-	NodeID        node.ID
-	Kind          core.ProbeKind
-	Status        selector.HealthStatus
-	Latency       *time.Duration
-	StatusCode    int
-	Target        string
-	At            time.Time
-	Failure       string
-	Duration      time.Duration
-	SamplesTotal  int
-	SamplesFailed int
+	NodeID         node.ID
+	Kind           core.ProbeKind
+	Status         selector.HealthStatus
+	Outcome        core.CheckOutcome
+	Latency        *time.Duration
+	StatusCode     int
+	ExpectedStatus int
+	Target         string
+	At             time.Time
+	Failure        string
+	FailureCode    core.Reason
+	Duration       time.Duration
+	SamplesTotal   int
+	SamplesFailed  int
 }
 
-// ConfigView is the redacted effective configuration.
+// ConfigView is the redacted effective configuration with typed read-only
+// metadata. Full-policy editing is not implemented; ReadOnly is always true.
 type ConfigView struct {
-	YAML     string
-	Path     string
-	Warnings []string
+	YAML            string
+	Path            string
+	Warnings        []string
+	Revision        uint64
+	ReadOnly        bool
+	Categories      []ConfigCategory
+	Status          ConfigApplyState
+	RestartRequired []string
 }
+
+// ConfigCategory groups typed read-only settings.
+type ConfigCategory struct {
+	Name   string
+	Label  string
+	Fields []ConfigField
+}
+
+// ConfigField is one redacted setting value.
+type ConfigField struct {
+	Key      string
+	Label    string
+	Value    string
+	ReadOnly bool
+	Secret   bool
+}
+
+// ConfigApplyState reports whether a configuration is active/applied.
+type ConfigApplyState string
+
+const (
+	ConfigApplied          ConfigApplyState = "APPLIED"
+	ConfigNotApplied       ConfigApplyState = "NOT_APPLIED"
+	ConfigRestartRequired  ConfigApplyState = "RESTART_REQUIRED"
+	ConfigValidationFailed ConfigApplyState = "VALIDATION_FAILED"
+	ConfigApplyUnknown     ConfigApplyState = "UNKNOWN"
+)
 
 // ReloadResult reports the outcome of a configuration reload.
 //
@@ -203,11 +366,21 @@ type ReloadResult struct {
 	MembershipChanged bool
 	Warnings          []string
 	Status            Status
+	Revision          uint64
+	ApplyState        ConfigApplyState
 }
 
-// MonitorCapabilities truthfully reports optional streams.
+// MonitorCapabilities truthfully reports optional streams. Logs is always true
+// because daemon logs are independent of the core; CoreLogs reports the separate
+// core stream availability.
 type MonitorCapabilities struct {
-	Traffic   bool
-	Logs      bool
-	Lifecycle bool
+	Traffic         bool
+	Logs            bool
+	Lifecycle       bool
+	TrafficStatus   core.CapabilityStatus
+	LogStatus       core.CapabilityStatus
+	CoreLogsStatus  core.CapabilityStatus
+	LifecycleStatus core.CapabilityStatus
+	LogSources      []LogSourceStatus
+	LogHistory      LogHistory
 }

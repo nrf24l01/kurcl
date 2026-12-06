@@ -51,6 +51,12 @@ type CycleResult struct {
 	Status              selector.HealthStatus
 	PrimaryOK           bool
 	FallbackOK          bool
+	// Primary and Fallback are the adapter probe results for this cycle. They
+	// carry actual status codes, sample counts, target and timings. FallbackRan
+	// is false when the fallback was not needed; that is not a failure.
+	Primary     core.ProbeResult
+	Fallback    core.ProbeResult
+	FallbackRan bool
 	At                  time.Time
 	Completed           bool
 	Fault               *Fault
@@ -445,6 +451,9 @@ func (s *Scheduler) runJob(ctx context.Context, job schedJob, running *runningCh
 		Status:              outcome.Status,
 		PrimaryOK:           outcome.PrimaryOK,
 		FallbackOK:          outcome.FallbackOK,
+		Primary:             outcome.Primary,
+		Fallback:            outcome.Fallback,
+		FallbackRan:         outcome.FallbackRan,
 		At:                  outcome.At,
 		Completed:           true,
 		Ping:                ping,

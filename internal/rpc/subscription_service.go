@@ -37,6 +37,8 @@ func (s *subscriptionServer) Add(ctx context.Context, req *kurclv1.AddSubscripti
 		URL:             req.GetUrl(),
 		Name:            req.GetName(),
 		RefreshInterval: interval,
+		Enabled:         req.Enabled,
+		FetchMode:       req.GetFetchMode(),
 	})
 	if err != nil {
 		return nil, statusError(ctx, "SubscriptionService.Add", err)
@@ -45,6 +47,34 @@ func (s *subscriptionServer) Add(ctx context.Context, req *kurclv1.AddSubscripti
 		Subscription:  subscriptionToProto(view),
 		ImportedNodes: imported,
 	}, nil
+}
+
+func (s *subscriptionServer) Edit(ctx context.Context, req *kurclv1.EditSubscriptionRequest) (*kurclv1.EditSubscriptionResponse, error) {
+	if req.GetSubscriptionId() == "" {
+		return nil, invalidArgument(ctx, "SubscriptionService.Edit", "subscription_id is required")
+	}
+	if req.GetExpectedRevision() == 0 {
+		return nil, invalidArgument(ctx, "SubscriptionService.Edit", "expected_revision is required")
+	}
+	var interval *time.Duration
+	if req.RefreshInterval != nil {
+		value := req.GetRefreshInterval().AsDuration()
+		interval = &value
+	}
+	view, err := s.deps.Subscriptions.EditSubscription(ctx, contract.EditSubscriptionRequest{
+		SubscriptionID:   req.GetSubscriptionId(),
+		ExpectedRevision: req.GetExpectedRevision(),
+		Name:             req.Name,
+		Enabled:          req.Enabled,
+		RefreshInterval:  interval,
+		FetchMode:        req.FetchMode,
+		URL:              req.Url,
+		ReplaceURL:       req.GetReplaceUrl(),
+	})
+	if err != nil {
+		return nil, statusError(ctx, "SubscriptionService.Edit", err)
+	}
+	return &kurclv1.EditSubscriptionResponse{Subscription: subscriptionToProto(view)}, nil
 }
 
 func (s *subscriptionServer) Remove(ctx context.Context, req *kurclv1.RemoveSubscriptionRequest) (*kurclv1.RemoveSubscriptionResponse, error) {
@@ -56,8 +86,10 @@ func (s *subscriptionServer) Remove(ctx context.Context, req *kurclv1.RemoveSubs
 		return nil, statusError(ctx, "SubscriptionService.Remove", err)
 	}
 	return &kurclv1.RemoveSubscriptionResponse{
-		Removed:      result.Removed,
-		RemovedNodes: result.RemovedNodes,
+		Removed:            result.Removed,
+		RemovedNodes:       result.RemovedNodes,
+		ActiveNodeAffected: result.ActiveNodeAffected,
+		ActiveNodeId:       result.ActiveNodeID,
 	}, nil
 }
 
@@ -88,7 +120,7 @@ func (s *subscriptionServer) Refresh(req *kurclv1.RefreshSubscriptionsRequest, s
 	if req.GetSubscriptionId() == "" && !req.GetAll() {
 		return invalidArgument(ctx, "SubscriptionService.Refresh", "one of subscription_id or all is required")
 	}
-	request := contract.RefreshRequest{SubscriptionID: req.GetSubscriptionId(), All: req.GetAll()}
+	request := contract.RefreshRequest{SubscriptionID: req.GetSubscriptionId(), All: req.GetAll(), OperationID: req.GetOperationId()}
 	var lastProgress contract.Progress
 	done := false
 	emit := func(event contract.RefreshEvent) error {

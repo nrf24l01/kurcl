@@ -26,6 +26,10 @@ func (s *Service) setState(state State, lastError string) {
 	errorChanged := s.lastError != previousError
 	s.mu.Unlock()
 	if changed || errorChanged {
+		s.appendLog(core.LogInfo, "daemon", "daemon state changed", map[string]string{
+			"state": string(state),
+			"error": lastError,
+		})
 		s.publishStatus()
 	}
 }
@@ -107,12 +111,19 @@ func (s *Service) publishCoreLifecycle(event core.LifecycleEvent) {
 // its own monotonic sequence and replay window so log volume cannot evict state
 // events from the event hub.
 func (s *Service) appendLog(level core.LogLevel, source, message string, fields map[string]string) {
+	truncated := false
+	const maxMessageBytes = 8 << 10
+	if len(message) > maxMessageBytes {
+		message = message[:maxMessageBytes] + "…[truncated]"
+		truncated = true
+	}
 	record := LogRecord{
-		At:      s.clock.Now(),
-		Level:   level,
-		Source:  source,
-		Message: message,
-		Fields:  fields,
+		At:        s.clock.Now(),
+		Level:     level,
+		Source:    source,
+		Message:   message,
+		Fields:    fields,
+		Truncated: truncated,
 	}
 	s.logHub.Publish(record.At, record)
 }

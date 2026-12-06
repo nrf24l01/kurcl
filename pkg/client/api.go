@@ -55,4 +55,15 @@ type API interface {
 	WatchLogs(ctx context.Context, req *kurclv1.WatchLogsRequest) (Stream[*kurclv1.LogEntry], error)
 }
 
-var _ API = (*Client)(nil)
+// ExtendedAPI is the additive typed surface for the redesigned TUI. It embeds
+// API so existing fake clients and callers that only use API still compile.
+type ExtendedAPI interface {
+	API
+	EditSubscription(ctx context.Context, req *kurclv1.EditSubscriptionRequest) (*kurclv1.EditSubscriptionResponse, error)
+	CoreDiagnostics(ctx context.Context) (*kurclv1.GetCoreDiagnosticsResponse, error)
+}
+
+var (
+	_ API         = (*Client)(nil)
+	_ ExtendedAPI = (*Client)(nil)
+)

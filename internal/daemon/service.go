@@ -72,7 +72,9 @@ type Service struct {
 	selection         *Selection
 	lastError         string
 	eligible          []node.Node
+	loaded            map[node.ID]bool
 	excluded          map[node.ID]string
+	excludedState     map[node.ID]core.SupportState
 	warnings          map[node.ID][]string
 	membershipSig     string
 	coreGen           uint64
@@ -82,6 +84,12 @@ type Service struct {
 	startedAt         time.Time
 	lastHealth        map[node.ID]healthcheck.NodeHealth
 	lastChecks        map[node.ID][]HealthResult
+	socksVerifiedAt   time.Time
+	socksLastResult   core.CheckOutcome
+	socksLastReason   core.Reason
+	retryAt           time.Time
+	operations        map[string]Operation
+	operationOrder    []string
 	closing           bool
 	retryAttempt      int
 	pendingFault      *healthcheck.Fault
@@ -181,30 +189,33 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	}
 
 	s := &Service{
-		cfg:          cfg,
-		deps:         deps,
-		log:          logger,
-		core:         deps.Core,
-		store:        deps.Store,
-		subs:         deps.Subscriptions,
-		clock:        clock,
-		checker:      checker,
-		sel:          sel,
-		hub:          events.NewHubWithQueue[Event](cfg.EventCapacity, cfg.EventQueue),
-		logHub:       events.NewHubWithQueue[LogRecord](cfg.EventCapacity, cfg.EventQueue),
-		snapshot:     randomSnapshotID(),
-		state:        StateStarting,
-		desired:      storage.DesiredDisconnected,
-		excluded:     make(map[node.ID]string),
-		warnings:     make(map[node.ID][]string),
-		lastHealth:   make(map[node.ID]healthcheck.NodeHealth),
-		lastChecks:   make(map[node.ID][]HealthResult),
-		commands:     make(chan *request),
-		signals:      make(chan signal, 64),
-		observations: make(chan healthcheck.CycleResult, 64),
-		wakeCh:       make(chan struct{}, 1),
-		refreshCh:    make(chan struct{}, 1),
-		roundResults: make(chan roundResult, 4),
+		cfg:           cfg,
+		deps:          deps,
+		log:           logger,
+		core:          deps.Core,
+		store:         deps.Store,
+		subs:          deps.Subscriptions,
+		clock:         clock,
+		checker:       checker,
+		sel:           sel,
+		hub:           events.NewHubWithQueue[Event](cfg.EventCapacity, cfg.EventQueue),
+		logHub:        events.NewHubWithQueue[LogRecord](cfg.EventCapacity, cfg.EventQueue),
+		snapshot:      randomSnapshotID(),
+		state:         StateStarting,
+		desired:       storage.DesiredDisconnected,
+		excluded:      make(map[node.ID]string),
+		excludedState: make(map[node.ID]core.SupportState),
+		warnings:      make(map[node.ID][]string),
+		lastHealth:    make(map[node.ID]healthcheck.NodeHealth),
+		lastChecks:    make(map[node.ID][]HealthResult),
+		loaded:        make(map[node.ID]bool),
+		operations:    make(map[string]Operation),
+		commands:      make(chan *request),
+		signals:       make(chan signal, 64),
+		observations:  make(chan healthcheck.CycleResult, 64),
+		wakeCh:        make(chan struct{}, 1),
+		refreshCh:     make(chan struct{}, 1),
+		roundResults:  make(chan roundResult, 4),
 	}
 	s.hub.SetSnapshotID(s.snapshot)
 	s.logHub.SetSnapshotID(s.snapshot)
@@ -267,6 +278,10 @@ func (s *Service) Start(ctx context.Context) error {
 	go s.refreshLoop()
 
 	s.publishStatus()
+	s.appendLog(core.LogInfo, "daemon", "daemon control plane started", map[string]string{
+		"app_version": s.cfg.AppVersion,
+		"config":      s.cfg.ConfigPath,
+	})
 	if desired == storage.DesiredConnected {
 		s.signal(signal{kind: signalReconnect})
 	}
@@ -378,6 +393,7 @@ func (s *Service) loop() {
 			subTimer = s.clock.NewTimer(s.cfg.SubscriptionTick)
 		case <-retryC:
 			retryC = nil
+			s.setRetryAt(time.Time{})
 			// Never retry while a round is active/pending: doing so would cancel
 			// the very round the retry is trying to complete (livelock).
 			if s.shouldRetry() {
@@ -390,10 +406,20 @@ func (s *Service) loop() {
 			if retryTimer != nil {
 				retryTimer.Stop()
 			}
-			retryTimer = s.clock.NewTimer(s.retryDelay())
+			delay := s.retryDelay()
+			s.setRetryAt(s.clock.Now().Add(delay))
+			retryTimer = s.clock.NewTimer(delay)
 			retryC = retryTimer.C()
+		} else if retryC == nil {
+			s.setRetryAt(time.Time{})
 		}
 	}
+}
+
+func (s *Service) setRetryAt(at time.Time) {
+	s.mu.Lock()
+	s.retryAt = at
+	s.mu.Unlock()
 }
 
 func (s *Service) handleSignal(ctx context.Context, sig signal) {

@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CoreService_Status_FullMethodName       = "/kurcl.v1.CoreService/Status"
-	CoreService_Version_FullMethodName      = "/kurcl.v1.CoreService/Version"
-	CoreService_Capabilities_FullMethodName = "/kurcl.v1.CoreService/Capabilities"
-	CoreService_Restart_FullMethodName      = "/kurcl.v1.CoreService/Restart"
+	CoreService_Status_FullMethodName         = "/kurcl.v1.CoreService/Status"
+	CoreService_Version_FullMethodName        = "/kurcl.v1.CoreService/Version"
+	CoreService_Capabilities_FullMethodName   = "/kurcl.v1.CoreService/Capabilities"
+	CoreService_GetDiagnostics_FullMethodName = "/kurcl.v1.CoreService/GetDiagnostics"
+	CoreService_Restart_FullMethodName        = "/kurcl.v1.CoreService/Restart"
 )
 
 // CoreServiceClient is the client API for CoreService service.
@@ -32,6 +33,7 @@ type CoreServiceClient interface {
 	Status(ctx context.Context, in *GetCoreStatusRequest, opts ...grpc.CallOption) (*GetCoreStatusResponse, error)
 	Version(ctx context.Context, in *GetCoreVersionRequest, opts ...grpc.CallOption) (*GetCoreVersionResponse, error)
 	Capabilities(ctx context.Context, in *GetCoreCapabilitiesRequest, opts ...grpc.CallOption) (*GetCoreCapabilitiesResponse, error)
+	GetDiagnostics(ctx context.Context, in *GetCoreDiagnosticsRequest, opts ...grpc.CallOption) (*GetCoreDiagnosticsResponse, error)
 	Restart(ctx context.Context, in *RestartCoreRequest, opts ...grpc.CallOption) (*RestartCoreResponse, error)
 }
 
@@ -73,6 +75,16 @@ func (c *coreServiceClient) Capabilities(ctx context.Context, in *GetCoreCapabil
 	return out, nil
 }
 
+func (c *coreServiceClient) GetDiagnostics(ctx context.Context, in *GetCoreDiagnosticsRequest, opts ...grpc.CallOption) (*GetCoreDiagnosticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCoreDiagnosticsResponse)
+	err := c.cc.Invoke(ctx, CoreService_GetDiagnostics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *coreServiceClient) Restart(ctx context.Context, in *RestartCoreRequest, opts ...grpc.CallOption) (*RestartCoreResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RestartCoreResponse)
@@ -90,6 +102,7 @@ type CoreServiceServer interface {
 	Status(context.Context, *GetCoreStatusRequest) (*GetCoreStatusResponse, error)
 	Version(context.Context, *GetCoreVersionRequest) (*GetCoreVersionResponse, error)
 	Capabilities(context.Context, *GetCoreCapabilitiesRequest) (*GetCoreCapabilitiesResponse, error)
+	GetDiagnostics(context.Context, *GetCoreDiagnosticsRequest) (*GetCoreDiagnosticsResponse, error)
 	Restart(context.Context, *RestartCoreRequest) (*RestartCoreResponse, error)
 	mustEmbedUnimplementedCoreServiceServer()
 }
@@ -109,6 +122,9 @@ func (UnimplementedCoreServiceServer) Version(context.Context, *GetCoreVersionRe
 }
 func (UnimplementedCoreServiceServer) Capabilities(context.Context, *GetCoreCapabilitiesRequest) (*GetCoreCapabilitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Capabilities not implemented")
+}
+func (UnimplementedCoreServiceServer) GetDiagnostics(context.Context, *GetCoreDiagnosticsRequest) (*GetCoreDiagnosticsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDiagnostics not implemented")
 }
 func (UnimplementedCoreServiceServer) Restart(context.Context, *RestartCoreRequest) (*RestartCoreResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Restart not implemented")
@@ -188,6 +204,24 @@ func _CoreService_Capabilities_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreService_GetDiagnostics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCoreDiagnosticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServiceServer).GetDiagnostics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreService_GetDiagnostics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServiceServer).GetDiagnostics(ctx, req.(*GetCoreDiagnosticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CoreService_Restart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RestartCoreRequest)
 	if err := dec(in); err != nil {
@@ -224,6 +258,10 @@ var CoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Capabilities",
 			Handler:    _CoreService_Capabilities_Handler,
+		},
+		{
+			MethodName: "GetDiagnostics",
+			Handler:    _CoreService_GetDiagnostics_Handler,
 		},
 		{
 			MethodName: "Restart",

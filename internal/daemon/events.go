@@ -71,10 +71,12 @@ type ResyncRequired struct {
 
 // LogRecord is a sanitized daemon/core log line with a monotonic sequence.
 type LogRecord struct {
-	At       time.Time
-	Level    core.LogLevel
-	Source   string
-	Message  string
-	Fields   map[string]string
-	Sequence uint64
+	At            time.Time
+	Level         core.LogLevel
+	Source        string
+	Message       string
+	Fields        map[string]string
+	Sequence      uint64
+	Truncated     bool
+	DroppedBefore uint64
 }

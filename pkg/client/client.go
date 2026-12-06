@@ -280,6 +280,16 @@ func (c *Client) AddSubscription(ctx context.Context, req *kurclv1.AddSubscripti
 	return response, nil
 }
 
+func (c *Client) EditSubscription(ctx context.Context, req *kurclv1.EditSubscriptionRequest) (*kurclv1.EditSubscriptionResponse, error) {
+	callCtx, cancel := c.callContext(ctx)
+	defer cancel()
+	response, err := c.subscriptions.Edit(callCtx, req)
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	return response, nil
+}
+
 func (c *Client) RemoveSubscription(ctx context.Context, req *kurclv1.RemoveSubscriptionRequest) (*kurclv1.RemoveSubscriptionResponse, error) {
 	callCtx, cancel := c.callContext(ctx)
 	defer cancel()
@@ -347,6 +357,16 @@ func (c *Client) CoreCapabilities(ctx context.Context) (*kurclv1.GetCoreCapabili
 	callCtx, cancel := c.callContext(ctx)
 	defer cancel()
 	response, err := c.core.Capabilities(callCtx, &kurclv1.GetCoreCapabilitiesRequest{})
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	return response, nil
+}
+
+func (c *Client) CoreDiagnostics(ctx context.Context) (*kurclv1.GetCoreDiagnosticsResponse, error) {
+	callCtx, cancel := c.callContext(ctx)
+	defer cancel()
+	response, err := c.core.GetDiagnostics(callCtx, &kurclv1.GetCoreDiagnosticsRequest{})
 	if err != nil {
 		return nil, wrapError(err)
 	}

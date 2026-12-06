@@ -572,8 +572,11 @@ type TestNodesRequest struct {
 	//
 	//	*TestNodesRequest_NodeId
 	//	*TestNodesRequest_All
-	Target        isTestNodesRequest_Target `protobuf_oneof:"target"`
-	Checks        []CheckType               `protobuf:"varint,3,rep,packed,name=checks,proto3,enum=kurcl.v1.CheckType" json:"checks,omitempty"`
+	Target isTestNodesRequest_Target `protobuf_oneof:"target"`
+	Checks []CheckType               `protobuf:"varint,3,rep,packed,name=checks,proto3,enum=kurcl.v1.CheckType" json:"checks,omitempty"`
+	// Optional client-supplied operation id. Empty means the daemon allocates one
+	// and reports it in every TestEvent.Operation.
+	OperationId   string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -640,6 +643,13 @@ func (x *TestNodesRequest) GetChecks() []CheckType {
 	return nil
 }
 
+func (x *TestNodesRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
 type isTestNodesRequest_Target interface {
 	isTestNodesRequest_Target()
 }
@@ -666,6 +676,7 @@ type TestEvent struct {
 	Result        *HealthCheckResult     `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
 	Error         string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
 	Done          bool                   `protobuf:"varint,6,opt,name=done,proto3" json:"done,omitempty"`
+	Operation     *Operation             `protobuf:"bytes,7,opt,name=operation,proto3" json:"operation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -742,6 +753,13 @@ func (x *TestEvent) GetDone() bool {
 	return false
 }
 
+func (x *TestEvent) GetOperation() *Operation {
+	if x != nil {
+		return x.Operation
+	}
+	return nil
+}
+
 var File_kurcl_v1_node_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_node_proto_rawDesc = "" +
@@ -772,19 +790,21 @@ const file_kurcl_v1_node_proto_rawDesc = "" +
 	"\x12DisableNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"@\n" +
 	"\x13DisableNodeResponse\x12)\n" +
-	"\x04node\x18\x01 \x01(\v2\x15.kurcl.v1.NodeSummaryR\x04node\"x\n" +
+	"\x04node\x18\x01 \x01(\v2\x15.kurcl.v1.NodeSummaryR\x04node\"\x9b\x01\n" +
 	"\x10TestNodesRequest\x12\x19\n" +
 	"\anode_id\x18\x01 \x01(\tH\x00R\x06nodeId\x12\x12\n" +
 	"\x03all\x18\x02 \x01(\bH\x00R\x03all\x12+\n" +
-	"\x06checks\x18\x03 \x03(\x0e2\x13.kurcl.v1.CheckTypeR\x06checksB\b\n" +
-	"\x06target\"\xde\x01\n" +
+	"\x06checks\x18\x03 \x03(\x0e2\x13.kurcl.v1.CheckTypeR\x06checks\x12!\n" +
+	"\foperation_id\x18\x04 \x01(\tR\voperationIdB\b\n" +
+	"\x06target\"\x91\x02\n" +
 	"\tTestEvent\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12)\n" +
 	"\x05check\x18\x02 \x01(\x0e2\x13.kurcl.v1.CheckTypeR\x05check\x12.\n" +
 	"\bprogress\x18\x03 \x01(\v2\x12.kurcl.v1.ProgressR\bprogress\x123\n" +
 	"\x06result\x18\x04 \x01(\v2\x1b.kurcl.v1.HealthCheckResultR\x06result\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12\x12\n" +
-	"\x04done\x18\x06 \x01(\bR\x04done2\xd3\x03\n" +
+	"\x04done\x18\x06 \x01(\bR\x04done\x121\n" +
+	"\toperation\x18\a \x01(\v2\x13.kurcl.v1.OperationR\toperation2\xd3\x03\n" +
 	"\vNodeService\x12?\n" +
 	"\x04List\x12\x1a.kurcl.v1.ListNodesRequest\x1a\x1b.kurcl.v1.ListNodesResponse\x12:\n" +
 	"\x03Get\x12\x18.kurcl.v1.GetNodeRequest\x1a\x19.kurcl.v1.GetNodeResponse\x12:\n" +
@@ -828,6 +848,7 @@ var file_kurcl_v1_node_proto_goTypes = []any{
 	(CheckType)(0),              // 17: kurcl.v1.CheckType
 	(*Progress)(nil),            // 18: kurcl.v1.Progress
 	(*HealthCheckResult)(nil),   // 19: kurcl.v1.HealthCheckResult
+	(*Operation)(nil),           // 20: kurcl.v1.Operation
 }
 var file_kurcl_v1_node_proto_depIdxs = []int32{
 	14, // 0: kurcl.v1.ListNodesResponse.nodes:type_name -> kurcl.v1.NodeSummary
@@ -840,25 +861,26 @@ var file_kurcl_v1_node_proto_depIdxs = []int32{
 	17, // 7: kurcl.v1.TestEvent.check:type_name -> kurcl.v1.CheckType
 	18, // 8: kurcl.v1.TestEvent.progress:type_name -> kurcl.v1.Progress
 	19, // 9: kurcl.v1.TestEvent.result:type_name -> kurcl.v1.HealthCheckResult
-	0,  // 10: kurcl.v1.NodeService.List:input_type -> kurcl.v1.ListNodesRequest
-	2,  // 11: kurcl.v1.NodeService.Get:input_type -> kurcl.v1.GetNodeRequest
-	4,  // 12: kurcl.v1.NodeService.Add:input_type -> kurcl.v1.AddNodeRequest
-	6,  // 13: kurcl.v1.NodeService.Select:input_type -> kurcl.v1.SelectNodeRequest
-	8,  // 14: kurcl.v1.NodeService.Enable:input_type -> kurcl.v1.EnableNodeRequest
-	10, // 15: kurcl.v1.NodeService.Disable:input_type -> kurcl.v1.DisableNodeRequest
-	12, // 16: kurcl.v1.NodeService.Test:input_type -> kurcl.v1.TestNodesRequest
-	1,  // 17: kurcl.v1.NodeService.List:output_type -> kurcl.v1.ListNodesResponse
-	3,  // 18: kurcl.v1.NodeService.Get:output_type -> kurcl.v1.GetNodeResponse
-	5,  // 19: kurcl.v1.NodeService.Add:output_type -> kurcl.v1.AddNodeResponse
-	7,  // 20: kurcl.v1.NodeService.Select:output_type -> kurcl.v1.SelectNodeResponse
-	9,  // 21: kurcl.v1.NodeService.Enable:output_type -> kurcl.v1.EnableNodeResponse
-	11, // 22: kurcl.v1.NodeService.Disable:output_type -> kurcl.v1.DisableNodeResponse
-	13, // 23: kurcl.v1.NodeService.Test:output_type -> kurcl.v1.TestEvent
-	17, // [17:24] is the sub-list for method output_type
-	10, // [10:17] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	20, // 10: kurcl.v1.TestEvent.operation:type_name -> kurcl.v1.Operation
+	0,  // 11: kurcl.v1.NodeService.List:input_type -> kurcl.v1.ListNodesRequest
+	2,  // 12: kurcl.v1.NodeService.Get:input_type -> kurcl.v1.GetNodeRequest
+	4,  // 13: kurcl.v1.NodeService.Add:input_type -> kurcl.v1.AddNodeRequest
+	6,  // 14: kurcl.v1.NodeService.Select:input_type -> kurcl.v1.SelectNodeRequest
+	8,  // 15: kurcl.v1.NodeService.Enable:input_type -> kurcl.v1.EnableNodeRequest
+	10, // 16: kurcl.v1.NodeService.Disable:input_type -> kurcl.v1.DisableNodeRequest
+	12, // 17: kurcl.v1.NodeService.Test:input_type -> kurcl.v1.TestNodesRequest
+	1,  // 18: kurcl.v1.NodeService.List:output_type -> kurcl.v1.ListNodesResponse
+	3,  // 19: kurcl.v1.NodeService.Get:output_type -> kurcl.v1.GetNodeResponse
+	5,  // 20: kurcl.v1.NodeService.Add:output_type -> kurcl.v1.AddNodeResponse
+	7,  // 21: kurcl.v1.NodeService.Select:output_type -> kurcl.v1.SelectNodeResponse
+	9,  // 22: kurcl.v1.NodeService.Enable:output_type -> kurcl.v1.EnableNodeResponse
+	11, // 23: kurcl.v1.NodeService.Disable:output_type -> kurcl.v1.DisableNodeResponse
+	13, // 24: kurcl.v1.NodeService.Test:output_type -> kurcl.v1.TestEvent
+	18, // [18:25] is the sub-list for method output_type
+	11, // [11:18] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_node_proto_init() }

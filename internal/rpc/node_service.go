@@ -101,7 +101,7 @@ func (s *nodeServer) Test(req *kurclv1.TestNodesRequest, stream kurclv1.NodeServ
 		checks = append(checks, kind)
 	}
 
-	request := contract.TestRequest{NodeID: req.GetNodeId(), All: req.GetAll(), Checks: checks}
+	request := contract.TestRequest{NodeID: req.GetNodeId(), All: req.GetAll(), Checks: checks, OperationID: req.GetOperationId()}
 	var lastProgress contract.Progress
 	done := false
 	emit := func(event contract.TestEvent) error {

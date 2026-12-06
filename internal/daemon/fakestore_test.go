@@ -125,6 +125,37 @@ func (s *fakeStore) SetSubscriptionEnabled(_ context.Context, id string, enabled
 		return storage.Subscription{}, storage.ErrNotFound
 	}
 	sub.Enabled = enabled
+	sub.Revision++
+	s.subs[id] = sub
+	return sub, nil
+}
+
+func (s *fakeStore) UpdateSubscription(_ context.Context, id string, patch storage.SubscriptionPatch) (storage.Subscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub, ok := s.subs[id]
+	if !ok {
+		return storage.Subscription{}, storage.ErrNotFound
+	}
+	if patch.ExpectedRevision != 0 && sub.Revision != patch.ExpectedRevision {
+		return storage.Subscription{}, storage.ErrRevisionConflict
+	}
+	if patch.Name != nil {
+		sub.Name = *patch.Name
+	}
+	if patch.ReplaceURL && patch.URL != nil {
+		sub.URL = *patch.URL
+	}
+	if patch.Enabled != nil {
+		sub.Enabled = *patch.Enabled
+	}
+	if patch.RefreshInterval != nil {
+		sub.RefreshInterval = *patch.RefreshInterval
+	}
+	if patch.FetchMode != nil {
+		sub.FetchMode = *patch.FetchMode
+	}
+	sub.Revision++
 	s.subs[id] = sub
 	return sub, nil
 }
@@ -146,7 +177,9 @@ func (s *fakeStore) RecordSubscriptionRefresh(_ context.Context, id string, at t
 	}
 	if !at.IsZero() {
 		sub.LastRefresh = at
+		sub.LastSuccess = at
 	}
+	sub.LastAttempt = time.Now()
 	sub.LastError = lastErr
 	s.subs[id] = sub
 	return nil
@@ -163,12 +196,14 @@ func (s *fakeStore) ApplySubscriptionRefresh(_ context.Context, id string, nodes
 		} else {
 			commit.Updated++
 		}
-		s.nodes[n.ID] = storage.NodeRecord{Node: n}
+		s.nodes[n.ID] = storage.NodeRecord{Node: n, InPool: true}
 	}
 	commit.Total = len(s.order)
 	sub, ok := s.subs[id]
 	if ok {
 		sub.LastRefresh = at
+		sub.LastAttempt = at
+		sub.LastSuccess = at
 		sub.LastError = ""
 		sub.NodeCount = len(nodes)
 		s.subs[id] = sub
@@ -186,7 +221,7 @@ func (s *fakeStore) AddManualNode(_ context.Context, n node.Node) (bool, error) 
 		return false, nil
 	}
 	n.Metadata.ImportedFrom = "manual"
-	s.nodes[n.ID] = storage.NodeRecord{Node: n, Manual: true}
+	s.nodes[n.ID] = storage.NodeRecord{Node: n, Manual: true, InPool: true}
 	s.order = append(s.order, n.ID)
 	return true, nil
 }
@@ -288,5 +323,5 @@ func (s *fakeStore) addNode(n node.Node) {
 	if _, ok := s.nodes[n.ID]; !ok {
 		s.order = append(s.order, n.ID)
 	}
-	s.nodes[n.ID] = storage.NodeRecord{Node: n}
+	s.nodes[n.ID] = storage.NodeRecord{Node: n, InPool: true}
 }

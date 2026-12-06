@@ -81,6 +81,10 @@ func (d *minimalDaemon) AddSubscription(context.Context, contract.AddSubscriptio
 	return subscription.SubscriptionView{}, 0, contract.ErrUnsupported
 }
 
+func (d *minimalDaemon) EditSubscription(context.Context, contract.EditSubscriptionRequest) (subscription.SubscriptionView, error) {
+	return subscription.SubscriptionView{}, contract.ErrUnsupported
+}
+
 func (d *minimalDaemon) RemoveSubscription(context.Context, string, bool) (contract.RemoveSubscriptionResult, error) {
 	return contract.RemoveSubscriptionResult{}, contract.ErrUnsupported
 }
@@ -107,6 +111,10 @@ func (d *minimalDaemon) GetCoreVersion(context.Context) (string, string, error) 
 
 func (d *minimalDaemon) GetCoreCapabilities(context.Context) (string, string, core.Capabilities, error) {
 	return "fake", "0", core.Capabilities{}, nil
+}
+
+func (d *minimalDaemon) GetCoreDiagnostics(context.Context) (core.Diagnostics, error) {
+	return core.Diagnostics{CoreID: "fake"}, nil
 }
 
 func (d *minimalDaemon) RestartCore(context.Context, bool) (core.Status, contract.Status, error) {

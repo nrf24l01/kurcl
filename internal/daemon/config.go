@@ -51,6 +51,9 @@ type Config struct {
 	// AppVersion and ConfigPath are surfaced in status for diagnostics.
 	AppVersion string
 	ConfigPath string
+	// CoreBinaryPath is the configured core executable path, reported to
+	// diagnostics without importing a concrete adapter.
+	CoreBinaryPath string
 }
 
 // DefaultConfig returns daemon defaults aligned with TASK §6/§7/§12.

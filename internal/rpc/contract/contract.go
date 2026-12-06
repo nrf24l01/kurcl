@@ -45,11 +45,20 @@ type Status struct {
 	Core          CoreStatus
 	Selection     *Selection
 	SOCKS5Address string
+	SOCKS5        Socks5Status
 	Uptime        time.Duration
 	EventSequence uint64
+	Revision      uint64
 	AppVersion    string
 	ConfigPath    string
 	LastError     string
+	RetryPhase    string
+	RetryAt       time.Time
+	RetryAttempt  int
+	TrafficStream core.CapabilityStatus
+	LogStream     core.CapabilityStatus
+	LogHistory    LogHistory
+	LogSources    []LogSourceStatus
 }
 
 // CoreStatus is the daemon's view of the running core.
@@ -60,6 +69,57 @@ type CoreStatus struct {
 	Listeners []core.ListenerStatus
 	Since     time.Time
 	LastError string
+}
+
+// Socks5Status separates configured from observed/verified listener state.
+type Socks5Status struct {
+	ConfiguredAddress string
+	State             core.ListenerState
+	VerifiedAt        time.Time
+	LastResult        core.CheckOutcome
+	Reason            core.Reason
+}
+
+// LogHistory is bounded log retention metadata.
+type LogHistory struct {
+	Capacity      int
+	Retained      int
+	FirstSequence uint64
+	LastSequence  uint64
+	Dropped       uint64
+}
+
+// LogSourceStatus reports one log source's availability.
+type LogSourceStatus struct {
+	Source string
+	Status core.CapabilityStatus
+}
+
+// PoolSummary is one coherent pool projection.
+type PoolSummary struct {
+	Imported     uint32
+	Eligible     uint32
+	Loaded       uint32
+	Tested       uint32
+	Healthy      uint32
+	Degraded     uint32
+	Failed       uint32
+	Untested     uint32
+	Incompatible uint32
+	Disabled     uint32
+}
+
+// Operation is a typed asynchronous operation projection.
+type Operation struct {
+	ID          string
+	Kind        string
+	State       string
+	EntityIDs   []string
+	Progress    Progress
+	AcceptedAt  time.Time
+	StartedAt   time.Time
+	CompletedAt time.Time
+	Error       core.Reason
 }
 
 // Selection identifies the confirmed production selection.
@@ -82,17 +142,28 @@ type Snapshot struct {
 	Nodes            []Node
 	Subscriptions    []subscription.SubscriptionView
 	CoreCapabilities core.Capabilities
+	CoreDiagnostics  core.Diagnostics
+	Pool             PoolSummary
+	Operations       []Operation
 	Cursor           EventCursor
 }
 
 // Node is a node plus daemon-owned health/provenance/selection metadata.
 type Node struct {
-	Node      node.Node
-	Manual    bool
-	SourceIDs []string
-	Active    bool
-	Health    Health
-	Warnings  []string
+	Node              node.Node
+	Manual            bool
+	SourceIDs         []string
+	Active            bool
+	Health            Health
+	Warnings          []string
+	Eligibility       string
+	EligibilityReason core.Reason
+	LoadState         string
+	Compatibility     core.CapabilityStatus
+	Tested            bool
+	Loaded            bool
+	InPool            bool
+	CooldownUntil     time.Time
 }
 
 // Health is the last known completed health plus independent in-progress state.
@@ -115,20 +186,24 @@ type ProbeSample struct {
 // HealthResult is one logical check result. InProgress never overwrites the
 // last completed health state.
 type HealthResult struct {
-	NodeID        string
-	Check         core.ProbeKind
-	State         selector.HealthStatus
-	At            time.Time
-	Duration      time.Duration
-	Latency       *time.Duration
-	StatusCode    int
-	ErrorCategory string
-	Target        string
-	InProgress    bool
-	SamplesTotal  uint32
-	SamplesFailed uint32
-	Samples       []ProbeSample
-	FailureReason string
+	NodeID         string
+	Check          core.ProbeKind
+	State          selector.HealthStatus
+	Outcome        core.CheckOutcome
+	At             time.Time
+	Duration       time.Duration
+	Latency        *time.Duration
+	StatusCode     int
+	ExpectedStatus int
+	ErrorCategory  string
+	Target         string
+	InProgress     bool
+	Stale          bool
+	SamplesTotal   uint32
+	SamplesFailed  uint32
+	Samples        []ProbeSample
+	FailureReason  string
+	FailureCode    core.Reason
 }
 
 // ListNodesOptions filters a node listing.
@@ -146,19 +221,21 @@ type Progress struct {
 
 // TestRequest identifies a node test target.
 type TestRequest struct {
-	NodeID string
-	All    bool
-	Checks []core.ProbeKind
+	NodeID      string
+	All         bool
+	Checks      []core.ProbeKind
+	OperationID string
 }
 
 // TestEvent reports real probe progress and results.
 type TestEvent struct {
-	NodeID   string
-	Check    core.ProbeKind
-	Progress Progress
-	Result   *HealthResult
-	Error    string
-	Done     bool
+	NodeID    string
+	Check     core.ProbeKind
+	Progress  Progress
+	Result    *HealthResult
+	Error     string
+	Done      bool
+	Operation *Operation
 }
 
 // AddSubscriptionRequest creates a subscription source. URL is secret and must
@@ -167,18 +244,37 @@ type AddSubscriptionRequest struct {
 	URL             string
 	Name            string
 	RefreshInterval time.Duration
+	Enabled         *bool
+	FetchMode       string
 }
 
-// RemoveSubscriptionResult reports source removal and orphan collection.
+// EditSubscriptionRequest is a revision-checked partial update. URL is only
+// applied with ReplaceURL; an empty value retains the server-side secret.
+type EditSubscriptionRequest struct {
+	SubscriptionID   string
+	ExpectedRevision uint64
+	Name             *string
+	Enabled          *bool
+	RefreshInterval  *time.Duration
+	FetchMode        *string
+	URL              *string
+	ReplaceURL       bool
+}
+
+// RemoveSubscriptionResult reports source removal, orphan collection and
+// whether the current active node would be impacted.
 type RemoveSubscriptionResult struct {
-	Removed      bool
-	RemovedNodes uint32
+	Removed            bool
+	RemovedNodes       uint32
+	ActiveNodeAffected bool
+	ActiveNodeID       string
 }
 
 // RefreshRequest identifies one or all subscriptions.
 type RefreshRequest struct {
 	SubscriptionID string
 	All            bool
+	OperationID    string
 }
 
 // RefreshEvent reports real refresh progress and the committed result.
@@ -188,20 +284,56 @@ type RefreshEvent struct {
 	Subscription   *subscription.SubscriptionView
 	Error          string
 	Done           bool
+	Operation      *Operation
 }
 
-// ConfigView is the redacted effective configuration.
+// ConfigView is the redacted effective configuration with read-only metadata.
 type ConfigView struct {
-	YAML     string
-	Path     string
-	Warnings []string
+	YAML            string
+	Path            string
+	Warnings        []string
+	Revision        uint64
+	ReadOnly        bool
+	Categories      []ConfigCategory
+	Status          ConfigApplyState
+	RestartRequired []string
 }
+
+// ConfigCategory groups read-only settings.
+type ConfigCategory struct {
+	Name   string
+	Label  string
+	Fields []ConfigField
+}
+
+// ConfigField is one redacted setting value.
+type ConfigField struct {
+	Key      string
+	Label    string
+	Value    string
+	ReadOnly bool
+	Secret   bool
+}
+
+// ConfigApplyState reports whether a configuration is active/applied.
+type ConfigApplyState string
+
+const (
+	ConfigApplied          ConfigApplyState = "APPLIED"
+	ConfigNotApplied       ConfigApplyState = "NOT_APPLIED"
+	ConfigRestartRequired  ConfigApplyState = "RESTART_REQUIRED"
+	ConfigValidationFailed ConfigApplyState = "VALIDATION_FAILED"
+	ConfigApplyUnknown     ConfigApplyState = "UNKNOWN"
+)
 
 // ReloadResult reports a safe configuration reload.
 type ReloadResult struct {
-	Applied  bool
-	Warnings []string
-	Status   Status
+	Applied         bool
+	Warnings        []string
+	Status          Status
+	Revision        uint64
+	ApplyState      ConfigApplyState
+	RestartRequired []string
 }
 
 // EventKind identifies the Event payload.
@@ -260,25 +392,35 @@ type CoreLifecycleEvent struct {
 
 // ResyncRequired tells a client to call Snapshot and resume from Latest.
 type ResyncRequired struct {
-	Reason string
-	Latest EventCursor
+	Reason       string
+	Latest       EventCursor
+	ReasonDetail core.Reason
 }
 
 // LogRecord is a sanitized daemon/core log line with a monotonic sequence.
 type LogRecord struct {
-	At       time.Time
-	Level    core.LogLevel
-	Source   string
-	Message  string
-	Fields   map[string]string
-	Sequence uint64
+	At            time.Time
+	Level         core.LogLevel
+	Source        string
+	Message       string
+	Fields        map[string]string
+	Sequence      uint64
+	Truncated     bool
+	DroppedBefore uint64
 }
 
-// MonitorCapabilities truthfully reports optional streams.
+// MonitorCapabilities truthfully reports optional streams. Logs is always true
+// because daemon logs are independent of the core.
 type MonitorCapabilities struct {
-	Traffic   bool
-	Logs      bool
-	Lifecycle bool
+	Traffic         bool
+	Logs            bool
+	Lifecycle       bool
+	TrafficStatus   core.CapabilityStatus
+	LogStatus       core.CapabilityStatus
+	CoreLogsStatus  core.CapabilityStatus
+	LifecycleStatus core.CapabilityStatus
+	LogSources      []LogSourceStatus
+	LogHistory      LogHistory
 }
 
 // Daemon provides status and desired-connectivity operations.
@@ -305,17 +447,19 @@ type Nodes interface {
 type Subscriptions interface {
 	ListSubscriptions(ctx context.Context) ([]subscription.SubscriptionView, error)
 	AddSubscription(ctx context.Context, req AddSubscriptionRequest) (subscription.SubscriptionView, uint32, error)
+	EditSubscription(ctx context.Context, req EditSubscriptionRequest) (subscription.SubscriptionView, error)
 	RemoveSubscription(ctx context.Context, id string, keepManual bool) (RemoveSubscriptionResult, error)
 	EnableSubscription(ctx context.Context, id string) (subscription.SubscriptionView, error)
 	DisableSubscription(ctx context.Context, id string) (subscription.SubscriptionView, error)
 	RefreshSubscriptions(ctx context.Context, req RefreshRequest, emit func(RefreshEvent) error) error
 }
 
-// Core provides core status, capabilities and restart.
+// Core provides core status, capabilities, diagnostics and restart.
 type Core interface {
 	GetCoreStatus(ctx context.Context) (core.Status, core.Capabilities, error)
 	GetCoreVersion(ctx context.Context) (coreID string, version string, err error)
 	GetCoreCapabilities(ctx context.Context) (coreID string, version string, caps core.Capabilities, err error)
+	GetCoreDiagnostics(ctx context.Context) (core.Diagnostics, error)
 	RestartCore(ctx context.Context, restoreConnectivity bool) (core.Status, Status, error)
 }
 

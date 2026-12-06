@@ -67,6 +67,9 @@ message TestNodesRequest {
     bool all = 2;
   }
   repeated CheckType checks = 3;
+  // Optional client-supplied operation id. Empty means the daemon allocates one
+  // and reports it in every TestEvent.Operation.
+  string operation_id = 4;
 }
 
 // TestEvent streams probe progress and final per-check results. In-progress
@@ -78,4 +81,5 @@ message TestEvent {
   HealthCheckResult result = 4;
   string error = 5;
   bool done = 6;
+  Operation operation = 7;
 }

@@ -91,6 +91,136 @@ enum LogLevel {
   LOG_LEVEL_ERROR = 4;
 }
 
+// Capability support and runtime availability are independent axes.
+enum CapabilitySupport {
+  CAPABILITY_SUPPORT_UNSPECIFIED = 0;
+  CAPABILITY_SUPPORT_SUPPORTED = 1;
+  CAPABILITY_SUPPORT_UNSUPPORTED = 2;
+  CAPABILITY_SUPPORT_UNKNOWN = 3;
+}
+
+enum AvailabilityState {
+  AVAILABILITY_STATE_UNSPECIFIED = 0;
+  AVAILABILITY_STATE_READY = 1;
+  AVAILABILITY_STATE_STOPPED = 2;
+  AVAILABILITY_STATE_BLOCKED = 3;
+  AVAILABILITY_STATE_ERROR = 4;
+  AVAILABILITY_STATE_UNKNOWN = 5;
+}
+
+// ReasonCode is stable and machine-readable. Clients must switch on it, never
+// parse the human-readable message.
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_NONE = 1;
+  REASON_CODE_DIAGNOSTICS_UNAVAILABLE = 2;
+  REASON_CODE_VERSION_MISMATCH = 3;
+  REASON_CODE_VERSION_UNVERIFIED = 4;
+  REASON_CODE_VERSION_DETECTION_FAILED = 5;
+  REASON_CODE_BINARY_NOT_FOUND = 6;
+  REASON_CODE_BINARY_NOT_EXECUTABLE = 7;
+  REASON_CODE_CORE_STOPPED = 8;
+  REASON_CODE_CORE_STARTING = 9;
+  REASON_CODE_CORE_ERROR = 10;
+  REASON_CODE_CAPABILITY_UNSUPPORTED = 11;
+  REASON_CODE_CAPABILITY_UNKNOWN = 12;
+  REASON_CODE_VALIDATION_FAILED = 13;
+  REASON_CODE_START_FAILED = 14;
+  REASON_CODE_NODE_INCOMPATIBLE = 15;
+  REASON_CODE_NODE_DISABLED = 16;
+  REASON_CODE_NODE_CAPACITY_EXCEEDED = 17;
+  REASON_CODE_NODE_NOT_IN_POOL = 18;
+  REASON_CODE_NODE_NOT_TESTED = 19;
+  REASON_CODE_PROBE_UNSUPPORTED = 20;
+  REASON_CODE_PROBE_UNAVAILABLE = 21;
+  REASON_CODE_STREAM_UNSUPPORTED = 22;
+  REASON_CODE_STREAM_UNAVAILABLE = 23;
+  REASON_CODE_CONFIG_READ_ONLY = 24;
+  REASON_CODE_REVISION_CONFLICT = 25;
+  REASON_CODE_FETCH_MODE_UNAVAILABLE = 26;
+  REASON_CODE_TRAFFIC_UNAVAILABLE = 27;
+  REASON_CODE_LOGS_UNAVAILABLE = 28;
+  REASON_CODE_COOLDOWN_ACTIVE = 29;
+  REASON_CODE_PRIMARY_SUCCEEDED = 30;
+  REASON_CODE_CHECK_STALE = 31;
+  REASON_CODE_CHECK_NOT_RUN = 32;
+  REASON_CODE_NO_AVAILABLE_NODES = 33;
+}
+
+// CheckOutcome is the per-check result. It is distinct from the node-level
+// aggregate HealthState. NOT_NEEDED means the fallback did not run because the
+// primary succeeded; it is never a failure.
+enum CheckOutcome {
+  CHECK_OUTCOME_UNSPECIFIED = 0;
+  CHECK_OUTCOME_NOT_RUN = 1;
+  CHECK_OUTCOME_CHECKING = 2;
+  CHECK_OUTCOME_PASS = 3;
+  CHECK_OUTCOME_FAIL = 4;
+  CHECK_OUTCOME_SKIPPED = 5;
+  CHECK_OUTCOME_STALE = 6;
+  CHECK_OUTCOME_UNSUPPORTED = 7;
+  CHECK_OUTCOME_UNAVAILABLE = 8;
+  CHECK_OUTCOME_NOT_NEEDED = 9;
+}
+
+enum NodeEligibility {
+  NODE_ELIGIBILITY_UNSPECIFIED = 0;
+  NODE_ELIGIBILITY_ELIGIBLE = 1;
+  NODE_ELIGIBILITY_DISABLED = 2;
+  NODE_ELIGIBILITY_INCOMPATIBLE = 3;
+  NODE_ELIGIBILITY_CAPACITY_EXCLUDED = 4;
+  NODE_ELIGIBILITY_NOT_IN_POOL = 5;
+  NODE_ELIGIBILITY_BLOCKED = 6;
+  NODE_ELIGIBILITY_UNKNOWN = 7;
+}
+
+enum NodeLoadState {
+  NODE_LOAD_STATE_UNSPECIFIED = 0;
+  NODE_LOAD_STATE_LOADED = 1;
+  NODE_LOAD_STATE_NOT_LOADED = 2;
+  NODE_LOAD_STATE_UNKNOWN = 3;
+}
+
+enum ListenerState {
+  LISTENER_STATE_UNSPECIFIED = 0;
+  LISTENER_STATE_CONFIGURED = 1;
+  LISTENER_STATE_LISTENING = 2;
+  LISTENER_STATE_VERIFIED = 3;
+  LISTENER_STATE_STOPPED = 4;
+  LISTENER_STATE_ERROR = 5;
+  LISTENER_STATE_UNKNOWN = 6;
+}
+
+enum OperationState {
+  OPERATION_STATE_UNSPECIFIED = 0;
+  OPERATION_STATE_ACCEPTED = 1;
+  OPERATION_STATE_RUNNING = 2;
+  OPERATION_STATE_SUCCEEDED = 3;
+  OPERATION_STATE_FAILED = 4;
+  OPERATION_STATE_CANCELED = 5;
+}
+
+enum OperationKind {
+  OPERATION_KIND_UNSPECIFIED = 0;
+  OPERATION_KIND_TEST = 1;
+  OPERATION_KIND_REFRESH = 2;
+  OPERATION_KIND_CONNECT = 3;
+  OPERATION_KIND_DISCONNECT = 4;
+  OPERATION_KIND_RECONNECT = 5;
+  OPERATION_KIND_SELECT = 6;
+  OPERATION_KIND_RESTART_CORE = 7;
+  OPERATION_KIND_CONFIG_RELOAD = 8;
+}
+
+enum ConfigApplyState {
+  CONFIG_APPLY_STATE_UNSPECIFIED = 0;
+  CONFIG_APPLY_STATE_APPLIED = 1;
+  CONFIG_APPLY_STATE_NOT_APPLIED = 2;
+  CONFIG_APPLY_STATE_RESTART_REQUIRED = 3;
+  CONFIG_APPLY_STATE_VALIDATION_FAILED = 4;
+  CONFIG_APPLY_STATE_UNKNOWN = 5;
+}
+
 // ErrorCode is stable and machine-readable. RPC methods return gRPC status
 // codes; an ErrorDetail may be attached in the status details. Clients must not
 // parse human-readable messages for behavior.
@@ -110,6 +240,8 @@ enum ErrorCode {
   ERROR_CODE_CANCELED = 12;
   ERROR_CODE_TIMEOUT = 13;
   ERROR_CODE_INTERNAL = 14;
+  ERROR_CODE_RESYNC_REQUIRED = 15;
+  ERROR_CODE_REVISION_CONFLICT = 16;
 }
 
 message FieldError {
@@ -133,6 +265,91 @@ message ErrorDetail {
 message Progress {
   uint32 completed = 1;
   uint32 total = 2;
+}
+
+message Reason {
+  ReasonCode code = 1;
+  string message = 2;
+}
+
+message CapabilityStatus {
+  CapabilitySupport support = 1;
+  AvailabilityState availability = 2;
+  Reason reason = 3;
+  string name = 4;
+}
+
+message CoreDiagnostics {
+  string core_id = 1;
+  string binary_path = 2;
+  string installed_version = 3;
+  string version_detection_error = 4;
+  string required_version = 5;
+  CoreLifecycleState process_state = 6;
+  CapabilityStatus version_check = 7;
+  string last_validation_error = 8;
+  string last_start_error = 9;
+  repeated CapabilityStatus capabilities = 10;
+}
+
+message Socks5Status {
+  string configured_address = 1;
+  ListenerState state = 2;
+  google.protobuf.Timestamp verified_at = 3;
+  CheckOutcome last_result = 4;
+  Reason reason = 5;
+}
+
+message PoolSummary {
+  uint32 imported = 1;
+  uint32 eligible = 2;
+  uint32 loaded = 3;
+  uint32 tested = 4;
+  uint32 healthy = 5;
+  uint32 degraded = 6;
+  uint32 failed = 7;
+  uint32 untested = 8;
+  uint32 incompatible = 9;
+  uint32 disabled = 10;
+}
+
+message Operation {
+  string id = 1;
+  OperationKind kind = 2;
+  OperationState state = 3;
+  repeated string entity_ids = 4;
+  Progress progress = 5;
+  google.protobuf.Timestamp accepted_at = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp completed_at = 8;
+  Reason error = 9;
+}
+
+message LogSourceStatus {
+  string source = 1;
+  CapabilityStatus status = 2;
+}
+
+message LogHistory {
+  uint32 capacity = 1;
+  uint32 retained = 2;
+  uint64 first_sequence = 3;
+  uint64 last_sequence = 4;
+  uint64 dropped = 5;
+}
+
+message ConfigField {
+  string key = 1;
+  string label = 2;
+  string value = 3;
+  bool read_only = 4;
+  bool secret = 5;
+}
+
+message ConfigCategory {
+  string name = 1;
+  string label = 2;
+  repeated ConfigField fields = 3;
 }
 
 message EventCursor {
@@ -177,6 +394,12 @@ message HealthCheckResult {
   uint32 samples_failed = 12;
   repeated ProbeSample samples = 13;
   string failure_reason = 14;
+  // Per-check outcome is authoritative for the check row. state remains the
+  // node-level/legacy aggregate health and must not be used as the check result.
+  CheckOutcome outcome = 15;
+  int32 expected_status = 16;
+  bool stale = 17;
+  Reason failure_code = 18;
 }
 
 // NodeSummary is safe for default responses and logs: credentials are omitted.
@@ -196,6 +419,15 @@ message NodeSummary {
   bool active = 13;
   string health_reason = 14;
   repeated string warnings = 15;
+  NodeEligibility eligibility = 16;
+  Reason eligibility_reason = 17;
+  NodeLoadState load_state = 18;
+  CapabilitySupport compatibility_support = 19;
+  Reason compatibility_reason = 20;
+  bool tested = 21;
+  bool loaded = 22;
+  bool in_pool = 23;
+  google.protobuf.Timestamp cooldown_until = 24;
 }
 
 // Header and KeyValue are redacted display metadata. Servers must omit or
@@ -250,6 +482,13 @@ message Subscription {
   google.protobuf.Timestamp last_refresh = 6;
   string last_error = 7;
   google.protobuf.Duration refresh_interval = 8;
+  uint64 revision = 9;
+  google.protobuf.Timestamp last_attempt = 10;
+  google.protobuf.Timestamp last_success = 11;
+  google.protobuf.Timestamp next_refresh = 12;
+  string fetch_mode = 13;
+  uint32 shared_node_count = 14;
+  Reason last_error_detail = 15;
 }
 
 message CoreStatus {
@@ -272,6 +511,17 @@ message DaemonStatus {
   string app_version = 8;
   string config_path = 9;
   string last_error = 10;
+  uint64 revision = 11;
+  string retry_phase = 12;
+  google.protobuf.Timestamp retry_at = 13;
+  int32 retry_attempt = 14;
+  Socks5Status socks5 = 15;
+  PoolSummary pool = 16;
+  repeated Operation operations = 17;
+  CapabilityStatus traffic_stream = 18;
+  CapabilityStatus log_stream = 19;
+  LogHistory log_history = 20;
+  repeated LogSourceStatus log_sources = 21;
 }
 
 // TrafficSample is one non-blocking observation of recent traffic.
@@ -283,6 +533,12 @@ message TrafficSample {
   uint64 up_bytes = 2;
   uint64 down_bytes = 3;
   uint32 active_connections = 4;
+  // Actual elapsed interval since the previous sample, when known.
+  google.protobuf.Duration interval = 5;
+  // Daemon-coherent session counters accumulated from deltas. They reset when
+  // the daemon restarts and are never derived by the UI.
+  uint64 session_up_bytes = 6;
+  uint64 session_down_bytes = 7;
 }
 
 message LogEntry {
@@ -293,6 +549,10 @@ message LogEntry {
   map<string, string> fields = 5;
   // Monotonic per-daemon log sequence; clients advance WatchLogs cursors with it.
   uint64 sequence = 6;
+  bool truncated = 7;
+  // First retained sequence when a requested cursor fell outside the bounded
+  // history. Zero when no truncation occurred.
+  uint64 dropped_before = 8;
 }
 
 message CoreLifecycleEvent {
@@ -318,6 +578,7 @@ message SubscriptionsChanged {
 message ResyncRequired {
   string reason = 1;
   EventCursor latest = 2;
+  Reason reason_detail = 3;
 }
 
 // Event is the shared sequenced event envelope. A gap or overflow produces

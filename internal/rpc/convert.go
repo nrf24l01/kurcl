@@ -113,6 +113,266 @@ func healthStateToProto(state selector.HealthStatus) kurclv1.HealthState {
 	}
 }
 
+func supportToProto(state core.SupportState) kurclv1.CapabilitySupport {
+	switch state {
+	case core.SupportSupported:
+		return kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED
+	case core.SupportUnsupported:
+		return kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNSUPPORTED
+	case core.SupportUnknown:
+		return kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN
+	default:
+		return kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_UNSPECIFIED
+	}
+}
+
+func availabilityToProto(state core.AvailabilityState) kurclv1.AvailabilityState {
+	switch state {
+	case core.AvailabilityReady:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_READY
+	case core.AvailabilityStopped:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_STOPPED
+	case core.AvailabilityBlocked:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_BLOCKED
+	case core.AvailabilityError:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_ERROR
+	case core.AvailabilityUnknown:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_UNKNOWN
+	default:
+		return kurclv1.AvailabilityState_AVAILABILITY_STATE_UNSPECIFIED
+	}
+}
+
+func reasonCodeToProto(code core.ReasonCode) kurclv1.ReasonCode {
+	switch code {
+	case core.ReasonNone:
+		return kurclv1.ReasonCode_REASON_CODE_NONE
+	case core.ReasonDiagnosticsUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_DIAGNOSTICS_UNAVAILABLE
+	case core.ReasonVersionMismatch:
+		return kurclv1.ReasonCode_REASON_CODE_VERSION_MISMATCH
+	case core.ReasonVersionUnverified:
+		return kurclv1.ReasonCode_REASON_CODE_VERSION_UNVERIFIED
+	case core.ReasonVersionDetectionFailed:
+		return kurclv1.ReasonCode_REASON_CODE_VERSION_DETECTION_FAILED
+	case core.ReasonBinaryNotFound:
+		return kurclv1.ReasonCode_REASON_CODE_BINARY_NOT_FOUND
+	case core.ReasonBinaryNotExecutable:
+		return kurclv1.ReasonCode_REASON_CODE_BINARY_NOT_EXECUTABLE
+	case core.ReasonCoreStopped:
+		return kurclv1.ReasonCode_REASON_CODE_CORE_STOPPED
+	case core.ReasonCoreStarting:
+		return kurclv1.ReasonCode_REASON_CODE_CORE_STARTING
+	case core.ReasonCoreError:
+		return kurclv1.ReasonCode_REASON_CODE_CORE_ERROR
+	case core.ReasonCapabilityUnsupported:
+		return kurclv1.ReasonCode_REASON_CODE_CAPABILITY_UNSUPPORTED
+	case core.ReasonCapabilityUnknown:
+		return kurclv1.ReasonCode_REASON_CODE_CAPABILITY_UNKNOWN
+	case core.ReasonValidationFailed:
+		return kurclv1.ReasonCode_REASON_CODE_VALIDATION_FAILED
+	case core.ReasonStartFailed:
+		return kurclv1.ReasonCode_REASON_CODE_START_FAILED
+	case core.ReasonNodeIncompatible:
+		return kurclv1.ReasonCode_REASON_CODE_NODE_INCOMPATIBLE
+	case core.ReasonNodeDisabled:
+		return kurclv1.ReasonCode_REASON_CODE_NODE_DISABLED
+	case core.ReasonNodeCapacityExceeded:
+		return kurclv1.ReasonCode_REASON_CODE_NODE_CAPACITY_EXCEEDED
+	case core.ReasonNodeNotInPool:
+		return kurclv1.ReasonCode_REASON_CODE_NODE_NOT_IN_POOL
+	case core.ReasonNodeNotTested:
+		return kurclv1.ReasonCode_REASON_CODE_NODE_NOT_TESTED
+	case core.ReasonProbeUnsupported:
+		return kurclv1.ReasonCode_REASON_CODE_PROBE_UNSUPPORTED
+	case core.ReasonProbeUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_PROBE_UNAVAILABLE
+	case core.ReasonStreamUnsupported:
+		return kurclv1.ReasonCode_REASON_CODE_STREAM_UNSUPPORTED
+	case core.ReasonStreamUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_STREAM_UNAVAILABLE
+	case core.ReasonConfigReadOnly:
+		return kurclv1.ReasonCode_REASON_CODE_CONFIG_READ_ONLY
+	case core.ReasonRevisionConflict:
+		return kurclv1.ReasonCode_REASON_CODE_REVISION_CONFLICT
+	case core.ReasonFetchModeUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_FETCH_MODE_UNAVAILABLE
+	case core.ReasonTrafficUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_TRAFFIC_UNAVAILABLE
+	case core.ReasonLogsUnavailable:
+		return kurclv1.ReasonCode_REASON_CODE_LOGS_UNAVAILABLE
+	case core.ReasonCooldownActive:
+		return kurclv1.ReasonCode_REASON_CODE_COOLDOWN_ACTIVE
+	case core.ReasonNoAvailableNodes:
+		return kurclv1.ReasonCode_REASON_CODE_NO_AVAILABLE_NODES
+	case core.ReasonPrimarySucceeded:
+		return kurclv1.ReasonCode_REASON_CODE_PRIMARY_SUCCEEDED
+	case core.ReasonCheckStale:
+		return kurclv1.ReasonCode_REASON_CODE_CHECK_STALE
+	case core.ReasonCheckNotRun:
+		return kurclv1.ReasonCode_REASON_CODE_CHECK_NOT_RUN
+	default:
+		return kurclv1.ReasonCode_REASON_CODE_UNSPECIFIED
+	}
+}
+
+func reasonToProto(reason core.Reason) *kurclv1.Reason {
+	if reason.Code == "" && reason.Message == "" {
+		return nil
+	}
+	return &kurclv1.Reason{
+		Code:    reasonCodeToProto(reason.Code),
+		Message: sanitizeMessage(reason.Message),
+	}
+}
+
+func capabilityStatusToProto(status core.CapabilityStatus) *kurclv1.CapabilityStatus {
+	if status.Name == "" && status.Support == "" && status.Availability == "" && status.Reason.Code == "" {
+		return nil
+	}
+	return &kurclv1.CapabilityStatus{
+		Support:      supportToProto(status.Support),
+		Availability: availabilityToProto(status.Availability),
+		Reason:       reasonToProto(status.Reason),
+		Name:         status.Name,
+	}
+}
+
+func checkOutcomeToProto(outcome core.CheckOutcome) kurclv1.CheckOutcome {
+	switch outcome {
+	case core.CheckNotRun:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_RUN
+	case core.CheckChecking:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_CHECKING
+	case core.CheckPass:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_PASS
+	case core.CheckFail:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_FAIL
+	case core.CheckSkipped:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_SKIPPED
+	case core.CheckStale:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_STALE
+	case core.CheckUnsupported:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_UNSUPPORTED
+	case core.CheckUnavailable:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_UNAVAILABLE
+	case core.CheckNotNeeded:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_NOT_NEEDED
+	default:
+		return kurclv1.CheckOutcome_CHECK_OUTCOME_UNSPECIFIED
+	}
+}
+
+func listenerStateToProto(state core.ListenerState) kurclv1.ListenerState {
+	switch state {
+	case core.ListenerStateConfigured:
+		return kurclv1.ListenerState_LISTENER_STATE_CONFIGURED
+	case core.ListenerStateListening:
+		return kurclv1.ListenerState_LISTENER_STATE_LISTENING
+	case core.ListenerStateVerified:
+		return kurclv1.ListenerState_LISTENER_STATE_VERIFIED
+	case core.ListenerStateStopped:
+		return kurclv1.ListenerState_LISTENER_STATE_STOPPED
+	case core.ListenerStateError:
+		return kurclv1.ListenerState_LISTENER_STATE_ERROR
+	case core.ListenerStateUnknown:
+		return kurclv1.ListenerState_LISTENER_STATE_UNKNOWN
+	default:
+		return kurclv1.ListenerState_LISTENER_STATE_UNSPECIFIED
+	}
+}
+
+func nodeEligibilityToProto(value string) kurclv1.NodeEligibility {
+	switch value {
+	case "ELIGIBLE":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE
+	case "DISABLED":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_DISABLED
+	case "INCOMPATIBLE":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE
+	case "CAPACITY_EXCLUDED":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_CAPACITY_EXCLUDED
+	case "NOT_IN_POOL":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_NOT_IN_POOL
+	case "BLOCKED":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_BLOCKED
+	case "UNKNOWN":
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_UNKNOWN
+	default:
+		return kurclv1.NodeEligibility_NODE_ELIGIBILITY_UNSPECIFIED
+	}
+}
+
+func nodeLoadStateToProto(value string) kurclv1.NodeLoadState {
+	switch value {
+	case "LOADED":
+		return kurclv1.NodeLoadState_NODE_LOAD_STATE_LOADED
+	case "NOT_LOADED":
+		return kurclv1.NodeLoadState_NODE_LOAD_STATE_NOT_LOADED
+	case "UNKNOWN":
+		return kurclv1.NodeLoadState_NODE_LOAD_STATE_UNKNOWN
+	default:
+		return kurclv1.NodeLoadState_NODE_LOAD_STATE_UNSPECIFIED
+	}
+}
+
+func operationKindToProto(value string) kurclv1.OperationKind {
+	switch value {
+	case "TEST":
+		return kurclv1.OperationKind_OPERATION_KIND_TEST
+	case "REFRESH":
+		return kurclv1.OperationKind_OPERATION_KIND_REFRESH
+	case "CONNECT":
+		return kurclv1.OperationKind_OPERATION_KIND_CONNECT
+	case "DISCONNECT":
+		return kurclv1.OperationKind_OPERATION_KIND_DISCONNECT
+	case "RECONNECT":
+		return kurclv1.OperationKind_OPERATION_KIND_RECONNECT
+	case "SELECT":
+		return kurclv1.OperationKind_OPERATION_KIND_SELECT
+	case "RESTART_CORE":
+		return kurclv1.OperationKind_OPERATION_KIND_RESTART_CORE
+	case "CONFIG_RELOAD":
+		return kurclv1.OperationKind_OPERATION_KIND_CONFIG_RELOAD
+	default:
+		return kurclv1.OperationKind_OPERATION_KIND_UNSPECIFIED
+	}
+}
+
+func operationStateToProto(value string) kurclv1.OperationState {
+	switch value {
+	case "ACCEPTED":
+		return kurclv1.OperationState_OPERATION_STATE_ACCEPTED
+	case "RUNNING":
+		return kurclv1.OperationState_OPERATION_STATE_RUNNING
+	case "SUCCEEDED":
+		return kurclv1.OperationState_OPERATION_STATE_SUCCEEDED
+	case "FAILED":
+		return kurclv1.OperationState_OPERATION_STATE_FAILED
+	case "CANCELED":
+		return kurclv1.OperationState_OPERATION_STATE_CANCELED
+	default:
+		return kurclv1.OperationState_OPERATION_STATE_UNSPECIFIED
+	}
+}
+
+func configApplyStateToProto(value contract.ConfigApplyState) kurclv1.ConfigApplyState {
+	switch value {
+	case contract.ConfigApplied:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_APPLIED
+	case contract.ConfigNotApplied:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_NOT_APPLIED
+	case contract.ConfigRestartRequired:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED
+	case contract.ConfigValidationFailed:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_VALIDATION_FAILED
+	case contract.ConfigApplyUnknown:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_UNKNOWN
+	default:
+		return kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_UNSPECIFIED
+	}
+}
+
 func checkToProto(check core.ProbeKind) kurclv1.CheckType {
 	switch check {
 	case core.ProbeVPNConnect:
@@ -247,16 +507,97 @@ func statusToProto(status contract.Status) *kurclv1.DaemonStatus {
 		DesiredConnectivity: desiredToProto(status.Desired),
 		Core:                coreStatusToProto(status.Core),
 		Socks5Address:       status.SOCKS5Address,
+		Socks5:              socks5ToProto(status.SOCKS5),
 		UptimeSeconds:       int64(status.Uptime / time.Second),
 		EventSequence:       status.EventSequence,
+		Revision:            status.Revision,
 		AppVersion:          status.AppVersion,
 		ConfigPath:          status.ConfigPath,
 		LastError:           sanitizeMessage(status.LastError),
+		RetryPhase:          status.RetryPhase,
+		RetryAt:             timestamp(status.RetryAt),
+		RetryAttempt:        int32(status.RetryAttempt),
+		TrafficStream:       capabilityStatusToProto(status.TrafficStream),
+		LogStream:           capabilityStatusToProto(status.LogStream),
+		LogHistory:          logHistoryToProto(status.LogHistory),
+		LogSources:          logSourcesToProto(status.LogSources),
 	}
 	if status.Selection != nil {
 		message.Selection = selectionToProto(*status.Selection)
 	}
 	return message
+}
+
+func socks5ToProto(status contract.Socks5Status) *kurclv1.Socks5Status {
+	return &kurclv1.Socks5Status{
+		ConfiguredAddress: status.ConfiguredAddress,
+		State:             listenerStateToProto(status.State),
+		VerifiedAt:        timestamp(status.VerifiedAt),
+		LastResult:        checkOutcomeToProto(status.LastResult),
+		Reason:            reasonToProto(status.Reason),
+	}
+}
+
+func poolToProto(pool contract.PoolSummary) *kurclv1.PoolSummary {
+	return &kurclv1.PoolSummary{
+		Imported:     pool.Imported,
+		Eligible:     pool.Eligible,
+		Loaded:       pool.Loaded,
+		Tested:       pool.Tested,
+		Healthy:      pool.Healthy,
+		Degraded:     pool.Degraded,
+		Failed:       pool.Failed,
+		Untested:     pool.Untested,
+		Incompatible: pool.Incompatible,
+		Disabled:     pool.Disabled,
+	}
+}
+
+func operationToProto(op contract.Operation) *kurclv1.Operation {
+	progress := &kurclv1.Progress{Completed: op.Progress.Completed, Total: op.Progress.Total}
+	return &kurclv1.Operation{
+		Id:          op.ID,
+		Kind:        operationKindToProto(op.Kind),
+		State:       operationStateToProto(op.State),
+		EntityIds:   append([]string(nil), op.EntityIDs...),
+		Progress:    progress,
+		AcceptedAt:  timestamp(op.AcceptedAt),
+		StartedAt:   timestamp(op.StartedAt),
+		CompletedAt: timestamp(op.CompletedAt),
+		Error:       reasonToProto(op.Error),
+	}
+}
+
+func operationsToProto(operations []contract.Operation) []*kurclv1.Operation {
+	out := make([]*kurclv1.Operation, 0, len(operations))
+	for _, op := range operations {
+		out = append(out, operationToProto(op))
+	}
+	return out
+}
+
+func logHistoryToProto(history contract.LogHistory) *kurclv1.LogHistory {
+	if history.Capacity == 0 && history.Retained == 0 && history.LastSequence == 0 {
+		return nil
+	}
+	return &kurclv1.LogHistory{
+		Capacity:      uint32(history.Capacity),
+		Retained:      uint32(history.Retained),
+		FirstSequence: history.FirstSequence,
+		LastSequence:  history.LastSequence,
+		Dropped:       history.Dropped,
+	}
+}
+
+func logSourcesToProto(sources []contract.LogSourceStatus) []*kurclv1.LogSourceStatus {
+	out := make([]*kurclv1.LogSourceStatus, 0, len(sources))
+	for _, source := range sources {
+		out = append(out, &kurclv1.LogSourceStatus{
+			Source: source.Source,
+			Status: capabilityStatusToProto(source.Status),
+		})
+	}
+	return out
 }
 
 func selectionToProto(selection contract.Selection) *kurclv1.Selection {
@@ -291,11 +632,22 @@ func snapshotToProto(snapshot contract.Snapshot) *kurclv1.GetSnapshotResponse {
 	response := &kurclv1.GetSnapshotResponse{
 		Status:           statusToProto(snapshot.Status),
 		CoreCapabilities: capabilitiesToProto(snapshot.CoreCapabilities),
+		Pool:             poolToProto(snapshot.Pool),
+		Socks5:           socks5ToProto(snapshot.Status.SOCKS5),
+		Operations:       operationsToProto(snapshot.Operations),
+		CoreDiagnostics:  diagnosticsToProto(snapshot.CoreDiagnostics),
+		Revision:         snapshot.Status.Revision,
+		TrafficStream:    capabilityStatusToProto(snapshot.Status.TrafficStream),
+		LogStream:        capabilityStatusToProto(snapshot.Status.LogStream),
+		LogHistory:       logHistoryToProto(snapshot.Status.LogHistory),
+		LogSources:       logSourcesToProto(snapshot.Status.LogSources),
 		Cursor: &kurclv1.EventCursor{
 			Sequence:   snapshot.Cursor.Sequence,
 			SnapshotId: snapshot.Cursor.SnapshotID,
 		},
 	}
+	response.Status.Pool = poolToProto(snapshot.Pool)
+	response.Status.Operations = response.Operations
 	for _, n := range snapshot.Nodes {
 		response.Nodes = append(response.Nodes, nodeSummaryToProto(n))
 	}
@@ -308,21 +660,30 @@ func snapshotToProto(snapshot contract.Snapshot) *kurclv1.GetSnapshotResponse {
 func nodeSummaryToProto(value contract.Node) *kurclv1.NodeSummary {
 	n := value.Node
 	summary := &kurclv1.NodeSummary{
-		Id:           string(n.ID),
-		Name:         n.Name,
-		Enabled:      n.Enabled,
-		Protocol:     protocolToProto(n.Protocol),
-		Transport:    transportToProto(n.Transport.Type),
-		Security:     securityToProto(n.Security.Mode),
-		Server:       n.Server,
-		Port:         uint32(n.Port),
-		Health:       healthStateToProto(value.Health.State),
-		LatencyMs:    latencyPointer(value.Health.Latency),
-		LastChecked:  timestamp(value.Health.LastChecked),
-		SourceIds:    append([]string(nil), value.SourceIDs...),
-		Active:       value.Active,
-		HealthReason: sanitizeMessage(value.Health.Reason),
-		Warnings:     mergeWarnings(value.Warnings, n.SecurityWarnings()),
+		Id:                   string(n.ID),
+		Name:                 n.Name,
+		Enabled:              n.Enabled,
+		Protocol:             protocolToProto(n.Protocol),
+		Transport:            transportToProto(n.Transport.Type),
+		Security:             securityToProto(n.Security.Mode),
+		Server:               n.Server,
+		Port:                 uint32(n.Port),
+		Health:               healthStateToProto(value.Health.State),
+		LatencyMs:            latencyPointer(value.Health.Latency),
+		LastChecked:          timestamp(value.Health.LastChecked),
+		SourceIds:            append([]string(nil), value.SourceIDs...),
+		Active:               value.Active,
+		HealthReason:         sanitizeMessage(value.Health.Reason),
+		Warnings:             mergeWarnings(value.Warnings, n.SecurityWarnings()),
+		Eligibility:          nodeEligibilityToProto(value.Eligibility),
+		EligibilityReason:    reasonToProto(value.EligibilityReason),
+		LoadState:            nodeLoadStateToProto(value.LoadState),
+		CompatibilitySupport: supportToProto(value.Compatibility.Support),
+		CompatibilityReason:  reasonToProto(value.Compatibility.Reason),
+		Tested:               value.Tested,
+		Loaded:               value.Loaded,
+		InPool:               value.InPool,
+		CooldownUntil:        timestamp(value.CooldownUntil),
 	}
 	if len(summary.SourceIds) == 0 {
 		summary.SourceIds = append([]string(nil), n.Metadata.SubscriptionIDs...)
@@ -383,19 +744,23 @@ func connectionToProto(n node.Node, pathRedacted bool) *kurclv1.NodeConnection {
 
 func healthResultToProto(result contract.HealthResult) *kurclv1.HealthCheckResult {
 	message := &kurclv1.HealthCheckResult{
-		NodeId:        result.NodeID,
-		Check:         checkToProto(result.Check),
-		State:         healthStateToProto(result.State),
-		At:            timestamp(result.At),
-		Duration:      duration(result.Duration),
-		LatencyMs:     latencyPointer(result.Latency),
-		StatusCode:    int32(result.StatusCode),
-		ErrorCategory: result.ErrorCategory,
-		InProgress:    result.InProgress,
-		Target:        result.Target,
-		SamplesTotal:  result.SamplesTotal,
-		SamplesFailed: result.SamplesFailed,
-		FailureReason: sanitizeMessage(result.FailureReason),
+		NodeId:         result.NodeID,
+		Check:          checkToProto(result.Check),
+		State:          healthStateToProto(result.State),
+		Outcome:        checkOutcomeToProto(result.Outcome),
+		At:             timestamp(result.At),
+		Duration:       duration(result.Duration),
+		LatencyMs:      latencyPointer(result.Latency),
+		StatusCode:     int32(result.StatusCode),
+		ExpectedStatus: int32(result.ExpectedStatus),
+		ErrorCategory:  result.ErrorCategory,
+		InProgress:     result.InProgress,
+		Stale:          result.Stale,
+		Target:         result.Target,
+		SamplesTotal:   result.SamplesTotal,
+		SamplesFailed:  result.SamplesFailed,
+		FailureReason:  sanitizeMessage(result.FailureReason),
+		FailureCode:    reasonToProto(result.FailureCode),
 	}
 	for _, sample := range result.Samples {
 		message.Samples = append(message.Samples, &kurclv1.ProbeSample{
@@ -409,44 +774,69 @@ func healthResultToProto(result contract.HealthResult) *kurclv1.HealthCheckResul
 }
 
 func subscriptionToProto(view subscription.SubscriptionView) *kurclv1.Subscription {
-	return &kurclv1.Subscription{
+	message := &kurclv1.Subscription{
 		Id:              view.ID,
 		Name:            view.Name,
 		RedactedUrl:     view.RedactedURL,
 		Enabled:         view.Enabled,
 		NodeCount:       uint32(view.NodeCount),
+		SharedNodeCount: uint32(view.SharedNodeCount),
+		Revision:        view.Revision,
 		LastRefresh:     timestamp(view.LastRefresh),
+		LastAttempt:     timestamp(view.LastAttempt),
+		LastSuccess:     timestamp(view.LastSuccess),
+		NextRefresh:     timestamp(view.NextRefresh),
+		FetchMode:       view.FetchMode,
 		LastError:       sanitizeMessage(view.LastError),
 		RefreshInterval: duration(view.RefreshInterval),
 	}
+	if view.LastError != "" {
+		message.LastErrorDetail = reasonToProto(core.Reason{
+			Code:    core.ReasonCheckNotRun,
+			Message: view.LastError,
+		})
+	}
+	return message
 }
 
 func capabilitiesToProto(capabilities core.Capabilities) *kurclv1.CoreCapabilities {
+	return capabilitiesToProtoWithDiagnostics(capabilities, core.Diagnostics{})
+}
+
+func capabilitiesToProtoWithDiagnostics(capabilities core.Capabilities, diagnostics core.Diagnostics) *kurclv1.CoreCapabilities {
 	message := &kurclv1.CoreCapabilities{
 		Reload: &kurclv1.ReloadCapability{
 			Supported:        capabilities.Reload.Supported,
 			Atomic:           capabilities.Reload.Atomic,
 			DisruptsSessions: capabilities.Reload.DisruptsSessions,
 			Reason:           sanitizeMessage(capabilities.Reload.Reason),
+			Status:           capabilityStatusFor(capabilities.Reload.Supported, diagnostics, capabilities.Reload.Reason),
 		},
 		Streams: &kurclv1.StreamCapabilities{
-			Traffic:   capabilities.Streams.Traffic,
-			Logs:      capabilities.Streams.Logs,
-			Lifecycle: capabilities.Streams.Lifecycle,
+			Traffic:         capabilities.Streams.Traffic,
+			Logs:            capabilities.Streams.Logs,
+			Lifecycle:       capabilities.Streams.Lifecycle,
+			TrafficStatus:   capabilityStatusFor(capabilities.Streams.Traffic, diagnostics, ""),
+			LogsStatus:      capabilityStatusFor(capabilities.Streams.Logs, diagnostics, ""),
+			LifecycleStatus: capabilityStatusFor(capabilities.Streams.Lifecycle, diagnostics, ""),
 		},
 		Probe: &kurclv1.ProbeCapabilities{
 			Supported:       capabilities.Probe.Supported,
 			ExactHttpStatus: capabilities.Probe.ExactHTTPStatus,
 			Latency:         capabilities.Probe.Latency,
 			Reason:          sanitizeMessage(capabilities.Probe.Reason),
+			Status:          capabilityStatusFor(capabilities.Probe.Supported, diagnostics, capabilities.Probe.Reason),
 		},
-		Select: capabilities.Select,
+		Select:       capabilities.Select,
+		SelectStatus: capabilityStatusFor(capabilities.Select, diagnostics, ""),
 		Reject: &kurclv1.RejectCapability{
 			Supported:     capabilities.Reject.Supported,
 			StopsListener: capabilities.Reject.StopsListener,
 			Reason:        sanitizeMessage(capabilities.Reject.Reason),
+			Status:        capabilityStatusFor(capabilities.Reject.Supported, diagnostics, capabilities.Reject.Reason),
 		},
 		UdpAssociate: capabilities.UDPAssociate,
+		UdpStatus:    capabilityStatusFor(capabilities.UDPAssociate, diagnostics, ""),
 		MaxNodes:     uint32(capabilities.MaxNodes),
 	}
 	protocols := make([]node.Protocol, 0, len(capabilities.Protocols))
@@ -461,7 +851,70 @@ func capabilitiesToProto(capabilities core.Capabilities) *kurclv1.CoreCapabiliti
 			Supported: capability.Supported,
 			Reason:    sanitizeMessage(capability.Reason),
 			Missing:   append([]string(nil), capability.Missing...),
+			Status:    capabilityStatusFor(capability.Supported, diagnostics, capability.Reason),
 		})
+	}
+	return message
+}
+
+func capabilityStatusFor(supported bool, diagnostics core.Diagnostics, message string) *kurclv1.CapabilityStatus {
+	support := core.SupportUnsupported
+	if supported {
+		support = core.SupportSupported
+	}
+	availability := core.AvailabilityUnknown
+	if support == core.SupportUnsupported {
+		availability = core.AvailabilityBlocked
+	} else {
+		switch diagnostics.ProcessState {
+		case core.StateReady, core.StateDegraded:
+			availability = core.AvailabilityReady
+		case core.StateStopped:
+			availability = core.AvailabilityStopped
+		case core.StateStarting, core.StateStopping:
+			availability = core.AvailabilityBlocked
+		case core.StateError:
+			availability = core.AvailabilityError
+		}
+	}
+	reason := core.Reason{}
+	switch availability {
+	case core.AvailabilityBlocked:
+		reason = core.Reason{Code: core.ReasonCapabilityUnsupported, Message: message}
+	case core.AvailabilityStopped:
+		reason = core.Reason{Code: core.ReasonCoreStopped}
+	case core.AvailabilityError:
+		reason = core.Reason{Code: core.ReasonCoreError, Message: diagnostics.LastStartError}
+	case core.AvailabilityReady:
+		reason = core.Reason{Code: core.ReasonNone}
+	default:
+		reason = core.Reason{Code: core.ReasonCapabilityUnknown}
+	}
+	return capabilityStatusToProto(core.CapabilityStatus{Support: support, Availability: availability, Reason: reason})
+}
+
+func diagnosticsToProto(diagnostics core.Diagnostics) *kurclv1.CoreDiagnostics {
+	if diagnostics.CoreID == "" && diagnostics.InstalledVersion == "" && diagnostics.RequiredVersion == "" &&
+		diagnostics.VersionCheck.Support == "" && len(diagnostics.Capabilities) == 0 {
+		return nil
+	}
+	message := &kurclv1.CoreDiagnostics{
+		CoreId:                diagnostics.CoreID,
+		BinaryPath:            diagnostics.BinaryPath,
+		InstalledVersion:      diagnostics.InstalledVersion,
+		VersionDetectionError: sanitizeMessage(diagnostics.VersionDetectionError),
+		RequiredVersion:       diagnostics.RequiredVersion,
+		ProcessState:          coreStateToProto(diagnostics.ProcessState),
+		VersionCheck:          capabilityStatusToProto(diagnostics.VersionCheck),
+		LastValidationError:   sanitizeMessage(diagnostics.LastValidationError),
+		LastStartError:        sanitizeMessage(diagnostics.LastStartError),
+	}
+	for _, capability := range diagnostics.Capabilities {
+		status := capabilityStatusToProto(capability)
+		if status == nil {
+			continue
+		}
+		message.Capabilities = append(message.Capabilities, status)
 	}
 	return message
 }
@@ -535,7 +988,8 @@ func eventToProto(event contract.Event) (*kurclv1.Event, error) {
 
 func resyncToProto(resync contract.ResyncRequired) *kurclv1.ResyncRequired {
 	return &kurclv1.ResyncRequired{
-		Reason: sanitizeMessage(resync.Reason),
+		Reason:       sanitizeMessage(resync.Reason),
+		ReasonDetail: reasonToProto(resync.ReasonDetail),
 		Latest: &kurclv1.EventCursor{
 			Sequence:   resync.Latest.Sequence,
 			SnapshotId: resync.Latest.SnapshotID,
@@ -553,12 +1007,14 @@ func logRecordToProto(record contract.LogRecord) *kurclv1.LogEntry {
 		fields[key] = sanitizeMessage(value)
 	}
 	return &kurclv1.LogEntry{
-		At:       timestamp(record.At),
-		Level:    logLevelToProto(record.Level),
-		Source:   record.Source,
-		Message:  sanitizeMessage(record.Message),
-		Fields:   fields,
-		Sequence: record.Sequence,
+		At:            timestamp(record.At),
+		Level:         logLevelToProto(record.Level),
+		Source:        record.Source,
+		Message:       sanitizeMessage(record.Message),
+		Fields:        fields,
+		Sequence:      record.Sequence,
+		Truncated:     record.Truncated,
+		DroppedBefore: record.DroppedBefore,
 	}
 }
 
@@ -568,6 +1024,9 @@ func trafficToProto(sample core.TrafficSample) *kurclv1.TrafficSample {
 		UpBytes:           sample.UpBytes,
 		DownBytes:         sample.DownBytes,
 		ActiveConnections: uint32(sample.ActiveConnections),
+		Interval:          duration(sample.Interval),
+		SessionUpBytes:    sample.SessionUpBytes,
+		SessionDownBytes:  sample.SessionDownBytes,
 	}
 }
 
@@ -585,6 +1044,9 @@ func testEventToProto(event contract.TestEvent) *kurclv1.TestEvent {
 	if event.Result != nil {
 		message.Result = healthResultToProto(*event.Result)
 	}
+	if event.Operation != nil {
+		message.Operation = operationToProto(*event.Operation)
+	}
 	return message
 }
 
@@ -600,6 +1062,9 @@ func refreshEventToProto(event contract.RefreshEvent) *kurclv1.RefreshEvent {
 	}
 	if event.Subscription != nil {
 		message.Subscription = subscriptionToProto(*event.Subscription)
+	}
+	if event.Operation != nil {
+		message.Operation = operationToProto(*event.Operation)
 	}
 	return message
 }

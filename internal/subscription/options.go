@@ -21,8 +21,14 @@ type Options struct {
 	MaxNodes             int
 	MaxLineBytes         int
 	MaxConcurrentFetches int
-	Logger               *slog.Logger
-	Now                  func() time.Time
+	// DefaultFetchMode is used when a source does not specify one. Empty means
+	// direct. Proxy mode is only usable when ProxyFetcher is configured.
+	DefaultFetchMode string
+	// ProxyFetcher fetches through the configured working SOCKS proxy. It must
+	// never silently fall back to the direct fetcher.
+	ProxyFetcher Fetcher
+	Logger       *slog.Logger
+	Now          func() time.Time
 }
 
 func (o Options) withDefaults() Options {
@@ -50,6 +56,9 @@ func (o Options) withDefaults() Options {
 	if o.MaxConcurrentFetches <= 0 {
 		o.MaxConcurrentFetches = 4
 	}
+	if o.DefaultFetchMode == "" {
+		o.DefaultFetchMode = "direct"
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -57,11 +66,26 @@ func (o Options) withDefaults() Options {
 }
 
 // AddRequest creates a subscription source. RefreshInterval zero uses the
-// manager default.
+// manager default. Enabled nil defaults to true.
 type AddRequest struct {
 	URL             string
 	Name            string
 	RefreshInterval time.Duration
+	Enabled         *bool
+	FetchMode       string
+}
+
+// EditRequest is a revision-checked partial update. Nil fields are unchanged.
+// URL is only applied when ReplaceURL is true; otherwise the stored server-side
+// secret is retained even if the client sends a masked/empty value.
+type EditRequest struct {
+	ExpectedRevision uint64
+	Name             *string
+	URL              *string
+	ReplaceURL       bool
+	Enabled          *bool
+	RefreshInterval  *time.Duration
+	FetchMode        *string
 }
 
 // SubscriptionView is safe for RPC and CLI output: it never contains the raw
@@ -72,9 +96,15 @@ type SubscriptionView struct {
 	RedactedURL     string
 	Enabled         bool
 	RefreshInterval time.Duration
+	FetchMode       string
+	Revision        uint64
 	LastRefresh     time.Time
+	LastAttempt     time.Time
+	LastSuccess     time.Time
+	NextRefresh     time.Time
 	LastError       string
 	NodeCount       int
+	SharedNodeCount int
 }
 
 // RefreshResult reports one committed refresh.

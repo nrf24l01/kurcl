@@ -550,6 +550,694 @@ func (LogLevel) EnumDescriptor() ([]byte, []int) {
 	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
+// Capability support and runtime availability are independent axes.
+type CapabilitySupport int32
+
+const (
+	CapabilitySupport_CAPABILITY_SUPPORT_UNSPECIFIED CapabilitySupport = 0
+	CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED   CapabilitySupport = 1
+	CapabilitySupport_CAPABILITY_SUPPORT_UNSUPPORTED CapabilitySupport = 2
+	CapabilitySupport_CAPABILITY_SUPPORT_UNKNOWN     CapabilitySupport = 3
+)
+
+// Enum value maps for CapabilitySupport.
+var (
+	CapabilitySupport_name = map[int32]string{
+		0: "CAPABILITY_SUPPORT_UNSPECIFIED",
+		1: "CAPABILITY_SUPPORT_SUPPORTED",
+		2: "CAPABILITY_SUPPORT_UNSUPPORTED",
+		3: "CAPABILITY_SUPPORT_UNKNOWN",
+	}
+	CapabilitySupport_value = map[string]int32{
+		"CAPABILITY_SUPPORT_UNSPECIFIED": 0,
+		"CAPABILITY_SUPPORT_SUPPORTED":   1,
+		"CAPABILITY_SUPPORT_UNSUPPORTED": 2,
+		"CAPABILITY_SUPPORT_UNKNOWN":     3,
+	}
+)
+
+func (x CapabilitySupport) Enum() *CapabilitySupport {
+	p := new(CapabilitySupport)
+	*p = x
+	return p
+}
+
+func (x CapabilitySupport) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CapabilitySupport) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[9].Descriptor()
+}
+
+func (CapabilitySupport) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[9]
+}
+
+func (x CapabilitySupport) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CapabilitySupport.Descriptor instead.
+func (CapabilitySupport) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+}
+
+type AvailabilityState int32
+
+const (
+	AvailabilityState_AVAILABILITY_STATE_UNSPECIFIED AvailabilityState = 0
+	AvailabilityState_AVAILABILITY_STATE_READY       AvailabilityState = 1
+	AvailabilityState_AVAILABILITY_STATE_STOPPED     AvailabilityState = 2
+	AvailabilityState_AVAILABILITY_STATE_BLOCKED     AvailabilityState = 3
+	AvailabilityState_AVAILABILITY_STATE_ERROR       AvailabilityState = 4
+	AvailabilityState_AVAILABILITY_STATE_UNKNOWN     AvailabilityState = 5
+)
+
+// Enum value maps for AvailabilityState.
+var (
+	AvailabilityState_name = map[int32]string{
+		0: "AVAILABILITY_STATE_UNSPECIFIED",
+		1: "AVAILABILITY_STATE_READY",
+		2: "AVAILABILITY_STATE_STOPPED",
+		3: "AVAILABILITY_STATE_BLOCKED",
+		4: "AVAILABILITY_STATE_ERROR",
+		5: "AVAILABILITY_STATE_UNKNOWN",
+	}
+	AvailabilityState_value = map[string]int32{
+		"AVAILABILITY_STATE_UNSPECIFIED": 0,
+		"AVAILABILITY_STATE_READY":       1,
+		"AVAILABILITY_STATE_STOPPED":     2,
+		"AVAILABILITY_STATE_BLOCKED":     3,
+		"AVAILABILITY_STATE_ERROR":       4,
+		"AVAILABILITY_STATE_UNKNOWN":     5,
+	}
+)
+
+func (x AvailabilityState) Enum() *AvailabilityState {
+	p := new(AvailabilityState)
+	*p = x
+	return p
+}
+
+func (x AvailabilityState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AvailabilityState) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[10].Descriptor()
+}
+
+func (AvailabilityState) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[10]
+}
+
+func (x AvailabilityState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AvailabilityState.Descriptor instead.
+func (AvailabilityState) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+// ReasonCode is stable and machine-readable. Clients must switch on it, never
+// parse the human-readable message.
+type ReasonCode int32
+
+const (
+	ReasonCode_REASON_CODE_UNSPECIFIED              ReasonCode = 0
+	ReasonCode_REASON_CODE_NONE                     ReasonCode = 1
+	ReasonCode_REASON_CODE_DIAGNOSTICS_UNAVAILABLE  ReasonCode = 2
+	ReasonCode_REASON_CODE_VERSION_MISMATCH         ReasonCode = 3
+	ReasonCode_REASON_CODE_VERSION_UNVERIFIED       ReasonCode = 4
+	ReasonCode_REASON_CODE_VERSION_DETECTION_FAILED ReasonCode = 5
+	ReasonCode_REASON_CODE_BINARY_NOT_FOUND         ReasonCode = 6
+	ReasonCode_REASON_CODE_BINARY_NOT_EXECUTABLE    ReasonCode = 7
+	ReasonCode_REASON_CODE_CORE_STOPPED             ReasonCode = 8
+	ReasonCode_REASON_CODE_CORE_STARTING            ReasonCode = 9
+	ReasonCode_REASON_CODE_CORE_ERROR               ReasonCode = 10
+	ReasonCode_REASON_CODE_CAPABILITY_UNSUPPORTED   ReasonCode = 11
+	ReasonCode_REASON_CODE_CAPABILITY_UNKNOWN       ReasonCode = 12
+	ReasonCode_REASON_CODE_VALIDATION_FAILED        ReasonCode = 13
+	ReasonCode_REASON_CODE_START_FAILED             ReasonCode = 14
+	ReasonCode_REASON_CODE_NODE_INCOMPATIBLE        ReasonCode = 15
+	ReasonCode_REASON_CODE_NODE_DISABLED            ReasonCode = 16
+	ReasonCode_REASON_CODE_NODE_CAPACITY_EXCEEDED   ReasonCode = 17
+	ReasonCode_REASON_CODE_NODE_NOT_IN_POOL         ReasonCode = 18
+	ReasonCode_REASON_CODE_NODE_NOT_TESTED          ReasonCode = 19
+	ReasonCode_REASON_CODE_PROBE_UNSUPPORTED        ReasonCode = 20
+	ReasonCode_REASON_CODE_PROBE_UNAVAILABLE        ReasonCode = 21
+	ReasonCode_REASON_CODE_STREAM_UNSUPPORTED       ReasonCode = 22
+	ReasonCode_REASON_CODE_STREAM_UNAVAILABLE       ReasonCode = 23
+	ReasonCode_REASON_CODE_CONFIG_READ_ONLY         ReasonCode = 24
+	ReasonCode_REASON_CODE_REVISION_CONFLICT        ReasonCode = 25
+	ReasonCode_REASON_CODE_FETCH_MODE_UNAVAILABLE   ReasonCode = 26
+	ReasonCode_REASON_CODE_TRAFFIC_UNAVAILABLE      ReasonCode = 27
+	ReasonCode_REASON_CODE_LOGS_UNAVAILABLE         ReasonCode = 28
+	ReasonCode_REASON_CODE_COOLDOWN_ACTIVE          ReasonCode = 29
+	ReasonCode_REASON_CODE_PRIMARY_SUCCEEDED        ReasonCode = 30
+	ReasonCode_REASON_CODE_CHECK_STALE              ReasonCode = 31
+	ReasonCode_REASON_CODE_CHECK_NOT_RUN            ReasonCode = 32
+	ReasonCode_REASON_CODE_NO_AVAILABLE_NODES       ReasonCode = 33
+)
+
+// Enum value maps for ReasonCode.
+var (
+	ReasonCode_name = map[int32]string{
+		0:  "REASON_CODE_UNSPECIFIED",
+		1:  "REASON_CODE_NONE",
+		2:  "REASON_CODE_DIAGNOSTICS_UNAVAILABLE",
+		3:  "REASON_CODE_VERSION_MISMATCH",
+		4:  "REASON_CODE_VERSION_UNVERIFIED",
+		5:  "REASON_CODE_VERSION_DETECTION_FAILED",
+		6:  "REASON_CODE_BINARY_NOT_FOUND",
+		7:  "REASON_CODE_BINARY_NOT_EXECUTABLE",
+		8:  "REASON_CODE_CORE_STOPPED",
+		9:  "REASON_CODE_CORE_STARTING",
+		10: "REASON_CODE_CORE_ERROR",
+		11: "REASON_CODE_CAPABILITY_UNSUPPORTED",
+		12: "REASON_CODE_CAPABILITY_UNKNOWN",
+		13: "REASON_CODE_VALIDATION_FAILED",
+		14: "REASON_CODE_START_FAILED",
+		15: "REASON_CODE_NODE_INCOMPATIBLE",
+		16: "REASON_CODE_NODE_DISABLED",
+		17: "REASON_CODE_NODE_CAPACITY_EXCEEDED",
+		18: "REASON_CODE_NODE_NOT_IN_POOL",
+		19: "REASON_CODE_NODE_NOT_TESTED",
+		20: "REASON_CODE_PROBE_UNSUPPORTED",
+		21: "REASON_CODE_PROBE_UNAVAILABLE",
+		22: "REASON_CODE_STREAM_UNSUPPORTED",
+		23: "REASON_CODE_STREAM_UNAVAILABLE",
+		24: "REASON_CODE_CONFIG_READ_ONLY",
+		25: "REASON_CODE_REVISION_CONFLICT",
+		26: "REASON_CODE_FETCH_MODE_UNAVAILABLE",
+		27: "REASON_CODE_TRAFFIC_UNAVAILABLE",
+		28: "REASON_CODE_LOGS_UNAVAILABLE",
+		29: "REASON_CODE_COOLDOWN_ACTIVE",
+		30: "REASON_CODE_PRIMARY_SUCCEEDED",
+		31: "REASON_CODE_CHECK_STALE",
+		32: "REASON_CODE_CHECK_NOT_RUN",
+		33: "REASON_CODE_NO_AVAILABLE_NODES",
+	}
+	ReasonCode_value = map[string]int32{
+		"REASON_CODE_UNSPECIFIED":              0,
+		"REASON_CODE_NONE":                     1,
+		"REASON_CODE_DIAGNOSTICS_UNAVAILABLE":  2,
+		"REASON_CODE_VERSION_MISMATCH":         3,
+		"REASON_CODE_VERSION_UNVERIFIED":       4,
+		"REASON_CODE_VERSION_DETECTION_FAILED": 5,
+		"REASON_CODE_BINARY_NOT_FOUND":         6,
+		"REASON_CODE_BINARY_NOT_EXECUTABLE":    7,
+		"REASON_CODE_CORE_STOPPED":             8,
+		"REASON_CODE_CORE_STARTING":            9,
+		"REASON_CODE_CORE_ERROR":               10,
+		"REASON_CODE_CAPABILITY_UNSUPPORTED":   11,
+		"REASON_CODE_CAPABILITY_UNKNOWN":       12,
+		"REASON_CODE_VALIDATION_FAILED":        13,
+		"REASON_CODE_START_FAILED":             14,
+		"REASON_CODE_NODE_INCOMPATIBLE":        15,
+		"REASON_CODE_NODE_DISABLED":            16,
+		"REASON_CODE_NODE_CAPACITY_EXCEEDED":   17,
+		"REASON_CODE_NODE_NOT_IN_POOL":         18,
+		"REASON_CODE_NODE_NOT_TESTED":          19,
+		"REASON_CODE_PROBE_UNSUPPORTED":        20,
+		"REASON_CODE_PROBE_UNAVAILABLE":        21,
+		"REASON_CODE_STREAM_UNSUPPORTED":       22,
+		"REASON_CODE_STREAM_UNAVAILABLE":       23,
+		"REASON_CODE_CONFIG_READ_ONLY":         24,
+		"REASON_CODE_REVISION_CONFLICT":        25,
+		"REASON_CODE_FETCH_MODE_UNAVAILABLE":   26,
+		"REASON_CODE_TRAFFIC_UNAVAILABLE":      27,
+		"REASON_CODE_LOGS_UNAVAILABLE":         28,
+		"REASON_CODE_COOLDOWN_ACTIVE":          29,
+		"REASON_CODE_PRIMARY_SUCCEEDED":        30,
+		"REASON_CODE_CHECK_STALE":              31,
+		"REASON_CODE_CHECK_NOT_RUN":            32,
+		"REASON_CODE_NO_AVAILABLE_NODES":       33,
+	}
+)
+
+func (x ReasonCode) Enum() *ReasonCode {
+	p := new(ReasonCode)
+	*p = x
+	return p
+}
+
+func (x ReasonCode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReasonCode) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[11].Descriptor()
+}
+
+func (ReasonCode) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[11]
+}
+
+func (x ReasonCode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReasonCode.Descriptor instead.
+func (ReasonCode) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{11}
+}
+
+// CheckOutcome is the per-check result. It is distinct from the node-level
+// aggregate HealthState. NOT_NEEDED means the fallback did not run because the
+// primary succeeded; it is never a failure.
+type CheckOutcome int32
+
+const (
+	CheckOutcome_CHECK_OUTCOME_UNSPECIFIED CheckOutcome = 0
+	CheckOutcome_CHECK_OUTCOME_NOT_RUN     CheckOutcome = 1
+	CheckOutcome_CHECK_OUTCOME_CHECKING    CheckOutcome = 2
+	CheckOutcome_CHECK_OUTCOME_PASS        CheckOutcome = 3
+	CheckOutcome_CHECK_OUTCOME_FAIL        CheckOutcome = 4
+	CheckOutcome_CHECK_OUTCOME_SKIPPED     CheckOutcome = 5
+	CheckOutcome_CHECK_OUTCOME_STALE       CheckOutcome = 6
+	CheckOutcome_CHECK_OUTCOME_UNSUPPORTED CheckOutcome = 7
+	CheckOutcome_CHECK_OUTCOME_UNAVAILABLE CheckOutcome = 8
+	CheckOutcome_CHECK_OUTCOME_NOT_NEEDED  CheckOutcome = 9
+)
+
+// Enum value maps for CheckOutcome.
+var (
+	CheckOutcome_name = map[int32]string{
+		0: "CHECK_OUTCOME_UNSPECIFIED",
+		1: "CHECK_OUTCOME_NOT_RUN",
+		2: "CHECK_OUTCOME_CHECKING",
+		3: "CHECK_OUTCOME_PASS",
+		4: "CHECK_OUTCOME_FAIL",
+		5: "CHECK_OUTCOME_SKIPPED",
+		6: "CHECK_OUTCOME_STALE",
+		7: "CHECK_OUTCOME_UNSUPPORTED",
+		8: "CHECK_OUTCOME_UNAVAILABLE",
+		9: "CHECK_OUTCOME_NOT_NEEDED",
+	}
+	CheckOutcome_value = map[string]int32{
+		"CHECK_OUTCOME_UNSPECIFIED": 0,
+		"CHECK_OUTCOME_NOT_RUN":     1,
+		"CHECK_OUTCOME_CHECKING":    2,
+		"CHECK_OUTCOME_PASS":        3,
+		"CHECK_OUTCOME_FAIL":        4,
+		"CHECK_OUTCOME_SKIPPED":     5,
+		"CHECK_OUTCOME_STALE":       6,
+		"CHECK_OUTCOME_UNSUPPORTED": 7,
+		"CHECK_OUTCOME_UNAVAILABLE": 8,
+		"CHECK_OUTCOME_NOT_NEEDED":  9,
+	}
+)
+
+func (x CheckOutcome) Enum() *CheckOutcome {
+	p := new(CheckOutcome)
+	*p = x
+	return p
+}
+
+func (x CheckOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CheckOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[12].Descriptor()
+}
+
+func (CheckOutcome) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[12]
+}
+
+func (x CheckOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CheckOutcome.Descriptor instead.
+func (CheckOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{12}
+}
+
+type NodeEligibility int32
+
+const (
+	NodeEligibility_NODE_ELIGIBILITY_UNSPECIFIED       NodeEligibility = 0
+	NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE          NodeEligibility = 1
+	NodeEligibility_NODE_ELIGIBILITY_DISABLED          NodeEligibility = 2
+	NodeEligibility_NODE_ELIGIBILITY_INCOMPATIBLE      NodeEligibility = 3
+	NodeEligibility_NODE_ELIGIBILITY_CAPACITY_EXCLUDED NodeEligibility = 4
+	NodeEligibility_NODE_ELIGIBILITY_NOT_IN_POOL       NodeEligibility = 5
+	NodeEligibility_NODE_ELIGIBILITY_BLOCKED           NodeEligibility = 6
+	NodeEligibility_NODE_ELIGIBILITY_UNKNOWN           NodeEligibility = 7
+)
+
+// Enum value maps for NodeEligibility.
+var (
+	NodeEligibility_name = map[int32]string{
+		0: "NODE_ELIGIBILITY_UNSPECIFIED",
+		1: "NODE_ELIGIBILITY_ELIGIBLE",
+		2: "NODE_ELIGIBILITY_DISABLED",
+		3: "NODE_ELIGIBILITY_INCOMPATIBLE",
+		4: "NODE_ELIGIBILITY_CAPACITY_EXCLUDED",
+		5: "NODE_ELIGIBILITY_NOT_IN_POOL",
+		6: "NODE_ELIGIBILITY_BLOCKED",
+		7: "NODE_ELIGIBILITY_UNKNOWN",
+	}
+	NodeEligibility_value = map[string]int32{
+		"NODE_ELIGIBILITY_UNSPECIFIED":       0,
+		"NODE_ELIGIBILITY_ELIGIBLE":          1,
+		"NODE_ELIGIBILITY_DISABLED":          2,
+		"NODE_ELIGIBILITY_INCOMPATIBLE":      3,
+		"NODE_ELIGIBILITY_CAPACITY_EXCLUDED": 4,
+		"NODE_ELIGIBILITY_NOT_IN_POOL":       5,
+		"NODE_ELIGIBILITY_BLOCKED":           6,
+		"NODE_ELIGIBILITY_UNKNOWN":           7,
+	}
+)
+
+func (x NodeEligibility) Enum() *NodeEligibility {
+	p := new(NodeEligibility)
+	*p = x
+	return p
+}
+
+func (x NodeEligibility) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeEligibility) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[13].Descriptor()
+}
+
+func (NodeEligibility) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[13]
+}
+
+func (x NodeEligibility) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeEligibility.Descriptor instead.
+func (NodeEligibility) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{13}
+}
+
+type NodeLoadState int32
+
+const (
+	NodeLoadState_NODE_LOAD_STATE_UNSPECIFIED NodeLoadState = 0
+	NodeLoadState_NODE_LOAD_STATE_LOADED      NodeLoadState = 1
+	NodeLoadState_NODE_LOAD_STATE_NOT_LOADED  NodeLoadState = 2
+	NodeLoadState_NODE_LOAD_STATE_UNKNOWN     NodeLoadState = 3
+)
+
+// Enum value maps for NodeLoadState.
+var (
+	NodeLoadState_name = map[int32]string{
+		0: "NODE_LOAD_STATE_UNSPECIFIED",
+		1: "NODE_LOAD_STATE_LOADED",
+		2: "NODE_LOAD_STATE_NOT_LOADED",
+		3: "NODE_LOAD_STATE_UNKNOWN",
+	}
+	NodeLoadState_value = map[string]int32{
+		"NODE_LOAD_STATE_UNSPECIFIED": 0,
+		"NODE_LOAD_STATE_LOADED":      1,
+		"NODE_LOAD_STATE_NOT_LOADED":  2,
+		"NODE_LOAD_STATE_UNKNOWN":     3,
+	}
+)
+
+func (x NodeLoadState) Enum() *NodeLoadState {
+	p := new(NodeLoadState)
+	*p = x
+	return p
+}
+
+func (x NodeLoadState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeLoadState) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[14].Descriptor()
+}
+
+func (NodeLoadState) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[14]
+}
+
+func (x NodeLoadState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeLoadState.Descriptor instead.
+func (NodeLoadState) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{14}
+}
+
+type ListenerState int32
+
+const (
+	ListenerState_LISTENER_STATE_UNSPECIFIED ListenerState = 0
+	ListenerState_LISTENER_STATE_CONFIGURED  ListenerState = 1
+	ListenerState_LISTENER_STATE_LISTENING   ListenerState = 2
+	ListenerState_LISTENER_STATE_VERIFIED    ListenerState = 3
+	ListenerState_LISTENER_STATE_STOPPED     ListenerState = 4
+	ListenerState_LISTENER_STATE_ERROR       ListenerState = 5
+	ListenerState_LISTENER_STATE_UNKNOWN     ListenerState = 6
+)
+
+// Enum value maps for ListenerState.
+var (
+	ListenerState_name = map[int32]string{
+		0: "LISTENER_STATE_UNSPECIFIED",
+		1: "LISTENER_STATE_CONFIGURED",
+		2: "LISTENER_STATE_LISTENING",
+		3: "LISTENER_STATE_VERIFIED",
+		4: "LISTENER_STATE_STOPPED",
+		5: "LISTENER_STATE_ERROR",
+		6: "LISTENER_STATE_UNKNOWN",
+	}
+	ListenerState_value = map[string]int32{
+		"LISTENER_STATE_UNSPECIFIED": 0,
+		"LISTENER_STATE_CONFIGURED":  1,
+		"LISTENER_STATE_LISTENING":   2,
+		"LISTENER_STATE_VERIFIED":    3,
+		"LISTENER_STATE_STOPPED":     4,
+		"LISTENER_STATE_ERROR":       5,
+		"LISTENER_STATE_UNKNOWN":     6,
+	}
+)
+
+func (x ListenerState) Enum() *ListenerState {
+	p := new(ListenerState)
+	*p = x
+	return p
+}
+
+func (x ListenerState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ListenerState) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[15].Descriptor()
+}
+
+func (ListenerState) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[15]
+}
+
+func (x ListenerState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ListenerState.Descriptor instead.
+func (ListenerState) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{15}
+}
+
+type OperationState int32
+
+const (
+	OperationState_OPERATION_STATE_UNSPECIFIED OperationState = 0
+	OperationState_OPERATION_STATE_ACCEPTED    OperationState = 1
+	OperationState_OPERATION_STATE_RUNNING     OperationState = 2
+	OperationState_OPERATION_STATE_SUCCEEDED   OperationState = 3
+	OperationState_OPERATION_STATE_FAILED      OperationState = 4
+	OperationState_OPERATION_STATE_CANCELED    OperationState = 5
+)
+
+// Enum value maps for OperationState.
+var (
+	OperationState_name = map[int32]string{
+		0: "OPERATION_STATE_UNSPECIFIED",
+		1: "OPERATION_STATE_ACCEPTED",
+		2: "OPERATION_STATE_RUNNING",
+		3: "OPERATION_STATE_SUCCEEDED",
+		4: "OPERATION_STATE_FAILED",
+		5: "OPERATION_STATE_CANCELED",
+	}
+	OperationState_value = map[string]int32{
+		"OPERATION_STATE_UNSPECIFIED": 0,
+		"OPERATION_STATE_ACCEPTED":    1,
+		"OPERATION_STATE_RUNNING":     2,
+		"OPERATION_STATE_SUCCEEDED":   3,
+		"OPERATION_STATE_FAILED":      4,
+		"OPERATION_STATE_CANCELED":    5,
+	}
+)
+
+func (x OperationState) Enum() *OperationState {
+	p := new(OperationState)
+	*p = x
+	return p
+}
+
+func (x OperationState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OperationState) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[16].Descriptor()
+}
+
+func (OperationState) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[16]
+}
+
+func (x OperationState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OperationState.Descriptor instead.
+func (OperationState) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{16}
+}
+
+type OperationKind int32
+
+const (
+	OperationKind_OPERATION_KIND_UNSPECIFIED   OperationKind = 0
+	OperationKind_OPERATION_KIND_TEST          OperationKind = 1
+	OperationKind_OPERATION_KIND_REFRESH       OperationKind = 2
+	OperationKind_OPERATION_KIND_CONNECT       OperationKind = 3
+	OperationKind_OPERATION_KIND_DISCONNECT    OperationKind = 4
+	OperationKind_OPERATION_KIND_RECONNECT     OperationKind = 5
+	OperationKind_OPERATION_KIND_SELECT        OperationKind = 6
+	OperationKind_OPERATION_KIND_RESTART_CORE  OperationKind = 7
+	OperationKind_OPERATION_KIND_CONFIG_RELOAD OperationKind = 8
+)
+
+// Enum value maps for OperationKind.
+var (
+	OperationKind_name = map[int32]string{
+		0: "OPERATION_KIND_UNSPECIFIED",
+		1: "OPERATION_KIND_TEST",
+		2: "OPERATION_KIND_REFRESH",
+		3: "OPERATION_KIND_CONNECT",
+		4: "OPERATION_KIND_DISCONNECT",
+		5: "OPERATION_KIND_RECONNECT",
+		6: "OPERATION_KIND_SELECT",
+		7: "OPERATION_KIND_RESTART_CORE",
+		8: "OPERATION_KIND_CONFIG_RELOAD",
+	}
+	OperationKind_value = map[string]int32{
+		"OPERATION_KIND_UNSPECIFIED":   0,
+		"OPERATION_KIND_TEST":          1,
+		"OPERATION_KIND_REFRESH":       2,
+		"OPERATION_KIND_CONNECT":       3,
+		"OPERATION_KIND_DISCONNECT":    4,
+		"OPERATION_KIND_RECONNECT":     5,
+		"OPERATION_KIND_SELECT":        6,
+		"OPERATION_KIND_RESTART_CORE":  7,
+		"OPERATION_KIND_CONFIG_RELOAD": 8,
+	}
+)
+
+func (x OperationKind) Enum() *OperationKind {
+	p := new(OperationKind)
+	*p = x
+	return p
+}
+
+func (x OperationKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OperationKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[17].Descriptor()
+}
+
+func (OperationKind) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[17]
+}
+
+func (x OperationKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OperationKind.Descriptor instead.
+func (OperationKind) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{17}
+}
+
+type ConfigApplyState int32
+
+const (
+	ConfigApplyState_CONFIG_APPLY_STATE_UNSPECIFIED       ConfigApplyState = 0
+	ConfigApplyState_CONFIG_APPLY_STATE_APPLIED           ConfigApplyState = 1
+	ConfigApplyState_CONFIG_APPLY_STATE_NOT_APPLIED       ConfigApplyState = 2
+	ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED  ConfigApplyState = 3
+	ConfigApplyState_CONFIG_APPLY_STATE_VALIDATION_FAILED ConfigApplyState = 4
+	ConfigApplyState_CONFIG_APPLY_STATE_UNKNOWN           ConfigApplyState = 5
+)
+
+// Enum value maps for ConfigApplyState.
+var (
+	ConfigApplyState_name = map[int32]string{
+		0: "CONFIG_APPLY_STATE_UNSPECIFIED",
+		1: "CONFIG_APPLY_STATE_APPLIED",
+		2: "CONFIG_APPLY_STATE_NOT_APPLIED",
+		3: "CONFIG_APPLY_STATE_RESTART_REQUIRED",
+		4: "CONFIG_APPLY_STATE_VALIDATION_FAILED",
+		5: "CONFIG_APPLY_STATE_UNKNOWN",
+	}
+	ConfigApplyState_value = map[string]int32{
+		"CONFIG_APPLY_STATE_UNSPECIFIED":       0,
+		"CONFIG_APPLY_STATE_APPLIED":           1,
+		"CONFIG_APPLY_STATE_NOT_APPLIED":       2,
+		"CONFIG_APPLY_STATE_RESTART_REQUIRED":  3,
+		"CONFIG_APPLY_STATE_VALIDATION_FAILED": 4,
+		"CONFIG_APPLY_STATE_UNKNOWN":           5,
+	}
+)
+
+func (x ConfigApplyState) Enum() *ConfigApplyState {
+	p := new(ConfigApplyState)
+	*p = x
+	return p
+}
+
+func (x ConfigApplyState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConfigApplyState) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_common_proto_enumTypes[18].Descriptor()
+}
+
+func (ConfigApplyState) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_common_proto_enumTypes[18]
+}
+
+func (x ConfigApplyState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConfigApplyState.Descriptor instead.
+func (ConfigApplyState) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{18}
+}
+
 // ErrorCode is stable and machine-readable. RPC methods return gRPC status
 // codes; an ErrorDetail may be attached in the status details. Clients must not
 // parse human-readable messages for behavior.
@@ -571,6 +1259,8 @@ const (
 	ErrorCode_ERROR_CODE_CANCELED           ErrorCode = 12
 	ErrorCode_ERROR_CODE_TIMEOUT            ErrorCode = 13
 	ErrorCode_ERROR_CODE_INTERNAL           ErrorCode = 14
+	ErrorCode_ERROR_CODE_RESYNC_REQUIRED    ErrorCode = 15
+	ErrorCode_ERROR_CODE_REVISION_CONFLICT  ErrorCode = 16
 )
 
 // Enum value maps for ErrorCode.
@@ -591,6 +1281,8 @@ var (
 		12: "ERROR_CODE_CANCELED",
 		13: "ERROR_CODE_TIMEOUT",
 		14: "ERROR_CODE_INTERNAL",
+		15: "ERROR_CODE_RESYNC_REQUIRED",
+		16: "ERROR_CODE_REVISION_CONFLICT",
 	}
 	ErrorCode_value = map[string]int32{
 		"ERROR_CODE_UNSPECIFIED":        0,
@@ -608,6 +1300,8 @@ var (
 		"ERROR_CODE_CANCELED":           12,
 		"ERROR_CODE_TIMEOUT":            13,
 		"ERROR_CODE_INTERNAL":           14,
+		"ERROR_CODE_RESYNC_REQUIRED":    15,
+		"ERROR_CODE_REVISION_CONFLICT":  16,
 	}
 )
 
@@ -622,11 +1316,11 @@ func (x ErrorCode) String() string {
 }
 
 func (ErrorCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_kurcl_v1_common_proto_enumTypes[9].Descriptor()
+	return file_kurcl_v1_common_proto_enumTypes[19].Descriptor()
 }
 
 func (ErrorCode) Type() protoreflect.EnumType {
-	return &file_kurcl_v1_common_proto_enumTypes[9]
+	return &file_kurcl_v1_common_proto_enumTypes[19]
 }
 
 func (x ErrorCode) Number() protoreflect.EnumNumber {
@@ -635,7 +1329,7 @@ func (x ErrorCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ErrorCode.Descriptor instead.
 func (ErrorCode) EnumDescriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{19}
 }
 
 type FieldError struct {
@@ -844,6 +1538,806 @@ func (x *Progress) GetTotal() uint32 {
 	return 0
 }
 
+type Reason struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          ReasonCode             `protobuf:"varint,1,opt,name=code,proto3,enum=kurcl.v1.ReasonCode" json:"code,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Reason) Reset() {
+	*x = Reason{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Reason) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Reason) ProtoMessage() {}
+
+func (x *Reason) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Reason.ProtoReflect.Descriptor instead.
+func (*Reason) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Reason) GetCode() ReasonCode {
+	if x != nil {
+		return x.Code
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
+func (x *Reason) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type CapabilityStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Support       CapabilitySupport      `protobuf:"varint,1,opt,name=support,proto3,enum=kurcl.v1.CapabilitySupport" json:"support,omitempty"`
+	Availability  AvailabilityState      `protobuf:"varint,2,opt,name=availability,proto3,enum=kurcl.v1.AvailabilityState" json:"availability,omitempty"`
+	Reason        *Reason                `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CapabilityStatus) Reset() {
+	*x = CapabilityStatus{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CapabilityStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CapabilityStatus) ProtoMessage() {}
+
+func (x *CapabilityStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CapabilityStatus.ProtoReflect.Descriptor instead.
+func (*CapabilityStatus) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CapabilityStatus) GetSupport() CapabilitySupport {
+	if x != nil {
+		return x.Support
+	}
+	return CapabilitySupport_CAPABILITY_SUPPORT_UNSPECIFIED
+}
+
+func (x *CapabilityStatus) GetAvailability() AvailabilityState {
+	if x != nil {
+		return x.Availability
+	}
+	return AvailabilityState_AVAILABILITY_STATE_UNSPECIFIED
+}
+
+func (x *CapabilityStatus) GetReason() *Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return nil
+}
+
+func (x *CapabilityStatus) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type CoreDiagnostics struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	CoreId                string                 `protobuf:"bytes,1,opt,name=core_id,json=coreId,proto3" json:"core_id,omitempty"`
+	BinaryPath            string                 `protobuf:"bytes,2,opt,name=binary_path,json=binaryPath,proto3" json:"binary_path,omitempty"`
+	InstalledVersion      string                 `protobuf:"bytes,3,opt,name=installed_version,json=installedVersion,proto3" json:"installed_version,omitempty"`
+	VersionDetectionError string                 `protobuf:"bytes,4,opt,name=version_detection_error,json=versionDetectionError,proto3" json:"version_detection_error,omitempty"`
+	RequiredVersion       string                 `protobuf:"bytes,5,opt,name=required_version,json=requiredVersion,proto3" json:"required_version,omitempty"`
+	ProcessState          CoreLifecycleState     `protobuf:"varint,6,opt,name=process_state,json=processState,proto3,enum=kurcl.v1.CoreLifecycleState" json:"process_state,omitempty"`
+	VersionCheck          *CapabilityStatus      `protobuf:"bytes,7,opt,name=version_check,json=versionCheck,proto3" json:"version_check,omitempty"`
+	LastValidationError   string                 `protobuf:"bytes,8,opt,name=last_validation_error,json=lastValidationError,proto3" json:"last_validation_error,omitempty"`
+	LastStartError        string                 `protobuf:"bytes,9,opt,name=last_start_error,json=lastStartError,proto3" json:"last_start_error,omitempty"`
+	Capabilities          []*CapabilityStatus    `protobuf:"bytes,10,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *CoreDiagnostics) Reset() {
+	*x = CoreDiagnostics{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CoreDiagnostics) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CoreDiagnostics) ProtoMessage() {}
+
+func (x *CoreDiagnostics) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CoreDiagnostics.ProtoReflect.Descriptor instead.
+func (*CoreDiagnostics) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CoreDiagnostics) GetCoreId() string {
+	if x != nil {
+		return x.CoreId
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetBinaryPath() string {
+	if x != nil {
+		return x.BinaryPath
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetInstalledVersion() string {
+	if x != nil {
+		return x.InstalledVersion
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetVersionDetectionError() string {
+	if x != nil {
+		return x.VersionDetectionError
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetRequiredVersion() string {
+	if x != nil {
+		return x.RequiredVersion
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetProcessState() CoreLifecycleState {
+	if x != nil {
+		return x.ProcessState
+	}
+	return CoreLifecycleState_CORE_LIFECYCLE_STATE_UNSPECIFIED
+}
+
+func (x *CoreDiagnostics) GetVersionCheck() *CapabilityStatus {
+	if x != nil {
+		return x.VersionCheck
+	}
+	return nil
+}
+
+func (x *CoreDiagnostics) GetLastValidationError() string {
+	if x != nil {
+		return x.LastValidationError
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetLastStartError() string {
+	if x != nil {
+		return x.LastStartError
+	}
+	return ""
+}
+
+func (x *CoreDiagnostics) GetCapabilities() []*CapabilityStatus {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+type Socks5Status struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ConfiguredAddress string                 `protobuf:"bytes,1,opt,name=configured_address,json=configuredAddress,proto3" json:"configured_address,omitempty"`
+	State             ListenerState          `protobuf:"varint,2,opt,name=state,proto3,enum=kurcl.v1.ListenerState" json:"state,omitempty"`
+	VerifiedAt        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"`
+	LastResult        CheckOutcome           `protobuf:"varint,4,opt,name=last_result,json=lastResult,proto3,enum=kurcl.v1.CheckOutcome" json:"last_result,omitempty"`
+	Reason            *Reason                `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *Socks5Status) Reset() {
+	*x = Socks5Status{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Socks5Status) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Socks5Status) ProtoMessage() {}
+
+func (x *Socks5Status) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Socks5Status.ProtoReflect.Descriptor instead.
+func (*Socks5Status) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Socks5Status) GetConfiguredAddress() string {
+	if x != nil {
+		return x.ConfiguredAddress
+	}
+	return ""
+}
+
+func (x *Socks5Status) GetState() ListenerState {
+	if x != nil {
+		return x.State
+	}
+	return ListenerState_LISTENER_STATE_UNSPECIFIED
+}
+
+func (x *Socks5Status) GetVerifiedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VerifiedAt
+	}
+	return nil
+}
+
+func (x *Socks5Status) GetLastResult() CheckOutcome {
+	if x != nil {
+		return x.LastResult
+	}
+	return CheckOutcome_CHECK_OUTCOME_UNSPECIFIED
+}
+
+func (x *Socks5Status) GetReason() *Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return nil
+}
+
+type PoolSummary struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Imported      uint32                 `protobuf:"varint,1,opt,name=imported,proto3" json:"imported,omitempty"`
+	Eligible      uint32                 `protobuf:"varint,2,opt,name=eligible,proto3" json:"eligible,omitempty"`
+	Loaded        uint32                 `protobuf:"varint,3,opt,name=loaded,proto3" json:"loaded,omitempty"`
+	Tested        uint32                 `protobuf:"varint,4,opt,name=tested,proto3" json:"tested,omitempty"`
+	Healthy       uint32                 `protobuf:"varint,5,opt,name=healthy,proto3" json:"healthy,omitempty"`
+	Degraded      uint32                 `protobuf:"varint,6,opt,name=degraded,proto3" json:"degraded,omitempty"`
+	Failed        uint32                 `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
+	Untested      uint32                 `protobuf:"varint,8,opt,name=untested,proto3" json:"untested,omitempty"`
+	Incompatible  uint32                 `protobuf:"varint,9,opt,name=incompatible,proto3" json:"incompatible,omitempty"`
+	Disabled      uint32                 `protobuf:"varint,10,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PoolSummary) Reset() {
+	*x = PoolSummary{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PoolSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PoolSummary) ProtoMessage() {}
+
+func (x *PoolSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PoolSummary.ProtoReflect.Descriptor instead.
+func (*PoolSummary) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PoolSummary) GetImported() uint32 {
+	if x != nil {
+		return x.Imported
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetEligible() uint32 {
+	if x != nil {
+		return x.Eligible
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetLoaded() uint32 {
+	if x != nil {
+		return x.Loaded
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetTested() uint32 {
+	if x != nil {
+		return x.Tested
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetHealthy() uint32 {
+	if x != nil {
+		return x.Healthy
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetDegraded() uint32 {
+	if x != nil {
+		return x.Degraded
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetFailed() uint32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetUntested() uint32 {
+	if x != nil {
+		return x.Untested
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetIncompatible() uint32 {
+	if x != nil {
+		return x.Incompatible
+	}
+	return 0
+}
+
+func (x *PoolSummary) GetDisabled() uint32 {
+	if x != nil {
+		return x.Disabled
+	}
+	return 0
+}
+
+type Operation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind          OperationKind          `protobuf:"varint,2,opt,name=kind,proto3,enum=kurcl.v1.OperationKind" json:"kind,omitempty"`
+	State         OperationState         `protobuf:"varint,3,opt,name=state,proto3,enum=kurcl.v1.OperationState" json:"state,omitempty"`
+	EntityIds     []string               `protobuf:"bytes,4,rep,name=entity_ids,json=entityIds,proto3" json:"entity_ids,omitempty"`
+	Progress      *Progress              `protobuf:"bytes,5,opt,name=progress,proto3" json:"progress,omitempty"`
+	AcceptedAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=accepted_at,json=acceptedAt,proto3" json:"accepted_at,omitempty"`
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	CompletedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	Error         *Reason                `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Operation) Reset() {
+	*x = Operation{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Operation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Operation) ProtoMessage() {}
+
+func (x *Operation) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Operation.ProtoReflect.Descriptor instead.
+func (*Operation) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Operation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Operation) GetKind() OperationKind {
+	if x != nil {
+		return x.Kind
+	}
+	return OperationKind_OPERATION_KIND_UNSPECIFIED
+}
+
+func (x *Operation) GetState() OperationState {
+	if x != nil {
+		return x.State
+	}
+	return OperationState_OPERATION_STATE_UNSPECIFIED
+}
+
+func (x *Operation) GetEntityIds() []string {
+	if x != nil {
+		return x.EntityIds
+	}
+	return nil
+}
+
+func (x *Operation) GetProgress() *Progress {
+	if x != nil {
+		return x.Progress
+	}
+	return nil
+}
+
+func (x *Operation) GetAcceptedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AcceptedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetCompletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetError() *Reason {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+type LogSourceStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Status        *CapabilityStatus      `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogSourceStatus) Reset() {
+	*x = LogSourceStatus{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogSourceStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogSourceStatus) ProtoMessage() {}
+
+func (x *LogSourceStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogSourceStatus.ProtoReflect.Descriptor instead.
+func (*LogSourceStatus) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LogSourceStatus) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *LogSourceStatus) GetStatus() *CapabilityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
+type LogHistory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Capacity      uint32                 `protobuf:"varint,1,opt,name=capacity,proto3" json:"capacity,omitempty"`
+	Retained      uint32                 `protobuf:"varint,2,opt,name=retained,proto3" json:"retained,omitempty"`
+	FirstSequence uint64                 `protobuf:"varint,3,opt,name=first_sequence,json=firstSequence,proto3" json:"first_sequence,omitempty"`
+	LastSequence  uint64                 `protobuf:"varint,4,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
+	Dropped       uint64                 `protobuf:"varint,5,opt,name=dropped,proto3" json:"dropped,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogHistory) Reset() {
+	*x = LogHistory{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogHistory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogHistory) ProtoMessage() {}
+
+func (x *LogHistory) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogHistory.ProtoReflect.Descriptor instead.
+func (*LogHistory) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *LogHistory) GetCapacity() uint32 {
+	if x != nil {
+		return x.Capacity
+	}
+	return 0
+}
+
+func (x *LogHistory) GetRetained() uint32 {
+	if x != nil {
+		return x.Retained
+	}
+	return 0
+}
+
+func (x *LogHistory) GetFirstSequence() uint64 {
+	if x != nil {
+		return x.FirstSequence
+	}
+	return 0
+}
+
+func (x *LogHistory) GetLastSequence() uint64 {
+	if x != nil {
+		return x.LastSequence
+	}
+	return 0
+}
+
+func (x *LogHistory) GetDropped() uint64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
+}
+
+type ConfigField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	ReadOnly      bool                   `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	Secret        bool                   `protobuf:"varint,5,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigField) Reset() {
+	*x = ConfigField{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigField) ProtoMessage() {}
+
+func (x *ConfigField) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigField.ProtoReflect.Descriptor instead.
+func (*ConfigField) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ConfigField) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ConfigField) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ConfigField) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *ConfigField) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
+}
+
+func (x *ConfigField) GetSecret() bool {
+	if x != nil {
+		return x.Secret
+	}
+	return false
+}
+
+type ConfigCategory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Fields        []*ConfigField         `protobuf:"bytes,3,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigCategory) Reset() {
+	*x = ConfigCategory{}
+	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigCategory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigCategory) ProtoMessage() {}
+
+func (x *ConfigCategory) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigCategory.ProtoReflect.Descriptor instead.
+func (*ConfigCategory) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ConfigCategory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConfigCategory) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ConfigCategory) GetFields() []*ConfigField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
 type EventCursor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sequence      uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
@@ -854,7 +2348,7 @@ type EventCursor struct {
 
 func (x *EventCursor) Reset() {
 	*x = EventCursor{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[3]
+	mi := &file_kurcl_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +2360,7 @@ func (x *EventCursor) String() string {
 func (*EventCursor) ProtoMessage() {}
 
 func (x *EventCursor) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[3]
+	mi := &file_kurcl_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -879,7 +2373,7 @@ func (x *EventCursor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventCursor.ProtoReflect.Descriptor instead.
 func (*EventCursor) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{3}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EventCursor) GetSequence() uint64 {
@@ -909,7 +2403,7 @@ type ListenerStatus struct {
 
 func (x *ListenerStatus) Reset() {
 	*x = ListenerStatus{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[4]
+	mi := &file_kurcl_v1_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -921,7 +2415,7 @@ func (x *ListenerStatus) String() string {
 func (*ListenerStatus) ProtoMessage() {}
 
 func (x *ListenerStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[4]
+	mi := &file_kurcl_v1_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -934,7 +2428,7 @@ func (x *ListenerStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListenerStatus.ProtoReflect.Descriptor instead.
 func (*ListenerStatus) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{4}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListenerStatus) GetName() string {
@@ -983,7 +2477,7 @@ type Selection struct {
 
 func (x *Selection) Reset() {
 	*x = Selection{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[5]
+	mi := &file_kurcl_v1_common_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +2489,7 @@ func (x *Selection) String() string {
 func (*Selection) ProtoMessage() {}
 
 func (x *Selection) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[5]
+	mi := &file_kurcl_v1_common_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +2502,7 @@ func (x *Selection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Selection.ProtoReflect.Descriptor instead.
 func (*Selection) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{5}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Selection) GetNodeId() string {
@@ -1044,7 +2538,7 @@ type ProbeSample struct {
 
 func (x *ProbeSample) Reset() {
 	*x = ProbeSample{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	mi := &file_kurcl_v1_common_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1056,7 +2550,7 @@ func (x *ProbeSample) String() string {
 func (*ProbeSample) ProtoMessage() {}
 
 func (x *ProbeSample) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[6]
+	mi := &file_kurcl_v1_common_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1069,7 +2563,7 @@ func (x *ProbeSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeSample.ProtoReflect.Descriptor instead.
 func (*ProbeSample) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ProbeSample) GetLatencyMs() float64 {
@@ -1117,13 +2611,19 @@ type HealthCheckResult struct {
 	SamplesFailed uint32         `protobuf:"varint,12,opt,name=samples_failed,json=samplesFailed,proto3" json:"samples_failed,omitempty"`
 	Samples       []*ProbeSample `protobuf:"bytes,13,rep,name=samples,proto3" json:"samples,omitempty"`
 	FailureReason string         `protobuf:"bytes,14,opt,name=failure_reason,json=failureReason,proto3" json:"failure_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Per-check outcome is authoritative for the check row. state remains the
+	// node-level/legacy aggregate health and must not be used as the check result.
+	Outcome        CheckOutcome `protobuf:"varint,15,opt,name=outcome,proto3,enum=kurcl.v1.CheckOutcome" json:"outcome,omitempty"`
+	ExpectedStatus int32        `protobuf:"varint,16,opt,name=expected_status,json=expectedStatus,proto3" json:"expected_status,omitempty"`
+	Stale          bool         `protobuf:"varint,17,opt,name=stale,proto3" json:"stale,omitempty"`
+	FailureCode    *Reason      `protobuf:"bytes,18,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *HealthCheckResult) Reset() {
 	*x = HealthCheckResult{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	mi := &file_kurcl_v1_common_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1135,7 +2635,7 @@ func (x *HealthCheckResult) String() string {
 func (*HealthCheckResult) ProtoMessage() {}
 
 func (x *HealthCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[7]
+	mi := &file_kurcl_v1_common_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1148,7 +2648,7 @@ func (x *HealthCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthCheckResult.ProtoReflect.Descriptor instead.
 func (*HealthCheckResult) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HealthCheckResult) GetNodeId() string {
@@ -1249,31 +2749,68 @@ func (x *HealthCheckResult) GetFailureReason() string {
 	return ""
 }
 
+func (x *HealthCheckResult) GetOutcome() CheckOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return CheckOutcome_CHECK_OUTCOME_UNSPECIFIED
+}
+
+func (x *HealthCheckResult) GetExpectedStatus() int32 {
+	if x != nil {
+		return x.ExpectedStatus
+	}
+	return 0
+}
+
+func (x *HealthCheckResult) GetStale() bool {
+	if x != nil {
+		return x.Stale
+	}
+	return false
+}
+
+func (x *HealthCheckResult) GetFailureCode() *Reason {
+	if x != nil {
+		return x.FailureCode
+	}
+	return nil
+}
+
 // NodeSummary is safe for default responses and logs: credentials are omitted.
 type NodeSummary struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Enabled       bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Protocol      Protocol               `protobuf:"varint,4,opt,name=protocol,proto3,enum=kurcl.v1.Protocol" json:"protocol,omitempty"`
-	Transport     Transport              `protobuf:"varint,5,opt,name=transport,proto3,enum=kurcl.v1.Transport" json:"transport,omitempty"`
-	Security      SecurityMode           `protobuf:"varint,6,opt,name=security,proto3,enum=kurcl.v1.SecurityMode" json:"security,omitempty"`
-	Server        string                 `protobuf:"bytes,7,opt,name=server,proto3" json:"server,omitempty"`
-	Port          uint32                 `protobuf:"varint,8,opt,name=port,proto3" json:"port,omitempty"`
-	Health        HealthState            `protobuf:"varint,9,opt,name=health,proto3,enum=kurcl.v1.HealthState" json:"health,omitempty"`
-	LatencyMs     *float64               `protobuf:"fixed64,10,opt,name=latency_ms,json=latencyMs,proto3,oneof" json:"latency_ms,omitempty"`
-	LastChecked   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_checked,json=lastChecked,proto3" json:"last_checked,omitempty"`
-	SourceIds     []string               `protobuf:"bytes,12,rep,name=source_ids,json=sourceIds,proto3" json:"source_ids,omitempty"`
-	Active        bool                   `protobuf:"varint,13,opt,name=active,proto3" json:"active,omitempty"`
-	HealthReason  string                 `protobuf:"bytes,14,opt,name=health_reason,json=healthReason,proto3" json:"health_reason,omitempty"`
-	Warnings      []string               `protobuf:"bytes,15,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Id                   string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name                 string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Enabled              bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Protocol             Protocol               `protobuf:"varint,4,opt,name=protocol,proto3,enum=kurcl.v1.Protocol" json:"protocol,omitempty"`
+	Transport            Transport              `protobuf:"varint,5,opt,name=transport,proto3,enum=kurcl.v1.Transport" json:"transport,omitempty"`
+	Security             SecurityMode           `protobuf:"varint,6,opt,name=security,proto3,enum=kurcl.v1.SecurityMode" json:"security,omitempty"`
+	Server               string                 `protobuf:"bytes,7,opt,name=server,proto3" json:"server,omitempty"`
+	Port                 uint32                 `protobuf:"varint,8,opt,name=port,proto3" json:"port,omitempty"`
+	Health               HealthState            `protobuf:"varint,9,opt,name=health,proto3,enum=kurcl.v1.HealthState" json:"health,omitempty"`
+	LatencyMs            *float64               `protobuf:"fixed64,10,opt,name=latency_ms,json=latencyMs,proto3,oneof" json:"latency_ms,omitempty"`
+	LastChecked          *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_checked,json=lastChecked,proto3" json:"last_checked,omitempty"`
+	SourceIds            []string               `protobuf:"bytes,12,rep,name=source_ids,json=sourceIds,proto3" json:"source_ids,omitempty"`
+	Active               bool                   `protobuf:"varint,13,opt,name=active,proto3" json:"active,omitempty"`
+	HealthReason         string                 `protobuf:"bytes,14,opt,name=health_reason,json=healthReason,proto3" json:"health_reason,omitempty"`
+	Warnings             []string               `protobuf:"bytes,15,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Eligibility          NodeEligibility        `protobuf:"varint,16,opt,name=eligibility,proto3,enum=kurcl.v1.NodeEligibility" json:"eligibility,omitempty"`
+	EligibilityReason    *Reason                `protobuf:"bytes,17,opt,name=eligibility_reason,json=eligibilityReason,proto3" json:"eligibility_reason,omitempty"`
+	LoadState            NodeLoadState          `protobuf:"varint,18,opt,name=load_state,json=loadState,proto3,enum=kurcl.v1.NodeLoadState" json:"load_state,omitempty"`
+	CompatibilitySupport CapabilitySupport      `protobuf:"varint,19,opt,name=compatibility_support,json=compatibilitySupport,proto3,enum=kurcl.v1.CapabilitySupport" json:"compatibility_support,omitempty"`
+	CompatibilityReason  *Reason                `protobuf:"bytes,20,opt,name=compatibility_reason,json=compatibilityReason,proto3" json:"compatibility_reason,omitempty"`
+	Tested               bool                   `protobuf:"varint,21,opt,name=tested,proto3" json:"tested,omitempty"`
+	Loaded               bool                   `protobuf:"varint,22,opt,name=loaded,proto3" json:"loaded,omitempty"`
+	InPool               bool                   `protobuf:"varint,23,opt,name=in_pool,json=inPool,proto3" json:"in_pool,omitempty"`
+	CooldownUntil        *timestamppb.Timestamp `protobuf:"bytes,24,opt,name=cooldown_until,json=cooldownUntil,proto3" json:"cooldown_until,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *NodeSummary) Reset() {
 	*x = NodeSummary{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	mi := &file_kurcl_v1_common_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +2822,7 @@ func (x *NodeSummary) String() string {
 func (*NodeSummary) ProtoMessage() {}
 
 func (x *NodeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[8]
+	mi := &file_kurcl_v1_common_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +2835,7 @@ func (x *NodeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeSummary.ProtoReflect.Descriptor instead.
 func (*NodeSummary) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *NodeSummary) GetId() string {
@@ -1406,6 +2943,69 @@ func (x *NodeSummary) GetWarnings() []string {
 	return nil
 }
 
+func (x *NodeSummary) GetEligibility() NodeEligibility {
+	if x != nil {
+		return x.Eligibility
+	}
+	return NodeEligibility_NODE_ELIGIBILITY_UNSPECIFIED
+}
+
+func (x *NodeSummary) GetEligibilityReason() *Reason {
+	if x != nil {
+		return x.EligibilityReason
+	}
+	return nil
+}
+
+func (x *NodeSummary) GetLoadState() NodeLoadState {
+	if x != nil {
+		return x.LoadState
+	}
+	return NodeLoadState_NODE_LOAD_STATE_UNSPECIFIED
+}
+
+func (x *NodeSummary) GetCompatibilitySupport() CapabilitySupport {
+	if x != nil {
+		return x.CompatibilitySupport
+	}
+	return CapabilitySupport_CAPABILITY_SUPPORT_UNSPECIFIED
+}
+
+func (x *NodeSummary) GetCompatibilityReason() *Reason {
+	if x != nil {
+		return x.CompatibilityReason
+	}
+	return nil
+}
+
+func (x *NodeSummary) GetTested() bool {
+	if x != nil {
+		return x.Tested
+	}
+	return false
+}
+
+func (x *NodeSummary) GetLoaded() bool {
+	if x != nil {
+		return x.Loaded
+	}
+	return false
+}
+
+func (x *NodeSummary) GetInPool() bool {
+	if x != nil {
+		return x.InPool
+	}
+	return false
+}
+
+func (x *NodeSummary) GetCooldownUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CooldownUntil
+	}
+	return nil
+}
+
 // Header and KeyValue are redacted display metadata. Servers must omit or
 // redact values that may carry credentials (for example Authorization).
 type Header struct {
@@ -1418,7 +3018,7 @@ type Header struct {
 
 func (x *Header) Reset() {
 	*x = Header{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	mi := &file_kurcl_v1_common_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1430,7 +3030,7 @@ func (x *Header) String() string {
 func (*Header) ProtoMessage() {}
 
 func (x *Header) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[9]
+	mi := &file_kurcl_v1_common_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1443,7 +3043,7 @@ func (x *Header) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Header.ProtoReflect.Descriptor instead.
 func (*Header) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Header) GetName() string {
@@ -1470,7 +3070,7 @@ type KeyValue struct {
 
 func (x *KeyValue) Reset() {
 	*x = KeyValue{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	mi := &file_kurcl_v1_common_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1482,7 +3082,7 @@ func (x *KeyValue) String() string {
 func (*KeyValue) ProtoMessage() {}
 
 func (x *KeyValue) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[10]
+	mi := &file_kurcl_v1_common_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +3095,7 @@ func (x *KeyValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyValue.ProtoReflect.Descriptor instead.
 func (*KeyValue) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *KeyValue) GetKey() string {
@@ -1542,7 +3142,7 @@ type NodeConnection struct {
 
 func (x *NodeConnection) Reset() {
 	*x = NodeConnection{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	mi := &file_kurcl_v1_common_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1554,7 +3154,7 @@ func (x *NodeConnection) String() string {
 func (*NodeConnection) ProtoMessage() {}
 
 func (x *NodeConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[11]
+	mi := &file_kurcl_v1_common_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1567,7 +3167,7 @@ func (x *NodeConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeConnection.ProtoReflect.Descriptor instead.
 func (*NodeConnection) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *NodeConnection) GetProtocol() Protocol {
@@ -1721,7 +3321,7 @@ type NodeDetail struct {
 
 func (x *NodeDetail) Reset() {
 	*x = NodeDetail{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	mi := &file_kurcl_v1_common_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1733,7 +3333,7 @@ func (x *NodeDetail) String() string {
 func (*NodeDetail) ProtoMessage() {}
 
 func (x *NodeDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[12]
+	mi := &file_kurcl_v1_common_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1746,7 +3346,7 @@ func (x *NodeDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeDetail.ProtoReflect.Descriptor instead.
 func (*NodeDetail) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *NodeDetail) GetSummary() *NodeSummary {
@@ -1780,13 +3380,20 @@ type Subscription struct {
 	LastRefresh     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_refresh,json=lastRefresh,proto3" json:"last_refresh,omitempty"`
 	LastError       string                 `protobuf:"bytes,7,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
 	RefreshInterval *durationpb.Duration   `protobuf:"bytes,8,opt,name=refresh_interval,json=refreshInterval,proto3" json:"refresh_interval,omitempty"`
+	Revision        uint64                 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
+	LastAttempt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_attempt,json=lastAttempt,proto3" json:"last_attempt,omitempty"`
+	LastSuccess     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_success,json=lastSuccess,proto3" json:"last_success,omitempty"`
+	NextRefresh     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_refresh,json=nextRefresh,proto3" json:"next_refresh,omitempty"`
+	FetchMode       string                 `protobuf:"bytes,13,opt,name=fetch_mode,json=fetchMode,proto3" json:"fetch_mode,omitempty"`
+	SharedNodeCount uint32                 `protobuf:"varint,14,opt,name=shared_node_count,json=sharedNodeCount,proto3" json:"shared_node_count,omitempty"`
+	LastErrorDetail *Reason                `protobuf:"bytes,15,opt,name=last_error_detail,json=lastErrorDetail,proto3" json:"last_error_detail,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Subscription) Reset() {
 	*x = Subscription{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[13]
+	mi := &file_kurcl_v1_common_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1798,7 +3405,7 @@ func (x *Subscription) String() string {
 func (*Subscription) ProtoMessage() {}
 
 func (x *Subscription) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[13]
+	mi := &file_kurcl_v1_common_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1811,7 +3418,7 @@ func (x *Subscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Subscription.ProtoReflect.Descriptor instead.
 func (*Subscription) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{13}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Subscription) GetId() string {
@@ -1870,6 +3477,55 @@ func (x *Subscription) GetRefreshInterval() *durationpb.Duration {
 	return nil
 }
 
+func (x *Subscription) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *Subscription) GetLastAttempt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastAttempt
+	}
+	return nil
+}
+
+func (x *Subscription) GetLastSuccess() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSuccess
+	}
+	return nil
+}
+
+func (x *Subscription) GetNextRefresh() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextRefresh
+	}
+	return nil
+}
+
+func (x *Subscription) GetFetchMode() string {
+	if x != nil {
+		return x.FetchMode
+	}
+	return ""
+}
+
+func (x *Subscription) GetSharedNodeCount() uint32 {
+	if x != nil {
+		return x.SharedNodeCount
+	}
+	return 0
+}
+
+func (x *Subscription) GetLastErrorDetail() *Reason {
+	if x != nil {
+		return x.LastErrorDetail
+	}
+	return nil
+}
+
 type CoreStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1884,7 +3540,7 @@ type CoreStatus struct {
 
 func (x *CoreStatus) Reset() {
 	*x = CoreStatus{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[14]
+	mi := &file_kurcl_v1_common_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +3552,7 @@ func (x *CoreStatus) String() string {
 func (*CoreStatus) ProtoMessage() {}
 
 func (x *CoreStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[14]
+	mi := &file_kurcl_v1_common_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +3565,7 @@ func (x *CoreStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreStatus.ProtoReflect.Descriptor instead.
 func (*CoreStatus) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{14}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CoreStatus) GetId() string {
@@ -1966,13 +3622,24 @@ type DaemonStatus struct {
 	AppVersion          string                 `protobuf:"bytes,8,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
 	ConfigPath          string                 `protobuf:"bytes,9,opt,name=config_path,json=configPath,proto3" json:"config_path,omitempty"`
 	LastError           string                 `protobuf:"bytes,10,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	Revision            uint64                 `protobuf:"varint,11,opt,name=revision,proto3" json:"revision,omitempty"`
+	RetryPhase          string                 `protobuf:"bytes,12,opt,name=retry_phase,json=retryPhase,proto3" json:"retry_phase,omitempty"`
+	RetryAt             *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=retry_at,json=retryAt,proto3" json:"retry_at,omitempty"`
+	RetryAttempt        int32                  `protobuf:"varint,14,opt,name=retry_attempt,json=retryAttempt,proto3" json:"retry_attempt,omitempty"`
+	Socks5              *Socks5Status          `protobuf:"bytes,15,opt,name=socks5,proto3" json:"socks5,omitempty"`
+	Pool                *PoolSummary           `protobuf:"bytes,16,opt,name=pool,proto3" json:"pool,omitempty"`
+	Operations          []*Operation           `protobuf:"bytes,17,rep,name=operations,proto3" json:"operations,omitempty"`
+	TrafficStream       *CapabilityStatus      `protobuf:"bytes,18,opt,name=traffic_stream,json=trafficStream,proto3" json:"traffic_stream,omitempty"`
+	LogStream           *CapabilityStatus      `protobuf:"bytes,19,opt,name=log_stream,json=logStream,proto3" json:"log_stream,omitempty"`
+	LogHistory          *LogHistory            `protobuf:"bytes,20,opt,name=log_history,json=logHistory,proto3" json:"log_history,omitempty"`
+	LogSources          []*LogSourceStatus     `protobuf:"bytes,21,rep,name=log_sources,json=logSources,proto3" json:"log_sources,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *DaemonStatus) Reset() {
 	*x = DaemonStatus{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[15]
+	mi := &file_kurcl_v1_common_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1984,7 +3651,7 @@ func (x *DaemonStatus) String() string {
 func (*DaemonStatus) ProtoMessage() {}
 
 func (x *DaemonStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[15]
+	mi := &file_kurcl_v1_common_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1997,7 +3664,7 @@ func (x *DaemonStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonStatus.ProtoReflect.Descriptor instead.
 func (*DaemonStatus) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{15}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DaemonStatus) GetState() DaemonState {
@@ -2070,6 +3737,83 @@ func (x *DaemonStatus) GetLastError() string {
 	return ""
 }
 
+func (x *DaemonStatus) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *DaemonStatus) GetRetryPhase() string {
+	if x != nil {
+		return x.RetryPhase
+	}
+	return ""
+}
+
+func (x *DaemonStatus) GetRetryAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RetryAt
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetRetryAttempt() int32 {
+	if x != nil {
+		return x.RetryAttempt
+	}
+	return 0
+}
+
+func (x *DaemonStatus) GetSocks5() *Socks5Status {
+	if x != nil {
+		return x.Socks5
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetPool() *PoolSummary {
+	if x != nil {
+		return x.Pool
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetOperations() []*Operation {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetTrafficStream() *CapabilityStatus {
+	if x != nil {
+		return x.TrafficStream
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetLogStream() *CapabilityStatus {
+	if x != nil {
+		return x.LogStream
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetLogHistory() *LogHistory {
+	if x != nil {
+		return x.LogHistory
+	}
+	return nil
+}
+
+func (x *DaemonStatus) GetLogSources() []*LogSourceStatus {
+	if x != nil {
+		return x.LogSources
+	}
+	return nil
+}
+
 // TrafficSample is one non-blocking observation of recent traffic.
 // up_bytes/down_bytes are deltas since the previous sample, not cumulative
 // counters, matching internal/core.TrafficSample. Clients derive a rate from
@@ -2080,13 +3824,19 @@ type TrafficSample struct {
 	UpBytes           uint64                 `protobuf:"varint,2,opt,name=up_bytes,json=upBytes,proto3" json:"up_bytes,omitempty"`
 	DownBytes         uint64                 `protobuf:"varint,3,opt,name=down_bytes,json=downBytes,proto3" json:"down_bytes,omitempty"`
 	ActiveConnections uint32                 `protobuf:"varint,4,opt,name=active_connections,json=activeConnections,proto3" json:"active_connections,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Actual elapsed interval since the previous sample, when known.
+	Interval *durationpb.Duration `protobuf:"bytes,5,opt,name=interval,proto3" json:"interval,omitempty"`
+	// Daemon-coherent session counters accumulated from deltas. They reset when
+	// the daemon restarts and are never derived by the UI.
+	SessionUpBytes   uint64 `protobuf:"varint,6,opt,name=session_up_bytes,json=sessionUpBytes,proto3" json:"session_up_bytes,omitempty"`
+	SessionDownBytes uint64 `protobuf:"varint,7,opt,name=session_down_bytes,json=sessionDownBytes,proto3" json:"session_down_bytes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TrafficSample) Reset() {
 	*x = TrafficSample{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[16]
+	mi := &file_kurcl_v1_common_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2098,7 +3848,7 @@ func (x *TrafficSample) String() string {
 func (*TrafficSample) ProtoMessage() {}
 
 func (x *TrafficSample) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[16]
+	mi := &file_kurcl_v1_common_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2111,7 +3861,7 @@ func (x *TrafficSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficSample.ProtoReflect.Descriptor instead.
 func (*TrafficSample) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{16}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TrafficSample) GetAt() *timestamppb.Timestamp {
@@ -2142,6 +3892,27 @@ func (x *TrafficSample) GetActiveConnections() uint32 {
 	return 0
 }
 
+func (x *TrafficSample) GetInterval() *durationpb.Duration {
+	if x != nil {
+		return x.Interval
+	}
+	return nil
+}
+
+func (x *TrafficSample) GetSessionUpBytes() uint64 {
+	if x != nil {
+		return x.SessionUpBytes
+	}
+	return 0
+}
+
+func (x *TrafficSample) GetSessionDownBytes() uint64 {
+	if x != nil {
+		return x.SessionDownBytes
+	}
+	return 0
+}
+
 type LogEntry struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	At      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
@@ -2150,14 +3921,18 @@ type LogEntry struct {
 	Message string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	Fields  map[string]string      `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Monotonic per-daemon log sequence; clients advance WatchLogs cursors with it.
-	Sequence      uint64 `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Sequence  uint64 `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Truncated bool   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// First retained sequence when a requested cursor fell outside the bounded
+	// history. Zero when no truncation occurred.
+	DroppedBefore uint64 `protobuf:"varint,8,opt,name=dropped_before,json=droppedBefore,proto3" json:"dropped_before,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[17]
+	mi := &file_kurcl_v1_common_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2169,7 +3944,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[17]
+	mi := &file_kurcl_v1_common_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2182,7 +3957,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{17}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *LogEntry) GetAt() *timestamppb.Timestamp {
@@ -2227,6 +4002,20 @@ func (x *LogEntry) GetSequence() uint64 {
 	return 0
 }
 
+func (x *LogEntry) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *LogEntry) GetDroppedBefore() uint64 {
+	if x != nil {
+		return x.DroppedBefore
+	}
+	return 0
+}
+
 type CoreLifecycleEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
@@ -2240,7 +4029,7 @@ type CoreLifecycleEvent struct {
 
 func (x *CoreLifecycleEvent) Reset() {
 	*x = CoreLifecycleEvent{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[18]
+	mi := &file_kurcl_v1_common_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2252,7 +4041,7 @@ func (x *CoreLifecycleEvent) String() string {
 func (*CoreLifecycleEvent) ProtoMessage() {}
 
 func (x *CoreLifecycleEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[18]
+	mi := &file_kurcl_v1_common_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2265,7 +4054,7 @@ func (x *CoreLifecycleEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreLifecycleEvent.ProtoReflect.Descriptor instead.
 func (*CoreLifecycleEvent) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{18}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CoreLifecycleEvent) GetAt() *timestamppb.Timestamp {
@@ -2314,7 +4103,7 @@ type NodesChanged struct {
 
 func (x *NodesChanged) Reset() {
 	*x = NodesChanged{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[19]
+	mi := &file_kurcl_v1_common_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2326,7 +4115,7 @@ func (x *NodesChanged) String() string {
 func (*NodesChanged) ProtoMessage() {}
 
 func (x *NodesChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[19]
+	mi := &file_kurcl_v1_common_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2339,7 +4128,7 @@ func (x *NodesChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodesChanged.ProtoReflect.Descriptor instead.
 func (*NodesChanged) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{19}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *NodesChanged) GetRevision() uint64 {
@@ -2374,7 +4163,7 @@ type SubscriptionsChanged struct {
 
 func (x *SubscriptionsChanged) Reset() {
 	*x = SubscriptionsChanged{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[20]
+	mi := &file_kurcl_v1_common_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2386,7 +4175,7 @@ func (x *SubscriptionsChanged) String() string {
 func (*SubscriptionsChanged) ProtoMessage() {}
 
 func (x *SubscriptionsChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[20]
+	mi := &file_kurcl_v1_common_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2399,7 +4188,7 @@ func (x *SubscriptionsChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscriptionsChanged.ProtoReflect.Descriptor instead.
 func (*SubscriptionsChanged) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{20}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubscriptionsChanged) GetRevision() uint64 {
@@ -2427,13 +4216,14 @@ type ResyncRequired struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
 	Latest        *EventCursor           `protobuf:"bytes,2,opt,name=latest,proto3" json:"latest,omitempty"`
+	ReasonDetail  *Reason                `protobuf:"bytes,3,opt,name=reason_detail,json=reasonDetail,proto3" json:"reason_detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResyncRequired) Reset() {
 	*x = ResyncRequired{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[21]
+	mi := &file_kurcl_v1_common_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2445,7 +4235,7 @@ func (x *ResyncRequired) String() string {
 func (*ResyncRequired) ProtoMessage() {}
 
 func (x *ResyncRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[21]
+	mi := &file_kurcl_v1_common_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2458,7 +4248,7 @@ func (x *ResyncRequired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResyncRequired.ProtoReflect.Descriptor instead.
 func (*ResyncRequired) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{21}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ResyncRequired) GetReason() string {
@@ -2471,6 +4261,13 @@ func (x *ResyncRequired) GetReason() string {
 func (x *ResyncRequired) GetLatest() *EventCursor {
 	if x != nil {
 		return x.Latest
+	}
+	return nil
+}
+
+func (x *ResyncRequired) GetReasonDetail() *Reason {
+	if x != nil {
+		return x.ReasonDetail
 	}
 	return nil
 }
@@ -2499,7 +4296,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_kurcl_v1_common_proto_msgTypes[22]
+	mi := &file_kurcl_v1_common_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2511,7 +4308,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_kurcl_v1_common_proto_msgTypes[22]
+	mi := &file_kurcl_v1_common_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2524,7 +4321,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{22}
+	return file_kurcl_v1_common_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Event) GetSequence() uint64 {
@@ -2699,7 +4496,81 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\tretryable\x18\x06 \x01(\bR\tretryable\">\n" +
 	"\bProgress\x12\x1c\n" +
 	"\tcompleted\x18\x01 \x01(\rR\tcompleted\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"J\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\"L\n" +
+	"\x06Reason\x12(\n" +
+	"\x04code\x18\x01 \x01(\x0e2\x14.kurcl.v1.ReasonCodeR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xc8\x01\n" +
+	"\x10CapabilityStatus\x125\n" +
+	"\asupport\x18\x01 \x01(\x0e2\x1b.kurcl.v1.CapabilitySupportR\asupport\x12?\n" +
+	"\favailability\x18\x02 \x01(\x0e2\x1b.kurcl.v1.AvailabilityStateR\favailability\x12(\n" +
+	"\x06reason\x18\x03 \x01(\v2\x10.kurcl.v1.ReasonR\x06reason\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"\xfd\x03\n" +
+	"\x0fCoreDiagnostics\x12\x17\n" +
+	"\acore_id\x18\x01 \x01(\tR\x06coreId\x12\x1f\n" +
+	"\vbinary_path\x18\x02 \x01(\tR\n" +
+	"binaryPath\x12+\n" +
+	"\x11installed_version\x18\x03 \x01(\tR\x10installedVersion\x126\n" +
+	"\x17version_detection_error\x18\x04 \x01(\tR\x15versionDetectionError\x12)\n" +
+	"\x10required_version\x18\x05 \x01(\tR\x0frequiredVersion\x12A\n" +
+	"\rprocess_state\x18\x06 \x01(\x0e2\x1c.kurcl.v1.CoreLifecycleStateR\fprocessState\x12?\n" +
+	"\rversion_check\x18\a \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\fversionCheck\x122\n" +
+	"\x15last_validation_error\x18\b \x01(\tR\x13lastValidationError\x12(\n" +
+	"\x10last_start_error\x18\t \x01(\tR\x0elastStartError\x12>\n" +
+	"\fcapabilities\x18\n" +
+	" \x03(\v2\x1a.kurcl.v1.CapabilityStatusR\fcapabilities\"\x8c\x02\n" +
+	"\fSocks5Status\x12-\n" +
+	"\x12configured_address\x18\x01 \x01(\tR\x11configuredAddress\x12-\n" +
+	"\x05state\x18\x02 \x01(\x0e2\x17.kurcl.v1.ListenerStateR\x05state\x12;\n" +
+	"\vverified_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"verifiedAt\x127\n" +
+	"\vlast_result\x18\x04 \x01(\x0e2\x16.kurcl.v1.CheckOutcomeR\n" +
+	"lastResult\x12(\n" +
+	"\x06reason\x18\x05 \x01(\v2\x10.kurcl.v1.ReasonR\x06reason\"\x9f\x02\n" +
+	"\vPoolSummary\x12\x1a\n" +
+	"\bimported\x18\x01 \x01(\rR\bimported\x12\x1a\n" +
+	"\beligible\x18\x02 \x01(\rR\beligible\x12\x16\n" +
+	"\x06loaded\x18\x03 \x01(\rR\x06loaded\x12\x16\n" +
+	"\x06tested\x18\x04 \x01(\rR\x06tested\x12\x18\n" +
+	"\ahealthy\x18\x05 \x01(\rR\ahealthy\x12\x1a\n" +
+	"\bdegraded\x18\x06 \x01(\rR\bdegraded\x12\x16\n" +
+	"\x06failed\x18\a \x01(\rR\x06failed\x12\x1a\n" +
+	"\buntested\x18\b \x01(\rR\buntested\x12\"\n" +
+	"\fincompatible\x18\t \x01(\rR\fincompatible\x12\x1a\n" +
+	"\bdisabled\x18\n" +
+	" \x01(\rR\bdisabled\"\xa6\x03\n" +
+	"\tOperation\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x17.kurcl.v1.OperationKindR\x04kind\x12.\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x18.kurcl.v1.OperationStateR\x05state\x12\x1d\n" +
+	"\n" +
+	"entity_ids\x18\x04 \x03(\tR\tentityIds\x12.\n" +
+	"\bprogress\x18\x05 \x01(\v2\x12.kurcl.v1.ProgressR\bprogress\x12;\n" +
+	"\vaccepted_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"acceptedAt\x129\n" +
+	"\n" +
+	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12=\n" +
+	"\fcompleted_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x12&\n" +
+	"\x05error\x18\t \x01(\v2\x10.kurcl.v1.ReasonR\x05error\"]\n" +
+	"\x0fLogSourceStatus\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x122\n" +
+	"\x06status\x18\x02 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xaa\x01\n" +
+	"\n" +
+	"LogHistory\x12\x1a\n" +
+	"\bcapacity\x18\x01 \x01(\rR\bcapacity\x12\x1a\n" +
+	"\bretained\x18\x02 \x01(\rR\bretained\x12%\n" +
+	"\x0efirst_sequence\x18\x03 \x01(\x04R\rfirstSequence\x12#\n" +
+	"\rlast_sequence\x18\x04 \x01(\x04R\flastSequence\x12\x18\n" +
+	"\adropped\x18\x05 \x01(\x04R\adropped\"\x80\x01\n" +
+	"\vConfigField\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12\x1b\n" +
+	"\tread_only\x18\x04 \x01(\bR\breadOnly\x12\x16\n" +
+	"\x06secret\x18\x05 \x01(\bR\x06secret\"i\n" +
+	"\x0eConfigCategory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12-\n" +
+	"\x06fields\x18\x03 \x03(\v2\x15.kurcl.v1.ConfigFieldR\x06fields\"J\n" +
 	"\vEventCursor\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x1f\n" +
 	"\vsnapshot_id\x18\x02 \x01(\tR\n" +
@@ -2725,7 +4596,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"statusCode\x12\x0e\n" +
 	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x18\n" +
 	"\afailure\x18\x04 \x01(\tR\afailureB\r\n" +
-	"\v_latency_ms\"\xbf\x04\n" +
+	"\v_latency_ms\"\xe5\x05\n" +
 	"\x11HealthCheckResult\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12)\n" +
 	"\x05check\x18\x02 \x01(\x0e2\x13.kurcl.v1.CheckTypeR\x05check\x12+\n" +
@@ -2744,8 +4615,12 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\rsamples_total\x18\v \x01(\rR\fsamplesTotal\x12%\n" +
 	"\x0esamples_failed\x18\f \x01(\rR\rsamplesFailed\x12/\n" +
 	"\asamples\x18\r \x03(\v2\x15.kurcl.v1.ProbeSampleR\asamples\x12%\n" +
-	"\x0efailure_reason\x18\x0e \x01(\tR\rfailureReasonB\r\n" +
-	"\v_latency_ms\"\xa7\x04\n" +
+	"\x0efailure_reason\x18\x0e \x01(\tR\rfailureReason\x120\n" +
+	"\aoutcome\x18\x0f \x01(\x0e2\x16.kurcl.v1.CheckOutcomeR\aoutcome\x12'\n" +
+	"\x0fexpected_status\x18\x10 \x01(\x05R\x0eexpectedStatus\x12\x14\n" +
+	"\x05stale\x18\x11 \x01(\bR\x05stale\x123\n" +
+	"\ffailure_code\x18\x12 \x01(\v2\x10.kurcl.v1.ReasonR\vfailureCodeB\r\n" +
+	"\v_latency_ms\"\x80\b\n" +
 	"\vNodeSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -2764,7 +4639,17 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"source_ids\x18\f \x03(\tR\tsourceIds\x12\x16\n" +
 	"\x06active\x18\r \x01(\bR\x06active\x12#\n" +
 	"\rhealth_reason\x18\x0e \x01(\tR\fhealthReason\x12\x1a\n" +
-	"\bwarnings\x18\x0f \x03(\tR\bwarningsB\r\n" +
+	"\bwarnings\x18\x0f \x03(\tR\bwarnings\x12;\n" +
+	"\veligibility\x18\x10 \x01(\x0e2\x19.kurcl.v1.NodeEligibilityR\veligibility\x12?\n" +
+	"\x12eligibility_reason\x18\x11 \x01(\v2\x10.kurcl.v1.ReasonR\x11eligibilityReason\x126\n" +
+	"\n" +
+	"load_state\x18\x12 \x01(\x0e2\x17.kurcl.v1.NodeLoadStateR\tloadState\x12P\n" +
+	"\x15compatibility_support\x18\x13 \x01(\x0e2\x1b.kurcl.v1.CapabilitySupportR\x14compatibilitySupport\x12C\n" +
+	"\x14compatibility_reason\x18\x14 \x01(\v2\x10.kurcl.v1.ReasonR\x13compatibilityReason\x12\x16\n" +
+	"\x06tested\x18\x15 \x01(\bR\x06tested\x12\x16\n" +
+	"\x06loaded\x18\x16 \x01(\bR\x06loaded\x12\x17\n" +
+	"\ain_pool\x18\x17 \x01(\bR\x06inPool\x12A\n" +
+	"\x0ecooldown_until\x18\x18 \x01(\v2\x1a.google.protobuf.TimestampR\rcooldownUntilB\r\n" +
 	"\v_latency_ms\"2\n" +
 	"\x06Header\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
@@ -2801,7 +4686,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"connection\x18\x02 \x01(\v2\x18.kurcl.v1.NodeConnectionR\n" +
 	"connection\x123\n" +
-	"\x06checks\x18\x03 \x03(\v2\x1b.kurcl.v1.HealthCheckResultR\x06checks\"\xb2\x02\n" +
+	"\x06checks\x18\x03 \x03(\v2\x1b.kurcl.v1.HealthCheckResultR\x06checks\"\x94\x05\n" +
 	"\fSubscription\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
@@ -2812,7 +4697,16 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\flast_refresh\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vlastRefresh\x12\x1d\n" +
 	"\n" +
 	"last_error\x18\a \x01(\tR\tlastError\x12D\n" +
-	"\x10refresh_interval\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0frefreshInterval\"\xf3\x01\n" +
+	"\x10refresh_interval\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0frefreshInterval\x12\x1a\n" +
+	"\brevision\x18\t \x01(\x04R\brevision\x12=\n" +
+	"\flast_attempt\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\vlastAttempt\x12=\n" +
+	"\flast_success\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vlastSuccess\x12=\n" +
+	"\fnext_refresh\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\vnextRefresh\x12\x1d\n" +
+	"\n" +
+	"fetch_mode\x18\r \x01(\tR\tfetchMode\x12*\n" +
+	"\x11shared_node_count\x18\x0e \x01(\rR\x0fsharedNodeCount\x12<\n" +
+	"\x11last_error_detail\x18\x0f \x01(\v2\x10.kurcl.v1.ReasonR\x0flastErrorDetail\"\xf3\x01\n" +
 	"\n" +
 	"CoreStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
@@ -2821,7 +4715,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\tlisteners\x18\x04 \x03(\v2\x18.kurcl.v1.ListenerStatusR\tlisteners\x120\n" +
 	"\x05since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12\x1d\n" +
 	"\n" +
-	"last_error\x18\x06 \x01(\tR\tlastError\"\xc0\x03\n" +
+	"last_error\x18\x06 \x01(\tR\tlastError\"\xda\a\n" +
 	"\fDaemonStatus\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.kurcl.v1.DaemonStateR\x05state\x12P\n" +
 	"\x14desired_connectivity\x18\x02 \x01(\x0e2\x1d.kurcl.v1.DesiredConnectivityR\x13desiredConnectivity\x12(\n" +
@@ -2836,20 +4730,42 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"configPath\x12\x1d\n" +
 	"\n" +
 	"last_error\x18\n" +
-	" \x01(\tR\tlastError\"\xa4\x01\n" +
+	" \x01(\tR\tlastError\x12\x1a\n" +
+	"\brevision\x18\v \x01(\x04R\brevision\x12\x1f\n" +
+	"\vretry_phase\x18\f \x01(\tR\n" +
+	"retryPhase\x125\n" +
+	"\bretry_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\aretryAt\x12#\n" +
+	"\rretry_attempt\x18\x0e \x01(\x05R\fretryAttempt\x12.\n" +
+	"\x06socks5\x18\x0f \x01(\v2\x16.kurcl.v1.Socks5StatusR\x06socks5\x12)\n" +
+	"\x04pool\x18\x10 \x01(\v2\x15.kurcl.v1.PoolSummaryR\x04pool\x123\n" +
+	"\n" +
+	"operations\x18\x11 \x03(\v2\x13.kurcl.v1.OperationR\n" +
+	"operations\x12A\n" +
+	"\x0etraffic_stream\x18\x12 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\rtrafficStream\x129\n" +
+	"\n" +
+	"log_stream\x18\x13 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\tlogStream\x125\n" +
+	"\vlog_history\x18\x14 \x01(\v2\x14.kurcl.v1.LogHistoryR\n" +
+	"logHistory\x12:\n" +
+	"\vlog_sources\x18\x15 \x03(\v2\x19.kurcl.v1.LogSourceStatusR\n" +
+	"logSources\"\xb3\x02\n" +
 	"\rTrafficSample\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x19\n" +
 	"\bup_bytes\x18\x02 \x01(\x04R\aupBytes\x12\x1d\n" +
 	"\n" +
 	"down_bytes\x18\x03 \x01(\x04R\tdownBytes\x12-\n" +
-	"\x12active_connections\x18\x04 \x01(\rR\x11activeConnections\"\xa1\x02\n" +
+	"\x12active_connections\x18\x04 \x01(\rR\x11activeConnections\x125\n" +
+	"\binterval\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\binterval\x12(\n" +
+	"\x10session_up_bytes\x18\x06 \x01(\x04R\x0esessionUpBytes\x12,\n" +
+	"\x12session_down_bytes\x18\a \x01(\x04R\x10sessionDownBytes\"\xe6\x02\n" +
 	"\bLogEntry\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12(\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x12.kurcl.v1.LogLevelR\x05level\x12\x16\n" +
 	"\x06source\x18\x03 \x01(\tR\x06source\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x126\n" +
 	"\x06fields\x18\x05 \x03(\v2\x1e.kurcl.v1.LogEntry.FieldsEntryR\x06fields\x12\x1a\n" +
-	"\bsequence\x18\x06 \x01(\x04R\bsequence\x1a9\n" +
+	"\bsequence\x18\x06 \x01(\x04R\bsequence\x12\x1c\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\x12%\n" +
+	"\x0edropped_before\x18\b \x01(\x04R\rdroppedBefore\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa9\x01\n" +
@@ -2870,10 +4786,11 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x128\n" +
 	"\x18changed_subscription_ids\x18\x02 \x03(\tR\x16changedSubscriptionIds\x12\x1f\n" +
 	"\vfull_resync\x18\x03 \x01(\bR\n" +
-	"fullResync\"W\n" +
+	"fullResync\"\x8e\x01\n" +
 	"\x0eResyncRequired\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12-\n" +
-	"\x06latest\x18\x02 \x01(\v2\x15.kurcl.v1.EventCursorR\x06latest\"\xff\x04\n" +
+	"\x06latest\x18\x02 \x01(\v2\x15.kurcl.v1.EventCursorR\x06latest\x125\n" +
+	"\rreason_detail\x18\x03 \x01(\v2\x10.kurcl.v1.ReasonR\freasonDetail\"\xff\x04\n" +
 	"\x05Event\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1f\n" +
@@ -2952,7 +4869,113 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x0fLOG_LEVEL_DEBUG\x10\x01\x12\x12\n" +
 	"\x0eLOG_LEVEL_INFO\x10\x02\x12\x12\n" +
 	"\x0eLOG_LEVEL_WARN\x10\x03\x12\x13\n" +
-	"\x0fLOG_LEVEL_ERROR\x10\x04*\xc4\x03\n" +
+	"\x0fLOG_LEVEL_ERROR\x10\x04*\x9d\x01\n" +
+	"\x11CapabilitySupport\x12\"\n" +
+	"\x1eCAPABILITY_SUPPORT_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cCAPABILITY_SUPPORT_SUPPORTED\x10\x01\x12\"\n" +
+	"\x1eCAPABILITY_SUPPORT_UNSUPPORTED\x10\x02\x12\x1e\n" +
+	"\x1aCAPABILITY_SUPPORT_UNKNOWN\x10\x03*\xd3\x01\n" +
+	"\x11AvailabilityState\x12\"\n" +
+	"\x1eAVAILABILITY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18AVAILABILITY_STATE_READY\x10\x01\x12\x1e\n" +
+	"\x1aAVAILABILITY_STATE_STOPPED\x10\x02\x12\x1e\n" +
+	"\x1aAVAILABILITY_STATE_BLOCKED\x10\x03\x12\x1c\n" +
+	"\x18AVAILABILITY_STATE_ERROR\x10\x04\x12\x1e\n" +
+	"\x1aAVAILABILITY_STATE_UNKNOWN\x10\x05*\x9a\t\n" +
+	"\n" +
+	"ReasonCode\x12\x1b\n" +
+	"\x17REASON_CODE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10REASON_CODE_NONE\x10\x01\x12'\n" +
+	"#REASON_CODE_DIAGNOSTICS_UNAVAILABLE\x10\x02\x12 \n" +
+	"\x1cREASON_CODE_VERSION_MISMATCH\x10\x03\x12\"\n" +
+	"\x1eREASON_CODE_VERSION_UNVERIFIED\x10\x04\x12(\n" +
+	"$REASON_CODE_VERSION_DETECTION_FAILED\x10\x05\x12 \n" +
+	"\x1cREASON_CODE_BINARY_NOT_FOUND\x10\x06\x12%\n" +
+	"!REASON_CODE_BINARY_NOT_EXECUTABLE\x10\a\x12\x1c\n" +
+	"\x18REASON_CODE_CORE_STOPPED\x10\b\x12\x1d\n" +
+	"\x19REASON_CODE_CORE_STARTING\x10\t\x12\x1a\n" +
+	"\x16REASON_CODE_CORE_ERROR\x10\n" +
+	"\x12&\n" +
+	"\"REASON_CODE_CAPABILITY_UNSUPPORTED\x10\v\x12\"\n" +
+	"\x1eREASON_CODE_CAPABILITY_UNKNOWN\x10\f\x12!\n" +
+	"\x1dREASON_CODE_VALIDATION_FAILED\x10\r\x12\x1c\n" +
+	"\x18REASON_CODE_START_FAILED\x10\x0e\x12!\n" +
+	"\x1dREASON_CODE_NODE_INCOMPATIBLE\x10\x0f\x12\x1d\n" +
+	"\x19REASON_CODE_NODE_DISABLED\x10\x10\x12&\n" +
+	"\"REASON_CODE_NODE_CAPACITY_EXCEEDED\x10\x11\x12 \n" +
+	"\x1cREASON_CODE_NODE_NOT_IN_POOL\x10\x12\x12\x1f\n" +
+	"\x1bREASON_CODE_NODE_NOT_TESTED\x10\x13\x12!\n" +
+	"\x1dREASON_CODE_PROBE_UNSUPPORTED\x10\x14\x12!\n" +
+	"\x1dREASON_CODE_PROBE_UNAVAILABLE\x10\x15\x12\"\n" +
+	"\x1eREASON_CODE_STREAM_UNSUPPORTED\x10\x16\x12\"\n" +
+	"\x1eREASON_CODE_STREAM_UNAVAILABLE\x10\x17\x12 \n" +
+	"\x1cREASON_CODE_CONFIG_READ_ONLY\x10\x18\x12!\n" +
+	"\x1dREASON_CODE_REVISION_CONFLICT\x10\x19\x12&\n" +
+	"\"REASON_CODE_FETCH_MODE_UNAVAILABLE\x10\x1a\x12#\n" +
+	"\x1fREASON_CODE_TRAFFIC_UNAVAILABLE\x10\x1b\x12 \n" +
+	"\x1cREASON_CODE_LOGS_UNAVAILABLE\x10\x1c\x12\x1f\n" +
+	"\x1bREASON_CODE_COOLDOWN_ACTIVE\x10\x1d\x12!\n" +
+	"\x1dREASON_CODE_PRIMARY_SUCCEEDED\x10\x1e\x12\x1b\n" +
+	"\x17REASON_CODE_CHECK_STALE\x10\x1f\x12\x1d\n" +
+	"\x19REASON_CODE_CHECK_NOT_RUN\x10 \x12\"\n" +
+	"\x1eREASON_CODE_NO_AVAILABLE_NODES\x10!*\xa4\x02\n" +
+	"\fCheckOutcome\x12\x1d\n" +
+	"\x19CHECK_OUTCOME_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15CHECK_OUTCOME_NOT_RUN\x10\x01\x12\x1a\n" +
+	"\x16CHECK_OUTCOME_CHECKING\x10\x02\x12\x16\n" +
+	"\x12CHECK_OUTCOME_PASS\x10\x03\x12\x16\n" +
+	"\x12CHECK_OUTCOME_FAIL\x10\x04\x12\x19\n" +
+	"\x15CHECK_OUTCOME_SKIPPED\x10\x05\x12\x17\n" +
+	"\x13CHECK_OUTCOME_STALE\x10\x06\x12\x1d\n" +
+	"\x19CHECK_OUTCOME_UNSUPPORTED\x10\a\x12\x1d\n" +
+	"\x19CHECK_OUTCOME_UNAVAILABLE\x10\b\x12\x1c\n" +
+	"\x18CHECK_OUTCOME_NOT_NEEDED\x10\t*\x9a\x02\n" +
+	"\x0fNodeEligibility\x12 \n" +
+	"\x1cNODE_ELIGIBILITY_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19NODE_ELIGIBILITY_ELIGIBLE\x10\x01\x12\x1d\n" +
+	"\x19NODE_ELIGIBILITY_DISABLED\x10\x02\x12!\n" +
+	"\x1dNODE_ELIGIBILITY_INCOMPATIBLE\x10\x03\x12&\n" +
+	"\"NODE_ELIGIBILITY_CAPACITY_EXCLUDED\x10\x04\x12 \n" +
+	"\x1cNODE_ELIGIBILITY_NOT_IN_POOL\x10\x05\x12\x1c\n" +
+	"\x18NODE_ELIGIBILITY_BLOCKED\x10\x06\x12\x1c\n" +
+	"\x18NODE_ELIGIBILITY_UNKNOWN\x10\a*\x89\x01\n" +
+	"\rNodeLoadState\x12\x1f\n" +
+	"\x1bNODE_LOAD_STATE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16NODE_LOAD_STATE_LOADED\x10\x01\x12\x1e\n" +
+	"\x1aNODE_LOAD_STATE_NOT_LOADED\x10\x02\x12\x1b\n" +
+	"\x17NODE_LOAD_STATE_UNKNOWN\x10\x03*\xdb\x01\n" +
+	"\rListenerState\x12\x1e\n" +
+	"\x1aLISTENER_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19LISTENER_STATE_CONFIGURED\x10\x01\x12\x1c\n" +
+	"\x18LISTENER_STATE_LISTENING\x10\x02\x12\x1b\n" +
+	"\x17LISTENER_STATE_VERIFIED\x10\x03\x12\x1a\n" +
+	"\x16LISTENER_STATE_STOPPED\x10\x04\x12\x18\n" +
+	"\x14LISTENER_STATE_ERROR\x10\x05\x12\x1a\n" +
+	"\x16LISTENER_STATE_UNKNOWN\x10\x06*\xc5\x01\n" +
+	"\x0eOperationState\x12\x1f\n" +
+	"\x1bOPERATION_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18OPERATION_STATE_ACCEPTED\x10\x01\x12\x1b\n" +
+	"\x17OPERATION_STATE_RUNNING\x10\x02\x12\x1d\n" +
+	"\x19OPERATION_STATE_SUCCEEDED\x10\x03\x12\x1a\n" +
+	"\x16OPERATION_STATE_FAILED\x10\x04\x12\x1c\n" +
+	"\x18OPERATION_STATE_CANCELED\x10\x05*\x9b\x02\n" +
+	"\rOperationKind\x12\x1e\n" +
+	"\x1aOPERATION_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13OPERATION_KIND_TEST\x10\x01\x12\x1a\n" +
+	"\x16OPERATION_KIND_REFRESH\x10\x02\x12\x1a\n" +
+	"\x16OPERATION_KIND_CONNECT\x10\x03\x12\x1d\n" +
+	"\x19OPERATION_KIND_DISCONNECT\x10\x04\x12\x1c\n" +
+	"\x18OPERATION_KIND_RECONNECT\x10\x05\x12\x19\n" +
+	"\x15OPERATION_KIND_SELECT\x10\x06\x12\x1f\n" +
+	"\x1bOPERATION_KIND_RESTART_CORE\x10\a\x12 \n" +
+	"\x1cOPERATION_KIND_CONFIG_RELOAD\x10\b*\xed\x01\n" +
+	"\x10ConfigApplyState\x12\"\n" +
+	"\x1eCONFIG_APPLY_STATE_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aCONFIG_APPLY_STATE_APPLIED\x10\x01\x12\"\n" +
+	"\x1eCONFIG_APPLY_STATE_NOT_APPLIED\x10\x02\x12'\n" +
+	"#CONFIG_APPLY_STATE_RESTART_REQUIRED\x10\x03\x12(\n" +
+	"$CONFIG_APPLY_STATE_VALIDATION_FAILED\x10\x04\x12\x1e\n" +
+	"\x1aCONFIG_APPLY_STATE_UNKNOWN\x10\x05*\x86\x04\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aERROR_CODE_INVALID_REQUEST\x10\x01\x12 \n" +
@@ -2969,7 +4992,9 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x16ERROR_CODE_FAIL_CLOSED\x10\v\x12\x17\n" +
 	"\x13ERROR_CODE_CANCELED\x10\f\x12\x16\n" +
 	"\x12ERROR_CODE_TIMEOUT\x10\r\x12\x17\n" +
-	"\x13ERROR_CODE_INTERNAL\x10\x0eB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x13ERROR_CODE_INTERNAL\x10\x0e\x12\x1e\n" +
+	"\x1aERROR_CODE_RESYNC_REQUIRED\x10\x0f\x12 \n" +
+	"\x1cERROR_CODE_REVISION_CONFLICT\x10\x10B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_common_proto_rawDescOnce sync.Once
@@ -2983,8 +5008,8 @@ func file_kurcl_v1_common_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_common_proto_rawDescData
 }
 
-var file_kurcl_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_kurcl_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_kurcl_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
+var file_kurcl_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_kurcl_v1_common_proto_goTypes = []any{
 	(DaemonState)(0),              // 0: kurcl.v1.DaemonState
 	(DesiredConnectivity)(0),      // 1: kurcl.v1.DesiredConnectivity
@@ -2995,86 +5020,148 @@ var file_kurcl_v1_common_proto_goTypes = []any{
 	(Transport)(0),                // 6: kurcl.v1.Transport
 	(SecurityMode)(0),             // 7: kurcl.v1.SecurityMode
 	(LogLevel)(0),                 // 8: kurcl.v1.LogLevel
-	(ErrorCode)(0),                // 9: kurcl.v1.ErrorCode
-	(*FieldError)(nil),            // 10: kurcl.v1.FieldError
-	(*ErrorDetail)(nil),           // 11: kurcl.v1.ErrorDetail
-	(*Progress)(nil),              // 12: kurcl.v1.Progress
-	(*EventCursor)(nil),           // 13: kurcl.v1.EventCursor
-	(*ListenerStatus)(nil),        // 14: kurcl.v1.ListenerStatus
-	(*Selection)(nil),             // 15: kurcl.v1.Selection
-	(*ProbeSample)(nil),           // 16: kurcl.v1.ProbeSample
-	(*HealthCheckResult)(nil),     // 17: kurcl.v1.HealthCheckResult
-	(*NodeSummary)(nil),           // 18: kurcl.v1.NodeSummary
-	(*Header)(nil),                // 19: kurcl.v1.Header
-	(*KeyValue)(nil),              // 20: kurcl.v1.KeyValue
-	(*NodeConnection)(nil),        // 21: kurcl.v1.NodeConnection
-	(*NodeDetail)(nil),            // 22: kurcl.v1.NodeDetail
-	(*Subscription)(nil),          // 23: kurcl.v1.Subscription
-	(*CoreStatus)(nil),            // 24: kurcl.v1.CoreStatus
-	(*DaemonStatus)(nil),          // 25: kurcl.v1.DaemonStatus
-	(*TrafficSample)(nil),         // 26: kurcl.v1.TrafficSample
-	(*LogEntry)(nil),              // 27: kurcl.v1.LogEntry
-	(*CoreLifecycleEvent)(nil),    // 28: kurcl.v1.CoreLifecycleEvent
-	(*NodesChanged)(nil),          // 29: kurcl.v1.NodesChanged
-	(*SubscriptionsChanged)(nil),  // 30: kurcl.v1.SubscriptionsChanged
-	(*ResyncRequired)(nil),        // 31: kurcl.v1.ResyncRequired
-	(*Event)(nil),                 // 32: kurcl.v1.Event
-	nil,                           // 33: kurcl.v1.LogEntry.FieldsEntry
-	(*timestamppb.Timestamp)(nil), // 34: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 35: google.protobuf.Duration
+	(CapabilitySupport)(0),        // 9: kurcl.v1.CapabilitySupport
+	(AvailabilityState)(0),        // 10: kurcl.v1.AvailabilityState
+	(ReasonCode)(0),               // 11: kurcl.v1.ReasonCode
+	(CheckOutcome)(0),             // 12: kurcl.v1.CheckOutcome
+	(NodeEligibility)(0),          // 13: kurcl.v1.NodeEligibility
+	(NodeLoadState)(0),            // 14: kurcl.v1.NodeLoadState
+	(ListenerState)(0),            // 15: kurcl.v1.ListenerState
+	(OperationState)(0),           // 16: kurcl.v1.OperationState
+	(OperationKind)(0),            // 17: kurcl.v1.OperationKind
+	(ConfigApplyState)(0),         // 18: kurcl.v1.ConfigApplyState
+	(ErrorCode)(0),                // 19: kurcl.v1.ErrorCode
+	(*FieldError)(nil),            // 20: kurcl.v1.FieldError
+	(*ErrorDetail)(nil),           // 21: kurcl.v1.ErrorDetail
+	(*Progress)(nil),              // 22: kurcl.v1.Progress
+	(*Reason)(nil),                // 23: kurcl.v1.Reason
+	(*CapabilityStatus)(nil),      // 24: kurcl.v1.CapabilityStatus
+	(*CoreDiagnostics)(nil),       // 25: kurcl.v1.CoreDiagnostics
+	(*Socks5Status)(nil),          // 26: kurcl.v1.Socks5Status
+	(*PoolSummary)(nil),           // 27: kurcl.v1.PoolSummary
+	(*Operation)(nil),             // 28: kurcl.v1.Operation
+	(*LogSourceStatus)(nil),       // 29: kurcl.v1.LogSourceStatus
+	(*LogHistory)(nil),            // 30: kurcl.v1.LogHistory
+	(*ConfigField)(nil),           // 31: kurcl.v1.ConfigField
+	(*ConfigCategory)(nil),        // 32: kurcl.v1.ConfigCategory
+	(*EventCursor)(nil),           // 33: kurcl.v1.EventCursor
+	(*ListenerStatus)(nil),        // 34: kurcl.v1.ListenerStatus
+	(*Selection)(nil),             // 35: kurcl.v1.Selection
+	(*ProbeSample)(nil),           // 36: kurcl.v1.ProbeSample
+	(*HealthCheckResult)(nil),     // 37: kurcl.v1.HealthCheckResult
+	(*NodeSummary)(nil),           // 38: kurcl.v1.NodeSummary
+	(*Header)(nil),                // 39: kurcl.v1.Header
+	(*KeyValue)(nil),              // 40: kurcl.v1.KeyValue
+	(*NodeConnection)(nil),        // 41: kurcl.v1.NodeConnection
+	(*NodeDetail)(nil),            // 42: kurcl.v1.NodeDetail
+	(*Subscription)(nil),          // 43: kurcl.v1.Subscription
+	(*CoreStatus)(nil),            // 44: kurcl.v1.CoreStatus
+	(*DaemonStatus)(nil),          // 45: kurcl.v1.DaemonStatus
+	(*TrafficSample)(nil),         // 46: kurcl.v1.TrafficSample
+	(*LogEntry)(nil),              // 47: kurcl.v1.LogEntry
+	(*CoreLifecycleEvent)(nil),    // 48: kurcl.v1.CoreLifecycleEvent
+	(*NodesChanged)(nil),          // 49: kurcl.v1.NodesChanged
+	(*SubscriptionsChanged)(nil),  // 50: kurcl.v1.SubscriptionsChanged
+	(*ResyncRequired)(nil),        // 51: kurcl.v1.ResyncRequired
+	(*Event)(nil),                 // 52: kurcl.v1.Event
+	nil,                           // 53: kurcl.v1.LogEntry.FieldsEntry
+	(*timestamppb.Timestamp)(nil), // 54: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 55: google.protobuf.Duration
 }
 var file_kurcl_v1_common_proto_depIdxs = []int32{
-	9,  // 0: kurcl.v1.ErrorDetail.code:type_name -> kurcl.v1.ErrorCode
-	10, // 1: kurcl.v1.ErrorDetail.field_errors:type_name -> kurcl.v1.FieldError
-	34, // 2: kurcl.v1.ListenerStatus.verified_at:type_name -> google.protobuf.Timestamp
-	34, // 3: kurcl.v1.Selection.selected_at:type_name -> google.protobuf.Timestamp
-	4,  // 4: kurcl.v1.HealthCheckResult.check:type_name -> kurcl.v1.CheckType
-	3,  // 5: kurcl.v1.HealthCheckResult.state:type_name -> kurcl.v1.HealthState
-	34, // 6: kurcl.v1.HealthCheckResult.at:type_name -> google.protobuf.Timestamp
-	35, // 7: kurcl.v1.HealthCheckResult.duration:type_name -> google.protobuf.Duration
-	16, // 8: kurcl.v1.HealthCheckResult.samples:type_name -> kurcl.v1.ProbeSample
-	5,  // 9: kurcl.v1.NodeSummary.protocol:type_name -> kurcl.v1.Protocol
-	6,  // 10: kurcl.v1.NodeSummary.transport:type_name -> kurcl.v1.Transport
-	7,  // 11: kurcl.v1.NodeSummary.security:type_name -> kurcl.v1.SecurityMode
-	3,  // 12: kurcl.v1.NodeSummary.health:type_name -> kurcl.v1.HealthState
-	34, // 13: kurcl.v1.NodeSummary.last_checked:type_name -> google.protobuf.Timestamp
-	5,  // 14: kurcl.v1.NodeConnection.protocol:type_name -> kurcl.v1.Protocol
-	6,  // 15: kurcl.v1.NodeConnection.transport:type_name -> kurcl.v1.Transport
-	7,  // 16: kurcl.v1.NodeConnection.security:type_name -> kurcl.v1.SecurityMode
-	19, // 17: kurcl.v1.NodeConnection.headers:type_name -> kurcl.v1.Header
-	20, // 18: kurcl.v1.NodeConnection.protocol_options:type_name -> kurcl.v1.KeyValue
-	18, // 19: kurcl.v1.NodeDetail.summary:type_name -> kurcl.v1.NodeSummary
-	21, // 20: kurcl.v1.NodeDetail.connection:type_name -> kurcl.v1.NodeConnection
-	17, // 21: kurcl.v1.NodeDetail.checks:type_name -> kurcl.v1.HealthCheckResult
-	34, // 22: kurcl.v1.Subscription.last_refresh:type_name -> google.protobuf.Timestamp
-	35, // 23: kurcl.v1.Subscription.refresh_interval:type_name -> google.protobuf.Duration
-	2,  // 24: kurcl.v1.CoreStatus.state:type_name -> kurcl.v1.CoreLifecycleState
-	14, // 25: kurcl.v1.CoreStatus.listeners:type_name -> kurcl.v1.ListenerStatus
-	34, // 26: kurcl.v1.CoreStatus.since:type_name -> google.protobuf.Timestamp
-	0,  // 27: kurcl.v1.DaemonStatus.state:type_name -> kurcl.v1.DaemonState
-	1,  // 28: kurcl.v1.DaemonStatus.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	24, // 29: kurcl.v1.DaemonStatus.core:type_name -> kurcl.v1.CoreStatus
-	15, // 30: kurcl.v1.DaemonStatus.selection:type_name -> kurcl.v1.Selection
-	34, // 31: kurcl.v1.TrafficSample.at:type_name -> google.protobuf.Timestamp
-	34, // 32: kurcl.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
-	8,  // 33: kurcl.v1.LogEntry.level:type_name -> kurcl.v1.LogLevel
-	33, // 34: kurcl.v1.LogEntry.fields:type_name -> kurcl.v1.LogEntry.FieldsEntry
-	34, // 35: kurcl.v1.CoreLifecycleEvent.at:type_name -> google.protobuf.Timestamp
-	13, // 36: kurcl.v1.ResyncRequired.latest:type_name -> kurcl.v1.EventCursor
-	34, // 37: kurcl.v1.Event.at:type_name -> google.protobuf.Timestamp
-	25, // 38: kurcl.v1.Event.status_changed:type_name -> kurcl.v1.DaemonStatus
-	15, // 39: kurcl.v1.Event.selection_changed:type_name -> kurcl.v1.Selection
-	29, // 40: kurcl.v1.Event.nodes_changed:type_name -> kurcl.v1.NodesChanged
-	30, // 41: kurcl.v1.Event.subscriptions_changed:type_name -> kurcl.v1.SubscriptionsChanged
-	28, // 42: kurcl.v1.Event.core_lifecycle:type_name -> kurcl.v1.CoreLifecycleEvent
-	27, // 43: kurcl.v1.Event.log:type_name -> kurcl.v1.LogEntry
-	26, // 44: kurcl.v1.Event.traffic:type_name -> kurcl.v1.TrafficSample
-	31, // 45: kurcl.v1.Event.resync_required:type_name -> kurcl.v1.ResyncRequired
-	46, // [46:46] is the sub-list for method output_type
-	46, // [46:46] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	19, // 0: kurcl.v1.ErrorDetail.code:type_name -> kurcl.v1.ErrorCode
+	20, // 1: kurcl.v1.ErrorDetail.field_errors:type_name -> kurcl.v1.FieldError
+	11, // 2: kurcl.v1.Reason.code:type_name -> kurcl.v1.ReasonCode
+	9,  // 3: kurcl.v1.CapabilityStatus.support:type_name -> kurcl.v1.CapabilitySupport
+	10, // 4: kurcl.v1.CapabilityStatus.availability:type_name -> kurcl.v1.AvailabilityState
+	23, // 5: kurcl.v1.CapabilityStatus.reason:type_name -> kurcl.v1.Reason
+	2,  // 6: kurcl.v1.CoreDiagnostics.process_state:type_name -> kurcl.v1.CoreLifecycleState
+	24, // 7: kurcl.v1.CoreDiagnostics.version_check:type_name -> kurcl.v1.CapabilityStatus
+	24, // 8: kurcl.v1.CoreDiagnostics.capabilities:type_name -> kurcl.v1.CapabilityStatus
+	15, // 9: kurcl.v1.Socks5Status.state:type_name -> kurcl.v1.ListenerState
+	54, // 10: kurcl.v1.Socks5Status.verified_at:type_name -> google.protobuf.Timestamp
+	12, // 11: kurcl.v1.Socks5Status.last_result:type_name -> kurcl.v1.CheckOutcome
+	23, // 12: kurcl.v1.Socks5Status.reason:type_name -> kurcl.v1.Reason
+	17, // 13: kurcl.v1.Operation.kind:type_name -> kurcl.v1.OperationKind
+	16, // 14: kurcl.v1.Operation.state:type_name -> kurcl.v1.OperationState
+	22, // 15: kurcl.v1.Operation.progress:type_name -> kurcl.v1.Progress
+	54, // 16: kurcl.v1.Operation.accepted_at:type_name -> google.protobuf.Timestamp
+	54, // 17: kurcl.v1.Operation.started_at:type_name -> google.protobuf.Timestamp
+	54, // 18: kurcl.v1.Operation.completed_at:type_name -> google.protobuf.Timestamp
+	23, // 19: kurcl.v1.Operation.error:type_name -> kurcl.v1.Reason
+	24, // 20: kurcl.v1.LogSourceStatus.status:type_name -> kurcl.v1.CapabilityStatus
+	31, // 21: kurcl.v1.ConfigCategory.fields:type_name -> kurcl.v1.ConfigField
+	54, // 22: kurcl.v1.ListenerStatus.verified_at:type_name -> google.protobuf.Timestamp
+	54, // 23: kurcl.v1.Selection.selected_at:type_name -> google.protobuf.Timestamp
+	4,  // 24: kurcl.v1.HealthCheckResult.check:type_name -> kurcl.v1.CheckType
+	3,  // 25: kurcl.v1.HealthCheckResult.state:type_name -> kurcl.v1.HealthState
+	54, // 26: kurcl.v1.HealthCheckResult.at:type_name -> google.protobuf.Timestamp
+	55, // 27: kurcl.v1.HealthCheckResult.duration:type_name -> google.protobuf.Duration
+	36, // 28: kurcl.v1.HealthCheckResult.samples:type_name -> kurcl.v1.ProbeSample
+	12, // 29: kurcl.v1.HealthCheckResult.outcome:type_name -> kurcl.v1.CheckOutcome
+	23, // 30: kurcl.v1.HealthCheckResult.failure_code:type_name -> kurcl.v1.Reason
+	5,  // 31: kurcl.v1.NodeSummary.protocol:type_name -> kurcl.v1.Protocol
+	6,  // 32: kurcl.v1.NodeSummary.transport:type_name -> kurcl.v1.Transport
+	7,  // 33: kurcl.v1.NodeSummary.security:type_name -> kurcl.v1.SecurityMode
+	3,  // 34: kurcl.v1.NodeSummary.health:type_name -> kurcl.v1.HealthState
+	54, // 35: kurcl.v1.NodeSummary.last_checked:type_name -> google.protobuf.Timestamp
+	13, // 36: kurcl.v1.NodeSummary.eligibility:type_name -> kurcl.v1.NodeEligibility
+	23, // 37: kurcl.v1.NodeSummary.eligibility_reason:type_name -> kurcl.v1.Reason
+	14, // 38: kurcl.v1.NodeSummary.load_state:type_name -> kurcl.v1.NodeLoadState
+	9,  // 39: kurcl.v1.NodeSummary.compatibility_support:type_name -> kurcl.v1.CapabilitySupport
+	23, // 40: kurcl.v1.NodeSummary.compatibility_reason:type_name -> kurcl.v1.Reason
+	54, // 41: kurcl.v1.NodeSummary.cooldown_until:type_name -> google.protobuf.Timestamp
+	5,  // 42: kurcl.v1.NodeConnection.protocol:type_name -> kurcl.v1.Protocol
+	6,  // 43: kurcl.v1.NodeConnection.transport:type_name -> kurcl.v1.Transport
+	7,  // 44: kurcl.v1.NodeConnection.security:type_name -> kurcl.v1.SecurityMode
+	39, // 45: kurcl.v1.NodeConnection.headers:type_name -> kurcl.v1.Header
+	40, // 46: kurcl.v1.NodeConnection.protocol_options:type_name -> kurcl.v1.KeyValue
+	38, // 47: kurcl.v1.NodeDetail.summary:type_name -> kurcl.v1.NodeSummary
+	41, // 48: kurcl.v1.NodeDetail.connection:type_name -> kurcl.v1.NodeConnection
+	37, // 49: kurcl.v1.NodeDetail.checks:type_name -> kurcl.v1.HealthCheckResult
+	54, // 50: kurcl.v1.Subscription.last_refresh:type_name -> google.protobuf.Timestamp
+	55, // 51: kurcl.v1.Subscription.refresh_interval:type_name -> google.protobuf.Duration
+	54, // 52: kurcl.v1.Subscription.last_attempt:type_name -> google.protobuf.Timestamp
+	54, // 53: kurcl.v1.Subscription.last_success:type_name -> google.protobuf.Timestamp
+	54, // 54: kurcl.v1.Subscription.next_refresh:type_name -> google.protobuf.Timestamp
+	23, // 55: kurcl.v1.Subscription.last_error_detail:type_name -> kurcl.v1.Reason
+	2,  // 56: kurcl.v1.CoreStatus.state:type_name -> kurcl.v1.CoreLifecycleState
+	34, // 57: kurcl.v1.CoreStatus.listeners:type_name -> kurcl.v1.ListenerStatus
+	54, // 58: kurcl.v1.CoreStatus.since:type_name -> google.protobuf.Timestamp
+	0,  // 59: kurcl.v1.DaemonStatus.state:type_name -> kurcl.v1.DaemonState
+	1,  // 60: kurcl.v1.DaemonStatus.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	44, // 61: kurcl.v1.DaemonStatus.core:type_name -> kurcl.v1.CoreStatus
+	35, // 62: kurcl.v1.DaemonStatus.selection:type_name -> kurcl.v1.Selection
+	54, // 63: kurcl.v1.DaemonStatus.retry_at:type_name -> google.protobuf.Timestamp
+	26, // 64: kurcl.v1.DaemonStatus.socks5:type_name -> kurcl.v1.Socks5Status
+	27, // 65: kurcl.v1.DaemonStatus.pool:type_name -> kurcl.v1.PoolSummary
+	28, // 66: kurcl.v1.DaemonStatus.operations:type_name -> kurcl.v1.Operation
+	24, // 67: kurcl.v1.DaemonStatus.traffic_stream:type_name -> kurcl.v1.CapabilityStatus
+	24, // 68: kurcl.v1.DaemonStatus.log_stream:type_name -> kurcl.v1.CapabilityStatus
+	30, // 69: kurcl.v1.DaemonStatus.log_history:type_name -> kurcl.v1.LogHistory
+	29, // 70: kurcl.v1.DaemonStatus.log_sources:type_name -> kurcl.v1.LogSourceStatus
+	54, // 71: kurcl.v1.TrafficSample.at:type_name -> google.protobuf.Timestamp
+	55, // 72: kurcl.v1.TrafficSample.interval:type_name -> google.protobuf.Duration
+	54, // 73: kurcl.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
+	8,  // 74: kurcl.v1.LogEntry.level:type_name -> kurcl.v1.LogLevel
+	53, // 75: kurcl.v1.LogEntry.fields:type_name -> kurcl.v1.LogEntry.FieldsEntry
+	54, // 76: kurcl.v1.CoreLifecycleEvent.at:type_name -> google.protobuf.Timestamp
+	33, // 77: kurcl.v1.ResyncRequired.latest:type_name -> kurcl.v1.EventCursor
+	23, // 78: kurcl.v1.ResyncRequired.reason_detail:type_name -> kurcl.v1.Reason
+	54, // 79: kurcl.v1.Event.at:type_name -> google.protobuf.Timestamp
+	45, // 80: kurcl.v1.Event.status_changed:type_name -> kurcl.v1.DaemonStatus
+	35, // 81: kurcl.v1.Event.selection_changed:type_name -> kurcl.v1.Selection
+	49, // 82: kurcl.v1.Event.nodes_changed:type_name -> kurcl.v1.NodesChanged
+	50, // 83: kurcl.v1.Event.subscriptions_changed:type_name -> kurcl.v1.SubscriptionsChanged
+	48, // 84: kurcl.v1.Event.core_lifecycle:type_name -> kurcl.v1.CoreLifecycleEvent
+	47, // 85: kurcl.v1.Event.log:type_name -> kurcl.v1.LogEntry
+	46, // 86: kurcl.v1.Event.traffic:type_name -> kurcl.v1.TrafficSample
+	51, // 87: kurcl.v1.Event.resync_required:type_name -> kurcl.v1.ResyncRequired
+	88, // [88:88] is the sub-list for method output_type
+	88, // [88:88] is the sub-list for method input_type
+	88, // [88:88] is the sub-list for extension type_name
+	88, // [88:88] is the sub-list for extension extendee
+	0,  // [0:88] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_common_proto_init() }
@@ -3082,10 +5169,10 @@ func file_kurcl_v1_common_proto_init() {
 	if File_kurcl_v1_common_proto != nil {
 		return
 	}
-	file_kurcl_v1_common_proto_msgTypes[6].OneofWrappers = []any{}
-	file_kurcl_v1_common_proto_msgTypes[7].OneofWrappers = []any{}
-	file_kurcl_v1_common_proto_msgTypes[8].OneofWrappers = []any{}
-	file_kurcl_v1_common_proto_msgTypes[22].OneofWrappers = []any{
+	file_kurcl_v1_common_proto_msgTypes[16].OneofWrappers = []any{}
+	file_kurcl_v1_common_proto_msgTypes[17].OneofWrappers = []any{}
+	file_kurcl_v1_common_proto_msgTypes[18].OneofWrappers = []any{}
+	file_kurcl_v1_common_proto_msgTypes[32].OneofWrappers = []any{
 		(*Event_StatusChanged)(nil),
 		(*Event_SelectionChanged)(nil),
 		(*Event_NodesChanged)(nil),
@@ -3100,8 +5187,8 @@ func file_kurcl_v1_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_common_proto_rawDesc), len(file_kurcl_v1_common_proto_rawDesc)),
-			NumEnums:      10,
-			NumMessages:   24,
+			NumEnums:      20,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

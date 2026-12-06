@@ -234,13 +234,21 @@ type ProbeResult struct {
 	Failure    ProbeFailureCategory
 }
 
-// TrafficSample is a non-blocking observation of recent traffic. Values are
-// deltas since the previous sample, not cumulative totals.
+// TrafficSample is a non-blocking observation of recent traffic. UpBytes and
+// DownBytes are deltas since the previous sample, not cumulative totals.
+//
+// Interval, SessionUpBytes and SessionDownBytes are filled by the daemon's
+// traffic wrapper. Adapters leave them zero. Session counters are coherent with
+// the deltas and reset when the daemon restarts; clients must not synthesize
+// them from instantaneous rates.
 type TrafficSample struct {
 	At                time.Time
 	UpBytes           uint64
 	DownBytes         uint64
 	ActiveConnections int
+	Interval          time.Duration
+	SessionUpBytes    uint64
+	SessionDownBytes  uint64
 }
 
 // LogLevel is a normalized core log level.

@@ -18,9 +18,10 @@ func (s *coreServer) Status(ctx context.Context, _ *kurclv1.GetCoreStatusRequest
 	if err != nil {
 		return nil, statusError(ctx, "CoreService.Status", err)
 	}
+	diagnostics, _ := s.deps.Core.GetCoreDiagnostics(ctx)
 	return &kurclv1.GetCoreStatusResponse{
 		Status:       coreStatusToProto(coreStatusFromDomain(status)),
-		Capabilities: capabilitiesToProto(capabilities),
+		Capabilities: capabilitiesToProtoWithDiagnostics(capabilities, diagnostics),
 	}, nil
 }
 
@@ -37,11 +38,20 @@ func (s *coreServer) Capabilities(ctx context.Context, _ *kurclv1.GetCoreCapabil
 	if err != nil {
 		return nil, statusError(ctx, "CoreService.Capabilities", err)
 	}
+	diagnostics, _ := s.deps.Core.GetCoreDiagnostics(ctx)
 	return &kurclv1.GetCoreCapabilitiesResponse{
 		CoreId:       coreID,
 		Version:      version,
-		Capabilities: capabilitiesToProto(capabilities),
+		Capabilities: capabilitiesToProtoWithDiagnostics(capabilities, diagnostics),
 	}, nil
+}
+
+func (s *coreServer) GetDiagnostics(ctx context.Context, _ *kurclv1.GetCoreDiagnosticsRequest) (*kurclv1.GetCoreDiagnosticsResponse, error) {
+	diagnostics, err := s.deps.Core.GetCoreDiagnostics(ctx)
+	if err != nil {
+		return nil, statusError(ctx, "CoreService.GetDiagnostics", err)
+	}
+	return &kurclv1.GetCoreDiagnosticsResponse{Diagnostics: diagnosticsToProto(diagnostics)}, nil
 }
 
 func (s *coreServer) Restart(ctx context.Context, req *kurclv1.RestartCoreRequest) (*kurclv1.RestartCoreResponse, error) {

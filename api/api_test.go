@@ -28,13 +28,13 @@ func TestKurclV1ServicesAreComplete(t *testing.T) {
 		{
 			file:      kurclv1.File_kurcl_v1_subscription_proto,
 			service:   "SubscriptionService",
-			methods:   []string{"List", "Add", "Remove", "Enable", "Disable", "Refresh"},
+			methods:   []string{"List", "Add", "Edit", "Remove", "Enable", "Disable", "Refresh"},
 			streaming: []string{"Refresh"},
 		},
 		{
 			file:    kurclv1.File_kurcl_v1_core_proto,
 			service: "CoreService",
-			methods: []string{"Status", "Version", "Capabilities", "Restart"},
+			methods: []string{"Status", "Version", "Capabilities", "GetDiagnostics", "Restart"},
 		},
 		{
 			file:    kurclv1.File_kurcl_v1_config_proto,
@@ -95,9 +95,23 @@ func TestKurclV1RedactionAndDetailFields(t *testing.T) {
 	}
 
 	health := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("HealthCheckResult")
-	for _, field := range []string{"samples_total", "samples_failed", "samples", "failure_reason"} {
+	for _, field := range []string{"samples_total", "samples_failed", "samples", "failure_reason", "outcome", "expected_status", "failure_code"} {
 		if health.Fields().ByName(protoreflect.Name(field)) == nil {
 			t.Errorf("HealthCheckResult.%s missing", field)
+		}
+	}
+
+	diagnostics := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("CoreDiagnostics")
+	for _, field := range []string{"installed_version", "required_version", "version_detection_error", "version_check", "capabilities"} {
+		if diagnostics.Fields().ByName(protoreflect.Name(field)) == nil {
+			t.Errorf("CoreDiagnostics.%s missing", field)
+		}
+	}
+
+	capability := kurclv1.File_kurcl_v1_common_proto.Messages().ByName("CapabilityStatus")
+	for _, field := range []string{"support", "availability", "reason", "name"} {
+		if capability.Fields().ByName(protoreflect.Name(field)) == nil {
+			t.Errorf("CapabilityStatus.%s missing", field)
 		}
 	}
 

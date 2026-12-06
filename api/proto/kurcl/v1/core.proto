@@ -11,6 +11,7 @@ message ProtocolCapability {
   bool supported = 2;
   string reason = 3;
   repeated string missing = 4;
+  CapabilityStatus status = 5;
 }
 
 message ReloadCapability {
@@ -18,12 +19,16 @@ message ReloadCapability {
   bool atomic = 2;
   bool disrupts_sessions = 3;
   string reason = 4;
+  CapabilityStatus status = 5;
 }
 
 message StreamCapabilities {
   bool traffic = 1;
   bool logs = 2;
   bool lifecycle = 3;
+  CapabilityStatus traffic_status = 4;
+  CapabilityStatus logs_status = 5;
+  CapabilityStatus lifecycle_status = 6;
 }
 
 message ProbeCapabilities {
@@ -31,12 +36,14 @@ message ProbeCapabilities {
   bool exact_http_status = 2;
   bool latency = 3;
   string reason = 4;
+  CapabilityStatus status = 5;
 }
 
 message RejectCapability {
   bool supported = 1;
   bool stops_listener = 2;
   string reason = 3;
+  CapabilityStatus status = 4;
 }
 
 // CoreCapabilities is a truthful inventory. Unsupported optional features are
@@ -50,12 +57,15 @@ message CoreCapabilities {
   RejectCapability reject = 6;
   bool udp_associate = 7;
   uint32 max_nodes = 8;
+  CapabilityStatus select_status = 9;
+  CapabilityStatus udp_status = 10;
 }
 
 service CoreService {
   rpc Status(GetCoreStatusRequest) returns (GetCoreStatusResponse);
   rpc Version(GetCoreVersionRequest) returns (GetCoreVersionResponse);
   rpc Capabilities(GetCoreCapabilitiesRequest) returns (GetCoreCapabilitiesResponse);
+  rpc GetDiagnostics(GetCoreDiagnosticsRequest) returns (GetCoreDiagnosticsResponse);
   rpc Restart(RestartCoreRequest) returns (RestartCoreResponse);
 }
 
@@ -76,6 +86,11 @@ message GetCoreCapabilitiesResponse {
   string core_id = 1;
   string version = 2;
   CoreCapabilities capabilities = 3;
+}
+
+message GetCoreDiagnosticsRequest {}
+message GetCoreDiagnosticsResponse {
+  CoreDiagnostics diagnostics = 1;
 }
 
 message RestartCoreRequest {

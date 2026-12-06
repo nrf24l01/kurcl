@@ -17,9 +17,10 @@ import (
 
 // Sentinel errors are safe to wrap and map to RPC status codes.
 var (
-	ErrNotFound = errors.New("storage: not found")
-	ErrConflict = errors.New("storage: conflict")
-	ErrInvalid  = errors.New("storage: invalid")
+	ErrNotFound         = errors.New("storage: not found")
+	ErrConflict         = errors.New("storage: conflict")
+	ErrRevisionConflict = errors.New("storage: revision conflict")
+	ErrInvalid          = errors.New("storage: invalid")
 )
 
 // DesiredConnectivity is the persisted user intent, distinct from the current
@@ -44,11 +45,35 @@ type Subscription struct {
 	URL             string
 	Enabled         bool
 	RefreshInterval time.Duration
-	LastRefresh     time.Time
-	LastError       string
-	NodeCount       int
+	FetchMode       string
+	// Revision changes only when editable subscription metadata changes. Refresh
+	// attempt/success timestamps do not bump it.
+	Revision    uint64
+	LastRefresh time.Time
+	// LastAttempt is the most recent refresh attempt (success or failure).
+	LastAttempt time.Time
+	// LastSuccess is the most recent successful refresh. It is preserved on a
+	// failed attempt.
+	LastSuccess time.Time
+	LastError   string
+	NodeCount   int
+	// SharedNodeCount counts this source's nodes that also belong to another
+	// source. It is display metadata, not an eligibility decision.
+	SharedNodeCount int
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+// SubscriptionPatch is a partial editable subscription update. Nil fields are
+// unchanged. URL is a secret and is only applied when ReplaceURL is true.
+type SubscriptionPatch struct {
+	ExpectedRevision uint64
+	Name             *string
+	URL              *string
+	ReplaceURL       bool
+	Enabled          *bool
+	RefreshInterval  *time.Duration
+	FetchMode        *string
 }
 
 // RedactedURL returns a display-only URL with credentials, query and fragment
@@ -113,20 +138,24 @@ type DeleteSubscriptionResult struct {
 // treat the in-progress marker as a completed health state. It is intentionally
 // independent of internal/core so storage remains a low-level package.
 type HealthRecord struct {
-	NodeID        node.ID
-	CheckType     string
-	State         string
-	At            time.Time
-	Duration      time.Duration
-	Latency       time.Duration
-	HasLatency    bool
-	StatusCode    int
-	ErrorCategory string
-	Target        string
-	InProgress    bool
-	SamplesTotal  int
-	SamplesFailed int
-	FailureReason string
+	NodeID    node.ID
+	CheckType string
+	State     string
+	// Outcome is the per-check result (NOT_RUN/PASS/FAIL/...); State remains the
+	// node-level aggregate health. Consumers must not treat Outcome as aggregate.
+	Outcome        string
+	At             time.Time
+	Duration       time.Duration
+	Latency        time.Duration
+	HasLatency     bool
+	StatusCode     int
+	ExpectedStatus int
+	ErrorCategory  string
+	Target         string
+	InProgress     bool
+	SamplesTotal   int
+	SamplesFailed  int
+	FailureReason  string
 }
 
 // Store is the persistence contract used by the subscription service and the
@@ -146,6 +175,7 @@ type Store interface {
 	CreateSubscription(ctx context.Context, sub Subscription) (Subscription, error)
 	GetSubscription(ctx context.Context, id string) (Subscription, error)
 	ListSubscriptions(ctx context.Context) ([]Subscription, error)
+	UpdateSubscription(ctx context.Context, id string, patch SubscriptionPatch) (Subscription, error)
 	SetSubscriptionEnabled(ctx context.Context, id string, enabled bool) (Subscription, error)
 	DeleteSubscription(ctx context.Context, id string, keepManual bool) (DeleteSubscriptionResult, error)
 	RecordSubscriptionRefresh(ctx context.Context, id string, at time.Time, lastErr string) error

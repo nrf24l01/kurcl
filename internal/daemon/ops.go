@@ -170,6 +170,7 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 		}
 		// Explicit no-restore: leave the core stopped, state IDLE (not an error),
 		// and suppress implicit reselection until an explicit Connect/Reconnect.
+		s.clearLoaded()
 		s.setRestartSuppressed(true)
 		s.setState(StateIdle, "")
 	})

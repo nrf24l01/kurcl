@@ -23,9 +23,14 @@ func (s *configServer) GetConfig(ctx context.Context, _ *kurclv1.GetConfigReques
 		warnings = append(warnings, sanitizeMessage(warning))
 	}
 	return &kurclv1.GetConfigResponse{
-		Yaml:     view.YAML,
-		Path:     view.Path,
-		Warnings: warnings,
+		Yaml:            view.YAML,
+		Path:            view.Path,
+		Warnings:        warnings,
+		Revision:        view.Revision,
+		ReadOnly:        view.ReadOnly,
+		Categories:      configCategoriesToProto(view.Categories),
+		Status:          configApplyStateToProto(view.Status),
+		RestartRequired: append([]string(nil), view.RestartRequired...),
 	}, nil
 }
 
@@ -39,8 +44,29 @@ func (s *configServer) Reload(ctx context.Context, req *kurclv1.ReloadConfigRequ
 		safeWarnings = append(safeWarnings, sanitizeMessage(warning))
 	}
 	return &kurclv1.ReloadConfigResponse{
-		Applied:  result.Applied,
-		Warnings: strings.Join(safeWarnings, "; "),
-		Status:   statusToProto(result.Status),
+		Applied:         result.Applied,
+		Warnings:        strings.Join(safeWarnings, "; "),
+		Status:          statusToProto(result.Status),
+		Revision:        result.Revision,
+		ApplyState:      configApplyStateToProto(result.ApplyState),
+		RestartRequired: append([]string(nil), result.RestartRequired...),
 	}, nil
+}
+
+func configCategoriesToProto(categories []contract.ConfigCategory) []*kurclv1.ConfigCategory {
+	out := make([]*kurclv1.ConfigCategory, 0, len(categories))
+	for _, category := range categories {
+		fields := make([]*kurclv1.ConfigField, 0, len(category.Fields))
+		for _, field := range category.Fields {
+			fields = append(fields, &kurclv1.ConfigField{
+				Key:      field.Key,
+				Label:    field.Label,
+				Value:    sanitizeMessage(field.Value),
+				ReadOnly: field.ReadOnly,
+				Secret:   field.Secret,
+			})
+		}
+		out = append(out, &kurclv1.ConfigCategory{Name: category.Name, Label: category.Label, Fields: fields})
+	}
+	return out
 }

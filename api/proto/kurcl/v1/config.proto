@@ -18,6 +18,11 @@ message GetConfigResponse {
   string yaml = 1;
   string path = 2;
   repeated string warnings = 3;
+  uint64 revision = 4;
+  bool read_only = 5;
+  repeated ConfigCategory categories = 6;
+  ConfigApplyState status = 7;
+  repeated string restart_required = 8;
 }
 
 message ReloadConfigRequest {
@@ -29,4 +34,7 @@ message ReloadConfigResponse {
   bool applied = 1;
   string warnings = 2;
   DaemonStatus status = 3;
+  uint64 revision = 4;
+  ConfigApplyState apply_state = 5;
+  repeated string restart_required = 6;
 }

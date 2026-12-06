@@ -16,6 +16,11 @@ import (
 // distinct from a typed RPC error returned by a running daemon.
 var ErrDaemonUnavailable = errors.New("kurcl: daemon unavailable")
 
+// ErrResyncRequired means the requested event/log cursor is outside the bounded
+// replay window (or belongs to a previous snapshot). The caller must fetch a
+// fresh snapshot and restart the stream from its cursor.
+var ErrResyncRequired = errors.New("kurcl: resync required")
+
 // RPCError is a typed daemon error. Message is already sanitized by the server.
 type RPCError struct {
 	Code        kurclv1.ErrorCode
@@ -45,6 +50,11 @@ func (e *RPCError) Error() string {
 // reached (as opposed to an operation error from a running daemon).
 func IsDaemonUnavailable(err error) bool {
 	return errors.Is(err, ErrDaemonUnavailable)
+}
+
+// IsResyncRequired reports a typed cursor/resync failure.
+func IsResyncRequired(err error) bool {
+	return errors.Is(err, ErrResyncRequired)
 }
 
 // IsCoreUnavailable reports a typed core-side unavailability returned by a
@@ -79,6 +89,9 @@ func wrapError(err error) error {
 	}
 	for _, detail := range st.Details() {
 		if typed, ok := detail.(*kurclv1.ErrorDetail); ok {
+			if typed.GetCode() == kurclv1.ErrorCode_ERROR_CODE_RESYNC_REQUIRED {
+				return fmt.Errorf("%w: %s", ErrResyncRequired, typed.GetMessage())
+			}
 			return &RPCError{
 				Code:        typed.GetCode(),
 				GRPCCode:    st.Code(),

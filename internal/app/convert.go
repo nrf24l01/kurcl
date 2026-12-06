@@ -35,6 +35,7 @@ func daemonConfig(cfg config.Config, paths config.Paths, version string) daemon.
 		EventQueue:      256,
 		AppVersion:      version,
 		ConfigPath:      paths.ConfigFile,
+		CoreBinaryPath:  cfg.Core.Binary,
 	}
 }
 
@@ -106,12 +107,75 @@ func statusFromDaemon(status daemon.Status) contract.Status {
 		Core:          coreStatusFromDaemon(status.Core),
 		Selection:     selectionFromDaemon(status.Selection),
 		SOCKS5Address: status.SOCKS5Address,
+		SOCKS5:        socks5FromDaemon(status.SOCKS5),
 		Uptime:        status.Uptime,
 		EventSequence: status.EventSequence,
+		Revision:      status.Revision,
 		AppVersion:    status.AppVersion,
 		ConfigPath:    status.ConfigPath,
 		LastError:     status.LastError,
+		RetryPhase:    status.RetryPhase,
+		RetryAt:       status.RetryAt,
+		RetryAttempt:  status.RetryAttempt,
+		TrafficStream: copyCapabilityStatus(status.TrafficStream),
+		LogStream:     copyCapabilityStatus(status.LogStream),
+		LogHistory:    logHistoryFromDaemon(status.LogHistory),
+		LogSources:    logSourcesFromDaemon(status.LogSources),
 	}
+}
+
+func socks5FromDaemon(status daemon.Socks5Status) contract.Socks5Status {
+	return contract.Socks5Status{
+		ConfiguredAddress: status.ConfiguredAddress,
+		State:             status.State,
+		VerifiedAt:        status.VerifiedAt,
+		LastResult:        status.LastResult,
+		Reason:            status.Reason,
+	}
+}
+
+func logHistoryFromDaemon(history daemon.LogHistory) contract.LogHistory {
+	return contract.LogHistory{
+		Capacity:      history.Capacity,
+		Retained:      history.Retained,
+		FirstSequence: history.FirstSequence,
+		LastSequence:  history.LastSequence,
+		Dropped:       history.Dropped,
+	}
+}
+
+func logSourcesFromDaemon(sources []daemon.LogSourceStatus) []contract.LogSourceStatus {
+	out := make([]contract.LogSourceStatus, len(sources))
+	for i, source := range sources {
+		out[i] = contract.LogSourceStatus{Source: source.Source, Status: copyCapabilityStatus(source.Status)}
+	}
+	return out
+}
+
+func copyCapabilityStatus(status core.CapabilityStatus) core.CapabilityStatus {
+	return status
+}
+
+func operationFromDaemon(op daemon.Operation) contract.Operation {
+	return contract.Operation{
+		ID:          op.ID,
+		Kind:        string(op.Kind),
+		State:       string(op.State),
+		EntityIDs:   append([]string(nil), op.EntityIDs...),
+		Progress:    contract.Progress{Completed: op.Progress.Completed, Total: op.Progress.Total},
+		AcceptedAt:  op.AcceptedAt,
+		StartedAt:   op.StartedAt,
+		CompletedAt: op.CompletedAt,
+		Error:       op.Error,
+	}
+}
+
+func operationsFromDaemon(operations []daemon.Operation) []contract.Operation {
+	out := make([]contract.Operation, len(operations))
+	for i, op := range operations {
+		out[i] = operationFromDaemon(op)
+	}
+	return out
 }
 
 func coreStatusFromDaemon(status daemon.CoreStatus) contract.CoreStatus {
@@ -154,18 +218,44 @@ func snapshotFromDaemon(snapshot daemon.Snapshot) contract.Snapshot {
 		Nodes:            nodes,
 		Subscriptions:    append([]subscription.SubscriptionView(nil), snapshot.Subscriptions...),
 		CoreCapabilities: snapshot.CoreCapabilities,
+		CoreDiagnostics:  snapshot.CoreDiagnostics,
+		Pool:             poolFromDaemon(snapshot.Pool),
+		Operations:       operationsFromDaemon(snapshot.Operations),
 		Cursor:           cursorFromDaemon(snapshot.Cursor),
+	}
+}
+
+func poolFromDaemon(pool daemon.PoolSummary) contract.PoolSummary {
+	return contract.PoolSummary{
+		Imported:     pool.Imported,
+		Eligible:     pool.Eligible,
+		Loaded:       pool.Loaded,
+		Tested:       pool.Tested,
+		Healthy:      pool.Healthy,
+		Degraded:     pool.Degraded,
+		Failed:       pool.Failed,
+		Untested:     pool.Untested,
+		Incompatible: pool.Incompatible,
+		Disabled:     pool.Disabled,
 	}
 }
 
 func nodeFromDaemon(view daemon.NodeView) contract.Node {
 	return contract.Node{
-		Node:      view.Node,
-		Manual:    view.Manual,
-		SourceIDs: append([]string(nil), view.SourceIDs...),
-		Active:    view.Active,
-		Health:    healthFromDaemon(view.Health),
-		Warnings:  append([]string(nil), view.Warnings...),
+		Node:              view.Node,
+		Manual:            view.Manual,
+		SourceIDs:         append([]string(nil), view.SourceIDs...),
+		Active:            view.Active,
+		Health:            healthFromDaemon(view.Health),
+		Warnings:          append([]string(nil), view.Warnings...),
+		Eligibility:       string(view.Eligibility),
+		EligibilityReason: view.EligibilityReason,
+		LoadState:         string(view.LoadState),
+		Compatibility:     view.Compatibility,
+		Tested:            view.Tested,
+		Loaded:            view.Loaded,
+		InPool:            view.InPool,
+		CooldownUntil:     view.CooldownUntil,
 	}
 }
 
@@ -185,19 +275,23 @@ func healthFromDaemon(health daemon.Health) contract.Health {
 
 func healthResultFromDaemon(result daemon.HealthResult) contract.HealthResult {
 	return contract.HealthResult{
-		NodeID:        string(result.NodeID),
-		Check:         result.Check,
-		State:         result.State,
-		At:            result.At,
-		Duration:      result.Duration,
-		Latency:       copyDuration(result.Latency),
-		StatusCode:    result.StatusCode,
-		ErrorCategory: result.ErrorCategory,
-		Target:        result.Target,
-		InProgress:    result.InProgress,
-		SamplesTotal:  result.SamplesTotal,
-		SamplesFailed: result.SamplesFailed,
-		FailureReason: result.FailureReason,
+		NodeID:         string(result.NodeID),
+		Check:          result.Check,
+		State:          result.State,
+		Outcome:        result.Outcome,
+		At:             result.At,
+		Duration:       result.Duration,
+		Latency:        copyDuration(result.Latency),
+		StatusCode:     result.StatusCode,
+		ExpectedStatus: result.ExpectedStatus,
+		ErrorCategory:  result.ErrorCategory,
+		Target:         result.Target,
+		InProgress:     result.InProgress,
+		Stale:          result.Stale,
+		SamplesTotal:   result.SamplesTotal,
+		SamplesFailed:  result.SamplesFailed,
+		FailureReason:  result.FailureReason,
+		FailureCode:    result.FailureCode,
 	}
 }
 
@@ -213,23 +307,37 @@ func testEventFromDaemon(event daemon.TestEvent) contract.TestEvent {
 		result := healthResultFromTestResult(*event.Result)
 		out.Result = &result
 	}
+	if event.Operation != nil {
+		op := operationFromDaemon(*event.Operation)
+		out.Operation = &op
+	}
 	return out
 }
 
 func healthResultFromTestResult(result daemon.TestResult) contract.HealthResult {
+	outcome := result.Outcome
+	if outcome == "" {
+		outcome = core.CheckFail
+		if result.Status == selector.HealthHealthy || result.Status == selector.HealthDegraded {
+			outcome = core.CheckPass
+		}
+	}
 	return contract.HealthResult{
-		NodeID:        string(result.NodeID),
-		Check:         result.Kind,
-		State:         result.Status,
-		At:            result.At,
-		Duration:      result.Duration,
-		Latency:       copyDuration(result.Latency),
-		StatusCode:    result.StatusCode,
-		ErrorCategory: result.Failure,
-		Target:        result.Target,
-		SamplesTotal:  uint32(result.SamplesTotal),
-		SamplesFailed: uint32(result.SamplesFailed),
-		FailureReason: result.Failure,
+		NodeID:         string(result.NodeID),
+		Check:          result.Kind,
+		State:          result.Status,
+		Outcome:        outcome,
+		At:             result.At,
+		Duration:       result.Duration,
+		Latency:        copyDuration(result.Latency),
+		StatusCode:     result.StatusCode,
+		ExpectedStatus: result.ExpectedStatus,
+		ErrorCategory:  result.Failure,
+		Target:         result.Target,
+		SamplesTotal:   uint32(result.SamplesTotal),
+		SamplesFailed:  uint32(result.SamplesFailed),
+		FailureReason:  result.Failure,
+		FailureCode:    result.FailureCode,
 	}
 }
 
@@ -284,8 +392,9 @@ func eventFromDaemon(event daemon.Event) contract.Event {
 	}
 	if event.Resync != nil {
 		out.Resync = &contract.ResyncRequired{
-			Reason: event.Resync.Reason,
-			Latest: cursorFromDaemon(event.Resync.Latest),
+			Reason:       event.Resync.Reason,
+			Latest:       cursorFromDaemon(event.Resync.Latest),
+			ReasonDetail: core.Reason{Code: core.ReasonCapabilityUnknown, Message: event.Resync.Reason},
 		}
 	}
 	return out
@@ -293,43 +402,70 @@ func eventFromDaemon(event daemon.Event) contract.Event {
 
 func logRecordFromDaemon(record daemon.LogRecord) contract.LogRecord {
 	return contract.LogRecord{
-		At:       record.At,
-		Level:    record.Level,
-		Source:   record.Source,
-		Message:  record.Message,
-		Fields:   cloneFields(record.Fields),
-		Sequence: record.Sequence,
+		At:            record.At,
+		Level:         record.Level,
+		Source:        record.Source,
+		Message:       record.Message,
+		Fields:        cloneFields(record.Fields),
+		Sequence:      record.Sequence,
+		Truncated:     record.Truncated,
+		DroppedBefore: record.DroppedBefore,
 	}
 }
 
 func monitorCapabilitiesFromDaemon(caps daemon.MonitorCapabilities) contract.MonitorCapabilities {
 	return contract.MonitorCapabilities{
-		Traffic:   caps.Traffic,
-		Logs:      caps.Logs,
-		Lifecycle: caps.Lifecycle,
+		Traffic:         caps.Traffic,
+		Logs:            caps.Logs,
+		Lifecycle:       caps.Lifecycle,
+		TrafficStatus:   caps.TrafficStatus,
+		LogStatus:       caps.LogStatus,
+		CoreLogsStatus:  caps.CoreLogsStatus,
+		LifecycleStatus: caps.LifecycleStatus,
+		LogSources:      logSourcesFromDaemon(caps.LogSources),
+		LogHistory:      logHistoryFromDaemon(caps.LogHistory),
 	}
 }
 
 func configViewFromDaemon(view daemon.ConfigView) contract.ConfigView {
+	categories := make([]contract.ConfigCategory, 0, len(view.Categories))
+	for _, category := range view.Categories {
+		fields := make([]contract.ConfigField, 0, len(category.Fields))
+		for _, field := range category.Fields {
+			fields = append(fields, contract.ConfigField{
+				Key: field.Key, Label: field.Label, Value: field.Value,
+				ReadOnly: field.ReadOnly, Secret: field.Secret,
+			})
+		}
+		categories = append(categories, contract.ConfigCategory{Name: category.Name, Label: category.Label, Fields: fields})
+	}
 	return contract.ConfigView{
-		YAML:     view.YAML,
-		Path:     view.Path,
-		Warnings: append([]string(nil), view.Warnings...),
+		YAML:            view.YAML,
+		Path:            view.Path,
+		Warnings:        append([]string(nil), view.Warnings...),
+		Revision:        view.Revision,
+		ReadOnly:        view.ReadOnly,
+		Categories:      categories,
+		Status:          contract.ConfigApplyState(view.Status),
+		RestartRequired: append([]string(nil), view.RestartRequired...),
 	}
 }
 
 func reloadResultFromDaemon(result daemon.ReloadResult) contract.ReloadResult {
-	// The frozen RPC contract has no RestartRequired field; fold it into the
-	// human-readable warnings so clients still see exactly what needs a restart.
+	// Warnings keep the human-readable explanation; RestartRequired is also
+	// exposed as typed fields for the UI.
 	warnings := make([]string, 0, len(result.Warnings)+len(result.RestartRequired))
 	for _, item := range result.RestartRequired {
 		warnings = append(warnings, "restart required: "+item)
 	}
 	warnings = append(warnings, result.Warnings...)
 	return contract.ReloadResult{
-		Applied:  result.Applied,
-		Warnings: warnings,
-		Status:   statusFromDaemon(result.Status),
+		Applied:         result.Applied,
+		Warnings:        warnings,
+		Status:          statusFromDaemon(result.Status),
+		Revision:        result.Revision,
+		ApplyState:      contract.ConfigApplyState(result.ApplyState),
+		RestartRequired: append([]string(nil), result.RestartRequired...),
 	}
 }
 
