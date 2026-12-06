@@ -5,7 +5,7 @@ Kurcl is a Linux-first SOCKS5 proxy client made of two Go executables:
 - `kurcld` — a single long-lived **user-level daemon**. It owns configuration,
   SQLite state, subscription refresh, health checks, sticky selection, the event
   stream and the lifecycle of the managed core process.
-- `curclctl` — the CLI and Bubble Tea TUI. It talks to the daemon over gRPC on a
+- `kurctctl` — the CLI and Bubble Tea TUI. It talks to the daemon over gRPC on a
   private Unix socket and never reads the database, renders core configuration
   or starts a proxy itself.
 
@@ -17,6 +17,9 @@ chosen at connect/failover time and kept until it fails, leaves the pool or the
 user explicitly reconnects. Faster standbys never preempt a healthy active node.
 
 Kurcl never requires root, TUN, firewall or routing changes.
+
+> The client executable is **`kurctctl`**. Earlier TASK wording used the working
+> name `curclctl`; no alias is shipped. The daemon is `kurcld`.
 
 ---
 
@@ -62,13 +65,13 @@ silently running untested behavior.
 ### 2. Build and install Kurcl
 
 ```sh
-make build-binaries          # produces ./kurcld and ./curclctl
+make build-binaries          # produces ./kurcld and ./kurctctl
 make install                 # PREFIX=~/.local, user unit to ~/.config/systemd/user
 ```
 
 `make install` is `DESTDIR`-aware for packaging and installs:
 
-- `$(PREFIX)/bin/kurcld` and `$(PREFIX)/bin/curclctl`
+- `$(PREFIX)/bin/kurcld` and `$(PREFIX)/bin/kurctctl`
 - `$(HOME)/.config/systemd/user/kurcld.service`, generated so `ExecStart`
   matches the actual `$(BINDIR)/kurcld` path.
 
@@ -96,11 +99,16 @@ local policy.
 
 ### 3. First run
 
-`kurcld` creates the default configuration and private state on first start:
+`kurcld` creates the default configuration and private state on first start; the
+directories do not need to pre-exist:
 
 - config: `$XDG_CONFIG_HOME/kurcl/config.yaml` (`~/.config/kurcl/config.yaml`)
 - database: `$XDG_DATA_HOME/kurcl/state.db` (`~/.local/share/kurcl/state.db`)
 - runtime: `$XDG_RUNTIME_DIR/kurcl/daemon.sock` (socket `0600`, directory `0700`)
+- core controller: the Mihomo adapter keeps its private controller socket and
+  generated runtime files under `$XDG_RUNTIME_DIR/kurcl/core/` (controller
+  socket `$XDG_RUNTIME_DIR/kurcl/core/core.sock`). This path is owned by the
+  adapter, not the daemon socket directory; both honor `XDG_RUNTIME_DIR`.
 
 Edit the config and set `core.binary` to your Mihomo path. The daemon validates
 the file strictly and keeps the last working runtime on invalid changes.
@@ -110,10 +118,10 @@ the file strictly and keeps the last working runtime on invalid changes.
 ## Quick start
 
 ```sh
-curclctl sub add 'https://provider-a.example/sub'
-curclctl sub add 'https://provider-b.example/sub'
-curclctl status
-curclctl tui
+kurctctl sub add 'https://provider-a.example/sub'
+kurctctl sub add 'https://provider-b.example/sub'
+kurctctl status
+kurctctl tui
 curl --proxy socks5h://127.0.0.1:1080 https://example.com/
 ```
 
@@ -122,7 +130,7 @@ triggers a selection round automatically; no separate `connect` is needed.
 Adding another subscription merges its nodes without interrupting a healthy
 active node.
 
-`curclctl` and the TUI can be closed at any time; the daemon and proxy keep
+`kurctctl` and the TUI can be closed at any time; the daemon and proxy keep
 running.
 
 ---
@@ -195,7 +203,7 @@ logging:
 ### Desired connectivity vs `auto_connect`
 
 `auto_connect` is applied **only when the database is first initialized**. After
-that, explicit `curclctl connect` / `curclctl disconnect` always wins and
+that, explicit `kurctctl connect` / `kurctctl disconnect` always wins and
 persists across daemon restarts. A restarted daemon with persisted "connected"
 runs a fresh selection round (the old connection no longer exists); it does not
 blindly restore a stale node. A persisted disconnect stays disconnected until an
@@ -209,24 +217,40 @@ node and defaults to a **128-node runtime pool**. `core.max_nodes` bounds this
 be larger: Kurcl never silently drops nodes and never fails the whole pool.
 
 - Eligible nodes beyond capacity are excluded deterministically by node ID.
-- Excluded nodes stay stored, visible in `curclctl nodes list --all`, and show
+- Excluded nodes stay stored, visible in `kurctctl nodes list --all`, and show
   an actionable `excluded: core node capacity reached` warning.
-- Disable nodes (`curclctl nodes disable <id>`) or reduce subscriptions to bring
+- Disable nodes (`kurctctl nodes disable <id>`) or reduce subscriptions to bring
   the pool under the limit; previously excluded nodes become eligible again.
 - Incompatible nodes are likewise kept and marked with the adapter's reason.
 
-`curclctl core status` reports the core's advertised `Max nodes`.
+`kurctctl core status` reports the core's advertised `Max nodes`.
 
 ### Reload behavior
 
-`curclctl config reload` validates first, writes atomically and applies safe
-changes. Listener changes are applied through a serialized core reload. Mihomo
-reload can disrupt existing sessions; Kurcl sets the production route to reject
-before a potentially disruptive change and restores the previous selection only
-after verification, otherwise it fails closed and reports the error. Changes to
-selector, health-check, subscription scheduling, logging, or the core
-type/binary require a daemon restart and are reported as warnings rather than
-silently ignored.
+The running daemon's policy (core backend, SOCKS5 listener, selector, health
+checks, subscription scheduling and logging) is fixed at construction. MVP
+configuration changes are applied by **restarting the daemon**, not hot-reloaded.
+
+`kurctctl config reload` is a safe validation step:
+
+- It parses and validates the on-disk configuration (or a supplied replacement)
+  and checks that `core.type` names a registered backend **before** anything is
+  written.
+- If the candidate matches the running daemon it reports `applied=false` with an
+  "unchanged" note and does nothing.
+- If it differs it reports `applied=false` with explicit `restart required: …`
+  warnings and leaves the on-disk file untouched. It never reports
+  `applied=true` for a change it did not apply, and it never persists an unknown
+  backend (which would prevent the next start).
+- `kurctctl config show` always returns the **active** configuration plus a
+  warning when the on-disk file differs, so you can see whether a restart is
+  pending.
+
+To apply a change: edit `~/.config/kurcl/config.yaml` (or your
+`$XDG_CONFIG_HOME/kurcl/config.yaml`) and run
+`systemctl --user restart kurcld.service`. Safe live listener reloads are a
+future enhancement once the daemon exposes a reload API; the current release
+rejects them rather than half-applying them.
 
 ---
 
@@ -252,20 +276,20 @@ silently ignored.
 ## Commands
 
 ```text
-curclctl status [--json]
-curclctl connect
-curclctl disconnect
-curclctl reconnect [--node <id>]
-curclctl tui
-curclctl sub add <url> [--name <name>] [--refresh-interval 6h]
-curclctl sub list | remove <id> | enable <id> | disable <id> | refresh <id>|--all
-curclctl nodes list [--all] [--search] [--subscription] | show <id>
-curclctl nodes add <uri> | test <id>|--all | select <id> | enable <id> | disable <id>
-curclctl core status | version | restart [--no-restore]
-curclctl logs [-f] [--level] [--source]
-curclctl traffic
-curclctl config show | reload
-curclctl version
+kurctctl status [--json]
+kurctctl connect
+kurctctl disconnect
+kurctctl reconnect [--node <id>]
+kurctctl tui
+kurctctl sub add <url> [--name <name>] [--refresh-interval 6h]
+kurctctl sub list | remove <id> | enable <id> | disable <id> | refresh <id>|--all
+kurctctl nodes list [--all] [--search] [--subscription] | show <id>
+kurctctl nodes add <uri> | test <id>|--all | select <id> | enable <id> | disable <id>
+kurctctl core status | version | restart [--no-restore]
+kurctctl logs [-f] [--level] [--source]
+kurctctl traffic
+kurctctl config show | reload
+kurctctl version
 ```
 
 Read commands support `--json`. Exit codes: `0` success, `1` generic failure,
@@ -275,6 +299,13 @@ of launching anything itself.
 
 The TUI is a pure RPC client with dashboard, nodes, subscriptions, logs and
 settings views; quitting it never disconnects the proxy.
+
+`kurctctl traffic` and the TUI dashboard stream real core samples. The
+`up_bytes`/`down_bytes` values are **byte deltas since the previous sample**, not
+cumulative totals (`internal/core.TrafficSample` and the `kurcl.v1.TrafficSample`
+comment agree). A client derives a rate from the delta over the elapsed time; it
+must not assume monotonic counters. Samples are never synthesized when the core
+does not advertise traffic support.
 
 ---
 
@@ -295,25 +326,31 @@ settings views; quitting it never disconnects the proxy.
 - Imported subscription content is untrusted: payload/line/node limits,
   allowlisted parsing and bounded fetch concurrency are enforced. No downloaded
   rules, scripts, includes or controller settings are trusted.
-- The systemd unit uses `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`,
-  `UMask=0077`, `KillMode=control-group` and a bounded stop timeout. Stopping
-  the unit sends SIGTERM, rejects production, terminates and reaps the core
-  child, then closes RPC and the database.
+- The systemd unit uses `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full`,
+  `UMask=0077`, `KillMode=control-group` and a bounded stop timeout.
+  `ProtectSystem=full` keeps `/usr`, `/boot` and `/etc` read-only while leaving
+  the user's home and writable mounts available, so a fresh install can create
+  its XDG config/data/state directories. If you point `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME` or `XDG_STATE_HOME` at a read-only location, add a systemd
+  drop-in with `ReadWritePaths` for those paths. Stopping the unit sends
+  SIGTERM, which stops accepting RPC, fails production closed, terminates and
+  reaps the core child, and only then closes storage — all within the unit's
+  `TimeoutStopSec`.
 
 ---
 
 ## Troubleshooting
 
-- **`curclctl` says the daemon is unavailable** — start it with
+- **`kurctctl` says the daemon is unavailable** — start it with
   `systemctl --user enable --now kurcld.service` and check
   `journalctl --user -u kurcld.service -n 100`. Pass `--socket` for a custom
   runtime directory.
-- **Daemon is up but state is `CORE_ERROR`** — check `curclctl core status`,
+- **Daemon is up but state is `CORE_ERROR`** — check `kurctctl core status`,
   `core.binary`, the Mihomo version (`v1.19.34`), and the journal. The control
   plane intentionally stays available without a core or network and retries with
   bounded backoff.
 - **State is `NO_AVAILABLE_NODES`** — all candidates failed or no nodes are
-  enabled. Run `curclctl nodes test --all`, check subscription refresh errors,
+  enabled. Run `kurctctl nodes test --all`, check subscription refresh errors,
   and confirm nodes are not disabled.
 - **A node shows a capacity warning** — the core runtime pool is full; disable
   nodes or reduce subscriptions. See "Node capacity" above.
@@ -328,7 +365,7 @@ settings views; quitting it never disconnects the proxy.
 Default tests are deterministic and require no network, credentials or Mihomo:
 
 ```sh
-go build ./cmd/kurcld ./cmd/curclctl
+go build ./cmd/kurcld ./cmd/kurctctl
 go test ./...
 go vet ./...
 go test -race ./...
@@ -369,9 +406,9 @@ credentials are required. Real remote VLESS XHTTP and Hysteria2 endpoints are
   options outside the mapped subset are rejected rather than dropped.
 - VMess, Trojan, Shadowsocks and TUIC mappings are unit-tested but not
   runtime-verified against remote servers.
-- Configuration reload may disrupt existing sessions; safe rollback is
-  best-effort. The daemon fails closed with `CORE_ERROR` rather than routing
-  unexpectedly.
+- Configuration changes are applied by restarting the daemon; `config reload`
+  validates and reports `restart required` but never hot-applies or rewrites a
+  divergent file. See "Reload behavior".
 - SQLite migrations are forward-only; there is no downgrade tool.
 - Linux/systemd is the supported deployment target. No Windows/macOS service
   integration is provided.

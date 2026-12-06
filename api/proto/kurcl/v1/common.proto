@@ -274,6 +274,10 @@ message DaemonStatus {
   string last_error = 10;
 }
 
+// TrafficSample is one non-blocking observation of recent traffic.
+// up_bytes/down_bytes are deltas since the previous sample, not cumulative
+// counters, matching internal/core.TrafficSample. Clients derive a rate from
+// the delta over the elapsed time and must not assume monotonic totals.
 message TrafficSample {
   google.protobuf.Timestamp at = 1;
   uint64 up_bytes = 2;

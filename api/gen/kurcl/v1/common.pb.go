@@ -2070,6 +2070,10 @@ func (x *DaemonStatus) GetLastError() string {
 	return ""
 }
 
+// TrafficSample is one non-blocking observation of recent traffic.
+// up_bytes/down_bytes are deltas since the previous sample, not cumulative
+// counters, matching internal/core.TrafficSample. Clients derive a rate from
+// the delta over the elapsed time and must not assume monotonic totals.
 type TrafficSample struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	At                *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`

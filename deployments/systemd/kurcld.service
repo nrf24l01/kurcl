@@ -21,10 +21,13 @@ KillMode=control-group
 TimeoutStopSec=15s
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-# The daemon writes only under the user's XDG dirs and the runtime dir.
-ReadWritePaths=-%h/.config/kurcl -%h/.local/share/kurcl -%h/.local/state/kurcl %t/kurcl
+# ProtectSystem=full makes /usr, /boot and /etc read-only while leaving the
+# user's home and other writable mounts available, so the daemon can create its
+# XDG config/data/state directories on a fresh install. ProtectHome is NOT
+# enabled: read-only home would block first-run directory creation. If you
+# override XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME to a read-only location
+# (for example under /usr), add a drop-in with ReadWritePaths for those paths.
+ProtectSystem=full
 RestrictSUIDSGID=true
 
 [Install]

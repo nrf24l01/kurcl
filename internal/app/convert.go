@@ -27,12 +27,14 @@ func daemonConfig(cfg config.Config, paths config.Paths, version string) daemon.
 		RetryInitial:             time.Second,
 		RetryMax:                 30 * time.Second,
 		CoreStartTimeout:         30 * time.Second,
-		CoreStopTimeout:          15 * time.Second,
-		CoreOpTimeout:            5 * time.Second,
-		EventCapacity:            1024,
-		EventQueue:               256,
-		AppVersion:               version,
-		ConfigPath:               paths.ConfigFile,
+		// Keep the core stop budget below the unit's TimeoutStopSec so the
+		// whole shutdown (RPC drain + core termination + DB close) fits.
+		CoreStopTimeout: 6 * time.Second,
+		CoreOpTimeout:   5 * time.Second,
+		EventCapacity:   1024,
+		EventQueue:      256,
+		AppVersion:      version,
+		ConfigPath:      paths.ConfigFile,
 	}
 }
 
@@ -317,9 +319,16 @@ func configViewFromDaemon(view daemon.ConfigView) contract.ConfigView {
 }
 
 func reloadResultFromDaemon(result daemon.ReloadResult) contract.ReloadResult {
+	// The frozen RPC contract has no RestartRequired field; fold it into the
+	// human-readable warnings so clients still see exactly what needs a restart.
+	warnings := make([]string, 0, len(result.Warnings)+len(result.RestartRequired))
+	for _, item := range result.RestartRequired {
+		warnings = append(warnings, "restart required: "+item)
+	}
+	warnings = append(warnings, result.Warnings...)
 	return contract.ReloadResult{
 		Applied:  result.Applied,
-		Warnings: append([]string(nil), result.Warnings...),
+		Warnings: warnings,
 		Status:   statusFromDaemon(result.Status),
 	}
 }

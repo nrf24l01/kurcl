@@ -1,170 +1,201 @@
 # Stage 7 Report — Composition, Deployment, Integration, Docs
 
 Date: 2026-12-06
-Status: **Stage 7 composition/deploy implemented; scoped gates green.** The
-repository now builds, vets and tests cleanly except for two committed-repro
-tests owned by the Stage 4 daemon/events worker (`zz_repro_test.go`). The Kurcl
-MVP is **not** accepted until those and the final global gates pass.
+Status: **Stage 7 implemented; scoped and full committed-tree gates green.**
+Independent review findings P0-1, P1-1 and P1-2 are fixed, with the P2
+lifecycle/path/test items addressed. MVP acceptance still depends on the
+concurrent Stage 4 re-review and final global sign-off.
+
+> **Executable rename.** The authoritative client name is **`kurctctl`**
+> (`cmd/kurctctl`, binary `kurctctl`). Earlier TASK wording and historical
+> reports use the working name `curclctl`; no alias is shipped. The daemon
+> remains `kurcld`.
 
 ## Scope delivered (owned paths)
 
-- `internal/app/` — composition root and thin RPC adapters. It constructs the
+- `internal/app/` — composition root and thin RPC adapters. Constructs the
   neutral `internal/daemon.Service`, real SQLite storage, the subscription
   manager, the selected core adapter (via the generic `core.Registry`) and the
-  frozen gRPC server. It owns no reconciliation or selection policy.
-- `cmd/kurcld/` — real daemon entrypoint: XDG `LoadOrCreate`, private
-  directories, Mihomo factory registration by ID, signal-driven graceful
-  shutdown.
+  frozen gRPC server. No reconciliation or selection policy lives here.
+- `cmd/kurcld/` — daemon entrypoint: XDG `LoadOrCreate`, private directories,
+  Mihomo factory registration by ID, signal-driven graceful shutdown.
 - `deployments/systemd/kurcld.service` — rootless user unit.
-- `Makefile` — `build-binaries`, `install` (PREFIX/DESTDIR aware), `uninstall`,
-  `integration`, `test-integration`, `clean`; preserves `generate`/`tools`.
+- `Makefile` — `build-binaries`, `install` (PREFIX/DESTDIR/XDG_CONFIG_HOME
+  aware), `uninstall`, `integration`, `test-integration`, `clean`; preserves
+  `generate`/`tools`.
 - `README.md` — quick start, pinned Mihomo install, config, commands, TUI,
-  persistence semantics, fail-closed reload, exactly-three checks, node
-  capacity, truthful limitations.
-- `tests/integration/` — end-to-end composition tests over the real daemon +
-  gRPC + shared client with the neutral fake backend, plus deployment/README
-  contract tests.
+  persistence, restart-to-apply reload, exactly-three checks, node capacity,
+  traffic delta semantics, truthful limitations.
+- `tests/integration/` — real daemon + gRPC + client end-to-end tests with the
+  neutral fake backend, reload/lifecycle/deployment regressions, traffic deltas.
+- `api/proto/kurcl/v1/common.proto` + generated `common.pb.go` — comment-only
+  clarification that `TrafficSample` bytes are deltas (no wire change).
 
 ## Architecture (post-ruling)
 
 Per the recovery ruling and `docs/reports/daemon-contract.md`, domain
-reconciliation lives in `internal/daemon`. `internal/app` was refactored to:
+reconciliation lives in `internal/daemon`. `internal/app`:
 
-- construct `daemon.New(daemon.Config, daemon.Deps)` with the real core, store,
-  subscription manager and logger;
-- install itself as the `daemon.ConfigController` (config file I/O is a
-  composition concern);
-- implement `contract.Daemon/Nodes/Core/Monitor` by delegating to the service
-  and converting neutral DTOs;
-- implement `contract.Subscriptions` with the `subscription.Manager` and call
-  `service.NotifyPoolChanged()` after any membership change;
-- own RPC socket, storage and core lifecycle (start/stop/close), not policy.
+- constructs `daemon.New(...)` with the real core/store/subscription manager;
+- installs itself as `daemon.ConfigController` (YAML I/O and applicability);
+- implements `contract.Daemon/Nodes/Core/Monitor` by delegating + DTO conversion;
+- implements `contract.Subscriptions` with the manager and calls
+  `service.NotifyPoolChanged()` after membership changes;
+- owns RPC socket, storage and core lifecycle, not policy.
 
 `cmd/kurcld` is the only place outside `internal/core/mihomo` that imports the
-concrete adapter. It registers `mihomo.Factory{}` in a fresh `core.Registry`;
-tests register a fake factory under another ID, proving backend replaceability.
+concrete adapter. Tests register a fake factory under another ID.
 
 ## RPC contract coverage (frozen at `9b2dd47`)
 
-All six surfaces are implemented with real behavior via the daemon service:
-
-- `contract.Daemon`: Status, Snapshot, Connect, Disconnect, Reconnect.
-- `contract.Nodes`: List, Get, Add, Select, Enable, Disable, Test (real progress,
-  final Done).
-- `contract.Subscriptions`: List, Add (persist + immediate refresh), Remove,
-  Enable, Disable, Refresh (real counters, sanitized errors).
-- `contract.Core`: GetCoreStatus, GetCoreVersion, GetCoreCapabilities,
-  RestartCore (with/without restore).
-- `contract.Config`: GetConfig (redacted), ReloadConfig (validate + atomic
-  write; restart-required warnings).
-- `contract.Monitor`: MonitorCapabilities, WatchEvents (replay/resync),
-  WatchLogs (bounded, filtered), WatchTraffic (real core samples).
-
-Compile-time assertions guard every interface, including `daemon.ConfigController`.
+All six surfaces are implemented via the daemon service, including all
+`contract.Config` and `contract.Monitor` methods. Compile-time assertions guard
+each interface, including `daemon.ConfigController`.
 
 ## Node capacity (default 128)
 
-`core.max_nodes` (default 128, adapter-capped) is passed to
-`core.FactoryConfig.MaxNodes` and to `daemon.Config.MaxNodes`. The daemon's
-`filterSupported` partitions the pool: incompatible nodes and nodes beyond
-`min(config, capabilities.MaxNodes)` are excluded deterministically by node ID
-with an actionable `excluded: core node capacity reached (N nodes)` warning.
-Excess nodes remain stored and visible (`nodes list --all`); the whole pool
-never fails on capacity, and excluded nodes become eligible again when the pool
-shrinks.
+`core.max_nodes` (default 128, adapter-capped) flows to
+`core.FactoryConfig.MaxNodes` and `daemon.Config.MaxNodes`. The daemon excludes
+incompatible and over-capacity nodes deterministically by node ID with an
+actionable `excluded: …` warning. Excess nodes remain stored and visible; the
+pool never fails on capacity and excluded nodes become eligible again when the
+pool shrinks.
 
-## systemd / install
+## Configuration reload (P1-1 fixed)
 
-Rootless user unit: `ExecStart=%h/.local/bin/kurcld`, `Restart=on-failure`,
-`RuntimeDirectory=kurcl` `0700`, `UMask=0077`, `KillMode=control-group`,
-`TimeoutStopSec=15s`, `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`,
-`ProtectHome=read-only`, `RestrictSUIDSGID`, `ReadWritePaths` limited to XDG dirs
-+ runtime. `make install` builds both binaries, installs to `$(BINDIR)`
-(default `$(HOME)/.local/bin`) and generates the unit with
-`ExecStart=$(BINDIR)/kurcld`. `DESTDIR` is honored. No download or execution of
-unverified binaries occurs.
+The running daemon's policy is fixed at construction. `config reload` is a safe
+validation step and never reports a change as applied when it was not:
 
-## Tests
+- Parses/validates the candidate (on-disk when empty) and checks `core.type`
+  against the registry **before** any write.
+- Rejects an unknown backend with `applied=false` and a warning; nothing is
+  written (cannot brick the next start).
+- An unchanged candidate returns `applied=false` + "unchanged" and triggers no
+  membership signal or core reload.
+- A changed candidate returns `applied=false`, `RestartRequired=[…]` and
+  `MembershipChanged=false`; the on-disk file is left untouched and the runtime is
+  unchanged.
+- `GetConfig` returns the **active** configuration plus a warning when the
+  on-disk file differs.
 
-- `tests/integration/composition_test.go` (real daemon + gRPC + client, fake core):
-  - Auto-connect on the first subscription; second merges without preempting the
-    healthy active node; disconnect fails closed and persists across restart;
-    connect works after restart.
-  - Capacity overflow still connects; excess node retained and warned.
-  - Missing core keeps the control plane answering (`CORE_ERROR`).
-  - All-unhealthy pool → `NO_AVAILABLE_NODES`, no selection, fail-closed reject.
-  - Config redaction and invalid-reload rejection.
-  - Bounded shutdown: core stopped, socket removed, dial fails, idempotent Stop.
-- `tests/integration/deploy_test.go`: systemd hardening/rootless contract,
-  Makefile install/DESTDIR/ExecStart consistency, README truthful limitations.
-- `internal/app/app_test.go`: config mapping, ping-target dedup, DTO conversion
-  (incl. copy semantics), restart warnings, config redaction.
+The RPC adapter folds `RestartRequired` into the frozen `contract.ReloadResult`
+warnings (`restart required: …`) so the CLI displays it without a contract
+change. To apply a change: edit the file and restart the unit.
 
-## Verification (scoped, exact)
+## systemd / install (P0-1 fixed)
 
-Environment: Go 1.27.4; module directive `go 1.26.0`. `TMPDIR` was set to a
-short path because the default `/tmp` tmpfs was full and long temp paths exceed
-the Unix socket limit. `GOTMPDIR` was **not** used (it leaks into test temp
-paths).
+`deployments/systemd/kurcld.service`: rootless, `ExecStart=%h/.local/bin/kurcld`,
+`Restart=on-failure`, `RuntimeDirectory=kurcl` `0700`, `UMask=0077`,
+`KillMode=control-group`, `TimeoutStopSec=15s`, `NoNewPrivileges`,
+`PrivateTmp`, `RestrictSUIDSGID`, and **`ProtectSystem=full`** (not `strict`).
+`ProtectHome` is not enabled. This leaves the user's home and writable mounts
+usable so the daemon creates its XDG config/data/state directories on a fresh
+install. Custom XDG locations on writable mounts work; read-only external
+locations need a drop-in `ReadWritePaths`, documented in the unit/README.
+
+`make install` builds both binaries, installs to `$(BINDIR)`, and generates the
+unit with `ExecStart=$(BINDIR)/kurcld`. `DESTDIR` is honored;
+`UNIT_DIR` defaults to `$(XDG_CONFIG_HOME)/systemd/user`. No download or
+execution of unverified binaries occurs.
+
+## Lifecycle (P2 fixed)
+
+- `Start` acquires the RPC Unix socket **before** starting the daemon service,
+  so a duplicate daemon fails at socket ownership and never briefly starts a
+  second core.
+- `Stop` uses one bounded deadline (13s default, below the unit's 15s
+  `TimeoutStopSec`): drain RPC (4s), stop the daemon service (core stop budget
+  6s), then close storage. The database is never closed before the daemon
+  service has stopped/reaped children.
+- `ensurePrivateDir` rejects symlinks and foreign-owned directories and
+  enforces `0700`.
+- Reload/status never run without a started service in production paths.
+
+## Traffic semantics
+
+`core.TrafficSample.UpBytes/DownBytes` are byte **deltas since the previous
+sample**, not cumulative totals. The daemon and app adapters pass them through
+unchanged; the TUI derives a rate from the delta over elapsed time.
+`api/proto/kurcl/v1/common.proto` now documents this on `TrafficSample`, and
+`tests/integration/traffic_test.go` proves two deltas (100/200 then 50/120)
+arrive unchanged through the real daemon + gRPC + client.
+
+## Tests added/updated
+
+- `tests/integration/composition_test.go` — auto-connect, merge without
+  preemption, sticky selection, persisted disconnect/restart, capacity
+  exclusion (polled), missing core control-plane, all-unhealthy fail-closed,
+  bounded shutdown.
+- `tests/integration/reload_test.go` — no-op reload (no core reload), unknown
+  backend (not persisted), restart-required socks5 (runtime unchanged, file not
+  written), on-disk drift (active config + warning, file preserved),
+  logging-only (no core reload), missing file rejection.
+- `tests/integration/lifecycle_test.go` — fresh-install directory/DB/socket
+  permissions; duplicate startup does not start a second core.
+- `tests/integration/traffic_test.go` — end-to-end delta preservation.
+- `tests/integration/deploy_test.go` — unit sandbox directives (no
+  `ProtectHome=read-only`, no `ProtectSystem=strict`, fresh-home-safe
+  `ProtectSystem=full`, no ignored `ReadWritePaths`), actual `make install` for
+  explicit and default PREFIX with permissions/ExecStart, README truth checks,
+  and an opt-in `systemd-run --user` fresh-home startup test
+  (`KURCL_SYSTEMD_TEST=1`, `KURCLD_BINARY=…`).
+- `internal/app/app_test.go` — config mapping, DTO conversion/copy semantics,
+  restart-required reasons, reload-result folding, redaction, on-disk drift
+  warning, private-directory creation and symlink rejection.
+
+## Verification (exact, final committed tree)
+
+Environment: Go 1.27.4; module `go 1.26.0`. `TMPDIR=/tmp/kt` (short path for
+Unix sockets; the default `/tmp` tmpfs was full). `GOTMPDIR` is not set because
+it leaks into test temp paths.
 
 ```text
-$ go build ./...
-exit 0
-
-$ go vet ./...
-exit 0 (no output)
-
-$ go build ./cmd/kurcld ./cmd/curclctl
-exit 0
-
-$ TMPDIR=/tmp/kt go test -count=1 -timeout 60s ./internal/app/
-ok  github.com/Technik12345/kurcl/internal/app
-
-$ TMPDIR=/tmp/kt go test -count=1 -timeout 240s ./tests/integration/
-ok  github.com/Technik12345/kurcl/tests/integration
-
-$ TMPDIR=/tmp/kt go test -race -count=1 -timeout 300s ./internal/app/ ./tests/integration/
-ok  github.com/Technik12345/kurcl/internal/app
-ok  github.com/Technik12345/kurcl/tests/integration
-
-$ make build-binaries        # produced kurcld and curclctl
-$ make install DESTDIR=/tmp/kt/inst PREFIX=/opt/kurcl
-# installed both binaries; generated unit ExecStart=/opt/kurcl/bin/kurcld
-$ make install DESTDIR=/tmp/kt/inst2
-# default prefix: ExecStart=/home/<user>/.local/bin/kurcld
+$ go build ./...                                             exit 0
+$ go vet ./...                                               exit 0
+$ go build ./cmd/kurcld ./cmd/kurctctl                       exit 0
+$ go test -count=1 ./internal/app ./tests/integration         ok
+$ go test -race -count=1 ./internal/app ./tests/integration   ok
+$ make install DESTDIR=… PREFIX=/opt/kurcl                   binaries 0755, unit 0644,
+                                                              ExecStart=/opt/kurcl/bin/kurcld,
+                                                              binaries kurcld + kurctctl
+$ make install DESTDIR=…                                     ExecStart=~/.local/bin/kurcld
 ```
 
-Runtime smoke test with the real binary and a missing Mihomo path:
+Full `go test ./...` / `go test -race ./...`: all Stage 7 packages and both
+binaries pass. At the time of writing, `internal/daemon` fails the untracked
+`zz_rereview_test.go` regression (`TestRereviewReloadRollbackBackoff`) owned by
+the in-progress Stage 4 re-review; it is not a Stage 7 file and was not modified
+here. Re-run the global gates after that re-review lands.
+
+Manual fresh-home smoke (real binary, empty HOME, missing Mihomo):
 
 ```text
-$ XDG_*=<tmp> ./kurcld &
-$ ./curclctl status --json        # DAEMON_STATE_NO_AVAILABLE_NODES, RPC OK
-$ ./curclctl nodes add 'vless://…'
-$ ./curclctl status --json        # DAEMON_STATE_CORE_ERROR, RPC still OK
-$ kill -TERM <pid>                # exited in ~200ms, socket removed
+created: ~/.config/kurcl/config.yaml (0600), ~/.local/share/kurcl/state.db (0600),
+         ~/.local/state/kurcl, $XDG_RUNTIME_DIR/kurcl/daemon.sock (0600)
+status: DAEMON_STATE_NO_AVAILABLE_NODES (RPC available without a core)
+kurctctl version: prints the injected version/commit/date
+config reload (unchanged): applied=false, "configuration is unchanged"
+on-disk port change: applied=false, "restart required: socks5 listener", file preserved,
+                     config show reports active port 1080 + drift warning
+SIGTERM: exited cleanly, socket removed, core (if started) reaped
 ```
 
-Full `go test ./...` now passes all packages except two untracked repro tests
-owned by the Stage 4 daemon/events worker:
-`internal/daemon/zz_repro_test.go` and `internal/events/zz_repro_test.go`.
-These are that worker's WIP regression repros, not Stage 7 files; they are
-reported here and not modified.
+## Known limitations
 
-## Known limitations / pending
-
-- Global `go test ./...` / `go test -race ./...` remain gated on the Stage 4
-  repro tests above. This stage's packages and the two binaries are green.
 - Real remote VLESS XHTTP / Hysteria2 interoperability remains unverified (no
   credentials). Local Mihomo VLESS + Shadowsocks integration is opt-in via
   `MIHOMO_BINARY`.
 - UDP ASSOCIATE unsupported; runtime pool default 128 (`core.max_nodes`).
-- `config reload` applies file changes but the daemon policy config is fixed at
-  construction, so core/selector/health/listener/logging changes are reported as
-  restart-required warnings rather than half-applied.
+- Configuration changes require a daemon restart; live reload is intentionally
+  rejected (`applied=false`, restart-required) rather than half-applied.
+- Core controller files live under `$XDG_RUNTIME_DIR/kurcl/core/` (controller
+  socket `core/core.sock`), owned by the Mihomo adapter; `config.Paths.CoreSocket`
+  is not used to relocate them.
 
 ## Commit
 
 Stage 7 commit contains only owned paths: `internal/app/**`, `cmd/kurcld/**`,
 `deployments/**`, `Makefile`, `README.md`, `tests/integration/**`,
-`docs/reports/stage-7.md`, and the Stage 7 ledger row. Other workers' files are
-not included.
+`docs/reports/stage-7.md`, and the comment-only `api/proto/kurcl/v1/common.proto`
+plus regenerated `api/gen/kurcl/v1/common.pb.go`. Other workers' files are not
+included.

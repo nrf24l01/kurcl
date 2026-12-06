@@ -358,20 +358,30 @@ func TestCompositionCapacityExcludesExcessNodesVisibly(t *testing.T) {
 
 	status := h.waitState(t, kurclv1.DaemonState_DAEMON_STATE_CONNECTED, 10*time.Second)
 	_ = status
-	response, err := h.client.ListNodes(context.Background(), &kurclv1.ListNodesRequest{IncludeDisabled: true})
-	if err != nil {
-		t.Fatalf("ListNodes() error = %v", err)
-	}
-	if len(response.GetNodes()) != 2 {
-		t.Fatalf("stored nodes = %d, want both retained", len(response.GetNodes()))
-	}
-	excluded := 0
-	for _, summary := range response.GetNodes() {
-		for _, warning := range summary.GetWarnings() {
-			if strings.HasPrefix(warning, "excluded") {
-				excluded++
+	// Membership reconciliation is asynchronous; wait until the over-capacity
+	// node carries the exclusion warning.
+	deadline := time.Now().Add(5 * time.Second)
+	var excluded int
+	for {
+		response, err := h.client.ListNodes(context.Background(), &kurclv1.ListNodesRequest{IncludeDisabled: true})
+		if err != nil {
+			t.Fatalf("ListNodes() error = %v", err)
+		}
+		if len(response.GetNodes()) != 2 {
+			t.Fatalf("stored nodes = %d, want both retained", len(response.GetNodes()))
+		}
+		excluded = 0
+		for _, summary := range response.GetNodes() {
+			for _, warning := range summary.GetWarnings() {
+				if strings.HasPrefix(warning, "excluded") {
+					excluded++
+				}
 			}
 		}
+		if excluded == 1 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if excluded != 1 {
 		t.Fatalf("nodes with capacity exclusion warning = %d, want 1", excluded)

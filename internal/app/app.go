@@ -16,7 +16,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/config"
@@ -27,6 +29,15 @@ import (
 	"github.com/Technik12345/kurcl/internal/storage"
 	"github.com/Technik12345/kurcl/internal/storage/sqlite"
 	"github.com/Technik12345/kurcl/internal/subscription"
+)
+
+const (
+	// rpcStopTimeout bounds graceful gRPC drain during shutdown.
+	rpcStopTimeout = 4 * time.Second
+	// defaultStopTimeout bounds the whole shutdown when the caller supplies no
+	// deadline. It must stay below the systemd unit's TimeoutStopSec (15s):
+	// rpcStopTimeout + daemon CoreStopTimeout + database close all fit.
+	defaultStopTimeout = 13 * time.Second
 )
 
 // Options configures the daemon composition.
@@ -53,10 +64,10 @@ type Options struct {
 // Runtime is the runnable daemon. It adapts the neutral daemon service to the
 // frozen RPC contract and owns the RPC server, storage and core lifecycle.
 type Runtime struct {
-	cfg    config.Config
-	paths  config.Paths
-	logger *slog.Logger
-	ver    string
+	cfg      config.Config
+	paths    config.Paths
+	logger   *slog.Logger
+	registry *core.Registry
 
 	store    storage.Store
 	ownStore bool
@@ -71,7 +82,6 @@ type Runtime struct {
 	startOnce sync.Once
 	stopOnce  sync.Once
 	started   bool
-	stopped   bool
 }
 
 var (
@@ -98,12 +108,25 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 	if opts.SocketPath != "" {
 		opts.Paths.DaemonSocket = opts.SocketPath
 	}
+	// Validate the configured backend before any filesystem side effect so an
+	// unknown core ID fails fast without creating partial state.
+	if _, ok := opts.Registry.Lookup(opts.Config.Core.Type); !ok {
+		return nil, fmt.Errorf("app: unknown core backend %q (registered: %v)",
+			opts.Config.Core.Type, opts.Registry.IDs())
+	}
 
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	for _, dir := range []string{opts.Paths.DataDir, opts.Paths.StateDir, opts.Paths.RuntimeDir} {
+	// The config parent is required for reload/atomic writes even for library
+	// callers that do not run cmd/kurcld.
+	for _, dir := range []string{
+		filepath.Dir(opts.Paths.ConfigFile),
+		opts.Paths.DataDir,
+		opts.Paths.StateDir,
+		opts.Paths.RuntimeDir,
+	} {
 		if err := ensurePrivateDir(dir); err != nil {
 			return nil, err
 		}
@@ -178,7 +201,7 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 		cfgNow:   opts.Config,
 		paths:    opts.Paths,
 		logger:   logger,
-		ver:      opts.Version,
+		registry: opts.Registry,
 		store:    store,
 		ownStore: ownStore,
 		core:     coreImpl,
@@ -211,21 +234,26 @@ func (r *Runtime) dependencies() contract.Dependencies {
 	}
 }
 
-// Start starts the neutral daemon service and opens the RPC Unix socket. It
-// returns after the socket accepts clients. A missing core binary, unreachable
-// network or empty pool does not prevent the control plane from starting.
+// Start acquires the RPC Unix socket first, then starts the neutral daemon
+// service (which may start the core). Binding the socket before any core work
+// means a duplicate daemon fails immediately and never briefly starts a second
+// core. It returns after the socket accepts clients; a missing core binary,
+// unreachable network or empty pool does not prevent the control plane from
+// starting.
 func (r *Runtime) Start(ctx context.Context) error {
 	var startErr error
 	r.startOnce.Do(func() {
-		if err := r.service.Start(ctx); err != nil {
-			startErr = fmt.Errorf("app: start daemon service: %w", err)
+		if err := r.rpc.Start(); err != nil {
+			startErr = fmt.Errorf("app: start rpc server: %w", err)
+			r.closeStore()
 			return
 		}
-		if err := r.rpc.Start(); err != nil {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			_ = r.service.Stop(stopCtx)
+		if err := r.service.Start(ctx); err != nil {
+			rpcCtx, cancel := context.WithTimeout(context.Background(), rpcStopTimeout)
+			_ = r.rpc.Stop(rpcCtx)
 			cancel()
-			startErr = fmt.Errorf("app: start rpc server: %w", err)
+			r.closeStore()
+			startErr = fmt.Errorf("app: start daemon service: %w", err)
 			return
 		}
 		r.mu.Lock()
@@ -245,40 +273,64 @@ func (r *Runtime) Run(ctx context.Context) error {
 	return r.Stop(context.Background())
 }
 
-// Stop shuts the daemon down. It stops accepting RPC first, then stops the
-// daemon service (which fails production closed and terminates the core), and
-// finally closes storage. It is idempotent.
+// Stop shuts the daemon down within a single bounded deadline. Order: stop
+// accepting RPC, stop the daemon service (fails production closed, terminates
+// and reaps the core child), then close storage. Closing storage only after the
+// service stops prevents the database being closed while children still run.
+// It is idempotent.
 func (r *Runtime) Stop(ctx context.Context) error {
 	var stopErr error
 	r.stopOnce.Do(func() {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		deadline := defaultStopTimeout
+		if existing, ok := ctx.Deadline(); ok {
+			if remaining := time.Until(existing); remaining < deadline {
+				deadline = remaining
+			}
+		}
+		stopCtx, cancel := context.WithTimeout(ctx, deadline)
+		defer cancel()
+
 		r.mu.Lock()
-		r.stopped = true
 		started := r.started
 		r.mu.Unlock()
 
 		if started {
-			rpcCtx, rpcCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			rpcCtx, rpcCancel := context.WithTimeout(stopCtx, rpcStopTimeout)
 			if err := r.rpc.Stop(rpcCtx); err != nil {
 				r.logger.Error("rpc server did not stop cleanly", "error", err)
 			}
 			rpcCancel()
 		}
 
-		if err := r.service.Stop(ctx); err != nil {
+		// service.Stop bounds its own core termination; the shared stopCtx caps
+		// the wait for background goroutines. Storage is closed only afterwards.
+		if err := r.service.Stop(stopCtx); err != nil {
 			stopErr = err
 			r.logger.Error("daemon service did not stop cleanly", "error", err)
 		}
-		if r.ownStore {
-			if err := r.store.Close(); err != nil {
-				r.logger.Error("close state database", "error", err)
-				if stopErr == nil {
-					stopErr = err
-				}
+		if err := r.closeStore(); err != nil {
+			if stopErr == nil {
+				stopErr = err
 			}
 		}
 		r.logger.Info("kurcl daemon stopped")
 	})
 	return stopErr
+}
+
+func (r *Runtime) closeStore() error {
+	if !r.ownStore {
+		return nil
+	}
+	if err := r.store.Close(); err != nil {
+		r.logger.Error("close state database", "error", err)
+		return err
+	}
+	r.ownStore = false
+	return nil
 }
 
 // SocketPath returns the daemon Unix socket path.
@@ -287,6 +339,8 @@ func (r *Runtime) SocketPath() string { return r.paths.DaemonSocket }
 // Core exposes the selected backend for diagnostics and tests.
 func (r *Runtime) Core() core.Core { return r.core }
 
+// ensurePrivateDir creates dir and enforces a 0700 directory owned by the
+// current user, rejecting symlinks (which Chmod would follow).
 func ensurePrivateDir(dir string) error {
 	if dir == "" {
 		return nil
@@ -294,8 +348,23 @@ func ensurePrivateDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("app: create private directory %s: %w", dir, err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return fmt.Errorf("app: secure private directory %s: %w", dir, err)
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("app: inspect private directory %s: %w", dir, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("app: private directory %s must not be a symlink", dir)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("app: private path %s is not a directory", dir)
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok && int(stat.Uid) != os.Getuid() {
+		return fmt.Errorf("app: private directory %s is owned by uid %d, current uid %d", dir, stat.Uid, os.Getuid())
+	}
+	if info.Mode().Perm() != 0o700 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return fmt.Errorf("app: secure private directory %s: %w", dir, err)
+		}
 	}
 	return nil
 }

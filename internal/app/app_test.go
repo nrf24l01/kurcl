@@ -4,6 +4,9 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +44,11 @@ func TestDaemonConfigMapsUserConfiguration(t *testing.T) {
 	}
 	if got.Selector.Strategy != selector.StickyLowestLatency {
 		t.Errorf("selector strategy = %q", got.Selector.Strategy)
+	}
+	// Core stop must fit below the systemd unit's TimeoutStopSec together with
+	// RPC drain and DB close.
+	if got.CoreStopTimeout >= 15*time.Second {
+		t.Errorf("CoreStopTimeout = %s, want < 15s", got.CoreStopTimeout)
 	}
 }
 
@@ -150,15 +158,31 @@ func TestEventConversionCoversPayloads(t *testing.T) {
 	}
 }
 
-func TestRestartWarningsFlagLiveChanges(t *testing.T) {
+func TestRestartRequiredReasonsFlagLiveChanges(t *testing.T) {
 	previous := config.Default()
 	next := previous
 	next.Selector.SelectionTimeout = config.Duration(30 * time.Second)
 	next.Healthcheck.Concurrency = 4
 	next.SOCKS5.Port = 2080
-	warnings := restartWarnings(previous, next)
-	if len(warnings) < 3 {
-		t.Fatalf("warnings = %v, want selector/healthcheck/socks5 notices", warnings)
+	next.Logging.Level = "debug"
+	reasons := restartRequiredReasons(previous, next)
+	if len(reasons) != 4 {
+		t.Fatalf("reasons = %v, want selector/healthcheck/socks5/logging", reasons)
+	}
+}
+
+func TestReloadResultFoldsRestartRequiredIntoWarnings(t *testing.T) {
+	got := reloadResultFromDaemon(daemon.ReloadResult{
+		Applied:         false,
+		RestartRequired: []string{"socks5 listener"},
+		Warnings:        []string{"configuration was not applied"},
+	})
+	if got.Applied {
+		t.Fatalf("Applied = true")
+	}
+	joined := containsString(strings.Join(got.Warnings, "; "), "restart required: socks5 listener")
+	if !joined || !containsString(strings.Join(got.Warnings, "; "), "configuration was not applied") {
+		t.Fatalf("warnings = %v", got.Warnings)
 	}
 }
 
@@ -168,26 +192,93 @@ func TestViewRedactsFetchProxy(t *testing.T) {
 	cfg.Subscriptions.ProxyURL = "socks5h://user:secret@127.0.0.1:1080"
 	rt := &Runtime{
 		cfgNow: cfg,
-		paths:  config.Paths{ConfigFile: "/tmp/config.yaml"},
+		paths:  config.Paths{ConfigFile: filepath.Join(t.TempDir(), "missing.yaml")},
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	view, err := rt.View(context.Background())
 	if err != nil {
 		t.Fatalf("View() error = %v", err)
 	}
-	if view.Path != "/tmp/config.yaml" {
+	if view.Path != rt.paths.ConfigFile {
 		t.Fatalf("path = %q", view.Path)
 	}
 	if containsSecret(view.YAML) {
 		t.Fatalf("redacted view leaked proxy credential")
 	}
+	if len(view.Warnings) == 0 {
+		t.Fatalf("view has no warnings")
+	}
+}
+
+func TestViewWarnsWhenDiskDiffers(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+	path := filepath.Join(dir, "config.yaml")
+	active := config.Default()
+	diverged := active
+	diverged.SOCKS5.Port = 2080
+	if err := config.WriteFile(path, diverged); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	rt := &Runtime{
+		cfgNow: active,
+		paths:  config.Paths{ConfigFile: path},
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	view, err := rt.View(context.Background())
+	if err != nil {
+		t.Fatalf("View() error = %v", err)
+	}
+	if !containsSecret(view.YAML) && containsString(view.YAML, "port: 2080") {
+		t.Fatalf("View() reflected the diverged on-disk port instead of the active runtime")
+	}
+	found := false
+	for _, warning := range view.Warnings {
+		if containsString(warning, "differs from the running daemon") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("View() warnings = %v, want on-disk drift warning", view.Warnings)
+	}
+}
+
+func TestEnsurePrivateDirCreatesAndSecures(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a", "b", "kurcl")
+	if err := ensurePrivateDir(dir); err != nil {
+		t.Fatalf("ensurePrivateDir() error = %v", err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("Stat() error = %v", err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("mode = %04o, want 0700", info.Mode().Perm())
+	}
+}
+
+func TestEnsurePrivateDirRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+	if err := ensurePrivateDir(link); err == nil {
+		t.Fatalf("ensurePrivateDir() accepted a symlink")
+	}
 }
 
 func containsSecret(yaml string) bool {
-	return stringContains(yaml, "secret") || stringContains(yaml, "proxy_url")
+	return containsString(yaml, "secret") || containsString(yaml, "proxy_url")
 }
 
-func stringContains(haystack, needle string) bool {
+func containsString(haystack, needle string) bool {
 	for i := 0; i+len(needle) <= len(haystack); i++ {
 		if haystack[i:i+len(needle)] == needle {
 			return true

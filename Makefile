@@ -9,7 +9,9 @@ PROTO_FILES := $(shell find $(PROTO_DIR) -name '*.proto' | sort)
 # documented ExecStart (%h/.local/bin/kurcld) matches the installed binary.
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
-UNIT_DIR ?= $(HOME)/.config/systemd/user
+# Honor XDG_CONFIG_HOME for the user unit location; fall back to ~/.config.
+XDG_CONFIG_HOME ?= $(HOME)/.config
+UNIT_DIR ?= $(XDG_CONFIG_HOME)/systemd/user
 DESTDIR ?=
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -46,7 +48,7 @@ build:
 
 build-binaries:
 	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o kurcld ./cmd/kurcld
-	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o curclctl ./cmd/curclctl
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o kurctctl ./cmd/kurctctl
 
 test:
 	$(GO) test ./...
@@ -71,21 +73,25 @@ check: build test vet race
 
 # install is DESTDIR-aware for packaging and defaults to a rootless user install.
 # The unit is generated with the absolute installed binary path so ExecStart
-# always matches the actual location.
+# always matches the actual location. With DESTDIR set (packaging), files land
+# under $(DESTDIR)$(BINDIR) and $(DESTDIR)$(UNIT_DIR); override UNIT_DIR (for
+# example to /usr/lib/systemd/user) if your package places user units there.
+# The daemon creates its XDG config/data/state directories on first start; the
+# unit does not require them to pre-exist.
 install: build-binaries
 	install -d '$(DESTDIR)$(BINDIR)' '$(DESTDIR)$(UNIT_DIR)'
 	install -m 0755 kurcld '$(DESTDIR)$(BINDIR)/kurcld'
-	install -m 0755 curclctl '$(DESTDIR)$(BINDIR)/curclctl'
+	install -m 0755 kurctctl '$(DESTDIR)$(BINDIR)/kurctctl'
 	sed 's|^ExecStart=.*|ExecStart=$(BINDIR)/kurcld|' deployments/systemd/kurcld.service \
 		> '$(DESTDIR)$(UNIT_DIR)/kurcld.service'
 	chmod 0644 '$(DESTDIR)$(UNIT_DIR)/kurcld.service'
-	@echo "Installed kurcld and curclctl to $(BINDIR)"
+	@echo "Installed kurcld and kurctctl to $(BINDIR)"
 	@echo "Installed user unit to $(UNIT_DIR)/kurcld.service"
 	@echo "Next: systemctl --user daemon-reload && systemctl --user enable --now kurcld.service"
 
 uninstall:
-	rm -f '$(DESTDIR)$(BINDIR)/kurcld' '$(DESTDIR)$(BINDIR)/curclctl'
+	rm -f '$(DESTDIR)$(BINDIR)/kurcld' '$(DESTDIR)$(BINDIR)/kurctctl'
 	rm -f '$(DESTDIR)$(UNIT_DIR)/kurcld.service'
 
 clean:
-	rm -f kurcld curclctl
+	rm -f kurcld kurctctl
