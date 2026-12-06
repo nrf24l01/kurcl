@@ -135,6 +135,21 @@ func fillCapabilityStatus(value core.CapabilityStatus, diagnostics core.Diagnost
 	return value
 }
 
+// typedCapabilityStatus returns the adapter-reported typed capability when the
+// diagnostics inventory carries one, falling back to the legacy capability bool
+// only when the adapter did not report that stream. The typed inventory is the
+// source of truth: a version-gated adapter can support a stream while its
+// availability is still UNKNOWN (for example when the binary version cannot be
+// detected), and that must never be collapsed into UNSUPPORTED.
+func typedCapabilityStatus(name string, supported bool, diagnostics core.Diagnostics) core.CapabilityStatus {
+	for _, capability := range diagnostics.Capabilities {
+		if capability.Name == name {
+			return fillCapabilityStatus(capability, diagnostics)
+		}
+	}
+	return statusForCapability(name, supported, diagnostics, "")
+}
+
 func statusForCapability(name string, supported bool, diagnostics core.Diagnostics, message string) core.CapabilityStatus {
 	support := core.SupportUnsupported
 	if supported {
@@ -215,7 +230,7 @@ func (s *Service) monitorCapabilitiesWith(ctx context.Context, caps core.Capabil
 		}
 	}
 
-	traffic := statusForCapability("traffic", caps.Streams.Traffic, diagnostics, "")
+	traffic := typedCapabilityStatus("traffic", caps.Streams.Traffic, diagnostics)
 	logs := core.CapabilityStatus{Name: "logs", Support: core.SupportSupported, Availability: core.AvailabilityReady, Reason: core.Reason{Code: core.ReasonNone}}
 	coreLogs := statusForCapability("core_logs", caps.Streams.Logs, diagnostics, "")
 	lifecycle := statusForCapability("lifecycle", caps.Streams.Lifecycle, diagnostics, "")
@@ -228,7 +243,7 @@ func (s *Service) monitorCapabilitiesWith(ctx context.Context, caps core.Capabil
 		{Source: "selector", Status: core.CapabilityStatus{Name: "logs", Support: core.SupportSupported, Availability: core.AvailabilityReady}},
 	}
 	return MonitorCapabilities{
-		Traffic:         caps.Streams.Traffic,
+		Traffic:         traffic.Support != core.SupportUnsupported,
 		Logs:            true,
 		Lifecycle:       caps.Streams.Lifecycle,
 		TrafficStatus:   traffic,

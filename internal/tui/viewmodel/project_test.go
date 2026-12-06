@@ -129,6 +129,38 @@ func TestProjectSnapshot(t *testing.T) {
 	}
 }
 
+// A version-gated adapter that supports traffic but cannot currently expose it
+// must project as SUPPORTED/UNKNOWN with an actionable reason, never as
+// UNSUPPORTED and never as a valid (fabricated) rate.
+func TestProjectPreservesSupportedUnknownTraffic(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	resp := &kurclv1.GetSnapshotResponse{
+		Status: &kurclv1.DaemonStatus{
+			TrafficStream: &kurclv1.CapabilityStatus{
+				Support:      kurclv1.CapabilitySupport_CAPABILITY_SUPPORT_SUPPORTED,
+				Availability: kurclv1.AvailabilityState_AVAILABILITY_STATE_UNKNOWN,
+				Reason: &kurclv1.Reason{
+					Code:    kurclv1.ReasonCode_REASON_CODE_VERSION_DETECTION_FAILED,
+					Message: "mihomo.VersionCheck: unavailable: mihomo -v failed",
+				},
+			},
+		},
+	}
+	s := Project(resp, now)
+	if s.Traffic.Support != SupportSupported {
+		t.Fatalf("traffic support = %q, want SUPPORTED", s.Traffic.Support)
+	}
+	if s.Traffic.Availability != AvailabilityUnknown {
+		t.Fatalf("traffic availability = %q, want UNKNOWN", s.Traffic.Availability)
+	}
+	if s.Traffic.Reason.Code != ReasonVersionDetectionFailed {
+		t.Fatalf("traffic reason = %+v", s.Traffic.Reason)
+	}
+	if s.Traffic.RateValid {
+		t.Fatal("unknown traffic availability must not claim a valid rate")
+	}
+}
+
 func TestProjectNilSnapshot(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	s := Project(nil, now)

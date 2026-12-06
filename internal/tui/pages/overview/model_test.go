@@ -119,6 +119,37 @@ func TestCoreStoppedTrafficUnavailableNotUnsupported(t *testing.T) {
 	}
 }
 
+func TestTrafficUnknownAvailabilityShowsReasonNotMeasuring(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	m.SetSnapshot(func() viewmodel.Snapshot {
+		s := m.snap
+		s.Traffic.Support = viewmodel.SupportSupported
+		s.Traffic.Availability = viewmodel.AvailabilityUnknown
+		s.Traffic.Reason = viewmodel.Reason{
+			Code:    viewmodel.ReasonVersionDetectionFailed,
+			Message: "mihomo.VersionCheck: unavailable: mihomo -v failed",
+		}
+		s.Traffic.RateValid = false
+		s.Traffic.Samples = nil
+		return s
+	}())
+	for _, size := range []struct{ w, h int }{{120, 40}, {80, 30}} {
+		out := view(m, size.w, size.h)
+		if !strings.Contains(out, "Traffic unavailable") {
+			t.Fatalf("%dx%d: unknown traffic availability not explicit:\n%s", size.w, size.h, out)
+		}
+		if !strings.Contains(out, "mihomo.VersionCheck: unavailable") {
+			t.Fatalf("%dx%d: traffic failure reason missing:\n%s", size.w, size.h, out)
+		}
+		if strings.Contains(out, "measuring") {
+			t.Fatalf("%dx%d: unknown availability rendered as measuring:\n%s", size.w, size.h, out)
+		}
+		if strings.Contains(out, "not supported by this core") {
+			t.Fatalf("%dx%d: unknown availability rendered as unsupported:\n%s", size.w, size.h, out)
+		}
+	}
+}
+
 func TestFirstRunOffersAdd(t *testing.T) {
 	m := newPage(t, fixtures.F08)
 	out := view(m, 120, 35)

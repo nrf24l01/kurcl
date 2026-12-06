@@ -532,6 +532,12 @@ func (m *Model) ratesLine(r layout.Rect) string {
 			return components.FitLine(m.th.Styles.Muted.Render("Traffic idle — proxy disconnected (manual)"), r.W)
 		}
 		return components.FitLine(m.th.Styles.Muted.Render("Traffic unavailable — core not running"), r.W)
+	case t.Availability == viewmodel.AvailabilityBlocked:
+		return components.FitLine(m.th.Styles.Warning.Render("Traffic blocked — "+trafficReasonText(t)), r.W)
+	case t.Availability == viewmodel.AvailabilityError:
+		return components.FitLine(m.th.Styles.Warning.Render("Traffic error — "+trafficReasonText(t)), r.W)
+	case t.Availability == viewmodel.AvailabilityUnknown:
+		return components.FitLine(m.th.Styles.Muted.Render("Traffic unavailable — "+trafficReasonText(t)), r.W)
 	case !t.RateValid:
 		return components.FitLine(m.th.Styles.Muted.Render("Traffic: measuring… (first sample)"), r.W)
 	}
@@ -541,6 +547,15 @@ func (m *Model) ratesLine(r layout.Rect) string {
 		line += "  (stale)"
 	}
 	return components.FitLine(m.th.Styles.Value.Render(line), r.W)
+}
+
+// trafficReasonText renders the adapter's actionable reason, or a neutral
+// fallback when only availability was reported.
+func trafficReasonText(t viewmodel.TrafficView) string {
+	if text := format.ReasonText(t.Reason); text != "" {
+		return text
+	}
+	return "availability unknown"
 }
 
 // packTokens joins tokens with " · " and wraps them into at most maxLines lines
@@ -757,6 +772,10 @@ func (m *Model) trafficPanel(r layout.Rect) string {
 		}
 	case t.Availability == viewmodel.AvailabilityBlocked:
 		lines = append(lines, m.th.Styles.Warning.Render("Traffic blocked — "+format.ReasonText(t.Reason)))
+	case t.Availability == viewmodel.AvailabilityError:
+		lines = append(lines, m.th.Styles.Warning.Render("Traffic error — "+trafficReasonText(t)))
+	case t.Availability == viewmodel.AvailabilityUnknown:
+		lines = append(lines, m.th.Styles.Muted.Render("Traffic unavailable — "+trafficReasonText(t)))
 	default:
 		if t.RateValid {
 			lines = append(lines, m.th.Styles.Value.Render(
