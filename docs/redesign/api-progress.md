@@ -33,7 +33,7 @@ numbers changed; one additive migration was added.
 | P1-2 | `CoreService.Status/Capabilities`, `GetDiagnostics` and `GetSnapshot.CoreCapabilities` all derive from the same adapter diagnostics. Snapshot passes its diagnostics; typed support is authoritative over adapter booleans; starting/stopping maps to `CORE_STARTING`/`CORE_STOPPED`, not `CAPABILITY_UNSUPPORTED`; pinned-version gate is `SUPPORTED/BLOCKED VERSION_MISMATCH`. | `TestCapabilityStatusIsConsistentAcrossDiagnosticsAndSnapshot`, `TestStartingSupportedCapabilityIsNotUnsupported` |
 | P1-3 | Manual fallback after primary success is `NOT_NEEDED` + `PRIMARY_SUCCEEDED`; no synthetic failure. | `TestManualFallbackTestAfterPrimarySuccessIsNotNeeded` |
 | P1-4 | `0005_health_outcome_backfill.sql` backfills legacy outcome/failure-code from stored state/category/reason, never inventing `PASS` or an expected status; `failure_code` is persisted and reconstructed. | `TestLegacyHealthRowsAreBackfilledOnUpgrade`, `TestPersistedPrimarySuccessFallbackIsNotNeededInSnapshot` |
-| P2-1 | Eligible ID set built once per snapshot; 5,000-node benchmark. Measured: ~7.1 ms/op, 15.3 MB/op, 201 allocs (20 iterations). | `BenchmarkSnapshot5000Nodes` |
+| P2-1 | Eligible ID set built once per snapshot; per-node projection is map-lookup only. | `BenchmarkSnapshot5000Nodes` |
 | P2-2 | One daemon-owned traffic pump fans out samples. Session counters and interval are coherent across subscribers, survive one client cancelling, and reset only on daemon restart. The daemon does not derive a rate. | `TestTrafficSessionCountersAreSharedAcrossSubscribers` |
 | P2-3 | Operations never overwrite a client ID, never evict running entries, re-register evicted completions, stay bounded, and keep message-only errors. Generated IDs include the operation kind. | `TestOperationsAreBoundedAndNeverEvictRunning` |
 | P2-4 | Refresh-all emits progress events then exactly one terminal `Done` carrying `SUCCEEDED/FAILED/CANCELED`, real progress and error detail; cancellation is terminal too. | `TestRefreshAllEmitsTerminalOperationWithRealProgress`, `TestRefreshAllCancellationEmitsTerminalCanceled`, `TestTestNodesCancellationEmitsTerminalCanceled` |
@@ -65,9 +65,31 @@ stdout+stderr redirected per command and the exit code captured separately
 | `go test -race -count=1` on daemon, app, rpc, rpc/contract, storage/sqlite, subscription, pkg/client, api | 0 (each) |
 | `go vet` on owned packages and core/events/healthcheck/contract | 0 |
 
-No PASS is inferred from filtered or piped output. The full-tree `go test ./...`
-result is reported separately from the unpiped run; the tree contains
-root-owner TUI work in progress and any failure is recorded, not asserted green.
+No PASS is inferred from filtered or piped output. Every gate above was run
+unpiped with full output redirected to a log and a separate exit-code capture.
+
+Measured benchmark on the committed tree (`-benchtime 20x`):
+
+```text
+BenchmarkSnapshot5000Nodes-8   20   7,525,228 ns/op   15,368,104 B/op   4,201 allocs/op
+```
+
+That is linear in node count (per-read projection plus one clone per node), well
+inside the "5,000 imported nodes with bounded memory" requirement.
+
+### Full-tree status (recorded, not inferred)
+
+`go test -count=1 ./...` currently exits **1** with exactly one failing package:
+
+```text
+FAIL github.com/Technik12345/kurcl/internal/tui/pages/subscriptions
+     (TestServerErrorTextCannotLeakFullSubscriptionURL)
+```
+
+That package is page-rendering code owned by the TUI/pages worker and is under
+active edit in the working tree; it is outside this worker's API scope and was
+not modified here. `tests/integration`, `tests/visual` and all API-owned
+packages pass on the same run. This is recorded rather than claimed green.
 
 ## Deliberate limits
 
