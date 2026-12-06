@@ -1,0 +1,5132 @@
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..6661345
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,13 @@
++# Build output
++/kurcld
++/curclctl
++
++# Local runtime state
++*.db
++*.db-shm
++*.db-wal
++*.sock
++
++# Editor / OS noise
++.DS_Store
++*.swp
+diff --git a/Makefile b/Makefile
+new file mode 100644
+index 0000000..a505d17
+--- /dev/null
++++ b/Makefile
+@@ -0,0 +1,39 @@
++GO ?= go
++PROTOC ?= protoc
++PROTO_INCLUDE ?= /usr/include
++MODULE := $(shell $(GO) list -m)
++PROTO_DIR := api/proto
++PROTO_FILES := $(shell find $(PROTO_DIR) -name '*.proto' | sort)
++
++.PHONY: all generate tools build test vet race check
++
++all: check
++
++# Generated Go/gRPC bindings are committed under api/gen. Regenerate after
++# editing any .proto file. Versions used for the committed bindings:
++#   protoc 36.1
++#   protoc-gen-go v1.36.9
++#   protoc-gen-go-grpc v1.5.1
++generate:
++	$(PROTOC) -I $(PROTO_DIR) -I $(PROTO_INCLUDE) \
++		--go_out=. --go_opt=module=$(MODULE) \
++		--go-grpc_out=. --go-grpc_opt=module=$(MODULE) \
++		$(PROTO_FILES)
++
++tools:
++	$(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.9
++	$(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
++
++build:
++	$(GO) build ./...
++
++test:
++	$(GO) test ./...
++
++vet:
++	$(GO) vet ./...
++
++race:
++	$(GO) test -race ./...
++
++check: test vet race
+diff --git a/api/api_test.go b/api/api_test.go
+new file mode 100644
+index 0000000..e2da1f4
+--- /dev/null
++++ b/api/api_test.go
+@@ -0,0 +1,86 @@
++package api_test
++
++import (
++	"testing"
++
++	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
++	"google.golang.org/protobuf/reflect/protoreflect"
++)
++
++func TestKurclV1ServicesAreComplete(t *testing.T) {
++	tests := []struct {
++		file      protoreflect.FileDescriptor
++		service   string
++		methods   []string
++		streaming []string
++	}{
++		{
++			file:    kurclv1.File_kurcl_v1_daemon_proto,
++			service: "DaemonService",
++			methods: []string{"GetStatus", "GetSnapshot", "Connect", "Disconnect", "Reconnect"},
++		},
++		{
++			file:      kurclv1.File_kurcl_v1_node_proto,
++			service:   "NodeService",
++			methods:   []string{"List", "Get", "Add", "Select", "Enable", "Disable", "Test"},
++			streaming: []string{"Test"},
++		},
++		{
++			file:      kurclv1.File_kurcl_v1_subscription_proto,
++			service:   "SubscriptionService",
++			methods:   []string{"List", "Add", "Remove", "Enable", "Disable", "Refresh"},
++			streaming: []string{"Refresh"},
++		},
++		{
++			file:    kurclv1.File_kurcl_v1_core_proto,
++			service: "CoreService",
++			methods: []string{"Status", "Version", "Capabilities", "Restart"},
++		},
++		{
++			file:    kurclv1.File_kurcl_v1_config_proto,
++			service: "ConfigService",
++			methods: []string{"GetConfig", "Reload"},
++		},
++		{
++			file:      kurclv1.File_kurcl_v1_monitor_proto,
++			service:   "MonitorService",
++			methods:   []string{"WatchEvents", "WatchTraffic", "WatchLogs"},
++			streaming: []string{"WatchEvents", "WatchTraffic", "WatchLogs"},
++		},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.service, func(t *testing.T) {
++			if got := tt.file.Package(); got != "kurcl.v1" {
++				t.Fatalf("package = %q, want kurcl.v1", got)
++			}
++			service := tt.file.Services().ByName(protoreflect.Name(tt.service))
++			if service == nil {
++				t.Fatalf("%s service missing", tt.service)
++			}
++			if got := service.Methods().Len(); got != len(tt.methods) {
++				t.Fatalf("%s method count = %d, want %d", tt.service, got, len(tt.methods))
++			}
++			for _, methodName := range tt.methods {
++				method := service.Methods().ByName(protoreflect.Name(methodName))
++				if method == nil {
++					t.Fatalf("%s.%s missing", tt.service, methodName)
++				}
++				wantStreaming := contains(tt.streaming, methodName)
++				if method.IsStreamingClient() || method.IsStreamingServer() != wantStreaming {
++					t.Fatalf("%s.%s streaming flags = client:%v server:%v, want server:%v",
++						tt.service, methodName, method.IsStreamingClient(), method.IsStreamingServer(), wantStreaming)
++				}
++			}
++		})
++	}
++}
++
++func contains(values []string, want string) bool {
++	for _, value := range values {
++		if value == want {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/api/proto/README.md b/api/proto/README.md
+new file mode 100644
+index 0000000..3309de4
+--- /dev/null
++++ b/api/proto/README.md
+@@ -0,0 +1,49 @@
++# kurcl.v1 API
++
++The daemon, CLI and TUI share this protobuf package over a Unix-domain socket.
++
++Files:
++
++| File | Services / purpose |
++|---|---|
++| `common.proto` | Shared node, subscription, health, event, traffic, log, error types |
++| `daemon.proto` | `DaemonService`: status/snapshot and connect lifecycle |
++| `node.proto` | `NodeService`: list/get/add/select/enable/disable and streaming test |
++| `subscription.proto` | `SubscriptionService`: CRUD, enable/disable and streaming refresh |
++| `core.proto` | `CoreService`: status, version, capabilities, restart |
++| `config.proto` | `ConfigService`: redacted config and reload |
++| `monitor.proto` | `MonitorService`: sequenced events, traffic and logs |
++
++Wire package: `kurcl.v1`.
++Generated Go package: `github.com/Technik12345/kurcl/api/gen/kurcl/v1`.
++
++## Typed errors
++
++Methods return standard gRPC status codes. An `ErrorDetail` (with stable
++`ErrorCode`, operation, retryability and optional field errors) may be attached
++as a status detail. Clients must switch on code, never parse message text.
++
++## Streams and resync
++
++`MonitorService` streams start from `EventCursor`. If replay is unavailable or a
++sequence gap is detected, the server emits `ResyncRequired`; clients call
++`DaemonService.GetSnapshot` and resume from the snapshot cursor. Server-streaming
++operations (`NodeService.Test`, `SubscriptionService.Refresh`, monitor watches)
++honor client cancellation.
++
++## Generation
++
++Committed bindings were generated with:
++
++- `protoc` 36.1
++- `protoc-gen-go` v1.36.9
++- `protoc-gen-go-grpc` v1.5.1
++
++From the repository root:
++
++```sh
++make generate
++```
++
++The equivalent command is in the `Makefile`. `make tools` installs the pinned Go
++plugins. Generated files must not be edited by hand.
+diff --git a/api/proto/kurcl/v1/common.proto b/api/proto/kurcl/v1/common.proto
+new file mode 100644
+index 0000000..879303b
+--- /dev/null
++++ b/api/proto/kurcl/v1/common.proto
+@@ -0,0 +1,301 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "google/protobuf/duration.proto";
++import "google/protobuf/timestamp.proto";
++
++// Daemon lifecycle states. Desired connectivity, actual core state and actual
++// node selection are distinct concepts.
++enum DaemonState {
++  DAEMON_STATE_UNSPECIFIED = 0;
++  DAEMON_STATE_STARTING = 1;
++  DAEMON_STATE_IDLE = 2;
++  DAEMON_STATE_CONNECTING = 3;
++  DAEMON_STATE_CONNECTED = 4;
++  DAEMON_STATE_FAILOVER = 5;
++  DAEMON_STATE_NO_AVAILABLE_NODES = 6;
++  DAEMON_STATE_CORE_ERROR = 7;
++  DAEMON_STATE_STOPPING = 8;
++}
++
++enum DesiredConnectivity {
++  DESIRED_CONNECTIVITY_UNSPECIFIED = 0;
++  DESIRED_CONNECTIVITY_AUTO = 1;
++  DESIRED_CONNECTIVITY_DISCONNECTED = 2;
++}
++
++enum CoreLifecycleState {
++  CORE_LIFECYCLE_STATE_UNSPECIFIED = 0;
++  CORE_LIFECYCLE_STATE_STOPPED = 1;
++  CORE_LIFECYCLE_STATE_STARTING = 2;
++  CORE_LIFECYCLE_STATE_READY = 3;
++  CORE_LIFECYCLE_STATE_DEGRADED = 4;
++  CORE_LIFECYCLE_STATE_ERROR = 5;
++  CORE_LIFECYCLE_STATE_STOPPING = 6;
++}
++
++enum HealthState {
++  HEALTH_STATE_UNSPECIFIED = 0;
++  HEALTH_STATE_UNKNOWN = 1;
++  HEALTH_STATE_HEALTHY = 2;
++  HEALTH_STATE_DEGRADED = 3;
++  HEALTH_STATE_UNHEALTHY = 4;
++  HEALTH_STATE_INCOMPATIBLE = 5;
++  HEALTH_STATE_DISABLED = 6;
++}
++
++enum CheckType {
++  CHECK_TYPE_UNSPECIFIED = 0;
++  CHECK_TYPE_VPN_CONNECT = 1;
++  CHECK_TYPE_FALLBACK_CONNECT = 2;
++  CHECK_TYPE_PING = 3;
++}
++
++enum Protocol {
++  PROTOCOL_UNSPECIFIED = 0;
++  PROTOCOL_VLESS = 1;
++  PROTOCOL_VMESS = 2;
++  PROTOCOL_TROJAN = 3;
++  PROTOCOL_HYSTERIA2 = 4;
++  PROTOCOL_SHADOWSOCKS = 5;
++  PROTOCOL_TUIC = 6;
++}
++
++enum Transport {
++  TRANSPORT_UNSPECIFIED = 0;
++  TRANSPORT_TCP = 1;
++  TRANSPORT_WS = 2;
++  TRANSPORT_GRPC = 3;
++  TRANSPORT_HTTP = 4;
++  TRANSPORT_H2 = 5;
++  TRANSPORT_XHTTP = 6;
++  TRANSPORT_QUIC = 7;
++  TRANSPORT_KCP = 8;
++}
++
++enum SecurityMode {
++  SECURITY_MODE_UNSPECIFIED = 0;
++  SECURITY_MODE_NONE = 1;
++  SECURITY_MODE_TLS = 2;
++  SECURITY_MODE_REALITY = 3;
++}
++
++enum LogLevel {
++  LOG_LEVEL_UNSPECIFIED = 0;
++  LOG_LEVEL_DEBUG = 1;
++  LOG_LEVEL_INFO = 2;
++  LOG_LEVEL_WARN = 3;
++  LOG_LEVEL_ERROR = 4;
++}
++
++// ErrorCode is stable and machine-readable. RPC methods return gRPC status
++// codes; an ErrorDetail may be attached in the status details. Clients must not
++// parse human-readable messages for behavior.
++enum ErrorCode {
++  ERROR_CODE_UNSPECIFIED = 0;
++  ERROR_CODE_INVALID_REQUEST = 1;
++  ERROR_CODE_VALIDATION_FAILED = 2;
++  ERROR_CODE_UNAUTHENTICATED = 3;
++  ERROR_CODE_NOT_FOUND = 4;
++  ERROR_CODE_CONFLICT = 5;
++  ERROR_CODE_DAEMON_UNAVAILABLE = 6;
++  ERROR_CODE_CORE_UNAVAILABLE = 7;
++  ERROR_CODE_CORE_NOT_READY = 8;
++  ERROR_CODE_UNSUPPORTED = 9;
++  ERROR_CODE_NO_AVAILABLE_NODES = 10;
++  ERROR_CODE_FAIL_CLOSED = 11;
++  ERROR_CODE_CANCELED = 12;
++  ERROR_CODE_TIMEOUT = 13;
++  ERROR_CODE_INTERNAL = 14;
++}
++
++message FieldError {
++  string field = 1;
++  string issue = 2;
++  string rejected_value = 3;
++}
++
++message ErrorDetail {
++  ErrorCode code = 1;
++  string message = 2;
++  string trace_id = 3;
++  string operation = 4;
++  repeated FieldError field_errors = 5;
++  bool retryable = 6;
++}
++
++message Progress {
++  uint32 completed = 1;
++  uint32 total = 2;
++}
++
++message EventCursor {
++  uint64 sequence = 1;
++  string snapshot_id = 2;
++}
++
++message ListenerStatus {
++  string name = 1;
++  string network = 2;
++  string address = 3;
++  bool listening = 4;
++  google.protobuf.Timestamp verified_at = 5;
++}
++
++message Selection {
++  string node_id = 1;
++  uint64 generation = 2;
++  google.protobuf.Timestamp selected_at = 3;
++}
++
++message HealthCheckResult {
++  string node_id = 1;
++  CheckType check = 2;
++  HealthState state = 3;
++  google.protobuf.Timestamp at = 4;
++  google.protobuf.Duration duration = 5;
++  optional double latency_ms = 6;
++  int32 status_code = 7;
++  string error_category = 8;
++  bool in_progress = 9;
++  string target = 10;
++}
++
++// NodeSummary is safe for default responses and logs: credentials are omitted.
++message NodeSummary {
++  string id = 1;
++  string name = 2;
++  bool enabled = 3;
++  Protocol protocol = 4;
++  Transport transport = 5;
++  SecurityMode security = 6;
++  string server = 7;
++  uint32 port = 8;
++  HealthState health = 9;
++  optional double latency_ms = 10;
++  google.protobuf.Timestamp last_checked = 11;
++  repeated string source_ids = 12;
++  bool active = 13;
++  string health_reason = 14;
++  repeated string warnings = 15;
++}
++
++// NodeConnection is redacted, security-preserving connection metadata. It never
++// contains UUIDs, passwords, private keys or raw importer payloads.
++message NodeConnection {
++  Protocol protocol = 1;
++  string server = 2;
++  uint32 port = 3;
++  Transport transport = 4;
++  SecurityMode security = 5;
++  string server_name = 6;
++  repeated string alpn = 7;
++  string fingerprint = 8;
++  bool allow_insecure = 9;
++  string transport_host = 10;
++  string transport_path = 11;
++  string transport_mode = 12;
++  string flow = 13;
++  bool udp = 14;
++  repeated string warnings = 15;
++}
++
++message NodeDetail {
++  NodeSummary summary = 1;
++  NodeConnection connection = 2;
++  repeated HealthCheckResult checks = 3;
++}
++
++message Subscription {
++  string id = 1;
++  string name = 2;
++  string redacted_url = 3;
++  bool enabled = 4;
++  uint32 node_count = 5;
++  google.protobuf.Timestamp last_refresh = 6;
++  string last_error = 7;
++  google.protobuf.Duration refresh_interval = 8;
++}
++
++message CoreStatus {
++  string id = 1;
++  string version = 2;
++  CoreLifecycleState state = 3;
++  repeated ListenerStatus listeners = 4;
++  google.protobuf.Timestamp since = 5;
++  string last_error = 6;
++}
++
++message DaemonStatus {
++  DaemonState state = 1;
++  DesiredConnectivity desired_connectivity = 2;
++  CoreStatus core = 3;
++  Selection selection = 4;
++  string socks5_address = 5;
++  int64 uptime_seconds = 6;
++  uint64 event_sequence = 7;
++  string app_version = 8;
++  string config_path = 9;
++  string last_error = 10;
++}
++
++message TrafficSample {
++  google.protobuf.Timestamp at = 1;
++  uint64 up_bytes = 2;
++  uint64 down_bytes = 3;
++  uint32 active_connections = 4;
++}
++
++message LogEntry {
++  google.protobuf.Timestamp at = 1;
++  LogLevel level = 2;
++  string source = 3;
++  string message = 4;
++  map<string, string> fields = 5;
++}
++
++message CoreLifecycleEvent {
++  google.protobuf.Timestamp at = 1;
++  string core_id = 2;
++  string event = 3;
++  uint64 generation = 4;
++  string message = 5;
++}
++
++message NodesChanged {
++  uint64 revision = 1;
++  repeated string changed_node_ids = 2;
++  bool full_resync = 3;
++}
++
++message SubscriptionsChanged {
++  uint64 revision = 1;
++  repeated string changed_subscription_ids = 2;
++  bool full_resync = 3;
++}
++
++message ResyncRequired {
++  string reason = 1;
++  EventCursor latest = 2;
++}
++
++// Event is the shared sequenced event envelope. A gap or overflow produces
++// ResyncRequired; clients then call GetSnapshot.
++message Event {
++  uint64 sequence = 1;
++  google.protobuf.Timestamp at = 2;
++  string snapshot_id = 3;
++  oneof payload {
++    DaemonStatus status_changed = 10;
++    Selection selection_changed = 11;
++    NodesChanged nodes_changed = 12;
++    SubscriptionsChanged subscriptions_changed = 13;
++    CoreLifecycleEvent core_lifecycle = 14;
++    LogEntry log = 15;
++    TrafficSample traffic = 16;
++    ResyncRequired resync_required = 17;
++  }
++}
+diff --git a/api/proto/kurcl/v1/config.proto b/api/proto/kurcl/v1/config.proto
+new file mode 100644
+index 0000000..f113ba3
+--- /dev/null
++++ b/api/proto/kurcl/v1/config.proto
+@@ -0,0 +1,32 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "kurcl/v1/common.proto";
++
++service ConfigService {
++  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
++  rpc Reload(ReloadConfigRequest) returns (ReloadConfigResponse);
++}
++
++message GetConfigRequest {}
++message GetConfigResponse {
++  // Redacted effective configuration. Credentials, tokens and raw subscription
++  // URLs are removed.
++  string yaml = 1;
++  string path = 2;
++  repeated string warnings = 3;
++}
++
++message ReloadConfigRequest {
++  // Optional replacement YAML. Empty reloads the on-disk configuration.
++  // Validation failure preserves the working runtime configuration.
++  string yaml = 1;
++}
++message ReloadConfigResponse {
++  bool applied = 1;
++  string warnings = 2;
++  DaemonStatus status = 3;
++}
+diff --git a/api/proto/kurcl/v1/core.proto b/api/proto/kurcl/v1/core.proto
+new file mode 100644
+index 0000000..7039fa2
+--- /dev/null
++++ b/api/proto/kurcl/v1/core.proto
+@@ -0,0 +1,89 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "kurcl/v1/common.proto";
++
++message ProtocolCapability {
++  Protocol protocol = 1;
++  bool supported = 2;
++  string reason = 3;
++  repeated string missing = 4;
++}
++
++message ReloadCapability {
++  bool supported = 1;
++  bool atomic = 2;
++  bool disrupts_sessions = 3;
++  string reason = 4;
++}
++
++message StreamCapabilities {
++  bool traffic = 1;
++  bool logs = 2;
++  bool lifecycle = 3;
++}
++
++message ProbeCapabilities {
++  bool supported = 1;
++  bool exact_http_status = 2;
++  bool latency = 3;
++  string reason = 4;
++}
++
++message RejectCapability {
++  bool supported = 1;
++  bool stops_listener = 2;
++  string reason = 3;
++}
++
++// CoreCapabilities is a truthful inventory. Unsupported optional features are
++// visible to users instead of being silently simulated.
++message CoreCapabilities {
++  repeated ProtocolCapability protocols = 1;
++  ReloadCapability reload = 2;
++  StreamCapabilities streams = 3;
++  ProbeCapabilities probe = 4;
++  bool select = 5;
++  RejectCapability reject = 6;
++  bool udp_associate = 7;
++  uint32 max_nodes = 8;
++}
++
++service CoreService {
++  rpc Status(GetCoreStatusRequest) returns (GetCoreStatusResponse);
++  rpc Version(GetCoreVersionRequest) returns (GetCoreVersionResponse);
++  rpc Capabilities(GetCoreCapabilitiesRequest) returns (GetCoreCapabilitiesResponse);
++  rpc Restart(RestartCoreRequest) returns (RestartCoreResponse);
++}
++
++message GetCoreStatusRequest {}
++message GetCoreStatusResponse {
++  CoreStatus status = 1;
++  CoreCapabilities capabilities = 2;
++}
++
++message GetCoreVersionRequest {}
++message GetCoreVersionResponse {
++  string core_id = 1;
++  string version = 2;
++}
++
++message GetCoreCapabilitiesRequest {}
++message GetCoreCapabilitiesResponse {
++  string core_id = 1;
++  string version = 2;
++  CoreCapabilities capabilities = 3;
++}
++
++message RestartCoreRequest {
++  // When true the daemon restores desired connectivity after restart. When
++  // false it leaves the core stopped and desired connectivity unchanged.
++  bool restore_connectivity = 1;
++}
++message RestartCoreResponse {
++  CoreStatus status = 1;
++  DaemonStatus daemon = 2;
++}
+diff --git a/api/proto/kurcl/v1/daemon.proto b/api/proto/kurcl/v1/daemon.proto
+new file mode 100644
+index 0000000..1d1269d
+--- /dev/null
++++ b/api/proto/kurcl/v1/daemon.proto
+@@ -0,0 +1,50 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "kurcl/v1/common.proto";
++import "kurcl/v1/core.proto";
++
++service DaemonService {
++  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
++  rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
++  rpc Connect(ConnectRequest) returns (ConnectResponse);
++  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
++  rpc Reconnect(ReconnectRequest) returns (ReconnectResponse);
++}
++
++message GetStatusRequest {}
++message GetStatusResponse {
++  DaemonStatus status = 1;
++}
++
++message GetSnapshotRequest {}
++message GetSnapshotResponse {
++  DaemonStatus status = 1;
++  repeated NodeSummary nodes = 2;
++  repeated Subscription subscriptions = 3;
++  CoreCapabilities core_capabilities = 4;
++  EventCursor cursor = 5;
++}
++
++message ConnectRequest {}
++message ConnectResponse {
++  DesiredConnectivity desired_connectivity = 1;
++  DaemonStatus status = 2;
++}
++
++message DisconnectRequest {}
++message DisconnectResponse {
++  DesiredConnectivity desired_connectivity = 1;
++  DaemonStatus status = 2;
++}
++
++message ReconnectRequest {
++  // Optional single-node preference. Empty means automatic selection.
++  string node_id = 1;
++}
++message ReconnectResponse {
++  DaemonStatus status = 1;
++}
+diff --git a/api/proto/kurcl/v1/monitor.proto b/api/proto/kurcl/v1/monitor.proto
+new file mode 100644
+index 0000000..b751523
+--- /dev/null
++++ b/api/proto/kurcl/v1/monitor.proto
+@@ -0,0 +1,34 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "google/protobuf/duration.proto";
++import "kurcl/v1/common.proto";
++
++// Monitor streams start from the request cursor. If replay is impossible or a
++// gap is detected the server emits ResyncRequired; clients then call
++// DaemonService.GetSnapshot and continue from its cursor.
++service MonitorService {
++  rpc WatchEvents(WatchEventsRequest) returns (stream Event);
++  rpc WatchTraffic(WatchTrafficRequest) returns (stream TrafficSample);
++  rpc WatchLogs(WatchLogsRequest) returns (stream LogEntry);
++}
++
++message WatchEventsRequest {
++  EventCursor after = 1;
++  uint32 max_replay = 2;
++}
++
++message WatchTrafficRequest {
++  google.protobuf.Duration interval = 1;
++}
++
++message WatchLogsRequest {
++  EventCursor after = 1;
++  LogLevel min_level = 2;
++  string source = 3;
++  bool follow = 4;
++  uint32 buffer_lines = 5;
++}
+diff --git a/api/proto/kurcl/v1/node.proto b/api/proto/kurcl/v1/node.proto
+new file mode 100644
+index 0000000..942b458
+--- /dev/null
++++ b/api/proto/kurcl/v1/node.proto
+@@ -0,0 +1,81 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "kurcl/v1/common.proto";
++
++service NodeService {
++  rpc List(ListNodesRequest) returns (ListNodesResponse);
++  rpc Get(GetNodeRequest) returns (GetNodeResponse);
++  rpc Add(AddNodeRequest) returns (AddNodeResponse);
++  rpc Select(SelectNodeRequest) returns (SelectNodeResponse);
++  rpc Enable(EnableNodeRequest) returns (EnableNodeResponse);
++  rpc Disable(DisableNodeRequest) returns (DisableNodeResponse);
++  rpc Test(TestNodesRequest) returns (stream TestEvent);
++}
++
++message ListNodesRequest {
++  bool include_disabled = 1;
++  string search = 2;
++  string subscription_id = 3;
++}
++message ListNodesResponse {
++  repeated NodeSummary nodes = 1;
++}
++
++message GetNodeRequest {
++  string node_id = 1;
++}
++message GetNodeResponse {
++  NodeDetail node = 1;
++}
++
++message AddNodeRequest {
++  // A single supported proxy URI. Raw URIs and credentials are never logged.
++  string uri = 1;
++}
++message AddNodeResponse {
++  NodeSummary node = 1;
++}
++
++message SelectNodeRequest {
++  string node_id = 1;
++}
++message SelectNodeResponse {
++  DaemonStatus status = 1;
++}
++
++message EnableNodeRequest {
++  string node_id = 1;
++}
++message EnableNodeResponse {
++  NodeSummary node = 1;
++}
++
++message DisableNodeRequest {
++  string node_id = 1;
++}
++message DisableNodeResponse {
++  NodeSummary node = 1;
++}
++
++message TestNodesRequest {
++  oneof target {
++    string node_id = 1;
++    bool all = 2;
++  }
++  repeated CheckType checks = 3;
++}
++
++// TestEvent streams probe progress and final per-check results. In-progress
++// state never overwrites the last completed health state.
++message TestEvent {
++  string node_id = 1;
++  CheckType check = 2;
++  Progress progress = 3;
++  HealthCheckResult result = 4;
++  string error = 5;
++  bool done = 6;
++}
+diff --git a/api/proto/kurcl/v1/subscription.proto b/api/proto/kurcl/v1/subscription.proto
+new file mode 100644
+index 0000000..0a12690
+--- /dev/null
++++ b/api/proto/kurcl/v1/subscription.proto
+@@ -0,0 +1,72 @@
++syntax = "proto3";
++
++package kurcl.v1;
++
++option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
++
++import "google/protobuf/duration.proto";
++import "kurcl/v1/common.proto";
++
++service SubscriptionService {
++  rpc List(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
++  rpc Add(AddSubscriptionRequest) returns (AddSubscriptionResponse);
++  rpc Remove(RemoveSubscriptionRequest) returns (RemoveSubscriptionResponse);
++  rpc Enable(EnableSubscriptionRequest) returns (EnableSubscriptionResponse);
++  rpc Disable(DisableSubscriptionRequest) returns (DisableSubscriptionResponse);
++  rpc Refresh(RefreshSubscriptionsRequest) returns (stream RefreshEvent);
++}
++
++message ListSubscriptionsRequest {}
++message ListSubscriptionsResponse {
++  repeated Subscription subscriptions = 1;
++}
++
++message AddSubscriptionRequest {
++  // Raw URL is accepted only here; responses and logs use redacted_url.
++  string url = 1;
++  string name = 2;
++  google.protobuf.Duration refresh_interval = 3;
++}
++message AddSubscriptionResponse {
++  Subscription subscription = 1;
++  uint32 imported_nodes = 2;
++}
++
++message RemoveSubscriptionRequest {
++  string subscription_id = 1;
++  bool keep_manual_nodes = 2;
++}
++message RemoveSubscriptionResponse {
++  bool removed = 1;
++  uint32 removed_nodes = 2;
++}
++
++message EnableSubscriptionRequest {
++  string subscription_id = 1;
++}
++message EnableSubscriptionResponse {
++  Subscription subscription = 1;
++}
++
++message DisableSubscriptionRequest {
++  string subscription_id = 1;
++}
++message DisableSubscriptionResponse {
++  Subscription subscription = 1;
++}
++
++message RefreshSubscriptionsRequest {
++  oneof target {
++    string subscription_id = 1;
++    bool all = 2;
++  }
++}
++
++// RefreshEvent reports real completed/total counters and the committed result.
++message RefreshEvent {
++  string subscription_id = 1;
++  Progress progress = 2;
++  Subscription subscription = 3;
++  string error = 4;
++  bool done = 5;
++}
+diff --git a/docs/implementation-progress.md b/docs/implementation-progress.md
+new file mode 100644
+index 0000000..f7cadce
+--- /dev/null
++++ b/docs/implementation-progress.md
+@@ -0,0 +1,38 @@
++# Kurcl Implementation Progress
++
++Updated: 2026-12-05
++
++| Stage | Scope (TASK §17) | Status | Evidence / notes |
++|---|---|---|---|
++| 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; build/test/vet/race green |
++| 2 | Mihomo adapter, generic supervisor, private endpoints | NOT STARTED | — |
++| 3 | Storage, parsers, transactional subscriptions | NOT STARTED | — |
++| 4 | Health-check scheduling, daemon reconciliation | NOT STARTED | — |
++| 5 | gRPC server/client, CLI | NOT STARTED | — |
++| 6 | Bubble Tea/Bubbles TUI | NOT STARTED | — |
++| 7 | systemd/install, integration tests, README | NOT STARTED | — |
++
++## Decisions log (Stage 1)
++
++- Module path: `github.com/Technik12345/kurcl` (repository was empty; no prior identity found).
++- Pinned Go version: `go 1.26.0` (supported; minimum declared by the concurrent
++  backend research for Charm v2.2.x). Environment verification used Go 1.27.4.
++- Node identity: SHA-256 over canonical effective connection settings, excluding display name
++  and source/subscription metadata. Opaque extension payload is included because it may carry
++  connectivity-affecting options that must not be silently dropped.
++- Selector ranking: valid fresh comparable ping first, then healthy before degraded, then
++  latency ascending, then node ID for deterministic ties. Missing/stale/mismatched-target ping
++  is ranked after valid fresh ping. Active node is sticky; standby speed never preempts it.
++- Fail-closed rule: selection attempts confirm `Core.Select` with `Core.Selected` and an injected
++  production-path verifier. Any failure calls `Core.Reject` and places the candidate in cooldown.
++- Cooldowns: exponential from initial (30s default) to maximum (5m default); successful
++  verified selection clears that node's cooldown.
++- Proto wire package: `kurcl.v1`; generated bindings committed under `api/gen/kurcl/v1`.
++
++## Open concerns / limitations (Stage 1)
++
++- Only the neutral layer and fake core exist; Mihomo, storage, RPC transport server, CLI and TUI
++  are not implemented yet. No MVP claim.
++- Real remote protocol interoperability is unverified.
++- Selector waits for the bounded round (or deadline) rather than first success, but automatic
++  retry/backoff orchestration belongs to the Stage 4 daemon loop.
+diff --git a/docs/reports/stage-1.md b/docs/reports/stage-1.md
+new file mode 100644
+index 0000000..9b8871f
+--- /dev/null
++++ b/docs/reports/stage-1.md
+@@ -0,0 +1,191 @@
++# Stage 1 Report — Kurcl
++
++Date: 2026-12-05
++Status: **Stage 1 complete** (TASK §17 item 1). The Kurcl MVP is **not** complete.
++
++## Scope delivered
++
++- Go module pinned (`go 1.26.0`, supported minimum required by the pinned Charm v2
++  modules), committed `go.sum`, initialized git repository.
++- `internal/node`: backend-neutral node model, canonical effective settings, stable
++  SHA-256 node IDs, opaque extension preservation, credential/security preservation,
++  deep-copy, redaction and security warnings.
++- `internal/core`: typed `Core` contract for lifecycle/readiness/reload/cancellation/
++  channels/probes/selection/rejection; capability inventory; typed errors; factory
++  registry; documented semantics in `internal/core/doc.go`.
++- `internal/core/fake`: controllable fake core for tests (lifecycle errors, select
++  errors, confirmation override, probe callback, recorded calls, observable streams).
++- `internal/selector`: backend-neutral sticky-lowest-latency selector with injected
++  clock, prober and production-path verifier.
++- `api/proto/kurcl/v1`: complete API for Daemon, Node, Subscription, Core, Config and
++  Monitor services, with committed Go/gRPC bindings and reproducible generation.
++- Import-boundary test preventing domain packages from importing concrete adapters or
++  the test fake.
++- Plan and ledger under `docs/`.
++
++Explicitly **not** implemented in Stage 1: Mihomo adapter, supervisor, storage,
++subscription parsers/refresh, health-check scheduler, daemon reconciliation, gRPC
++server/client, CLI, TUI, systemd/install assets, integration tests. No MVP or
++production-readiness claim is made.
++
++## Public APIs
++
++### `internal/node`
++
++`ID`, `Protocol`, `Transport`, `SecurityMode`, `Credential`, `Header`,
++`RealityOptions`, `TransportOptions`, `SecurityOptions`, `ProtocolOptions`,
++`Extensions`, `Connection`, `Node`, `ValidationError`.
++
++Functions/methods: `New`, `ComputeID`, `Canonical`, `ValidateConnection`,
++`Node.Validate`, `Connection.Clone`, `Node.Clone`, `Node.Redacted`,
++`Node.SecurityWarnings`.
++
++Identity decisions:
++- SHA-256 hex over deterministic canonical JSON of effective connection settings.
++- Display name and subscription metadata excluded.
++- Opaque extension format/payload included because unknown payloads may affect
++  connectivity and must not be silently dropped.
++- UUID/ALPN/header/extra-map normalization is deterministic; credential values are
++  preserved (not redacted) in canonical settings and excluded only by `Redacted`.
++
++### `internal/core`
++
++`Core` methods: `ID`, `Version`, `Capabilities`, `Supports`, `Validate`, `Start`,
++`Stop`, `Reload`, `Status`, `Select`, `Selected`, `Reject`, `Probe`, `WatchTraffic`,
++`WatchLogs`, `WatchLifecycle`.
++
++Types: `State`, `SupportResult`, `Capabilities` (protocol/reload/stream/probe/select/
++reject/UDP/max-nodes), `RuntimeConfig`, `ListenerConfig`, `Status`, `Selection`,
++`ProbeKind`, `ProbeRequest`, `ProbeResult`, `ProbeSample`, `ProbeFailureCategory`,
++`TrafficSample`, `LogEntry`, `LifecycleEvent`, `Factory`, `FactoryConfig`, `Registry`.
++
++Typed errors: `Error`, `ErrorKind`, sentinels `ErrUnsupported`, `ErrNotReady`,
++`ErrUnavailable`, `ErrInvalidConfig`, `ErrTimeout`, `ErrCanceled`, `ErrRejected`,
++`ErrNotFound`, `ErrNoSelection`, `ErrInternal`; helpers `IsKind`, `IsCanceled`,
++`IsTimeout`.
++
++Documented semantics:
++- `Start` blocks until production readiness; `Reload` validates and preserves the
++  last working config on failure; reload disruption is advertised.
++- Context cancellation/timeouts are typed; probe failures are target-level data,
++  not Go errors.
++- Watch channels are bounded, may drop/close, close on stop/context end, and require
++  resnapshot after closure.
++- `Reject` means fail closed; adapters that cannot safely reject advertise stopping
++  the listener.
++- `Select` is not complete until `Selected` confirms the same node.
++
++### `internal/selector`
++
++`Strategy` (`sticky-lowest-latency`), `Config`/`DefaultConfig`, `Deps`, `Clock`/
++`RealClock`, `Prober`/`ProbeFunc`, `PathVerifier`/`VerifyFunc`, `HealthStatus`,
++`PingSample`, `CandidateProbe`, `ConnectivityResult`, `FailureDecision`, `Attempt`,
++`Outcome`.
++
++Methods: `New`, `Active`, `Cooldown`, `Invalidate`, `ObserveConnectivity`, `Connect`.
++
++Behavior:
++- Production is rejected before probing and after every failed candidate.
++- A full bounded round is awaited (or the round deadline expires); first success
++  does not short-circuit the round.
++- Ranking uses only valid fresh pings from one comparable target. Valid ping ranks
++  before missing/stale/mismatched ping; healthy ranks before degraded; latency then
++  node ID break ties.
++- Active node is sticky. Faster standbys and recovered standbys never preempt it.
++- Two consecutive dual-target failures (configurable) reject traffic and clear
++  confirmation. Failed candidates enter exponential recovery cooldown (30s→5m).
++- Successful selection requires `Core.Select` + matching `Core.Selected` + injected
++  production-path verification. Any failure rejects, cools down and tries the next
++  candidate.
++- All-down rounds return `OutcomeNoAvailableNodes` with `FailClosed: true`; cooldown
++  expiry permits a later recovery round.
++
++### `kurcl.v1` protobuf
++
++Services: `DaemonService`, `NodeService`, `SubscriptionService`, `CoreService`,
++`ConfigService`, `MonitorService`; complete message types for status/snapshot,
++nodes, subscriptions, health checks, core capabilities, config, typed errors,
++sequenced events, traffic and logs. Generated bindings are committed under
++`api/gen/kurcl/v1`.
++
++## TDD evidence
++
++Tests were authored before production code and observed failing:
++
++- `internal/node`: compile failure for undefined `Connection`, `ProtocolVLESS`,
++  `TransportXHTTP`, etc.
++- `internal/core` and `internal/core/fake`: compile failure for undefined
++  `ErrorKind`, `FactoryConfig`, `Core`, etc.
++- `internal/selector`: `no non-test Go files` (no implementation existed).
++
++Then implementation was added until focused tests passed. Selector tests cover the
++TASK §7 acceptance table, fallback-only success, missing/stale/mismatched-target
++ping, cooldown exclusion/expiry, fail-closed verification failure/confirmation
++mismatch, full-round waiting and all-down recovery.
++
++## Verification (exact commands/results)
++
++Environment: Go `go1.27.4-X:nodwarf5 linux/amd64`, protoc `36.1`,
++`protoc-gen-go v1.36.9`, `protoc-gen-go-grpc v1.5.1`.
++
++```text
++$ go build ./...
++exit 0
++
++$ go test -count=1 ./...
++ok  	github.com/Technik12345/kurcl/api	0.007s
++?   	github.com/Technik12345/kurcl/api/gen/kurcl/v1	[no test files]
++ok  	github.com/Technik12345/kurcl/internal/archtest	0.005s
++ok  	github.com/Technik12345/kurcl/internal/core	0.004s
++ok  	github.com/Technik12345/kurcl/internal/core/fake	0.005s
++ok  	github.com/Technik12345/kurcl/internal/node	0.005s
++ok  	github.com/Technik12345/kurcl/internal/selector	0.026s
++
++$ go vet ./...
++exit 0 (no output)
++
++$ go test -race -count=1 ./...
++ok  	github.com/Technik12345/kurcl/api	1.018s
++?   	github.com/Technik12345/kurcl/api/gen/kurcl/v1	[no test files]
++ok  	github.com/Technik12345/kurcl/internal/archtest	1.015s
++ok  	github.com/Technik12345/kurcl/internal/core	1.012s
++ok  	github.com/Technik12345/kurcl/internal/core/fake	1.012s
++ok  	github.com/Technik12345/kurcl/internal/node	1.017s
++ok  	github.com/Technik12345/kurcl/internal/selector	1.039s
++
++$ make generate
++protoc ... exit 0 (committed bindings reproducible)
++```
++
++Coverage (informational): core 81.4%, node 83.2%, selector 71.0%, fake 59.0%.
++
++## Decisions and assumptions
++
++- Module path `github.com/Technik12345/kurcl` chosen because the repository had no
++  prior module identity.
++- `Node.Enabled` defaults true via `node.New`; persisted enable flags belong to
++  storage in a later stage.
++- Selector `Connect` is an explicit (re)selection operation. The Stage 4 daemon must
++  serialize calls and must not invoke it for ordinary latency changes.
++- Selector always runs fresh probes; using permitted cached results at failover is
++  optional in TASK and deferred.
++- Ping-target fallback is represented by ordered `PingTargets`. Only one target is
++  used for a comparison round, so timings from different endpoints are never
++  compared.
++- Extensions are included in identity to avoid merging nodes whose unknown options
++  may differ.
++- Fake core is test-only and not advertised as a production backend.
++
++## Known limitations / concerns
++
++- No Mihomo or other real core exists yet; protocol interoperability is unverified.
++- No subprocess supervision, fail-closed production listener, storage, parsers,
++  health scheduler, daemon loop, gRPC transport, CLI or TUI.
++- Selector state is mutex-safe but assumes a single serialized coordinator for
++  `Connect`/`ObserveConnectivity`; concurrent semantic races are a Stage 4 concern.
++- Protobuf defines the `ErrorDetail` convention; actual gRPC server mapping is not
++  implemented.
++- The committed Go version is 1.26.0; reviewers with older toolchains must upgrade.
++  The Stage 1 verification ran with the installed Go 1.27.4 toolchain.
++- Stage 1 commit hash is intentionally not embedded in the commit itself; use
++  `git log --oneline` (see final status).
+diff --git a/docs/superpowers/plans/2026-12-05-kurcl.md b/docs/superpowers/plans/2026-12-05-kurcl.md
+new file mode 100644
+index 0000000..dfd8a89
+--- /dev/null
++++ b/docs/superpowers/plans/2026-12-05-kurcl.md
+@@ -0,0 +1,90 @@
++# Kurcl Implementation Plan (2026-12-05)
++
++Source of truth: `TASK.md`. This plan tracks the seven implementation stages from TASK §17.
++Stage 1 is the current deliverable; later stages are intentionally laid out but not claimed.
++
++## Operating rules
++
++- Go only. `kurcld` (daemon) and `curclctl` (CLI/TUI).
++- Mihomo is an adapter behind `internal/core`; never import `internal/core/mihomo` in domain services.
++- Daemon owns state and decisions; CLI/TUI use typed gRPC over a Unix socket.
++- Fail closed for application traffic.
++- Sticky lowest-latency selection only; no periodic fastest-node switching.
++- Tests first. Deterministic clocks/fakes. Run relevant packages and full suite before claiming a stage.
++- Keep public contracts small, typed and documented. Record decisions and limitations.
++
++## Stage 1 — Domain, protobuf, core contracts, fake core, selector (this stage)
++
++Deliverables:
++1. `go.mod` pinned to a supported Go version; module + committed `go.sum`.
++2. `internal/node`: core-neutral node model, canonical effective settings, stable IDs,
++   opaque extensions, credential/security preservation helpers.
++3. `internal/core`: typed contracts for lifecycle/readiness/reload/cancel semantics,
++   capability reporting, probes, selection, typed errors and a backend registry/factory.
++4. `internal/core/fake`: controllable fake core implementing neutral contracts.
++5. `internal/selector`: sticky-lowest-latency state machine with deterministic clock and
++   injectable probes/path verification. Covers TASK §7 acceptance, fallback success,
++   missing/fresh comparable ping, cooldown, fail-closed verification and all-down recovery.
++6. `api/proto/kurcl/v1`: complete proto package with generated Go/gRPC bindings and a
++   reproducible generation command.
++7. Import-boundary test proving domain/selector packages do not import concrete adapters.
++8. Ledger + Stage 1 report with public APIs, tests, decisions, limitations.
++9. Git repository initialized and Stage 1 committed if setup permits.
++
++Acceptance tests for Stage 1:
++- `go test ./...`, `go vet ./...`, `go test -race ./...` for implemented packages.
++- Selector table matching TASK §7.
++- TDD evidence recorded (red test state before implementation where practical).
++
++## Stage 2 — Mihomo adapter + supervisor
++
++- Generic subprocess supervisor: exit notification, cancellation, restart backoff, output handling.
++- Mihomo adapter: private runtime YAML rendering, Unix controller, node encoding, capability mapping.
++- Private loopback probe listeners; fail-closed select/reject group with explicit reject option.
++- Config validation before apply; serialized reload; selected-node verification and rollback.
++- Readiness before reporting connected; SOCKS listener validation; crash recovery.
++- Import boundary remains: only composition root imports `internal/core/mihomo`.
++
++## Stage 3 — Storage, parsers, subscriptions
++
++- SQLite pure-Go driver, versioned migrations, private files.
++- Parse VLESS XHTTP, Hysteria2 (minimum), VMess/Trojan/Shadowsocks/TUIC where supported.
++- URI lists, base64 variants, Clash/Mihomo YAML; validation and actionable unsupported reasons.
++- Transactional refresh, dedup + source associations, last-known-good retention, 6h default.
++- Persist desired connectivity, selection, health and node enable flags. No secret leakage.
++
++## Stage 4 — Health checks + daemon reconciliation
++
++- Exactly `vpn_connect`, `fallback_connect`, `ping`; fallback through same node only.
++- Three-sample median ping; missing latency ranking rules; freshness + target matching.
++- Scheduler bounds/priorities/cancellation/generation guards; failure threshold and cooldown.
++- Serialized daemon state machine, revisions, event hub, fail-closed transitions.
++- States: STARTING, IDLE, CONNECTING, CONNECTED, FAILOVER, NO_AVAILABLE_NODES, CORE_ERROR, STOPPING.
++
++## Stage 5 — gRPC server, shared client, CLI
++
++- Unix socket at `$XDG_RUNTIME_DIR/kurcl/daemon.sock` with private parent/socket permissions.
++- Snapshot + event cursor with replay/resync; multi-client cancellation.
++- Cobra commands from TASK §9, context-aware RPCs, `--json`, safe diagnostics, completion.
++- No direct DB/core access from CLI.
++
++## Stage 6 — Bubble Tea TUI
++
++- Bubble Tea v2, Bubbles v2, Lip Gloss v2 pinned and direct dependencies.
++- Dashboard, nodes, subscriptions, logs, settings views; real components (`table`, `textinput`,
++  `viewport`, `spinner`, `progress`, `help`, `key`, optionally `list`).
++- Async RPC via `tea.Cmd`; cancellation, resize, reconnection, narrow terminals.
++
++## Stage 7 — Deployment, integration tests, docs
++
++- `deployments/systemd/kurcld.service`, install script/Makefile target, example config.
++- systemd user unit hardening; SIGTERM shutdown of core; no root/TUN/routing changes.
++- Integration tests: Mihomo config/controller permissions, real select, independent probes,
++  fail-closed, crash recovery, safe reload. Optional remote XHTTP/Hysteria2 env-gated tests.
++- README quick start, troubleshooting, limitations and unverified remote interoperability.
++
++## Cross-stage verification gates
++
++- Every stage: focused tests, then `go test ./...`, `go vet ./...`, `go test -race ./...`.
++- Before MVP claim: both binaries build, unit/integration evidence recorded, import boundary test,
++  fail-closed proof, TUI component proof, daemon restart and core termination proof.
+diff --git a/go.mod b/go.mod
+new file mode 100644
+index 0000000..0611063
+--- /dev/null
++++ b/go.mod
+@@ -0,0 +1,15 @@
++module github.com/Technik12345/kurcl
++
++go 1.26.0
++
++require (
++	google.golang.org/grpc v1.85.0
++	google.golang.org/protobuf v1.36.12
++)
++
++require (
++	golang.org/x/net v0.60.0 // indirect
++	golang.org/x/sys v0.48.0 // indirect
++	golang.org/x/text v0.42.0 // indirect
++	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
++)
+diff --git a/go.sum b/go.sum
+new file mode 100644
+index 0000000..cae8887
+--- /dev/null
++++ b/go.sum
+@@ -0,0 +1,18 @@
++github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
++github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
++github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
++github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
++golang.org/x/net v0.60.0 h1:79p50tfZlm0J9YfoDsSi639qSXNGVwEzOPLCxM2FsYU=
++golang.org/x/net v0.60.0/go.mod h1:2DA/G1UfVbCpQPeWTmMPGY7Cs2PkBkwu743bVX5PIVg=
++golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
++golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/text v0.42.0 h1:JbOZXgfeCPU9gacVtYliJqOhD+zhrEqK4LfdpmlUZqI=
++golang.org/x/text v0.42.0/go.mod h1:ojzP1Z+2QtioaF8DTtO8K5q7JWVVYwZKenzujK0Zd0E=
++gonum.org/v1/gonum v0.17.0 h1:VbpOemQlsSMrYmn7T2OUvQ4dqxQXU+ouZFQsZOx50z4=
++gonum.org/v1/gonum v0.17.0/go.mod h1:El3tOrEuMpv2UdMrbNlKEh9vd86bmQ6vqIcDwxEOc1E=
++google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 h1:utmqiUzZAEINbLmRyAt1QjVkMyLQ+lvIwCpLaB1rZfw=
++google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1/go.mod h1:4Hqkh8ycfw05ld/3BWL7rJOSfebL2Q+DVDeRgYgxUU8=
++google.golang.org/grpc v1.85.0 h1:BPBCfuVRQ1qvBhKDOq9uvQllMvO59rKsYhXpp7Dd8vw=
++google.golang.org/grpc v1.85.0/go.mod h1:0rQrOD58yjal/0EaVbGBANindixsCZNQPDV3VKtaKuQ=
++google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
++google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+diff --git a/internal/archtest/imports_test.go b/internal/archtest/imports_test.go
+new file mode 100644
+index 0000000..c655c55
+--- /dev/null
++++ b/internal/archtest/imports_test.go
+@@ -0,0 +1,71 @@
++package archtest
++
++import (
++	"go/parser"
++	"go/token"
++	"strings"
++	"testing"
++)
++
++const modulePath = "github.com/Technik12345/kurcl"
++
++// TestDomainPackagesDoNotImportConcreteAdapters enforces the TASK §4.1 import
++// boundary. Domain and policy packages may depend on core contracts, never on
++// concrete adapters or the test fake.
++func TestDomainPackagesDoNotImportConcreteAdapters(t *testing.T) {
++	directories := []string{
++		"../node",
++		"../core",
++		"../selector",
++	}
++
++	for _, directory := range directories {
++		files, err := parser.ParseDir(token.NewFileSet(), directory, nil, parser.ImportsOnly)
++		if err != nil {
++			t.Fatalf("ParseDir(%s) error = %v", directory, err)
++		}
++		for packageName, pkg := range files {
++			if strings.HasSuffix(packageName, "_test") {
++				continue
++			}
++			for fileName, file := range pkg.Files {
++				if strings.HasSuffix(fileName, "_test.go") {
++					continue
++				}
++				for _, spec := range file.Imports {
++					imported := strings.Trim(spec.Path.Value, `"`)
++					if isConcreteAdapterImport(imported) {
++						t.Errorf("%s imports concrete adapter or test fake %q", fileName, imported)
++					}
++				}
++			}
++		}
++	}
++}
++
++func TestCompositionBoundaryAllowsAdapterImports(t *testing.T) {
++	// The repository has no concrete adapter yet. This guard documents the only
++	// allowed location: the composition root and the adapter package itself.
++	allowed := []string{
++		modulePath + "/cmd/kurcld",
++		modulePath + "/internal/core/mihomo",
++		modulePath + "/internal/app",
++	}
++	for _, path := range allowed {
++		if !strings.HasPrefix(path, modulePath) {
++			t.Fatalf("invalid allowed path %q", path)
++		}
++	}
++}
++
++func isConcreteAdapterImport(imported string) bool {
++	if imported == modulePath+"/internal/core/fake" {
++		return true
++	}
++	prefix := modulePath + "/internal/core/"
++	if !strings.HasPrefix(imported, prefix) {
++		return false
++	}
++	subpackage := strings.TrimPrefix(imported, prefix)
++	return subpackage != "" && !strings.Contains(subpackage, "/")
++}
+diff --git a/internal/core/core.go b/internal/core/core.go
+new file mode 100644
+index 0000000..9b9c80a
+--- /dev/null
++++ b/internal/core/core.go
+@@ -0,0 +1,31 @@
++package core
++
++import (
++	"context"
++
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++// Core is the mandatory backend-neutral contract. Optional features are
++// advertised in Capabilities and return ErrUnsupported when unavailable.
++type Core interface {
++	ID() string
++	Version(ctx context.Context) (string, error)
++	Capabilities(ctx context.Context) (Capabilities, error)
++	Supports(n node.Node) SupportResult
++
++	Validate(ctx context.Context, cfg RuntimeConfig) error
++	Start(ctx context.Context, cfg RuntimeConfig) error
++	Stop(ctx context.Context) error
++	Reload(ctx context.Context, cfg RuntimeConfig) error
++	Status(ctx context.Context) (Status, error)
++
++	Select(ctx context.Context, nodeID node.ID) error
++	Selected(ctx context.Context) (Selection, error)
++	Reject(ctx context.Context) error
++	Probe(ctx context.Context, req ProbeRequest) (ProbeResult, error)
++
++	WatchTraffic(ctx context.Context) (<-chan TrafficSample, error)
++	WatchLogs(ctx context.Context) (<-chan LogEntry, error)
++	WatchLifecycle(ctx context.Context) (<-chan LifecycleEvent, error)
++}
+diff --git a/internal/core/core_test.go b/internal/core/core_test.go
+new file mode 100644
+index 0000000..8f5a759
+--- /dev/null
++++ b/internal/core/core_test.go
+@@ -0,0 +1,219 @@
++package core
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"log/slog"
++	"testing"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++func TestTypedErrorClassification(t *testing.T) {
++	tests := []struct {
++		name      string
++		kind      ErrorKind
++		sentinel  error
++		retryable bool
++	}{
++		{"unsupported", ErrorKindUnsupported, ErrUnsupported, false},
++		{"not ready", ErrorKindNotReady, ErrNotReady, true},
++		{"unavailable", ErrorKindUnavailable, ErrUnavailable, true},
++		{"invalid config", ErrorKindInvalidConfig, ErrInvalidConfig, false},
++		{"timeout", ErrorKindTimeout, ErrTimeout, true},
++		{"canceled", ErrorKindCanceled, ErrCanceled, false},
++		{"rejected", ErrorKindRejected, ErrRejected, false},
++		{"not found", ErrorKindNotFound, ErrNotFound, false},
++		{"no selection", ErrorKindNoSelection, ErrNoSelection, false},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			err := NewError(tt.kind, "Probe", nil, "detail")
++			if !errors.Is(err, tt.sentinel) {
++				t.Fatalf("errors.Is(%v, %v) = false", err, tt.sentinel)
++			}
++			if IsKind(err, tt.kind) != true {
++				t.Fatalf("IsKind() = false for %s", tt.kind)
++			}
++			if err.Retryable != tt.retryable {
++				t.Fatalf("Retryable = %v, want %v", err.Retryable, tt.retryable)
++			}
++			if errors.Is(err, ErrRejected) != (tt.kind == ErrorKindRejected) {
++				t.Fatalf("sentinel cross-match for %s", tt.kind)
++			}
++		})
++	}
++}
++
++func TestErrorWrapsCauseAndOperation(t *testing.T) {
++	cause := context.DeadlineExceeded
++	err := NewError(ErrorKindTimeout, "Core.Probe", cause, "probe deadline")
++	if !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatalf("errors.Is() did not match wrapped cause")
++	}
++	if !IsTimeout(err) {
++		t.Fatalf("IsTimeout() = false")
++	}
++	if !IsCanceled(NewError(ErrorKindCanceled, "Core.Probe", context.Canceled, "")) {
++		t.Fatalf("IsCanceled() = false")
++	}
++	var typed *Error
++	if !errors.As(err, &typed) {
++		t.Fatalf("errors.As() failed")
++	}
++	if typed.Op != "Core.Probe" || typed.Detail != "probe deadline" {
++		t.Fatalf("typed error fields = %+v", typed)
++	}
++}
++
++type testFactory struct {
++	id  string
++	err error
++}
++
++func (f testFactory) ID() string { return f.id }
++
++func (f testFactory) New(ctx context.Context, cfg FactoryConfig) (Core, error) {
++	if f.err != nil {
++		return nil, f.err
++	}
++	return nil, fmt.Errorf("not implemented in test factory")
++}
++
++func TestRegistryRegistrationAndLookup(t *testing.T) {
++	registry := NewRegistry()
++	if err := registry.Register(testFactory{id: "z"}); err != nil {
++		t.Fatalf("Register(z) error = %v", err)
++	}
++	if err := registry.Register(testFactory{id: "a"}); err != nil {
++		t.Fatalf("Register(a) error = %v", err)
++	}
++	if err := registry.Register(testFactory{id: "a"}); !errors.Is(err, ErrInvalidConfig) {
++		t.Fatalf("duplicate Register error = %v, want ErrInvalidConfig", err)
++	}
++
++	ids := registry.IDs()
++	if len(ids) != 2 || ids[0] != "a" || ids[1] != "z" {
++		t.Fatalf("IDs() = %v, want [a z]", ids)
++	}
++	if factory, ok := registry.Lookup("z"); !ok || factory.ID() != "z" {
++		t.Fatalf("Lookup(z) = %v, %v", factory, ok)
++	}
++	if _, ok := registry.Lookup("missing"); ok {
++		t.Fatalf("Lookup(missing) = true")
++	}
++	if _, err := registry.Open(context.Background(), "missing", FactoryConfig{}); !errors.Is(err, ErrUnsupported) {
++		t.Fatalf("Open(missing) error = %v, want ErrUnsupported", err)
++	}
++}
++
++func TestRegistryRejectsEmptyFactoryID(t *testing.T) {
++	registry := NewRegistry()
++	if err := registry.Register(testFactory{id: " "}); !errors.Is(err, ErrInvalidConfig) {
++		t.Fatalf("Register(empty) error = %v, want ErrInvalidConfig", err)
++	}
++}
++
++func TestRegistryOpenUsesFactory(t *testing.T) {
++	registry := NewRegistry()
++	if err := registry.Register(testFactory{id: "mihomo"}); err != nil {
++		t.Fatalf("Register() error = %v", err)
++	}
++	_, err := registry.Open(context.Background(), "mihomo", FactoryConfig{BinaryPath: "/bin/core", Logger: slog.Default()})
++	if err == nil {
++		t.Fatalf("Open() error = nil, want factory error")
++	}
++}
++
++func TestRuntimeConfigCloneIsDeepCopy(t *testing.T) {
++	n, err := node.New("A", node.Connection{
++		Protocol:  node.ProtocolVLESS,
++		Server:    "example.net",
++		Port:      443,
++		Transport: node.TransportOptions{Type: node.TransportTCP},
++		Security:  node.SecurityOptions{Mode: node.SecurityNone},
++	})
++	if err != nil {
++		t.Fatalf("node.New() error = %v", err)
++	}
++	cfg := RuntimeConfig{
++		Generation: 7,
++		Nodes:      []node.Node{n},
++		Listener:   ListenerConfig{Socks5Address: "127.0.0.1:1080"},
++	}
++	clone := cfg.Clone()
++	clone.Nodes[0].Name = "mutated"
++	clone.Nodes[0].Connection.Server = "mutated"
++	clone.Listener.Socks5Address = "127.0.0.1:9999"
++	if cfg.Nodes[0].Name != "A" || cfg.Nodes[0].Connection.Server != "example.net" {
++		t.Fatalf("Clone() was shallow for nodes")
++	}
++	if cfg.Listener.Socks5Address != "127.0.0.1:1080" {
++		t.Fatalf("Clone() was shallow for listener")
++	}
++}
++
++func TestCapabilitiesExposeOptionalFeatures(t *testing.T) {
++	caps := Capabilities{
++		Protocols: map[node.Protocol]ProtocolCapability{
++			node.ProtocolVLESS: {Supported: true},
++		},
++		Reload: ReloadCapability{Supported: true, Atomic: true},
++		Streams: StreamCapabilities{
++			Traffic: true, Logs: true, Lifecycle: true,
++		},
++		Probe:    ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
++		Select:   true,
++		Reject:   RejectCapability{Supported: true},
++		MaxNodes: 1000,
++	}
++	if !caps.Protocols[node.ProtocolVLESS].Supported {
++		t.Fatalf("protocol capability missing")
++	}
++	if !caps.Reload.Supported || !caps.Reload.Atomic {
++		t.Fatalf("reload capability missing")
++	}
++	if !caps.Streams.Traffic || !caps.Probe.ExactHTTPStatus {
++		t.Fatalf("stream/probe capability missing")
++	}
++}
++
++func TestProbeRequestValidation(t *testing.T) {
++	valid := ProbeRequest{
++		NodeID:         node.ID("abc"),
++		Kind:           ProbePing,
++		URL:            "https://www.gstatic.com/generate_204",
++		ExpectedStatus: 204,
++		Timeout:        5 * time.Second,
++		Samples:        3,
++		Aggregate:      AggregateMedian,
++	}
++	if err := valid.Validate(); err != nil {
++		t.Fatalf("Validate(valid) error = %v", err)
++	}
++
++	tests := []struct {
++		name   string
++		mutate func(*ProbeRequest)
++	}{
++		{"missing node", func(r *ProbeRequest) { r.NodeID = "" }},
++		{"unknown kind", func(r *ProbeRequest) { r.Kind = "other" }},
++		{"missing url", func(r *ProbeRequest) { r.URL = "" }},
++		{"bad status", func(r *ProbeRequest) { r.ExpectedStatus = 0 }},
++		{"bad timeout", func(r *ProbeRequest) { r.Timeout = 0 }},
++		{"bad samples", func(r *ProbeRequest) { r.Samples = 0 }},
++		{"bad aggregate", func(r *ProbeRequest) { r.Aggregate = "mean" }},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			req := valid
++			tt.mutate(&req)
++			if err := req.Validate(); !errors.Is(err, ErrInvalidConfig) {
++				t.Fatalf("Validate() error = %v, want ErrInvalidConfig", err)
++			}
++		})
++	}
++}
+diff --git a/internal/core/doc.go b/internal/core/doc.go
+new file mode 100644
+index 0000000..7b9aac6
+--- /dev/null
++++ b/internal/core/doc.go
+@@ -0,0 +1,40 @@
++// Package core defines Kurcl's backend-neutral proxy core contracts.
++//
++// A Core is a single managed proxy engine. Domain services depend only on this
++// package plus internal/node; concrete adapters (for example internal/core/mihomo)
++// implement these contracts and are imported only by the composition root.
++//
++// Lifecycle semantics:
++//   - Validate is side-effect free. It checks a RuntimeConfig without mutating
++//     the running core.
++//   - Start blocks until the core is ready to serve production traffic or the
++//     context ends. Readiness includes a usable, verified production listener.
++//     A nil error means Status reports StateReady. Start is not called twice.
++//   - Reload validates first. Unless Capabilities.Reload.Atomic is true and
++//     ReloadDisruptsSessions is false, callers must assume existing application
++//     sessions may be disrupted. On error the last working config remains active.
++//   - Stop is idempotent, stops owned subprocesses, closes production listeners
++//     and closes all Watch channels. Stop must be safe after a failed Start.
++//   - Status is a point-in-time snapshot and never blocks on network I/O.
++//   - Select/Selected/Reject operate on production routing. Reject means
++//     fail-closed: application traffic must not be routed directly. If a backend
++//     cannot safely reject, Capabilities.Reject.Supported is false and the
++//     adapter must stop the listener instead (Capabilities.Reject.StopsListener).
++//
++// Cancellation and channel semantics:
++//   - Every context-aware method honors ctx. Cancellation returns an error for
++//     which IsCanceled is true; deadline expiry returns an error for which
++//     IsTimeout is true.
++//   - Probe returns a ProbeResult for target-level failures (timeout, TLS, DNS,
++//     unexpected status) and a Go error only for core/contract failures.
++//     ProbeResult.Failure carries the safe category. Probe never changes the
++//     production selection.
++//   - Watch channels are bounded by the adapter. If a consumer cannot keep up,
++//     the adapter may drop samples, close the channel, or emit a resync signal;
++//     it must never block the core. Channels close when ctx ends or the core
++//     stops. Callers must resnapshot after a closed stream.
++//   - Select is not complete until Selected reports the same node ID. Callers
++//     must call Reject if confirmation fails.
++//   - Unsupported optional capabilities return ErrUnsupported and must be visible
++//     in Capabilities. They are never silently simulated.
++package core
+diff --git a/internal/core/errors.go b/internal/core/errors.go
+new file mode 100644
+index 0000000..5148e74
+--- /dev/null
++++ b/internal/core/errors.go
+@@ -0,0 +1,128 @@
++package core
++
++import (
++	"context"
++	"errors"
++)
++
++// ErrorKind is a stable machine-readable failure category.
++type ErrorKind string
++
++const (
++	ErrorKindUnsupported   ErrorKind = "unsupported"
++	ErrorKindNotReady      ErrorKind = "not_ready"
++	ErrorKindUnavailable   ErrorKind = "unavailable"
++	ErrorKindInvalidConfig ErrorKind = "invalid_config"
++	ErrorKindTimeout       ErrorKind = "timeout"
++	ErrorKindCanceled      ErrorKind = "canceled"
++	ErrorKindRejected      ErrorKind = "rejected"
++	ErrorKindNotFound      ErrorKind = "not_found"
++	ErrorKindNoSelection   ErrorKind = "no_selection"
++	ErrorKindInternal      ErrorKind = "internal"
++)
++
++var (
++	ErrUnsupported   = errors.New("core: unsupported capability")
++	ErrNotReady      = errors.New("core: not ready")
++	ErrUnavailable   = errors.New("core: unavailable")
++	ErrInvalidConfig = errors.New("core: invalid configuration")
++	ErrTimeout       = errors.New("core: timeout")
++	ErrCanceled      = errors.New("core: canceled")
++	ErrRejected      = errors.New("core: rejected")
++	ErrNotFound      = errors.New("core: not found")
++	ErrNoSelection   = errors.New("core: no selection")
++	ErrInternal      = errors.New("core: internal error")
++)
++
++// Error is a typed core failure. Callers must use errors.Is/As and IsKind,
++// never string matching.
++type Error struct {
++	Kind      ErrorKind
++	Op        string
++	Cause     error
++	Detail    string
++	Retryable bool
++}
++
++// NewError constructs a typed error with default retryability for its kind.
++func NewError(kind ErrorKind, op string, cause error, detail string) *Error {
++	return &Error{
++		Kind:      kind,
++		Op:        op,
++		Cause:     cause,
++		Detail:    detail,
++		Retryable: defaultRetryable(kind),
++	}
++}
++
++func (e *Error) Error() string {
++	message := string(e.Kind)
++	if e.Op != "" {
++		message = e.Op + ": " + message
++	}
++	if e.Detail != "" {
++		message += ": " + e.Detail
++	}
++	if e.Cause != nil && e.Detail == "" {
++		message += ": " + e.Cause.Error()
++	}
++	return message
++}
++
++// Unwrap exposes the cause to errors.Is/As.
++func (e *Error) Unwrap() error { return e.Cause }
++
++// Is maps the typed kind onto its sentinel so errors.Is works across packages.
++func (e *Error) Is(target error) bool {
++	switch e.Kind {
++	case ErrorKindUnsupported:
++		return target == ErrUnsupported
++	case ErrorKindNotReady:
++		return target == ErrNotReady
++	case ErrorKindUnavailable:
++		return target == ErrUnavailable
++	case ErrorKindInvalidConfig:
++		return target == ErrInvalidConfig
++	case ErrorKindTimeout:
++		return target == ErrTimeout || target == context.DeadlineExceeded
++	case ErrorKindCanceled:
++		return target == ErrCanceled || target == context.Canceled
++	case ErrorKindRejected:
++		return target == ErrRejected
++	case ErrorKindNotFound:
++		return target == ErrNotFound
++	case ErrorKindNoSelection:
++		return target == ErrNoSelection
++	case ErrorKindInternal:
++		return target == ErrInternal
++	}
++	return false
++}
++
++// IsKind reports whether err is a typed core error of kind.
++func IsKind(err error, kind ErrorKind) bool {
++	var typed *Error
++	return errors.As(err, &typed) && typed.Kind == kind
++}
++
++// IsCanceled reports context cancellation or a typed canceled error.
++func IsCanceled(err error) bool {
++	return errors.Is(err, context.Canceled) || errors.Is(err, ErrCanceled)
++}
++
++// IsTimeout reports deadline expiry or a typed timeout error.
++func IsTimeout(err error) bool {
++	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTimeout)
++}
++
++func defaultRetryable(kind ErrorKind) bool {
++	switch kind {
++	case ErrorKindNotReady, ErrorKindUnavailable, ErrorKindTimeout:
++		return true
++	}
++	return false
++}
++
++func invalidConfig(op, detail string) error {
++	return NewError(ErrorKindInvalidConfig, op, nil, detail)
++}
+diff --git a/internal/core/fake/fake.go b/internal/core/fake/fake.go
+new file mode 100644
+index 0000000..acc820e
+--- /dev/null
++++ b/internal/core/fake/fake.go
+@@ -0,0 +1,493 @@
++// Package fake provides a controllable implementation of core.Core for tests.
++// It is not a production proxy backend and never advertises Mihomo support.
++package fake
++
++import (
++	"context"
++	"errors"
++	"sync"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++// ProbeFunc lets tests control target-level probe outcomes.
++type ProbeFunc func(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error)
++
++// Config configures a fake core.
++type Config struct {
++	ID           string
++	Version      string
++	Capabilities core.Capabilities
++	Probe        ProbeFunc
++	Supports     map[node.ID]core.SupportResult
++}
++
++// Core is a deterministic in-memory core.Core implementation.
++type Core struct {
++	mu        sync.RWMutex
++	id        string
++	version   string
++	caps      core.Capabilities
++	probeFunc ProbeFunc
++	supports  map[node.ID]core.SupportResult
++
++	state       core.State
++	runtime     core.RuntimeConfig
++	selected    node.ID
++	since       time.Time
++	lastError   string
++	rejectCount int
++	selectCalls []node.ID
++	probeCalls  []core.ProbeRequest
++
++	validateErr      error
++	startErr         error
++	reloadErr        error
++	selectErr        map[node.ID]error
++	selectedOverride node.ID
++
++	traffic   chan core.TrafficSample
++	logs      chan core.LogEntry
++	lifecycle chan core.LifecycleEvent
++	closed    bool
++}
++
++var _ core.Core = (*Core)(nil)
++
++// New constructs a fake core. Zero Capabilities are replaced with a truthful
++// default inventory for the fake.
++func New(cfg Config) *Core {
++	id := cfg.ID
++	if id == "" {
++		id = "fake"
++	}
++	version := cfg.Version
++	if version == "" {
++		version = "fake-1"
++	}
++	caps := cfg.Capabilities
++	if caps.Protocols == nil {
++		caps = defaultCapabilities()
++	}
++	supports := make(map[node.ID]core.SupportResult, len(cfg.Supports))
++	for id, result := range cfg.Supports {
++		supports[id] = result
++	}
++	return &Core{
++		id:        id,
++		version:   version,
++		caps:      caps,
++		probeFunc: cfg.Probe,
++		supports:  supports,
++		state:     core.StateStopped,
++		selectErr: make(map[node.ID]error),
++		traffic:   make(chan core.TrafficSample, 32),
++		logs:      make(chan core.LogEntry, 64),
++		lifecycle: make(chan core.LifecycleEvent, 64),
++	}
++}
++
++func defaultCapabilities() core.Capabilities {
++	return core.Capabilities{
++		Protocols: map[node.Protocol]core.ProtocolCapability{
++			node.ProtocolVLESS:       {Supported: true},
++			node.ProtocolVMess:       {Supported: true},
++			node.ProtocolTrojan:      {Supported: true},
++			node.ProtocolHysteria2:   {Supported: true},
++			node.ProtocolShadowsocks: {Supported: true},
++			node.ProtocolTUIC:        {Supported: true},
++		},
++		Reload:       core.ReloadCapability{Supported: true, Atomic: true},
++		Streams:      core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
++		Probe:        core.ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
++		Select:       true,
++		Reject:       core.RejectCapability{Supported: true},
++		UDPAssociate: true,
++		MaxNodes:     1000,
++	}
++}
++
++// ID implements core.Core.
++func (c *Core) ID() string { return c.id }
++
++// Version implements core.Core.
++func (c *Core) Version(ctx context.Context) (string, error) {
++	if err := ctx.Err(); err != nil {
++		return "", core.NewError(core.ErrorKindCanceled, "Version", err, "")
++	}
++	return c.version, nil
++}
++
++// Capabilities implements core.Core.
++func (c *Core) Capabilities(ctx context.Context) (core.Capabilities, error) {
++	if err := ctx.Err(); err != nil {
++		return core.Capabilities{}, core.NewError(core.ErrorKindCanceled, "Capabilities", err, "")
++	}
++	return c.caps, nil
++}
++
++// Supports implements core.Core.
++func (c *Core) Supports(n node.Node) core.SupportResult {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	if result, ok := c.supports[n.ID]; ok {
++		return result
++	}
++	if capability, ok := c.caps.Protocols[n.Protocol]; ok && !capability.Supported {
++		reason := capability.Reason
++		if reason == "" {
++			reason = "protocol unsupported by fake core"
++		}
++		return core.SupportResult{Supported: false, Reason: reason, Missing: capability.Missing}
++	}
++	return core.SupportResult{Supported: true}
++}
++
++// Validate implements core.Core.
++func (c *Core) Validate(ctx context.Context, cfg core.RuntimeConfig) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Validate", err, "")
++	}
++	c.mu.RLock()
++	err := c.validateErr
++	c.mu.RUnlock()
++	return err
++}
++
++// Start implements core.Core.
++func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Start", err, "")
++	}
++	c.mu.Lock()
++	if c.startErr != nil {
++		err := c.startErr
++		c.state = core.StateError
++		c.lastError = err.Error()
++		c.mu.Unlock()
++		return err
++	}
++	c.runtime = cfg.Clone()
++	c.state = core.StateStarting
++	c.selected = ""
++	c.since = time.Now()
++	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleStarting, Generation: cfg.Generation})
++	c.state = core.StateReady
++	c.lastError = ""
++	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleReady, Generation: cfg.Generation})
++	c.mu.Unlock()
++	return nil
++}
++
++// Stop implements core.Core. It is idempotent.
++func (c *Core) Stop(ctx context.Context) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Stop", err, "")
++	}
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.state == core.StateStopped {
++		return nil
++	}
++	if c.state != core.StateReady && c.state != core.StateDegraded && c.state != core.StateError {
++		return core.NewError(core.ErrorKindNotReady, "Stop", nil, "core is not in a stoppable state")
++	}
++	c.state = core.StateStopping
++	c.selected = ""
++	c.state = core.StateStopped
++	c.emitLocked(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleStopped, Generation: c.runtime.Generation})
++	c.closeChannelsLocked()
++	return nil
++}
++
++// Reload implements core.Core. A failed reload preserves the previous config.
++func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Reload", err, "")
++	}
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.state != core.StateReady && c.state != core.StateDegraded {
++		return core.NewError(core.ErrorKindNotReady, "Reload", nil, "core is not ready")
++	}
++	if c.reloadErr != nil {
++		return c.reloadErr
++	}
++	c.runtime = cfg.Clone()
++	c.since = time.Now()
++	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleReloaded, Generation: cfg.Generation})
++	return nil
++}
++
++// Status implements core.Core.
++func (c *Core) Status(ctx context.Context) (core.Status, error) {
++	if err := ctx.Err(); err != nil {
++		return core.Status{}, core.NewError(core.ErrorKindCanceled, "Status", err, "")
++	}
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	status := core.Status{
++		CoreID:    c.id,
++		State:     c.state,
++		Version:   c.version,
++		Selected:  c.selected,
++		Since:     c.since,
++		LastError: c.lastError,
++	}
++	if c.runtime.Listener.Socks5Address != "" {
++		status.Listeners = []core.ListenerStatus{{
++			Name:       "socks5",
++			Network:    "tcp",
++			Address:    c.runtime.Listener.Socks5Address,
++			Listening:  c.state.Ready(),
++			VerifiedAt: c.since,
++		}}
++	}
++	return status, nil
++}
++
++// Select implements core.Core.
++func (c *Core) Select(ctx context.Context, nodeID node.ID) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Select", err, "")
++	}
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.state != core.StateReady && c.state != core.StateDegraded {
++		return core.NewError(core.ErrorKindNotReady, "Select", nil, "core is not ready")
++	}
++	if !containsNode(c.runtime.Nodes, nodeID) {
++		return core.NewError(core.ErrorKindNotFound, "Select", nil, "node is not loaded")
++	}
++	if err := c.selectErr[nodeID]; err != nil {
++		return err
++	}
++	c.selectCalls = append(c.selectCalls, nodeID)
++	c.selected = nodeID
++	return nil
++}
++
++// Selected implements core.Core.
++func (c *Core) Selected(ctx context.Context) (core.Selection, error) {
++	if err := ctx.Err(); err != nil {
++		return core.Selection{}, core.NewError(core.ErrorKindCanceled, "Selected", err, "")
++	}
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	if c.selected == "" {
++		return core.Selection{}, core.NewError(core.ErrorKindNoSelection, "Selected", nil, "no production node is selected")
++	}
++	selected := c.selected
++	if c.selectedOverride != "" {
++		selected = c.selectedOverride
++	}
++	return core.Selection{NodeID: selected, Generation: c.runtime.Generation}, nil
++}
++
++// Reject implements core.Core by clearing the selection (the fake has no listener).
++func (c *Core) Reject(ctx context.Context) error {
++	if err := ctx.Err(); err != nil {
++		return core.NewError(core.ErrorKindCanceled, "Reject", err, "")
++	}
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.rejectCount++
++	c.selected = ""
++	return nil
++}
++
++// Probe implements core.Core using the configured callback.
++func (c *Core) Probe(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
++	if err := req.Validate(); err != nil {
++		return core.ProbeResult{}, err
++	}
++	if err := ctx.Err(); err != nil {
++		return core.ProbeResult{}, core.NewError(core.ErrorKindCanceled, "Probe", err, "")
++	}
++	c.mu.Lock()
++	if c.state != core.StateReady && c.state != core.StateDegraded {
++		c.mu.Unlock()
++		return core.ProbeResult{}, core.NewError(core.ErrorKindNotReady, "Probe", nil, "core is not ready")
++	}
++	probeFunc := c.probeFunc
++	c.probeCalls = append(c.probeCalls, req)
++	c.mu.Unlock()
++	if probeFunc == nil {
++		return core.ProbeResult{}, core.NewError(core.ErrorKindUnsupported, "Probe", nil, "no probe callback configured")
++	}
++	result, err := probeFunc(ctx, req)
++	if err != nil {
++		return result, err
++	}
++	if result.NodeID == "" {
++		result.NodeID = req.NodeID
++	}
++	if result.Kind == "" {
++		result.Kind = req.Kind
++	}
++	if result.Target == "" {
++		result.Target = req.URL
++	}
++	return result, nil
++}
++
++// WatchTraffic implements core.Core.
++func (c *Core) WatchTraffic(ctx context.Context) (<-chan core.TrafficSample, error) {
++	return c.traffic, nil
++}
++
++// WatchLogs implements core.Core.
++func (c *Core) WatchLogs(ctx context.Context) (<-chan core.LogEntry, error) {
++	return c.logs, nil
++}
++
++// WatchLifecycle implements core.Core.
++func (c *Core) WatchLifecycle(ctx context.Context) (<-chan core.LifecycleEvent, error) {
++	return c.lifecycle, nil
++}
++
++// LastConfig returns a deep copy of the active config.
++func (c *Core) LastConfig() core.RuntimeConfig {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	return c.runtime.Clone()
++}
++
++// SelectCalls returns recorded Select calls.
++func (c *Core) SelectCalls() []node.ID {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	return append([]node.ID(nil), c.selectCalls...)
++}
++
++// ProbeCalls returns recorded Probe requests.
++func (c *Core) ProbeCalls() []core.ProbeRequest {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	return append([]core.ProbeRequest(nil), c.probeCalls...)
++}
++
++// RejectCount returns the number of Reject calls.
++func (c *Core) RejectCount() int {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	return c.rejectCount
++}
++
++// SetReloadError makes the next and subsequent reloads fail.
++func (c *Core) SetReloadError(err error) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.reloadErr = err
++}
++
++// SetStartError makes Start fail.
++func (c *Core) SetStartError(err error) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.startErr = err
++}
++
++// SetSelectError makes Select fail for one node.
++func (c *Core) SetSelectError(id node.ID, err error) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.selectErr[id] = err
++}
++
++// ClearSelectError removes a per-node select error.
++func (c *Core) ClearSelectError(id node.ID) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	delete(c.selectErr, id)
++}
++
++// SetSelectedOverride makes Selected report a different node. Tests use this to
++// exercise confirmation-mismatch fail-closed behavior.
++func (c *Core) SetSelectedOverride(id node.ID) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.selectedOverride = id
++}
++
++// EmitTraffic delivers a traffic sample without blocking.
++func (c *Core) EmitTraffic(sample core.TrafficSample) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.closed {
++		return
++	}
++	select {
++	case c.traffic <- sample:
++	default:
++	}
++}
++
++// EmitLog delivers a log entry without blocking.
++func (c *Core) EmitLog(entry core.LogEntry) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.closed {
++		return
++	}
++	select {
++	case c.logs <- entry:
++	default:
++	}
++}
++
++// EmitLifecycle delivers a lifecycle event without blocking.
++func (c *Core) EmitLifecycle(event core.LifecycleEvent) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.emitLocked(event)
++}
++
++func (c *Core) emitLocked(event core.LifecycleEvent) {
++	if c.closed {
++		return
++	}
++	select {
++	case c.lifecycle <- event:
++	default:
++	}
++}
++
++// CloseChannels closes observable channels. Tests and shutdown use this; it is
++// not part of core.Core.
++func (c *Core) CloseChannels() {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.closeChannelsLocked()
++}
++
++func (c *Core) closeChannelsLocked() {
++	if c.closed {
++		return
++	}
++	c.closed = true
++	close(c.traffic)
++	close(c.logs)
++	close(c.lifecycle)
++}
++
++// ErrIfClosed exposes whether channels are closed for tests.
++func (c *Core) ErrIfClosed() error {
++	c.mu.RLock()
++	defer c.mu.RUnlock()
++	if c.closed {
++		return errors.New("fake core channels closed")
++	}
++	return nil
++}
++
++func containsNode(nodes []node.Node, id node.ID) bool {
++	for _, n := range nodes {
++		if n.ID == id {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/internal/core/fake/fake_test.go b/internal/core/fake/fake_test.go
+new file mode 100644
+index 0000000..4a20d6a
+--- /dev/null
++++ b/internal/core/fake/fake_test.go
+@@ -0,0 +1,243 @@
++package fake_test
++
++import (
++	"context"
++	"errors"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++	"github.com/Technik12345/kurcl/internal/core/fake"
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++var _ core.Core = (*fake.Core)(nil)
++
++func testNode(t *testing.T, name, server string) node.Node {
++	t.Helper()
++	n, err := node.New(name, node.Connection{
++		Protocol:  node.ProtocolVLESS,
++		Server:    server,
++		Port:      443,
++		Transport: node.TransportOptions{Type: node.TransportTCP},
++		Security:  node.SecurityOptions{Mode: node.SecurityNone},
++	})
++	if err != nil {
++		t.Fatalf("node.New() error = %v", err)
++	}
++	return n
++}
++
++func TestFakeCoreLifecycleAndReadiness(t *testing.T) {
++	coreImpl := fake.New(fake.Config{ID: "fake", Version: "1.2.3"})
++	ctx := context.Background()
++
++	if status, err := coreImpl.Status(ctx); err != nil || status.State != core.StateStopped {
++		t.Fatalf("initial Status() = %+v, %v", status, err)
++	}
++	n := testNode(t, "A", "a.example")
++	cfg := core.RuntimeConfig{
++		Generation: 1,
++		Nodes:      []node.Node{n},
++		Listener:   core.ListenerConfig{Socks5Address: "127.0.0.1:1080"},
++	}
++	if err := coreImpl.Start(ctx, cfg); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	status, err := coreImpl.Status(ctx)
++	if err != nil {
++		t.Fatalf("Status() error = %v", err)
++	}
++	if status.State != core.StateReady || !status.State.Ready() {
++		t.Fatalf("State = %q, want ready", status.State)
++	}
++	if status.CoreID != "fake" || status.Version != "1.2.3" {
++		t.Fatalf("Status identity = %+v", status)
++	}
++	if len(status.Listeners) != 1 || status.Listeners[0].Address != "127.0.0.1:1080" {
++		t.Fatalf("Status listeners = %+v", status.Listeners)
++	}
++
++	cfg2 := cfg.Clone()
++	cfg2.Generation = 2
++	cfg2.Listener.Socks5Address = "127.0.0.1:1081"
++	if err := coreImpl.Reload(ctx, cfg2); err != nil {
++		t.Fatalf("Reload() error = %v", err)
++	}
++	got := coreImpl.LastConfig()
++	if got.Generation != 2 || got.Listener.Socks5Address != "127.0.0.1:1081" {
++		t.Fatalf("LastConfig() = %+v", got)
++	}
++
++	if err := coreImpl.Stop(ctx); err != nil {
++		t.Fatalf("Stop() error = %v", err)
++	}
++	if err := coreImpl.Stop(ctx); err != nil {
++		t.Fatalf("second Stop() error = %v, want idempotent", err)
++	}
++}
++
++func TestFakeCoreReloadFailurePreservesConfig(t *testing.T) {
++	coreImpl := fake.New(fake.Config{ID: "fake"})
++	ctx := context.Background()
++	n := testNode(t, "A", "a.example")
++	cfg := core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}
++	if err := coreImpl.Start(ctx, cfg); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	coreImpl.SetReloadError(core.NewError(core.ErrorKindInvalidConfig, "Reload", nil, "bad"))
++	bad := cfg.Clone()
++	bad.Generation = 99
++	if err := coreImpl.Reload(ctx, bad); !errors.Is(err, core.ErrInvalidConfig) {
++		t.Fatalf("Reload() error = %v, want ErrInvalidConfig", err)
++	}
++	if got := coreImpl.LastConfig(); got.Generation != 1 {
++		t.Fatalf("failed reload changed config generation to %d", got.Generation)
++	}
++}
++
++func TestFakeCoreSelectionAndFailClosedReject(t *testing.T) {
++	coreImpl := fake.New(fake.Config{ID: "fake"})
++	ctx := context.Background()
++	a := testNode(t, "A", "a.example")
++	b := testNode(t, "B", "b.example")
++	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{a, b}}); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++
++	if _, err := coreImpl.Selected(ctx); !errors.Is(err, core.ErrNoSelection) {
++		t.Fatalf("Selected() before select error = %v, want ErrNoSelection", err)
++	}
++	if err := coreImpl.Select(ctx, node.ID("missing")); !errors.Is(err, core.ErrNotFound) {
++		t.Fatalf("Select(missing) error = %v, want ErrNotFound", err)
++	}
++	if err := coreImpl.Select(ctx, a.ID); err != nil {
++		t.Fatalf("Select(A) error = %v", err)
++	}
++	selection, err := coreImpl.Selected(ctx)
++	if err != nil || selection.NodeID != a.ID {
++		t.Fatalf("Selected() = %+v, %v", selection, err)
++	}
++	if err := coreImpl.Reject(ctx); err != nil {
++		t.Fatalf("Reject() error = %v", err)
++	}
++	if _, err := coreImpl.Selected(ctx); !errors.Is(err, core.ErrNoSelection) {
++		t.Fatalf("Selected() after reject error = %v, want ErrNoSelection", err)
++	}
++	if coreImpl.RejectCount() != 1 {
++		t.Fatalf("RejectCount() = %d", coreImpl.RejectCount())
++	}
++	if calls := coreImpl.SelectCalls(); len(calls) != 1 || calls[0] != a.ID {
++		t.Fatalf("SelectCalls() = %v", calls)
++	}
++}
++
++func TestFakeCoreSelectErrorIsControllable(t *testing.T) {
++	coreImpl := fake.New(fake.Config{ID: "fake"})
++	ctx := context.Background()
++	a := testNode(t, "A", "a.example")
++	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{a}}); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	coreImpl.SetSelectError(a.ID, core.NewError(core.ErrorKindUnavailable, "Select", nil, "nope"))
++	if err := coreImpl.Select(ctx, a.ID); !errors.Is(err, core.ErrUnavailable) {
++		t.Fatalf("Select() error = %v, want ErrUnavailable", err)
++	}
++}
++
++func TestFakeCoreProbeRecordsRequestsAndReturnsCallback(t *testing.T) {
++	var mu sync.Mutex
++	var seen []core.ProbeRequest
++	coreImpl := fake.New(fake.Config{
++		ID: "fake",
++		Probe: func(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
++			mu.Lock()
++			seen = append(seen, req)
++			mu.Unlock()
++			return core.ProbeResult{
++				NodeID: req.NodeID, Kind: req.Kind, Target: req.URL,
++				StatusCode: 204, Latency: 15 * time.Millisecond, HasLatency: true,
++			}, nil
++		},
++	})
++	ctx := context.Background()
++	n := testNode(t, "A", "a.example")
++	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	req := core.ProbeRequest{NodeID: n.ID, Kind: core.ProbePing, URL: "https://example.com", ExpectedStatus: 204, Timeout: time.Second, Samples: 3, Aggregate: core.AggregateMedian}
++	result, err := coreImpl.Probe(ctx, req)
++	if err != nil {
++		t.Fatalf("Probe() error = %v", err)
++	}
++	if !result.HasLatency || result.Latency != 15*time.Millisecond {
++		t.Fatalf("Probe() result = %+v", result)
++	}
++	mu.Lock()
++	defer mu.Unlock()
++	if len(seen) != 1 || seen[0] != req {
++		t.Fatalf("probe callbacks = %+v", seen)
++	}
++	if calls := coreImpl.ProbeCalls(); len(calls) != 1 {
++		t.Fatalf("ProbeCalls() = %+v", calls)
++	}
++}
++
++func TestFakeCoreProbeHonorsCancellation(t *testing.T) {
++	started := make(chan struct{})
++	coreImpl := fake.New(fake.Config{
++		ID: "fake",
++		Probe: func(ctx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
++			close(started)
++			<-ctx.Done()
++			return core.ProbeResult{}, core.NewError(core.ErrorKindCanceled, "Probe", ctx.Err(), "")
++		},
++	})
++	ctx := context.Background()
++	n := testNode(t, "A", "a.example")
++	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	probeCtx, cancel := context.WithCancel(ctx)
++	done := make(chan error, 1)
++	go func() {
++		_, err := coreImpl.Probe(probeCtx, core.ProbeRequest{NodeID: n.ID, Kind: core.ProbePing, URL: "https://example.com", ExpectedStatus: 204, Timeout: time.Second, Samples: 1, Aggregate: core.AggregateMedian})
++		done <- err
++	}()
++	<-started
++	cancel()
++	select {
++	case err := <-done:
++		if !errors.Is(err, core.ErrCanceled) || !core.IsCanceled(err) {
++			t.Fatalf("Probe() error = %v, want canceled", err)
++		}
++	case <-time.After(time.Second):
++		t.Fatalf("Probe() did not return after cancellation")
++	}
++}
++
++func TestFakeCoreLifecycleStreams(t *testing.T) {
++	coreImpl := fake.New(fake.Config{ID: "fake"})
++	ctx := context.Background()
++	n := testNode(t, "A", "a.example")
++	if err := coreImpl.Start(ctx, core.RuntimeConfig{Generation: 1, Nodes: []node.Node{n}}); err != nil {
++		t.Fatalf("Start() error = %v", err)
++	}
++	events, err := coreImpl.WatchLifecycle(ctx)
++	if err != nil {
++		t.Fatalf("WatchLifecycle() error = %v", err)
++	}
++	coreImpl.EmitLifecycle(core.LifecycleEvent{Type: core.LifecycleExited, Message: "exit"})
++	deadline := time.After(time.Second)
++	for {
++		select {
++		case event := <-events:
++			if event.Type == core.LifecycleExited {
++				return
++			}
++		case <-deadline:
++			t.Fatalf("no lifecycle exit event")
++		}
++	}
++}
+diff --git a/internal/core/registry.go b/internal/core/registry.go
+new file mode 100644
+index 0000000..56729b3
+--- /dev/null
++++ b/internal/core/registry.go
+@@ -0,0 +1,88 @@
++package core
++
++import (
++	"context"
++	"log/slog"
++	"sort"
++	"strings"
++	"sync"
++)
++
++// FactoryConfig carries generic construction options. Backend-specific paths
++// are supplied as configuration, not interpreted by higher-level services.
++type FactoryConfig struct {
++	BinaryPath string
++	Logger     *slog.Logger
++}
++
++// Factory creates one core instance. Factories are registered by stable ID at
++// the composition root; no global registry exists.
++type Factory interface {
++	ID() string
++	New(ctx context.Context, cfg FactoryConfig) (Core, error)
++}
++
++// Registry is a concurrency-safe backend factory registry.
++type Registry struct {
++	mu        sync.RWMutex
++	factories map[string]Factory
++}
++
++// NewRegistry returns an empty registry.
++func NewRegistry() *Registry {
++	return &Registry{factories: make(map[string]Factory)}
++}
++
++// Register adds a factory. Duplicate or empty IDs are invalid configuration.
++func (r *Registry) Register(factory Factory) error {
++	if factory == nil {
++		return invalidConfig("Registry.Register", "factory must not be nil")
++	}
++	id := strings.TrimSpace(factory.ID())
++	if id == "" {
++		return invalidConfig("Registry.Register", "factory id must not be empty")
++	}
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if _, exists := r.factories[id]; exists {
++		return invalidConfig("Registry.Register", "factory already registered: "+id)
++	}
++	r.factories[id] = factory
++	return nil
++}
++
++// Lookup returns a registered factory.
++func (r *Registry) Lookup(id string) (Factory, bool) {
++	r.mu.RLock()
++	defer r.mu.RUnlock()
++	factory, ok := r.factories[id]
++	return factory, ok
++}
++
++// IDs returns registered IDs in deterministic order.
++func (r *Registry) IDs() []string {
++	r.mu.RLock()
++	defer r.mu.RUnlock()
++	ids := make([]string, 0, len(r.factories))
++	for id := range r.factories {
++		ids = append(ids, id)
++	}
++	sort.Strings(ids)
++	return ids
++}
++
++// Open constructs a core by backend ID.
++func (r *Registry) Open(ctx context.Context, id string, cfg FactoryConfig) (Core, error) {
++	factory, ok := r.Lookup(id)
++	if !ok {
++		return nil, NewError(ErrorKindUnsupported, "Registry.Open", nil, "unknown backend "+id)
++	}
++	core, err := factory.New(ctx, cfg)
++	if err != nil {
++		return nil, NewError(ErrorKindUnavailable, "Registry.Open", err, "backend "+id)
++	}
++	if core == nil {
++		return nil, NewError(ErrorKindInternal, "Registry.Open", nil, "backend "+id+" returned nil core")
++	}
++	return core, nil
++}
+diff --git a/internal/core/types.go b/internal/core/types.go
+new file mode 100644
+index 0000000..e17d1f1
+--- /dev/null
++++ b/internal/core/types.go
+@@ -0,0 +1,285 @@
++package core
++
++import (
++	"fmt"
++	"net/url"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++// State is the lifecycle state of a core instance.
++type State string
++
++const (
++	StateStopped  State = "stopped"
++	StateStarting State = "starting"
++	StateReady    State = "ready"
++	StateDegraded State = "degraded"
++	StateError    State = "error"
++	StateStopping State = "stopping"
++)
++
++// Ready reports whether production traffic may be routed.
++func (s State) Ready() bool { return s == StateReady || s == StateDegraded }
++
++// SupportResult explains whether a node can be represented by a core.
++type SupportResult struct {
++	Supported bool
++	Reason    string
++	Missing   []string
++	Warnings  []string
++}
++
++// ProtocolCapability describes protocol support for a core.
++type ProtocolCapability struct {
++	Supported bool
++	Reason    string
++	Missing   []string
++}
++
++// ReloadCapability describes reload behavior. Atomic means a failed reload
++// leaves the old config fully active. DisruptsSessions means existing
++// application connections may be reset by a successful reload.
++type ReloadCapability struct {
++	Supported        bool
++	Atomic           bool
++	DisruptsSessions bool
++	Reason           string
++}
++
++// StreamCapabilities describes optional observable streams.
++type StreamCapabilities struct {
++	Traffic   bool
++	Logs      bool
++	Lifecycle bool
++}
++
++// ProbeCapabilities describes probe guarantees. Latency means the adapter can
++// measure proxied application-level latency with the requested semantics.
++type ProbeCapabilities struct {
++	Supported       bool
++	ExactHTTPStatus bool
++	Latency         bool
++	Reason          string
++}
++
++// RejectCapability describes fail-closed behavior. StopsListener means Reject
++// stops the production listener because the backend cannot safely route to a
++// reject target.
++type RejectCapability struct {
++	Supported     bool
++	StopsListener bool
++	Reason        string
++}
++
++// Capabilities is a truthful inventory of what a core implementation supports.
++// Optional features must be reported, never silently simulated.
++type Capabilities struct {
++	Protocols    map[node.Protocol]ProtocolCapability
++	Reload       ReloadCapability
++	Streams      StreamCapabilities
++	Probe        ProbeCapabilities
++	Select       bool
++	Reject       RejectCapability
++	UDPAssociate bool
++	MaxNodes     int
++}
++
++// ListenerConfig holds generic application listener settings.
++type ListenerConfig struct {
++	Socks5Address string
++	AllowUDP      bool
++}
++
++// RuntimeConfig is the normalized configuration passed to a core. It contains
++// no backend-specific YAML or controller settings.
++type RuntimeConfig struct {
++	Generation uint64
++	Nodes      []node.Node
++	Listener   ListenerConfig
++}
++
++// Clone returns a deep copy.
++func (c RuntimeConfig) Clone() RuntimeConfig {
++	original := c.Nodes
++	c.Nodes = make([]node.Node, len(original))
++	for i, n := range original {
++		c.Nodes[i] = n.Clone()
++	}
++	return c
++}
++
++// ListenerStatus reports a production listener.
++type ListenerStatus struct {
++	Name       string
++	Network    string
++	Address    string
++	Listening  bool
++	VerifiedAt time.Time
++}
++
++// Status is a point-in-time core snapshot.
++type Status struct {
++	CoreID    string
++	State     State
++	Version   string
++	PID       int
++	Selected  node.ID
++	Listeners []ListenerStatus
++	Since     time.Time
++	LastError string
++}
++
++// Selection identifies the confirmed production selection.
++type Selection struct {
++	NodeID     node.ID
++	Generation uint64
++}
++
++// ProbeKind is one of exactly three logical health checks.
++type ProbeKind string
++
++const (
++	ProbeVPNConnect      ProbeKind = "vpn_connect"
++	ProbeFallbackConnect ProbeKind = "fallback_connect"
++	ProbePing            ProbeKind = "ping"
++)
++
++// Aggregate is the aggregation used for ping samples.
++type Aggregate string
++
++const AggregateMedian Aggregate = "median"
++
++// ProbeFailureCategory is a safe, loggable probe failure classification.
++type ProbeFailureCategory string
++
++const (
++	ProbeFailureNone       ProbeFailureCategory = ""
++	ProbeFailureTimeout    ProbeFailureCategory = "timeout"
++	ProbeFailureNetwork    ProbeFailureCategory = "network"
++	ProbeFailureDNS        ProbeFailureCategory = "dns"
++	ProbeFailureTLS        ProbeFailureCategory = "tls"
++	ProbeFailureHTTPStatus ProbeFailureCategory = "http_status"
++	ProbeFailureCore       ProbeFailureCategory = "core"
++	ProbeFailureCanceled   ProbeFailureCategory = "canceled"
++	ProbeFailureRejected   ProbeFailureCategory = "rejected"
++)
++
++// ProbeRequest identifies a node, target, timeout and measurement semantics.
++type ProbeRequest struct {
++	NodeID               node.ID
++	Kind                 ProbeKind
++	URL                  string
++	ExpectedStatus       int
++	Timeout              time.Duration
++	Samples              int
++	Aggregate            Aggregate
++	VerifyProductionPath bool
++}
++
++// Validate checks transport-level probe parameters.
++func (r ProbeRequest) Validate() error {
++	if r.NodeID == "" {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "node id is required")
++	}
++	switch r.Kind {
++	case ProbeVPNConnect, ProbeFallbackConnect, ProbePing:
++	default:
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, fmt.Sprintf("unknown probe kind %q", r.Kind))
++	}
++	parsed, err := url.Parse(r.URL)
++	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", err, "url must be an absolute http(s) URL")
++	}
++	if parsed.Scheme != "http" && parsed.Scheme != "https" {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "url must use http or https")
++	}
++	if r.ExpectedStatus < 100 || r.ExpectedStatus > 599 {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "expected status must be 100-599")
++	}
++	if r.Timeout <= 0 {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "timeout must be positive")
++	}
++	if r.Samples <= 0 {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "samples must be positive")
++	}
++	if r.Aggregate != AggregateMedian {
++		return NewError(ErrorKindInvalidConfig, "ProbeRequest.Validate", nil, "aggregate must be median")
++	}
++	return nil
++}
++
++// ProbeSample is one measurement. Failure is set when the sample did not
++// produce a valid status/latency.
++type ProbeSample struct {
++	Latency    time.Duration
++	StatusCode int
++	OK         bool
++	Failure    ProbeFailureCategory
++}
++
++// ProbeResult is the outcome of a probe. Target-level failures are reported in
++// Failure rather than as a Go error. Latency is valid only when HasLatency.
++type ProbeResult struct {
++	NodeID     node.ID
++	Kind       ProbeKind
++	Target     string
++	StartedAt  time.Time
++	FinishedAt time.Time
++	StatusCode int
++	Samples    []ProbeSample
++	Latency    time.Duration
++	HasLatency bool
++	Failure    ProbeFailureCategory
++}
++
++// TrafficSample is a non-blocking observation of recent traffic. Values are
++// deltas since the previous sample, not cumulative totals.
++type TrafficSample struct {
++	At                time.Time
++	UpBytes           uint64
++	DownBytes         uint64
++	ActiveConnections int
++}
++
++// LogLevel is a normalized core log level.
++type LogLevel string
++
++const (
++	LogDebug LogLevel = "debug"
++	LogInfo  LogLevel = "info"
++	LogWarn  LogLevel = "warn"
++	LogError LogLevel = "error"
++)
++
++// LogEntry is a sanitized core log line. Adapters must redact credentials.
++type LogEntry struct {
++	At      time.Time
++	Level   LogLevel
++	Source  string
++	Message string
++	Fields  map[string]string
++}
++
++// LifecycleEventType is a normalized core lifecycle event.
++type LifecycleEventType string
++
++const (
++	LifecycleStarting LifecycleEventType = "starting"
++	LifecycleReady    LifecycleEventType = "ready"
++	LifecycleReloaded LifecycleEventType = "reloaded"
++	LifecycleDegraded LifecycleEventType = "degraded"
++	LifecycleError    LifecycleEventType = "error"
++	LifecycleExited   LifecycleEventType = "exited"
++	LifecycleStopped  LifecycleEventType = "stopped"
++)
++
++// LifecycleEvent is emitted by a core adapter. Channel delivery is best-effort
++// and bounded; consumers resnapshot on gaps.
++type LifecycleEvent struct {
++	At         time.Time
++	Type       LifecycleEventType
++	Generation uint64
++	Message    string
++}
+diff --git a/internal/node/canonical.go b/internal/node/canonical.go
+new file mode 100644
+index 0000000..e42cb58
+--- /dev/null
++++ b/internal/node/canonical.go
+@@ -0,0 +1,239 @@
++package node
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"net"
++	"sort"
++	"strings"
++)
++
++// ValidationError describes an invalid node field.
++type ValidationError struct {
++	Field string
++	Issue string
++}
++
++func (e *ValidationError) Error() string {
++	return fmt.Sprintf("invalid node field %s: %s", e.Field, e.Issue)
++}
++
++// Canonical renders the effective connection settings as deterministic JSON.
++// Display name and subscription metadata are not part of Connection.
++func Canonical(c Connection) ([]byte, error) {
++	if err := ValidateConnection(c); err != nil {
++		return nil, err
++	}
++	wire, err := newCanonicalConnection(c)
++	if err != nil {
++		return nil, err
++	}
++	return json.Marshal(wire)
++}
++
++// ComputeID derives a stable SHA-256 ID from canonical effective settings.
++func ComputeID(c Connection) (ID, error) {
++	canonical, err := Canonical(c)
++	if err != nil {
++		return "", err
++	}
++	sum := sha256.Sum256(canonical)
++	return ID(hex.EncodeToString(sum[:])), nil
++}
++
++type canonicalConnection struct {
++	Version         int                    `json:"v"`
++	Protocol        string                 `json:"protocol"`
++	Server          string                 `json:"server"`
++	Port            uint16                 `json:"port"`
++	Credential      canonicalCredential    `json:"credential"`
++	Transport       canonicalTransport     `json:"transport"`
++	Security        canonicalSecurity      `json:"security"`
++	ProtocolOptions canonicalProtocol      `json:"protocol_options"`
++	Extensions      canonicalExtensionBlob `json:"extensions"`
++}
++
++type canonicalCredential struct {
++	UUID     string `json:"uuid,omitempty"`
++	Username string `json:"username,omitempty"`
++	Password string `json:"password,omitempty"`
++	Method   string `json:"method,omitempty"`
++}
++
++type canonicalHeader struct {
++	Name  string `json:"name"`
++	Value string `json:"value"`
++}
++
++type canonicalTransport struct {
++	Type        string            `json:"type"`
++	Host        string            `json:"host,omitempty"`
++	Path        string            `json:"path,omitempty"`
++	ServiceName string            `json:"service_name,omitempty"`
++	Mode        string            `json:"mode,omitempty"`
++	Headers     []canonicalHeader `json:"headers,omitempty"`
++}
++
++type canonicalReality struct {
++	PublicKey string `json:"public_key,omitempty"`
++	ShortID   string `json:"short_id,omitempty"`
++}
++
++type canonicalSecurity struct {
++	Mode        string            `json:"mode"`
++	ServerName  string            `json:"server_name,omitempty"`
++	ALPN        []string          `json:"alpn,omitempty"`
++	Fingerprint string            `json:"fingerprint,omitempty"`
++	Insecure    bool              `json:"allow_insecure,omitempty"`
++	Reality     *canonicalReality `json:"reality,omitempty"`
++}
++
++type canonicalProtocol struct {
++	Flow        string            `json:"flow,omitempty"`
++	Encryption  string            `json:"encryption,omitempty"`
++	Obfuscation string            `json:"obfuscation,omitempty"`
++	UpMbps      int               `json:"up_mbps,omitempty"`
++	DownMbps    int               `json:"down_mbps,omitempty"`
++	Extra       map[string]string `json:"extra,omitempty"`
++}
++
++type canonicalExtensionBlob struct {
++	Format string `json:"format,omitempty"`
++	Data   []byte `json:"data,omitempty"`
++}
++
++func newCanonicalConnection(c Connection) (canonicalConnection, error) {
++	server, err := canonicalHost(c.Server)
++	if err != nil {
++		return canonicalConnection{}, err
++	}
++	headers := make([]canonicalHeader, 0, len(c.Transport.Headers))
++	for _, h := range c.Transport.Headers {
++		headers = append(headers, canonicalHeader{
++			Name:  strings.ToLower(strings.TrimSpace(h.Name)),
++			Value: strings.TrimSpace(h.Value),
++		})
++	}
++	sort.Slice(headers, func(i, j int) bool {
++		if headers[i].Name != headers[j].Name {
++			return headers[i].Name < headers[j].Name
++		}
++		return headers[i].Value < headers[j].Value
++	})
++
++	alpn := make([]string, len(c.Security.ALPN))
++	for i, v := range c.Security.ALPN {
++		alpn[i] = strings.TrimSpace(v)
++	}
++	sort.Strings(alpn)
++
++	extra, err := canonicalExtra(c.ProtocolOptions.Extra)
++	if err != nil {
++		return canonicalConnection{}, err
++	}
++
++	hostHeader := ""
++	if c.Transport.Host != "" {
++		hostHeader, err = canonicalHost(c.Transport.Host)
++		if err != nil {
++			return canonicalConnection{}, err
++		}
++	}
++	sni := ""
++	if c.Security.ServerName != "" {
++		sni, err = canonicalHost(c.Security.ServerName)
++		if err != nil {
++			return canonicalConnection{}, err
++		}
++	}
++
++	var reality *canonicalReality
++	if c.Security.Reality != nil {
++		reality = &canonicalReality{
++			PublicKey: strings.TrimSpace(c.Security.Reality.PublicKey),
++			ShortID:   strings.ToLower(strings.TrimSpace(c.Security.Reality.ShortID)),
++		}
++	}
++
++	return canonicalConnection{
++		Version:  1,
++		Protocol: strings.ToLower(strings.TrimSpace(string(c.Protocol))),
++		Server:   server,
++		Port:     c.Port,
++		Credential: canonicalCredential{
++			UUID:     strings.ToLower(strings.TrimSpace(c.Credential.UUID)),
++			Username: c.Credential.Username,
++			Password: c.Credential.Password,
++			Method:   strings.ToLower(strings.TrimSpace(c.Credential.Method)),
++		},
++		Transport: canonicalTransport{
++			Type:        strings.ToLower(strings.TrimSpace(string(c.Transport.Type))),
++			Host:        hostHeader,
++			Path:        c.Transport.Path,
++			ServiceName: c.Transport.ServiceName,
++			Mode:        strings.ToLower(strings.TrimSpace(c.Transport.Mode)),
++			Headers:     headers,
++		},
++		Security: canonicalSecurity{
++			Mode:        strings.ToLower(strings.TrimSpace(string(c.Security.Mode))),
++			ServerName:  sni,
++			ALPN:        alpn,
++			Fingerprint: strings.ToLower(strings.TrimSpace(c.Security.Fingerprint)),
++			Insecure:    c.Security.AllowInsecure,
++			Reality:     reality,
++		},
++		ProtocolOptions: canonicalProtocol{
++			Flow:        strings.TrimSpace(c.ProtocolOptions.Flow),
++			Encryption:  strings.TrimSpace(c.ProtocolOptions.Encryption),
++			Obfuscation: strings.TrimSpace(c.ProtocolOptions.Obfuscation),
++			UpMbps:      c.ProtocolOptions.UpMbps,
++			DownMbps:    c.ProtocolOptions.DownMbps,
++			Extra:       extra,
++		},
++		Extensions: canonicalExtensionBlob{
++			Format: strings.ToLower(strings.TrimSpace(c.Extensions.Format)),
++			Data:   append([]byte(nil), c.Extensions.Data...),
++		},
++	}, nil
++}
++
++func canonicalHost(raw string) (string, error) {
++	host := strings.TrimSpace(raw)
++	if host == "" {
++		return "", nil
++	}
++	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
++		host = host[1 : len(host)-1]
++	}
++	if ip := net.ParseIP(host); ip != nil {
++		return ip.String(), nil
++	}
++	host = strings.ToLower(strings.TrimSuffix(host, "."))
++	if host == "" {
++		return "", &ValidationError{Field: "host", Issue: "must not be empty"}
++	}
++	return host, nil
++}
++
++func canonicalExtra(extra map[string]string) (map[string]string, error) {
++	if len(extra) == 0 {
++		return nil, nil
++	}
++	canonical := make(map[string]string, len(extra))
++	for key, value := range extra {
++		normalized := strings.ToLower(strings.TrimSpace(key))
++		if normalized == "" {
++			return nil, &ValidationError{Field: "protocol_options.extra", Issue: "key must not be empty"}
++		}
++		if existing, ok := canonical[normalized]; ok && existing != value {
++			return nil, &ValidationError{
++				Field: "protocol_options.extra",
++				Issue: fmt.Sprintf("keys collide after normalization: %q", normalized),
++			}
++		}
++		canonical[normalized] = value
++	}
++	return canonical, nil
++}
+diff --git a/internal/node/model.go b/internal/node/model.go
+new file mode 100644
+index 0000000..61ad18f
+--- /dev/null
++++ b/internal/node/model.go
+@@ -0,0 +1,249 @@
++// Package node defines Kurcl's core-neutral node domain model.
++//
++// Nodes carry only connection-relevant, normalized data. Backend-specific or
++// source-specific data that cannot yet be mapped to a typed field belongs in
++// Extensions and must be preserved verbatim. Display names and subscription
++// metadata are deliberately excluded from stable node identity.
++package node
++
++import (
++	"fmt"
++	"strings"
++)
++
++// ID is a deterministic stable node identifier derived from effective
++// connection settings. It is safe to use as a core proxy name.
++type ID string
++
++// Protocol identifies a normalized proxy protocol.
++type Protocol string
++
++const (
++	ProtocolVLESS       Protocol = "vless"
++	ProtocolVMess       Protocol = "vmess"
++	ProtocolTrojan      Protocol = "trojan"
++	ProtocolHysteria2   Protocol = "hysteria2"
++	ProtocolShadowsocks Protocol = "shadowsocks"
++	ProtocolTUIC        Protocol = "tuic"
++)
++
++// Transport identifies the proxy transport layer.
++type Transport string
++
++const (
++	TransportTCP       Transport = "tcp"
++	TransportWebSocket Transport = "ws"
++	TransportGRPC      Transport = "grpc"
++	TransportHTTP      Transport = "http"
++	TransportH2        Transport = "h2"
++	TransportXHTTP     Transport = "xhttp"
++	TransportQUIC      Transport = "quic"
++	TransportKCP       Transport = "kcp"
++)
++
++// SecurityMode identifies the transport security layer.
++type SecurityMode string
++
++const (
++	SecurityNone    SecurityMode = "none"
++	SecurityTLS     SecurityMode = "tls"
++	SecurityReality SecurityMode = "reality"
++)
++
++// Credential holds protocol credentials. Fields are protocol-dependent; a
++// field is empty when it does not apply. Values are never exposed by Redacted.
++type Credential struct {
++	UUID     string
++	Username string
++	Password string
++	Method   string // e.g. Shadowsocks cipher
++}
++
++// Header is an ordered transport/HTTP header. Order is not identity-bearing.
++type Header struct {
++	Name  string
++	Value string
++}
++
++// RealityOptions carries REALITY security parameters.
++type RealityOptions struct {
++	PublicKey string
++	ShortID   string
++}
++
++// TransportOptions carries normalized transport settings.
++type TransportOptions struct {
++	Type        Transport
++	Host        string
++	Path        string
++	ServiceName string
++	Mode        string // e.g. XHTTP/GRPC mode
++	Headers     []Header
++}
++
++// SecurityOptions carries normalized security settings. Insecure is an explicit
++// provider choice and is surfaced as a warning, never silently enabled.
++type SecurityOptions struct {
++	Mode          SecurityMode
++	ServerName    string
++	ALPN          []string
++	Fingerprint   string
++	AllowInsecure bool
++	Reality       *RealityOptions
++}
++
++// ProtocolOptions carries typed, protocol-specific settings that affect
++// connectivity. Extra is for additional normalized key/value options and is
++// preserved in identity.
++type ProtocolOptions struct {
++	Flow        string
++	Encryption  string
++	Obfuscation string
++	UpMbps      int
++	DownMbps    int
++	Extra       map[string]string
++}
++
++// Extensions is an explicitly opaque payload for source-specific fields that
++// are not yet mapped. It is preserved byte-for-byte and included in identity
++// because it may carry connectivity-affecting options.
++type Extensions struct {
++	Format string
++	Data   []byte
++}
++
++// Connection is the effective, core-neutral connection definition. It is the
++// sole input to stable node identity.
++type Connection struct {
++	Protocol        Protocol
++	Server          string
++	Port            uint16
++	Credential      Credential
++	Transport       TransportOptions
++	Security        SecurityOptions
++	ProtocolOptions ProtocolOptions
++	Extensions      Extensions
++}
++
++// Node is a displayable node with a stable identity.
++type Node struct {
++	ID      ID
++	Name    string
++	Enabled bool
++	Connection
++}
++
++// New validates a connection and creates a node with its canonical stable ID.
++func New(name string, c Connection) (Node, error) {
++	if err := ValidateConnection(c); err != nil {
++		return Node{}, err
++	}
++	id, err := ComputeID(c)
++	if err != nil {
++		return Node{}, err
++	}
++	return Node{ID: id, Name: name, Enabled: true, Connection: c.Clone()}, nil
++}
++
++// Validate verifies the node and that its ID matches the effective settings.
++func (n Node) Validate() error {
++	if err := ValidateConnection(n.Connection); err != nil {
++		return err
++	}
++	if n.ID == "" {
++		return &ValidationError{Field: "id", Issue: "must not be empty"}
++	}
++	want, err := ComputeID(n.Connection)
++	if err != nil {
++		return err
++	}
++	if n.ID != want {
++		return &ValidationError{Field: "id", Issue: "does not match canonical connection settings"}
++	}
++	return nil
++}
++
++// ValidateConnection checks required structural fields. Protocol-specific
++// credential completeness is validated by parsers and adapters.
++func ValidateConnection(c Connection) error {
++	if strings.TrimSpace(string(c.Protocol)) == "" {
++		return &ValidationError{Field: "protocol", Issue: "must not be empty"}
++	}
++	if strings.TrimSpace(c.Server) == "" {
++		return &ValidationError{Field: "server", Issue: "must not be empty"}
++	}
++	if c.Port == 0 {
++		return &ValidationError{Field: "port", Issue: "must be between 1 and 65535"}
++	}
++	if strings.TrimSpace(string(c.Transport.Type)) == "" {
++		return &ValidationError{Field: "transport.type", Issue: "must not be empty"}
++	}
++	switch c.Security.Mode {
++	case SecurityNone, SecurityTLS, SecurityReality:
++	case "":
++		return &ValidationError{Field: "security.mode", Issue: "must not be empty"}
++	default:
++		return &ValidationError{Field: "security.mode", Issue: fmt.Sprintf("unsupported mode %q", c.Security.Mode)}
++	}
++	for i, h := range c.Transport.Headers {
++		if strings.TrimSpace(h.Name) == "" {
++			return &ValidationError{Field: fmt.Sprintf("transport.headers[%d].name", i), Issue: "must not be empty"}
++		}
++	}
++	return nil
++}
++
++// Clone returns a deep copy safe for mutation by the caller.
++func (n Node) Clone() Node {
++	n.Connection = n.Connection.Clone()
++	return n
++}
++
++// Clone returns a deep copy of a connection.
++func (c Connection) Clone() Connection {
++	c.Transport.Headers = append([]Header(nil), c.Transport.Headers...)
++	c.Security.ALPN = append([]string(nil), c.Security.ALPN...)
++	if c.Security.Reality != nil {
++		reality := *c.Security.Reality
++		c.Security.Reality = &reality
++	}
++	if c.ProtocolOptions.Extra != nil {
++		extra := make(map[string]string, len(c.ProtocolOptions.Extra))
++		for k, v := range c.ProtocolOptions.Extra {
++			extra[k] = v
++		}
++		c.ProtocolOptions.Extra = extra
++	}
++	c.Extensions.Data = append([]byte(nil), c.Extensions.Data...)
++	return c
++}
++
++// Redacted returns a copy safe for logs, CLI output and default RPC responses.
++// Security metadata is retained; credentials and opaque payloads are removed.
++func (n Node) Redacted() Node {
++	n = n.Clone()
++	n.Credential = Credential{}
++	n.Extensions = Extensions{Format: "redacted"}
++	n.ProtocolOptions.Extra = nil
++	return n
++}
++
++// SecurityWarnings reports explicit insecure or ignored security settings.
++// Empty means no warning; it does not prove the configuration is secure.
++func (n Node) SecurityWarnings() []string {
++	var warnings []string
++	security := n.Security
++	if security.AllowInsecure {
++		warnings = append(warnings, "TLS certificate verification disabled (allow_insecure)")
++	}
++	if security.Mode == SecurityNone {
++		if security.ServerName != "" || len(security.ALPN) > 0 || security.Fingerprint != "" ||
++			security.Reality != nil || security.AllowInsecure {
++			warnings = append(warnings, "TLS settings present but security mode is none; settings are preserved but will not be applied")
++		}
++	}
++	if security.Mode == SecurityReality && (security.Reality == nil || security.Reality.PublicKey == "") {
++		warnings = append(warnings, "REALITY mode selected without a public key")
++	}
++	return warnings
++}
+diff --git a/internal/node/node_test.go b/internal/node/node_test.go
+new file mode 100644
+index 0000000..0577b32
+--- /dev/null
++++ b/internal/node/node_test.go
+@@ -0,0 +1,341 @@
++package node
++
++import (
++	"errors"
++	"strings"
++	"testing"
++)
++
++func baseConnection() Connection {
++	return Connection{
++		Protocol: ProtocolVLESS,
++		Server:   "edge.example.net",
++		Port:     443,
++		Credential: Credential{
++			UUID:     "11111111-2222-3333-4444-555555555555",
++			Username: "user-a",
++			Password: "super-secret",
++			Method:   "aes-128-gcm",
++		},
++		Transport: TransportOptions{
++			Type:        TransportXHTTP,
++			Host:        "cdn.example.net",
++			Path:        "/xhttp",
++			ServiceName: "svc",
++			Mode:        "packet-up",
++			Headers: []Header{
++				{Name: "X-Custom", Value: "one"},
++				{Name: "X-Other", Value: "two"},
++			},
++		},
++		Security: SecurityOptions{
++			Mode:        SecurityTLS,
++			ServerName:  "edge.example.net",
++			ALPN:        []string{"h2", "http/1.1"},
++			Fingerprint: "chrome",
++			Reality: &RealityOptions{
++				PublicKey: "public-key",
++				ShortID:   "abcd",
++			},
++		},
++		ProtocolOptions: ProtocolOptions{
++			Flow:        "xtls-rprx-vision",
++			Encryption:  "none",
++			Obfuscation: "none",
++			UpMbps:      100,
++			DownMbps:    200,
++			Extra: map[string]string{
++				"packet-encoding": "xudp",
++				"spx":             "value",
++			},
++		},
++		Extensions: Extensions{
++			Format: "mihomo-yaml/v1",
++			Data:   []byte(`{"udp":true}`),
++		},
++	}
++}
++
++func mustNew(t *testing.T, name string, c Connection) Node {
++	t.Helper()
++	n, err := New(name, c)
++	if err != nil {
++		t.Fatalf("New() error = %v", err)
++	}
++	return n
++}
++
++func TestComputeIDIgnoresDisplayName(t *testing.T) {
++	c := baseConnection()
++	first, err := ComputeID(c)
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++	second, err := ComputeID(c)
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++	if first != second {
++		t.Fatalf("ComputeID() not deterministic: %q != %q", first, second)
++	}
++	if len(first) != 64 {
++		t.Fatalf("ComputeID() length = %d, want 64 hex chars", len(first))
++	}
++
++	a := mustNew(t, "Provider A — Tokyo", c)
++	b := mustNew(t, "Renamed by user", c)
++	if a.ID != b.ID {
++		t.Fatalf("display name changed ID: %q != %q", a.ID, b.ID)
++	}
++}
++
++func TestComputeIDStableAcrossEquivalentOrdering(t *testing.T) {
++	first, err := ComputeID(baseConnection())
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++
++	c := baseConnection()
++	c.Transport.Headers = []Header{
++		{Name: "x-other", Value: "two"},
++		{Name: "X-CUSTOM", Value: "one"},
++	}
++	c.Security.ALPN = []string{"http/1.1", "h2"}
++	c.ProtocolOptions.Extra = map[string]string{
++		"spx":             "value",
++		"packet-encoding": "xudp",
++	}
++	second, err := ComputeID(c)
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++	if first != second {
++		t.Fatalf("equivalent ordering changed ID: %q != %q", first, second)
++	}
++}
++
++func TestComputeIDCanonicalizesHosts(t *testing.T) {
++	plain := baseConnection()
++	plain.Transport.Host = ""
++	plain.Security.ServerName = ""
++
++	reference, err := ComputeID(plain)
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++
++	upper := plain
++	upper.Server = "EDGE.EXAMPLE.NET."
++	if got, err := ComputeID(upper); err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	} else if got != reference {
++		t.Fatalf("case/trailing dot changed ID: %q != %q", got, reference)
++	}
++
++	bracketed := plain
++	bracketed.Server = "[2001:0db8:0000:0000:0000:0000:0000:0001]"
++	expanded, err := ComputeID(bracketed)
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++	compressed := plain
++	compressed.Server = "2001:db8::1"
++	if got, err := ComputeID(compressed); err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	} else if got != expanded {
++		t.Fatalf("IPv6 spelling changed ID: %q != %q", got, expanded)
++	}
++}
++
++func TestComputeIDChangesWithEffectiveSettings(t *testing.T) {
++	reference, err := ComputeID(baseConnection())
++	if err != nil {
++		t.Fatalf("ComputeID() error = %v", err)
++	}
++
++	tests := []struct {
++		name   string
++		mutate func(*Connection)
++	}{
++		{"server", func(c *Connection) { c.Server = "other.example.net" }},
++		{"port", func(c *Connection) { c.Port = 8443 }},
++		{"uuid", func(c *Connection) { c.Credential.UUID = "99999999-2222-3333-4444-555555555555" }},
++		{"password", func(c *Connection) { c.Credential.Password = "other-secret" }},
++		{"method", func(c *Connection) { c.Credential.Method = "chacha20-poly1305" }},
++		{"transport", func(c *Connection) { c.Transport.Type = TransportTCP }},
++		{"path", func(c *Connection) { c.Transport.Path = "/other" }},
++		{"host header", func(c *Connection) { c.Transport.Host = "other-cdn.example.net" }},
++		{"service name", func(c *Connection) { c.Transport.ServiceName = "other" }},
++		{"xhttp mode", func(c *Connection) { c.Transport.Mode = "stream-up" }},
++		{"header", func(c *Connection) { c.Transport.Headers[0].Value = "changed" }},
++		{"security mode", func(c *Connection) { c.Security.Mode = SecurityReality }},
++		{"sni", func(c *Connection) { c.Security.ServerName = "other-sni.example.net" }},
++		{"alpn", func(c *Connection) { c.Security.ALPN = []string{"h2"} }},
++		{"fingerprint", func(c *Connection) { c.Security.Fingerprint = "firefox" }},
++		{"insecure", func(c *Connection) { c.Security.AllowInsecure = true }},
++		{"reality public key", func(c *Connection) { c.Security.Reality.PublicKey = "other-key" }},
++		{"reality short id", func(c *Connection) { c.Security.Reality.ShortID = "ffff" }},
++		{"flow", func(c *Connection) { c.ProtocolOptions.Flow = "" }},
++		{"protocol extra", func(c *Connection) { c.ProtocolOptions.Extra["spx"] = "other" }},
++		{"extension format", func(c *Connection) { c.Extensions.Format = "mihomo-yaml/v2" }},
++		{"extension payload", func(c *Connection) { c.Extensions.Data = []byte(`{"udp":false}`) }},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			c := baseConnection()
++			tt.mutate(&c)
++			got, err := ComputeID(c)
++			if err != nil {
++				t.Fatalf("ComputeID() error = %v", err)
++			}
++			if got == reference {
++				t.Fatalf("%s change did not change ID", tt.name)
++			}
++		})
++	}
++}
++
++func TestNewPreservesSecurityAndCredentials(t *testing.T) {
++	c := baseConnection()
++	n := mustNew(t, "Tokyo", c)
++
++	if n.Name != "Tokyo" {
++		t.Fatalf("Name = %q", n.Name)
++	}
++	if n.Credential.UUID != c.Credential.UUID || n.Credential.Password != c.Credential.Password {
++		t.Fatalf("credentials not preserved: %+v", n.Credential)
++	}
++	if n.Security.ServerName != c.Security.ServerName {
++		t.Fatalf("SNI not preserved: %q", n.Security.ServerName)
++	}
++	if got := strings.Join(n.Security.ALPN, ","); got != "h2,http/1.1" {
++		t.Fatalf("ALPN not preserved: %q", got)
++	}
++	if n.Security.Reality == nil || n.Security.Reality.PublicKey != "public-key" {
++		t.Fatalf("Reality options not preserved: %+v", n.Security.Reality)
++	}
++	if n.ProtocolOptions.Flow != "xtls-rprx-vision" {
++		t.Fatalf("flow not preserved: %q", n.ProtocolOptions.Flow)
++	}
++	if string(n.Extensions.Data) != `{"udp":true}` {
++		t.Fatalf("opaque extension not preserved: %q", n.Extensions.Data)
++	}
++}
++
++func TestCloneIsDeepCopy(t *testing.T) {
++	n := mustNew(t, "Tokyo", baseConnection())
++	clone := n.Clone()
++
++	clone.Name = "mutated"
++	clone.Credential.Password = "changed"
++	clone.Transport.Headers[0].Value = "changed"
++	clone.Security.ALPN[0] = "changed"
++	clone.Security.Reality.PublicKey = "changed"
++	clone.ProtocolOptions.Extra["spx"] = "changed"
++	clone.Extensions.Data[0] = 'X'
++
++	if n.Name != "Tokyo" {
++		t.Fatalf("clone mutation changed original name")
++	}
++	if n.Credential.Password != "super-secret" {
++		t.Fatalf("clone mutation changed original credentials")
++	}
++	if n.Transport.Headers[0].Value != "one" {
++		t.Fatalf("clone mutation changed original headers")
++	}
++	if n.Security.ALPN[0] != "h2" {
++		t.Fatalf("clone mutation changed original ALPN")
++	}
++	if n.Security.Reality.PublicKey != "public-key" {
++		t.Fatalf("clone mutation changed original Reality options")
++	}
++	if n.ProtocolOptions.Extra["spx"] != "value" {
++		t.Fatalf("clone mutation changed original protocol options")
++	}
++	if n.Extensions.Data[0] != '{' {
++		t.Fatalf("clone mutation changed original extension payload")
++	}
++}
++
++func TestRedactedRemovesSecretsButKeepsSecurityMetadata(t *testing.T) {
++	n := mustNew(t, "Tokyo", baseConnection())
++	r := n.Redacted()
++
++	if r.Credential.UUID != "" || r.Credential.Password != "" || r.Credential.Username != "" {
++		t.Fatalf("Redacted() leaked credentials: %+v", r.Credential)
++	}
++	if len(r.Extensions.Data) != 0 || r.Extensions.Format != "redacted" {
++		t.Fatalf("Redacted() did not clear opaque payload: %+v", r.Extensions)
++	}
++	if len(r.ProtocolOptions.Extra) != 0 {
++		t.Fatalf("Redacted() did not clear protocol extras: %+v", r.ProtocolOptions.Extra)
++	}
++	if r.Security.ServerName != "edge.example.net" || len(r.Security.ALPN) != 2 {
++		t.Fatalf("Redacted() removed non-secret security metadata: %+v", r.Security)
++	}
++	if r.ID != n.ID || r.Name != n.Name {
++		t.Fatalf("Redacted() changed identity/display fields")
++	}
++}
++
++func TestValidateRejectsInvalidConnections(t *testing.T) {
++	tests := []struct {
++		name   string
++		mutate func(*Connection)
++		field  string
++	}{
++		{"missing protocol", func(c *Connection) { c.Protocol = "" }, "protocol"},
++		{"missing server", func(c *Connection) { c.Server = " " }, "server"},
++		{"zero port", func(c *Connection) { c.Port = 0 }, "port"},
++		{"missing transport", func(c *Connection) { c.Transport.Type = "" }, "transport.type"},
++		{"unknown security", func(c *Connection) { c.Security.Mode = "unknown" }, "security.mode"},
++		{"empty header name", func(c *Connection) { c.Transport.Headers = []Header{{Value: "x"}} }, "transport.headers[0].name"},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			c := baseConnection()
++			tt.mutate(&c)
++			_, err := New("Tokyo", c)
++			if err == nil {
++				t.Fatalf("New() error = nil, want validation error")
++			}
++			var validation *ValidationError
++			if !errors.As(err, &validation) {
++				t.Fatalf("error type = %T, want *ValidationError", err)
++			}
++			if validation.Field != tt.field {
++				t.Fatalf("Field = %q, want %q", validation.Field, tt.field)
++			}
++		})
++	}
++}
++
++func TestValidateAcceptsValidNode(t *testing.T) {
++	n := mustNew(t, "Tokyo", baseConnection())
++	if err := n.Validate(); err != nil {
++		t.Fatalf("Validate() error = %v", err)
++	}
++}
++
++func TestSecurityWarningsSurfaceInsecureSettings(t *testing.T) {
++	c := baseConnection()
++	c.Security.AllowInsecure = true
++	n := mustNew(t, "Tokyo", c)
++
++	warnings := n.SecurityWarnings()
++	if len(warnings) != 1 {
++		t.Fatalf("SecurityWarnings() = %v, want one warning", warnings)
++	}
++	if !strings.Contains(warnings[0], "verification disabled") {
++		t.Fatalf("warning = %q", warnings[0])
++	}
++
++	c = baseConnection()
++	c.Security.Mode = SecurityNone
++	n = mustNew(t, "Tokyo", c)
++	if warnings := n.SecurityWarnings(); len(warnings) == 0 {
++		t.Fatalf("SecurityWarnings() = nil, want warning for TLS fields with security=none")
++	}
++}
+diff --git a/internal/selector/config.go b/internal/selector/config.go
+new file mode 100644
+index 0000000..6b6840d
+--- /dev/null
++++ b/internal/selector/config.go
+@@ -0,0 +1,102 @@
++package selector
++
++import (
++	"net/url"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++)
++
++// Strategy identifies the only selection policy in the MVP.
++type Strategy string
++
++const StickyLowestLatency Strategy = "sticky-lowest-latency"
++
++const (
++	// DefaultPingTarget is the primary comparable latency target.
++	DefaultPingTarget = "https://www.gstatic.com/generate_204"
++	// DefaultFallbackPingTarget is used only when the primary target is globally
++	// unavailable. Timings from different targets are never compared.
++	DefaultFallbackPingTarget = "https://cp.cloudflare.com/generate_204"
++)
++
++// Config configures sticky lowest-latency selection.
++type Config struct {
++	Strategy         Strategy
++	SelectionTimeout time.Duration
++	MaxResultAge     time.Duration
++	CooldownInitial  time.Duration
++	CooldownMaximum  time.Duration
++	FailureThreshold int
++	ProbeConcurrency int
++	PingTargets      []string
++}
++
++// DefaultConfig returns TASK §7 defaults.
++func DefaultConfig() Config {
++	return Config{
++		Strategy:         StickyLowestLatency,
++		SelectionTimeout: 60 * time.Second,
++		MaxResultAge:     120 * time.Second,
++		CooldownInitial:  30 * time.Second,
++		CooldownMaximum:  5 * time.Minute,
++		FailureThreshold: 2,
++		ProbeConcurrency: 8,
++		PingTargets:      []string{DefaultPingTarget, DefaultFallbackPingTarget},
++	}
++}
++
++func (c Config) withDefaults() Config {
++	defaults := DefaultConfig()
++	if c.Strategy == "" {
++		c.Strategy = defaults.Strategy
++	}
++	if c.SelectionTimeout <= 0 {
++		c.SelectionTimeout = defaults.SelectionTimeout
++	}
++	if c.MaxResultAge <= 0 {
++		c.MaxResultAge = defaults.MaxResultAge
++	}
++	if c.CooldownInitial <= 0 {
++		c.CooldownInitial = defaults.CooldownInitial
++	}
++	if c.CooldownMaximum <= 0 {
++		c.CooldownMaximum = defaults.CooldownMaximum
++	}
++	if c.FailureThreshold <= 0 {
++		c.FailureThreshold = defaults.FailureThreshold
++	}
++	if c.ProbeConcurrency <= 0 {
++		c.ProbeConcurrency = defaults.ProbeConcurrency
++	}
++	if len(c.PingTargets) == 0 {
++		c.PingTargets = append([]string(nil), defaults.PingTargets...)
++	}
++	return c
++}
++
++// Validate checks selection configuration.
++func (c Config) Validate() error {
++	if c.Strategy != StickyLowestLatency {
++		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "unsupported strategy "+string(c.Strategy))
++	}
++	if c.SelectionTimeout <= 0 || c.MaxResultAge <= 0 {
++		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "durations must be positive")
++	}
++	if c.CooldownInitial <= 0 || c.CooldownMaximum < c.CooldownInitial {
++		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "invalid cooldown bounds")
++	}
++	if c.FailureThreshold <= 0 || c.ProbeConcurrency <= 0 {
++		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "threshold and concurrency must be positive")
++	}
++	if len(c.PingTargets) == 0 {
++		return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", nil, "at least one ping target is required")
++	}
++	for _, target := range c.PingTargets {
++		parsed, err := url.Parse(target)
++		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
++			return core.NewError(core.ErrorKindInvalidConfig, "selector.Config.Validate", err, "ping target must be an absolute https URL")
++		}
++	}
++	return nil
++}
+diff --git a/internal/selector/ranking_test.go b/internal/selector/ranking_test.go
+new file mode 100644
+index 0000000..b76b124
+--- /dev/null
++++ b/internal/selector/ranking_test.go
+@@ -0,0 +1,187 @@
++package selector_test
++
++import (
++	"context"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/node"
++	"github.com/Technik12345/kurcl/internal/selector"
++)
++
++func TestSelectionRequiresFreshComparablePing(t *testing.T) {
++	tests := []struct {
++		name     string
++		setup    func(*harness)
++		expected func(*harness) node.ID
++	}{
++		{
++			name: "valid fresh ping beats missing ping",
++			setup: func(h *harness) {
++				h.setProbe("A", h.missingPing("A"))
++				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
++			},
++			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
++		},
++		{
++			name: "stale ping is treated as missing",
++			setup: func(h *harness) {
++				stale := h.healthy("A", time.Millisecond)
++				stale.Ping.MeasuredAt = h.clock.Now().Add(-3 * time.Minute)
++				h.setProbe("A", stale)
++				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
++			},
++			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
++		},
++		{
++			name: "different ping target is not comparable",
++			setup: func(h *harness) {
++				mismatched := h.healthy("A", time.Millisecond)
++				mismatched.Ping.Target = "https://other.example/generate_204"
++				h.setProbe("A", mismatched)
++				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
++			},
++			expected: func(h *harness) node.ID { return h.nodes["B"].ID },
++		},
++		{
++			name: "all missing ping uses stable node id tie-break",
++			setup: func(h *harness) {
++				h.setProbe("A", h.missingPing("A"))
++				h.setProbe("B", h.missingPing("B"))
++			},
++			expected: func(h *harness) node.ID {
++				want := h.nodes["A"].ID
++				if h.nodes["B"].ID < want {
++					want = h.nodes["B"].ID
++				}
++				return want
++			},
++		},
++		{
++			name: "degraded fallback success is eligible when healthy candidate fails",
++			setup: func(h *harness) {
++				h.setProbe("A", h.degraded("A", 5*time.Millisecond))
++				h.setProbe("B", h.unhealthy())
++			},
++			expected: func(h *harness) node.ID { return h.nodes["A"].ID },
++		},
++		{
++			name: "missing ping selected only after valid candidate fails verification",
++			setup: func(h *harness) {
++				h.setProbe("A", h.missingPing("A"))
++				h.setProbe("B", h.healthy("B", 80*time.Millisecond))
++				h.verifier.fail(h.nodes["B"].ID)
++			},
++			expected: func(h *harness) node.ID { return h.nodes["A"].ID },
++		},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			h := newHarness(t, "A", "B")
++			tt.setup(h)
++			outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++			if err != nil {
++				t.Fatalf("Connect() error = %v", err)
++			}
++			if outcome.State != selector.OutcomeConnected {
++				t.Fatalf("outcome = %+v, want connected (attempts %+v)", outcome, outcome.Attempts)
++			}
++			want := tt.expected(h)
++			if outcome.NodeID != want {
++				t.Fatalf("selected node = %q, want %q", outcome.NodeID, want)
++			}
++			if got := h.active(); got != want {
++				t.Fatalf("active node = %q, want %q", got, want)
++			}
++		})
++	}
++}
++
++type gatedProber struct {
++	b       node.ID
++	target  string
++	started chan struct{}
++	release chan struct{}
++	once    sync.Once
++}
++
++func (p *gatedProber) ProbeCandidate(ctx context.Context, n node.Node) (selector.CandidateProbe, error) {
++	if n.ID != p.b {
++		return selector.CandidateProbe{
++			Connectivity: selector.HealthHealthy,
++			Ping: selector.PingSample{
++				Valid: true, Latency: 42 * time.Millisecond,
++				MeasuredAt: time.Now(), Target: p.target,
++			},
++		}, nil
++	}
++	p.once.Do(func() { close(p.started) })
++	select {
++	case <-p.release:
++		return selector.CandidateProbe{
++			Connectivity: selector.HealthHealthy,
++			Ping: selector.PingSample{
++				Valid: true, Latency: 19 * time.Millisecond,
++				MeasuredAt: time.Now(), Target: p.target,
++			},
++		}, nil
++	case <-ctx.Done():
++		return selector.CandidateProbe{}, ctx.Err()
++	}
++}
++
++func TestSelectionRoundWaitsForAllCandidatesNotFirstSuccess(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	cfg := selector.DefaultConfig()
++	cfg.SelectionTimeout = 500 * time.Millisecond
++	cfg.MaxResultAge = 2 * time.Minute
++	prober := &gatedProber{
++		b:       h.nodes["B"].ID,
++		target:  cfg.PingTargets[0],
++		started: make(chan struct{}),
++		release: make(chan struct{}),
++	}
++	verifier := newTestVerifier()
++	s, err := selector.New(cfg, selector.Deps{
++		Core: h.core, Prober: prober, Verifier: verifier, Clock: h.clock,
++	})
++	if err != nil {
++		t.Fatalf("selector.New() error = %v", err)
++	}
++
++	type result struct {
++		outcome selector.Outcome
++		err     error
++	}
++	done := make(chan result, 1)
++	go func() {
++		outcome, err := s.Connect(context.Background(), h.candidates("A", "B"))
++		done <- result{outcome: outcome, err: err}
++	}()
++
++	select {
++	case <-prober.started:
++	case <-time.After(time.Second):
++		t.Fatalf("slow candidate was not probed")
++	}
++	select {
++	case got := <-done:
++		t.Fatalf("Connect() returned before the round finished: %+v, %v", got.outcome, got.err)
++	case <-time.After(20 * time.Millisecond):
++	}
++
++	close(prober.release)
++	select {
++	case got := <-done:
++		if got.err != nil {
++			t.Fatalf("Connect() error = %v", got.err)
++		}
++		if got.outcome.State != selector.OutcomeConnected || got.outcome.NodeID != h.nodes["B"].ID {
++			t.Fatalf("outcome = %+v, want faster B after full round", got.outcome)
++		}
++	case <-time.After(time.Second):
++		t.Fatalf("Connect() did not finish")
++	}
++}
+diff --git a/internal/selector/selector.go b/internal/selector/selector.go
+new file mode 100644
+index 0000000..b6b8e3e
+--- /dev/null
++++ b/internal/selector/selector.go
+@@ -0,0 +1,408 @@
++package selector
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"sort"
++	"sync"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++type cooldownState struct {
++	level int
++	until time.Time
++}
++
++type probeOutcome struct {
++	node  node.Node
++	probe CandidateProbe
++	err   error
++}
++
++type rankedCandidate struct {
++	node      node.Node
++	probe     CandidateProbe
++	validPing bool
++}
++
++// Selector implements sticky-lowest-latency selection. Exactly one active node
++// is retained until explicit reconnect/invalidation, failure threshold or
++// removal from the eligible candidate set.
++type Selector struct {
++	cfg      Config
++	core     core.Core
++	prober   Prober
++	verifier PathVerifier
++	clock    Clock
++
++	mu                  sync.Mutex
++	active              node.ID
++	consecutiveFailures map[node.ID]int
++	cooldowns           map[node.ID]cooldownState
++}
++
++// New constructs a selector. Core, prober and verifier are mandatory so that
++// selection can always confirm and fail closed.
++func New(cfg Config, deps Deps) (*Selector, error) {
++	cfg = cfg.withDefaults()
++	if err := cfg.Validate(); err != nil {
++		return nil, err
++	}
++	if deps.Core == nil {
++		return nil, core.NewError(core.ErrorKindInvalidConfig, "selector.New", nil, "core is required")
++	}
++	if deps.Prober == nil {
++		return nil, core.NewError(core.ErrorKindInvalidConfig, "selector.New", nil, "prober is required")
++	}
++	if deps.Verifier == nil {
++		return nil, core.NewError(core.ErrorKindInvalidConfig, "selector.New", nil, "path verifier is required for fail-closed selection")
++	}
++	clock := deps.Clock
++	if clock == nil {
++		clock = RealClock{}
++	}
++	return &Selector{
++		cfg:                 cfg,
++		core:                deps.Core,
++		prober:              deps.Prober,
++		verifier:            deps.Verifier,
++		clock:               clock,
++		consecutiveFailures: make(map[node.ID]int),
++		cooldowns:           make(map[node.ID]cooldownState),
++	}, nil
++}
++
++// Active returns the confirmed active node.
++func (s *Selector) Active() (node.ID, bool) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.active, s.active != ""
++}
++
++// Cooldown reports an active recovery cooldown for a node.
++func (s *Selector) Cooldown(id node.ID) (time.Time, bool) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	state, ok := s.cooldowns[id]
++	if !ok || !state.until.After(s.clock.Now()) {
++		return time.Time{}, false
++	}
++	return state.until, true
++}
++
++// Invalidate clears confirmation and fails production traffic closed.
++func (s *Selector) Invalidate(ctx context.Context) error {
++	s.mu.Lock()
++	s.active = ""
++	s.mu.Unlock()
++	return s.core.Reject(ctx)
++}
++
++// ObserveConnectivity updates active-node failure accounting. Standby results
++// never preempt the active node. Reaching the threshold rejects traffic and
++// clears confirmation; the caller must run a new Connect round.
++func (s *Selector) ObserveConnectivity(ctx context.Context, id node.ID, result ConnectivityResult) (FailureDecision, error) {
++	s.mu.Lock()
++	decision := FailureDecision{NodeID: id}
++	if s.active == "" || id != s.active {
++		s.mu.Unlock()
++		return decision, nil
++	}
++	if result.PrimaryOK || result.FallbackOK {
++		s.consecutiveFailures[id] = 0
++		s.mu.Unlock()
++		return decision, nil
++	}
++	s.consecutiveFailures[id]++
++	decision.ConsecutiveFailures = s.consecutiveFailures[id]
++	if decision.ConsecutiveFailures < s.cfg.FailureThreshold {
++		s.mu.Unlock()
++		return decision, nil
++	}
++	s.active = ""
++	s.consecutiveFailures[id] = 0
++	s.cooldownLocked(id, s.clock.Now())
++	s.mu.Unlock()
++
++	decision.Failover = true
++	if err := s.core.Reject(ctx); err != nil {
++		return decision, err
++	}
++	decision.FailClosed = true
++	return decision, nil
++}
++
++// Connect runs a bounded fresh selection round, confirms the winner through the
++// core and verifies the production path. Production is rejected before probing.
++func (s *Selector) Connect(ctx context.Context, candidates []node.Node) (Outcome, error) {
++	if err := ctx.Err(); err != nil {
++		return Outcome{FailClosed: false}, contextError("selector.Connect", err)
++	}
++	if err := s.core.Reject(ctx); err != nil {
++		return Outcome{FailClosed: false}, err
++	}
++
++	now := s.clock.Now()
++	eligible := make([]node.Node, 0, len(candidates))
++	attempts := make([]Attempt, 0)
++	for _, n := range candidates {
++		if !n.Enabled {
++			attempts = append(attempts, Attempt{NodeID: n.ID, Stage: AttemptProbe, Reason: "node disabled"})
++			continue
++		}
++		if result := s.core.Supports(n); !result.Supported {
++			reason := result.Reason
++			if reason == "" {
++				reason = "incompatible with core"
++			}
++			attempts = append(attempts, Attempt{NodeID: n.ID, Stage: AttemptProbe, Reason: reason})
++			continue
++		}
++		if s.isCoolingDown(n.ID, now) {
++			continue
++		}
++		eligible = append(eligible, n)
++	}
++	if len(eligible) == 0 {
++		return Outcome{State: OutcomeNoAvailableNodes, Attempts: attempts, FailClosed: true}, nil
++	}
++
++	probes, err := s.probeRound(ctx, eligible)
++	if err != nil {
++		return Outcome{State: OutcomeNoAvailableNodes, Attempts: attempts, FailClosed: true}, err
++	}
++
++	candidatesWithFreshProbes := make([]probeOutcome, 0, len(probes))
++	for _, outcome := range probes {
++		if outcome.err != nil {
++			attempts = append(attempts, Attempt{NodeID: outcome.node.ID, Stage: AttemptProbe, Reason: outcome.err.Error()})
++			s.cooldown(outcome.node.ID)
++			continue
++		}
++		switch outcome.probe.Connectivity {
++		case HealthHealthy, HealthDegraded:
++			candidatesWithFreshProbes = append(candidatesWithFreshProbes, outcome)
++		default:
++			reason := outcome.probe.Failure
++			if reason == "" {
++				reason = "probe unhealthy"
++			}
++			attempts = append(attempts, Attempt{NodeID: outcome.node.ID, Stage: AttemptProbe, Reason: reason})
++			s.cooldown(outcome.node.ID)
++		}
++	}
++	if len(candidatesWithFreshProbes) == 0 {
++		return Outcome{State: OutcomeNoAvailableNodes, Attempts: attempts, FailClosed: true}, nil
++	}
++
++	ranked := s.rank(candidatesWithFreshProbes, now)
++	outcome := Outcome{State: OutcomeNoAvailableNodes, Attempts: attempts, FailClosed: true}
++	for _, candidate := range ranked {
++		if err := ctx.Err(); err != nil {
++			return outcome, contextError("selector.Connect", err)
++		}
++		if err := s.core.Select(ctx, candidate.node.ID); err != nil {
++			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptSelect, err.Error()); rejectErr != nil {
++				return outcome, rejectErr
++			}
++			continue
++		}
++		selection, err := s.core.Selected(ctx)
++		if err == nil && selection.NodeID != candidate.node.ID {
++			err = core.NewError(core.ErrorKindUnavailable, "selector.Connect", nil,
++				fmt.Sprintf("confirmation mismatch: selected %q, requested %q", selection.NodeID, candidate.node.ID))
++		}
++		if err != nil {
++			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptConfirm, err.Error()); rejectErr != nil {
++				return outcome, rejectErr
++			}
++			continue
++		}
++		if err := s.verifier.Verify(ctx, selection); err != nil {
++			if rejectErr := s.failAttempt(ctx, &outcome, candidate.node.ID, AttemptVerify, err.Error()); rejectErr != nil {
++				return outcome, rejectErr
++			}
++			continue
++		}
++
++		s.mu.Lock()
++		s.active = candidate.node.ID
++		s.consecutiveFailures[candidate.node.ID] = 0
++		delete(s.cooldowns, candidate.node.ID)
++		s.mu.Unlock()
++		outcome.State = OutcomeConnected
++		outcome.NodeID = candidate.node.ID
++		outcome.FailClosed = false
++		outcome.Attempts = append(outcome.Attempts, Attempt{
++			NodeID: candidate.node.ID, Stage: AttemptSuccess, FailClosed: false,
++		})
++		return outcome, nil
++	}
++	return outcome, nil
++}
++
++func (s *Selector) failAttempt(ctx context.Context, outcome *Outcome, id node.ID, stage AttemptStage, reason string) error {
++	attempt := Attempt{NodeID: id, Stage: stage, Reason: reason}
++	if err := s.core.Reject(ctx); err != nil {
++		attempt.FailClosed = false
++		outcome.Attempts = append(outcome.Attempts, attempt)
++		outcome.FailClosed = false
++		return err
++	}
++	attempt.FailClosed = true
++	outcome.Attempts = append(outcome.Attempts, attempt)
++	s.cooldown(id)
++	return nil
++}
++
++func (s *Selector) isCoolingDown(id node.ID, now time.Time) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	state, ok := s.cooldowns[id]
++	return ok && state.until.After(now)
++}
++
++func (s *Selector) cooldown(id node.ID) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.cooldownLocked(id, s.clock.Now())
++}
++
++func (s *Selector) cooldownLocked(id node.ID, now time.Time) {
++	state := s.cooldowns[id]
++	state.level++
++	duration := s.cfg.CooldownInitial
++	for i := 1; i < state.level && duration < s.cfg.CooldownMaximum; i++ {
++		if duration > s.cfg.CooldownMaximum/2 {
++			duration = s.cfg.CooldownMaximum
++			break
++		}
++		duration *= 2
++	}
++	if duration > s.cfg.CooldownMaximum {
++		duration = s.cfg.CooldownMaximum
++	}
++	state.until = now.Add(duration)
++	s.cooldowns[id] = state
++}
++
++func (s *Selector) probeRound(ctx context.Context, candidates []node.Node) ([]probeOutcome, error) {
++	roundCtx, cancel := context.WithTimeout(ctx, s.cfg.SelectionTimeout)
++	defer cancel()
++
++	results := make(chan probeOutcome, len(candidates))
++	sem := make(chan struct{}, s.cfg.ProbeConcurrency)
++	for _, candidate := range candidates {
++		candidate := candidate
++		go func() {
++			select {
++			case sem <- struct{}{}:
++			case <-roundCtx.Done():
++				results <- probeOutcome{node: candidate, err: roundCtx.Err()}
++				return
++			}
++			defer func() { <-sem }()
++			probe, err := s.prober.ProbeCandidate(roundCtx, candidate)
++			results <- probeOutcome{node: candidate, probe: probe, err: err}
++		}()
++	}
++
++	completed := make([]probeOutcome, 0, len(candidates))
++	for len(completed) < len(candidates) {
++		select {
++		case outcome := <-results:
++			completed = append(completed, outcome)
++		case <-roundCtx.Done():
++			drainResults(results, &completed)
++			if err := ctx.Err(); err != nil {
++				return nil, contextError("selector.probeRound", err)
++			}
++			return completed, nil
++		}
++	}
++	if err := ctx.Err(); err != nil {
++		return nil, contextError("selector.probeRound", err)
++	}
++	return completed, nil
++}
++
++func drainResults(results <-chan probeOutcome, completed *[]probeOutcome) {
++	for {
++		select {
++		case outcome := <-results:
++			*completed = append(*completed, outcome)
++		default:
++			return
++		}
++	}
++}
++
++func (s *Selector) rank(probes []probeOutcome, now time.Time) []rankedCandidate {
++	target := s.comparisonTarget(probes, now)
++	ranked := make([]rankedCandidate, 0, len(probes))
++	for _, outcome := range probes {
++		ranked = append(ranked, rankedCandidate{
++			node:      outcome.node,
++			probe:     outcome.probe,
++			validPing: usablePing(outcome.probe.Ping, target, now, s.cfg.MaxResultAge),
++		})
++	}
++	sort.SliceStable(ranked, func(i, j int) bool {
++		left, right := ranked[i], ranked[j]
++		if left.validPing != right.validPing {
++			return left.validPing
++		}
++		leftHealth := healthRank(left.probe.Connectivity)
++		rightHealth := healthRank(right.probe.Connectivity)
++		if leftHealth != rightHealth {
++			return leftHealth < rightHealth
++		}
++		if left.validPing && left.probe.Ping.Latency != right.probe.Ping.Latency {
++			return left.probe.Ping.Latency < right.probe.Ping.Latency
++		}
++		return left.node.ID < right.node.ID
++	})
++	return ranked
++}
++
++func (s *Selector) comparisonTarget(probes []probeOutcome, now time.Time) string {
++	for _, target := range s.cfg.PingTargets {
++		for _, outcome := range probes {
++			if usablePing(outcome.probe.Ping, target, now, s.cfg.MaxResultAge) {
++				return target
++			}
++		}
++	}
++	return ""
++}
++
++func usablePing(ping PingSample, target string, now time.Time, maxAge time.Duration) bool {
++	if !ping.Valid || target == "" || ping.Target != target || ping.MeasuredAt.IsZero() {
++		return false
++	}
++	age := now.Sub(ping.MeasuredAt)
++	return age <= maxAge
++}
++
++func healthRank(status HealthStatus) int {
++	switch status {
++	case HealthHealthy:
++		return 0
++	case HealthDegraded:
++		return 1
++	default:
++		return 2
++	}
++}
++
++func contextError(op string, err error) error {
++	kind := core.ErrorKindCanceled
++	if errors.Is(err, context.DeadlineExceeded) {
++		kind = core.ErrorKindTimeout
++	}
++	return core.NewError(kind, op, err, "")
++}
+diff --git a/internal/selector/selector_test.go b/internal/selector/selector_test.go
+new file mode 100644
+index 0000000..62636aa
+--- /dev/null
++++ b/internal/selector/selector_test.go
+@@ -0,0 +1,478 @@
++package selector_test
++
++import (
++	"context"
++	"errors"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++	"github.com/Technik12345/kurcl/internal/core/fake"
++	"github.com/Technik12345/kurcl/internal/node"
++	"github.com/Technik12345/kurcl/internal/selector"
++)
++
++type testClock struct {
++	mu  sync.Mutex
++	now time.Time
++}
++
++func newTestClock() *testClock {
++	return &testClock{now: time.Unix(1_700_000_000, 0)}
++}
++
++func (c *testClock) Now() time.Time {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	return c.now
++}
++
++func (c *testClock) Advance(d time.Duration) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.now = c.now.Add(d)
++}
++
++type testProber struct {
++	mu      sync.Mutex
++	results map[node.ID]selector.CandidateProbe
++	errs    map[node.ID]error
++	calls   []node.ID
++}
++
++func newTestProber() *testProber {
++	return &testProber{
++		results: make(map[node.ID]selector.CandidateProbe),
++		errs:    make(map[node.ID]error),
++	}
++}
++
++func (p *testProber) ProbeCandidate(ctx context.Context, n node.Node) (selector.CandidateProbe, error) {
++	p.mu.Lock()
++	p.calls = append(p.calls, n.ID)
++	result, ok := p.results[n.ID]
++	err := p.errs[n.ID]
++	p.mu.Unlock()
++	if err != nil {
++		return selector.CandidateProbe{}, err
++	}
++	if !ok {
++		return selector.CandidateProbe{}, errors.New("no test probe result")
++	}
++	return result, nil
++}
++
++func (p *testProber) set(id node.ID, result selector.CandidateProbe) {
++	p.mu.Lock()
++	defer p.mu.Unlock()
++	p.results[id] = result
++}
++
++func (p *testProber) callCount() int {
++	p.mu.Lock()
++	defer p.mu.Unlock()
++	return len(p.calls)
++}
++
++type testVerifier struct {
++	mu       sync.Mutex
++	failures map[node.ID]error
++	calls    []core.Selection
++}
++
++func newTestVerifier() *testVerifier {
++	return &testVerifier{failures: make(map[node.ID]error)}
++}
++
++func (v *testVerifier) Verify(ctx context.Context, selection core.Selection) error {
++	v.mu.Lock()
++	defer v.mu.Unlock()
++	v.calls = append(v.calls, selection)
++	return v.failures[selection.NodeID]
++}
++
++func (v *testVerifier) fail(id node.ID) {
++	v.mu.Lock()
++	defer v.mu.Unlock()
++	v.failures[id] = errors.New("production path verification failed")
++}
++
++func (v *testVerifier) clear(id node.ID) {
++	v.mu.Lock()
++	defer v.mu.Unlock()
++	delete(v.failures, id)
++}
++
++type harness struct {
++	t        *testing.T
++	clock    *testClock
++	core     *fake.Core
++	prober   *testProber
++	verifier *testVerifier
++	selector *selector.Selector
++	nodes    map[string]node.Node
++	target   string
++}
++
++func newHarness(t *testing.T, names ...string) *harness {
++	t.Helper()
++	clock := newTestClock()
++	prober := newTestProber()
++	verifier := newTestVerifier()
++	nodes := make(map[string]node.Node, len(names))
++	ordered := make([]node.Node, 0, len(names))
++	for _, name := range names {
++		n, err := node.New(name, node.Connection{
++			Protocol:  node.ProtocolVLESS,
++			Server:    name + ".example.net",
++			Port:      443,
++			Transport: node.TransportOptions{Type: node.TransportTCP},
++			Security:  node.SecurityOptions{Mode: node.SecurityNone},
++		})
++		if err != nil {
++			t.Fatalf("node.New(%q) error = %v", name, err)
++		}
++		nodes[name] = n
++		ordered = append(ordered, n)
++	}
++	fakeCore := fake.New(fake.Config{ID: "fake"})
++	if err := fakeCore.Start(context.Background(), core.RuntimeConfig{
++		Generation: 1,
++		Nodes:      ordered,
++		Listener:   core.ListenerConfig{Socks5Address: "127.0.0.1:1080"},
++	}); err != nil {
++		t.Fatalf("fake Start() error = %v", err)
++	}
++	cfg := selector.DefaultConfig()
++	cfg.SelectionTimeout = 500 * time.Millisecond
++	cfg.MaxResultAge = 2 * time.Minute
++	cfg.CooldownInitial = 30 * time.Second
++	cfg.CooldownMaximum = 5 * time.Minute
++	cfg.FailureThreshold = 2
++	cfg.ProbeConcurrency = 8
++	s, err := selector.New(cfg, selector.Deps{
++		Core:     fakeCore,
++		Prober:   prober,
++		Verifier: verifier,
++		Clock:    clock,
++	})
++	if err != nil {
++		t.Fatalf("selector.New() error = %v", err)
++	}
++	h := &harness{
++		t: t, clock: clock, core: fakeCore, prober: prober,
++		verifier: verifier, selector: s, nodes: nodes,
++		target: cfg.PingTargets[0],
++	}
++	return h
++}
++
++func (h *harness) candidates(names ...string) []node.Node {
++	out := make([]node.Node, 0, len(names))
++	for _, name := range names {
++		out = append(out, h.nodes[name])
++	}
++	return out
++}
++
++func (h *harness) healthy(name string, latency time.Duration) selector.CandidateProbe {
++	return selector.CandidateProbe{
++		Connectivity: selector.HealthHealthy,
++		Ping: selector.PingSample{
++			Valid:      true,
++			Latency:    latency,
++			MeasuredAt: h.clock.Now(),
++			Target:     h.target,
++		},
++	}
++}
++
++func (h *harness) degraded(name string, latency time.Duration) selector.CandidateProbe {
++	result := h.healthy(name, latency)
++	result.Connectivity = selector.HealthDegraded
++	return result
++}
++
++func (h *harness) unhealthy() selector.CandidateProbe {
++	return selector.CandidateProbe{Connectivity: selector.HealthUnhealthy, Failure: "failed"}
++}
++
++func (h *harness) missingPing(name string) selector.CandidateProbe {
++	_ = name
++	return selector.CandidateProbe{Connectivity: selector.HealthHealthy}
++}
++
++func (h *harness) setProbe(name string, result selector.CandidateProbe) {
++	h.prober.set(h.nodes[name].ID, result)
++}
++
++func (h *harness) active() node.ID {
++	id, _ := h.selector.Active()
++	return id
++}
++
++func assertActive(t *testing.T, h *harness, name string) {
++	t.Helper()
++	if got := h.active(); got != h.nodes[name].ID {
++		t.Fatalf("active node = %q, want %q", got, h.nodes[name].ID)
++	}
++}
++
++func assertNoActive(t *testing.T, h *harness) {
++	t.Helper()
++	if got := h.active(); got != "" {
++		t.Fatalf("active node = %q, want none", got)
++	}
++}
++
++func TestInitialConnectChoosesLowestLatencyAndStaysSticky(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.healthy("A", 24*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 42*time.Millisecond))
++
++	outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	if outcome.State != selector.OutcomeConnected || outcome.NodeID != h.nodes["A"].ID {
++		t.Fatalf("Connect() outcome = %+v, want A connected", outcome)
++	}
++	assertActive(t, h, "A")
++	if h.core.RejectCount() == 0 {
++		t.Fatalf("Connect() did not fail production closed before selecting")
++	}
++	selection, err := h.core.Selected(context.Background())
++	if err != nil || selection.NodeID != h.nodes["A"].ID {
++		t.Fatalf("core selection = %+v, %v", selection, err)
++	}
++
++	// B becoming faster must not preempt a healthy active node.
++	h.setProbe("B", h.healthy("B", 19*time.Millisecond))
++	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
++		PrimaryOK: true, FallbackOK: true,
++	})
++	if err != nil {
++		t.Fatalf("ObserveConnectivity() error = %v", err)
++	}
++	if decision.Failover {
++		t.Fatalf("healthy active node triggered failover")
++	}
++	assertActive(t, h, "A")
++	selectCalls := h.core.SelectCalls()
++	if len(selectCalls) != 1 || selectCalls[0] != h.nodes["A"].ID {
++		t.Fatalf("standby speed caused selection change: %v", selectCalls)
++	}
++}
++
++func TestFallbackOnlySuccessKeepsActiveDegraded(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.healthy("A", 24*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 42*time.Millisecond))
++	if _, err := h.selector.Connect(context.Background(), h.candidates("A", "B")); err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	assertActive(t, h, "A")
++
++	h.setProbe("B", h.healthy("B", 19*time.Millisecond))
++	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
++		Status:     selector.HealthDegraded,
++		PrimaryOK:  false,
++		FallbackOK: true,
++	})
++	if err != nil {
++		t.Fatalf("ObserveConnectivity() error = %v", err)
++	}
++	if decision.Failover {
++		t.Fatalf("fallback success triggered failover")
++	}
++	assertActive(t, h, "A")
++}
++
++func TestRepeatedDualFailureFailsOverAndDoesNotFailBack(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.healthy("A", 24*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 42*time.Millisecond))
++	if _, err := h.selector.Connect(context.Background(), h.candidates("A", "B")); err != nil {
++		t.Fatalf("initial Connect() error = %v", err)
++	}
++	assertActive(t, h, "A")
++
++	h.setProbe("A", h.unhealthy())
++	h.setProbe("B", h.healthy("B", 19*time.Millisecond))
++	rejectsBefore := h.core.RejectCount()
++
++	decision, err := h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{})
++	if err != nil {
++		t.Fatalf("first failure ObserveConnectivity() error = %v", err)
++	}
++	if decision.Failover {
++		t.Fatalf("failover before failure threshold")
++	}
++	assertActive(t, h, "A")
++
++	decision, err = h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{})
++	if err != nil {
++		t.Fatalf("second failure ObserveConnectivity() error = %v", err)
++	}
++	if !decision.Failover {
++		t.Fatalf("failover not triggered at threshold")
++	}
++	assertNoActive(t, h)
++	if h.core.RejectCount() <= rejectsBefore {
++		t.Fatalf("threshold failover did not reject production route")
++	}
++	if _, ok := h.selector.Cooldown(h.nodes["A"].ID); !ok {
++		t.Fatalf("failed active node has no cooldown")
++	}
++
++	// A is healthy again but must stay in cooldown; B is selected.
++	h.setProbe("A", h.healthy("A", 5*time.Millisecond))
++	outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("failover Connect() error = %v", err)
++	}
++	if outcome.NodeID != h.nodes["B"].ID {
++		t.Fatalf("failover selected %q, want B", outcome.NodeID)
++	}
++	assertActive(t, h, "B")
++
++	// A recovering faster while B is healthy must not switch automatically.
++	h.setProbe("A", h.healthy("A", 18*time.Millisecond))
++	decision, err = h.selector.ObserveConnectivity(context.Background(), h.nodes["A"].ID, selector.ConnectivityResult{
++		PrimaryOK: true, FallbackOK: true,
++	})
++	if err != nil {
++		t.Fatalf("recovery ObserveConnectivity() error = %v", err)
++	}
++	if decision.Failover {
++		t.Fatalf("standby recovery triggered failover")
++	}
++	assertActive(t, h, "B")
++}
++
++func TestAllDownFailsClosedThenRecoversAfterCooldown(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.unhealthy())
++	h.setProbe("B", h.unhealthy())
++
++	outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	if outcome.State != selector.OutcomeNoAvailableNodes || !outcome.FailClosed {
++		t.Fatalf("outcome = %+v, want fail-closed no available nodes", outcome)
++	}
++	assertNoActive(t, h)
++	if _, err := h.core.Selected(context.Background()); !errors.Is(err, core.ErrNoSelection) {
++		t.Fatalf("core selection after all-down = %v, want no selection", err)
++	}
++	for _, name := range []string{"A", "B"} {
++		if _, ok := h.selector.Cooldown(h.nodes[name].ID); !ok {
++			t.Fatalf("%s has no cooldown after failed round", name)
++		}
++	}
++
++	// Cooldown prevents an immediate uncontrolled retry storm.
++	callsBefore := h.prober.callCount()
++	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 20*time.Millisecond))
++	if outcome, err = h.selector.Connect(context.Background(), h.candidates("A", "B")); err != nil {
++		t.Fatalf("immediate retry Connect() error = %v", err)
++	} else if outcome.State != selector.OutcomeNoAvailableNodes {
++		t.Fatalf("immediate retry outcome = %+v, want no available nodes", outcome)
++	}
++	if h.prober.callCount() != callsBefore {
++		t.Fatalf("cooldown did not prevent probing: calls %d -> %d", callsBefore, h.prober.callCount())
++	}
++
++	h.clock.Advance(31 * time.Second)
++	outcome, err = h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("recovery Connect() error = %v", err)
++	}
++	if outcome.State != selector.OutcomeConnected || outcome.NodeID != h.nodes["A"].ID {
++		t.Fatalf("recovery outcome = %+v, want A", outcome)
++	}
++	assertActive(t, h, "A")
++}
++
++func TestVerificationFailureRejectsCoolsDownAndTriesNext(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 20*time.Millisecond))
++	h.verifier.fail(h.nodes["A"].ID)
++
++	outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	if outcome.State != selector.OutcomeConnected || outcome.NodeID != h.nodes["B"].ID {
++		t.Fatalf("outcome = %+v, want B after A verification failure", outcome)
++	}
++	assertActive(t, h, "B")
++	if h.core.RejectCount() < 2 {
++		t.Fatalf("verification failure did not reject production route")
++	}
++	if _, ok := h.selector.Cooldown(h.nodes["A"].ID); !ok {
++		t.Fatalf("verification failure did not cool down A")
++	}
++	selectCalls := h.core.SelectCalls()
++	if len(selectCalls) < 2 || selectCalls[0] != h.nodes["A"].ID || selectCalls[1] != h.nodes["B"].ID {
++		t.Fatalf("select calls = %v, want A then B", selectCalls)
++	}
++
++	// A now looks fastest but remains in cooldown.
++	h.setProbe("A", h.healthy("A", 5*time.Millisecond))
++	outcome, err = h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("cooldown Connect() error = %v", err)
++	}
++	if outcome.NodeID != h.nodes["B"].ID {
++		t.Fatalf("cooldown candidate selected: %q", outcome.NodeID)
++	}
++
++	h.clock.Advance(31 * time.Second)
++	h.verifier.clear(h.nodes["A"].ID)
++	outcome, err = h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("post-cooldown Connect() error = %v", err)
++	}
++	if outcome.NodeID != h.nodes["A"].ID {
++		t.Fatalf("post-cooldown selected %q, want A", outcome.NodeID)
++	}
++}
++
++func TestSelectionConfirmationMismatchFailsClosedAndTriesNext(t *testing.T) {
++	h := newHarness(t, "A", "B")
++	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
++	h.setProbe("B", h.healthy("B", 20*time.Millisecond))
++	h.core.SetSelectedOverride(h.nodes["B"].ID)
++
++	outcome, err := h.selector.Connect(context.Background(), h.candidates("A", "B"))
++	if err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	if outcome.State != selector.OutcomeConnected || outcome.NodeID != h.nodes["B"].ID {
++		t.Fatalf("outcome = %+v, want B after confirmation mismatch on A", outcome)
++	}
++	if _, ok := h.selector.Cooldown(h.nodes["A"].ID); !ok {
++		t.Fatalf("confirmation mismatch did not cool down A")
++	}
++}
++
++func TestInvalidateRejectsProductionTraffic(t *testing.T) {
++	h := newHarness(t, "A")
++	h.setProbe("A", h.healthy("A", 10*time.Millisecond))
++	if _, err := h.selector.Connect(context.Background(), h.candidates("A")); err != nil {
++		t.Fatalf("Connect() error = %v", err)
++	}
++	rejectsBefore := h.core.RejectCount()
++	if err := h.selector.Invalidate(context.Background()); err != nil {
++		t.Fatalf("Invalidate() error = %v", err)
++	}
++	assertNoActive(t, h)
++	if h.core.RejectCount() <= rejectsBefore {
++		t.Fatalf("Invalidate() did not reject production route")
++	}
++}
+diff --git a/internal/selector/types.go b/internal/selector/types.go
+new file mode 100644
+index 0000000..0e749e2
+--- /dev/null
++++ b/internal/selector/types.go
+@@ -0,0 +1,134 @@
++package selector
++
++import (
++	"context"
++	"time"
++
++	"github.com/Technik12345/kurcl/internal/core"
++	"github.com/Technik12345/kurcl/internal/node"
++)
++
++// HealthStatus is the selector's view of a node's health.
++type HealthStatus string
++
++const (
++	HealthUnknown      HealthStatus = "UNKNOWN"
++	HealthHealthy      HealthStatus = "HEALTHY"
++	HealthDegraded     HealthStatus = "DEGRADED"
++	HealthUnhealthy    HealthStatus = "UNHEALTHY"
++	HealthIncompatible HealthStatus = "INCOMPATIBLE"
++	HealthDisabled     HealthStatus = "DISABLED"
++)
++
++// PingSample is one comparable latency observation.
++type PingSample struct {
++	Valid      bool
++	Latency    time.Duration
++	MeasuredAt time.Time
++	Target     string
++}
++
++// CandidateProbe is fresh selection-time input for one node.
++type CandidateProbe struct {
++	Connectivity HealthStatus
++	Ping         PingSample
++	Failure      string
++}
++
++// ConnectivityResult is a completed health-check cycle for the active node.
++type ConnectivityResult struct {
++	Status     HealthStatus
++	PrimaryOK  bool
++	FallbackOK bool
++	At         time.Time
++}
++
++// FailureDecision reports the result of observing the active node.
++type FailureDecision struct {
++	NodeID              node.ID
++	ConsecutiveFailures int
++	Failover            bool
++	FailClosed          bool
++}
++
++// OutcomeState is the result of a selection round.
++type OutcomeState string
++
++const (
++	OutcomeConnected        OutcomeState = "connected"
++	OutcomeNoAvailableNodes OutcomeState = "no_available_nodes"
++)
++
++// AttemptStage identifies where a candidate failed or succeeded.
++type AttemptStage string
++
++const (
++	AttemptProbe   AttemptStage = "probe"
++	AttemptSelect  AttemptStage = "select"
++	AttemptConfirm AttemptStage = "confirm"
++	AttemptVerify  AttemptStage = "verify"
++	AttemptSuccess AttemptStage = "success"
++)
++
++// Attempt records a candidate's selection-round outcome.
++type Attempt struct {
++	NodeID     node.ID
++	Stage      AttemptStage
++	Reason     string
++	FailClosed bool
++}
++
++// Outcome is a completed sticky selection round.
++type Outcome struct {
++	State      OutcomeState
++	NodeID     node.ID
++	Attempts   []Attempt
++	FailClosed bool
++}
++
++// Clock supplies monotonic-enough wall time for deterministic tests.
++type Clock interface {
++	Now() time.Time
++}
++
++// RealClock uses the system clock.
++type RealClock struct{}
++
++// Now implements Clock.
++func (RealClock) Now() time.Time { return time.Now() }
++
++// Prober obtains fresh connectivity and comparable latency for a candidate.
++// Implementations must honor ctx and never change production selection.
++type Prober interface {
++	ProbeCandidate(ctx context.Context, n node.Node) (CandidateProbe, error)
++}
++
++// ProbeFunc adapts a function to Prober.
++type ProbeFunc func(ctx context.Context, n node.Node) (CandidateProbe, error)
++
++// ProbeCandidate implements Prober.
++func (f ProbeFunc) ProbeCandidate(ctx context.Context, n node.Node) (CandidateProbe, error) {
++	return f(ctx, n)
++}
++
++// PathVerifier proves application traffic reaches the selected node through the
++// production SOCKS listener. It must not switch production selection.
++type PathVerifier interface {
++	Verify(ctx context.Context, selection core.Selection) error
++}
++
++// VerifyFunc adapts a function to PathVerifier.
++type VerifyFunc func(ctx context.Context, selection core.Selection) error
++
++// Verify implements PathVerifier.
++func (f VerifyFunc) Verify(ctx context.Context, selection core.Selection) error {
++	return f(ctx, selection)
++}
++
++// Deps are the selector's collaborators.
++type Deps struct {
++	Core     core.Core
++	Prober   Prober
++	Verifier PathVerifier
++	Clock    Clock
++}

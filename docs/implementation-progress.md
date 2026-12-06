@@ -1,18 +1,40 @@
 # Kurcl Implementation Progress
 
 Updated: 2026-12-06
+Final code snapshot: `4cc3367645d25e793caa43251f5730cc22dd184b`
+(`fix(stage4): R-7b shared fail-closed primitive; empty pool never NO_AVAILABLE
+while routing`). All seven stages are implemented and review-approved; whole-project
+acceptance and exact final gates are recorded in `docs/reports/final-verification.md`
+and `docs/reports/final-architecture-review.md`; delivery summary in
+`docs/DELIVERY.md`. Executables: `kurcld` (daemon) and `kurctctl` (CLI/TUI).
+Sections below the status table are historical per-stage chronology and are
+labelled as such; they are not the current status.
+
+## Final status (current)
+
+| Item | Result |
+|---|---|
+| Code snapshot | `4cc3367` |
+| `go build ./cmd/kurcld ./cmd/kurctctl` | PASS (exit 0) |
+| `go test -count=1 ./...` | PASS (exit 0; 9 opt-in skips) |
+| `go vet ./...` | PASS |
+| `go test -race -count=1 ./...` | PASS |
+| `go mod verify` / proto regenerate / `make install` | PASS |
+| Pinned Mihomo v1.19.34 integration | PASS, stable |
+| Architecture review / Stage 4 R-7b / Stage 7 re-review | ACCEPT / CLOSED / PASS |
+| Acceptance | ACCEPT at `4cc3367` (remote-protocol limits documented, not claimed) |
 
 | Stage | Scope (TASK §17) | Status | Evidence / notes |
 |---|---|---|---|
-| 1 | Domain, protobuf, core contracts, fake core, neutral selector | COMPLETE (Stage 1 only) | `docs/reports/stage-1.md`; review P2-1..7 + P3 and re-review R1–R9 fixed; final review **PASS** at `aea988a`; scoped build/test/vet/race green |
-| 2 | Mihomo adapter, generic supervisor, private endpoints | COMPLETE (Stage 2 only) | `docs/reports/stage-2.md`; review findings fixed; cross-stage parser→adapter contract fixed; scoped build/test/vet/race green; pinned v1.19.34 VLESS + local Shadowsocks + parser-fixture `-t` green |
-| 3 | Storage, parsers, transactional subscriptions | COMPLETE (Stage 3 only) | `docs/reports/stage-3.md`; scoped build/test/vet/race green; SQLite migrations, parsers, transactional refresh, config/XDG paths |
-| 4 | Health-check scheduling, daemon reconciliation | COMPLETE (Stage 4 only) | `internal/daemon`/`internal/events` committed at `42c68da`; neutral service API in `docs/reports/daemon-contract.md`; app delegates to it |
-| 5 | gRPC server/client, CLI | COMPLETE (Stage 5 only) | `docs/reports/stage-5.md`; all v1 services handled by real gRPC handlers; shared typed client; Cobra CLI; scoped build/test/vet/race green |
-| 6 | Bubble Tea/Bubbles TUI | IMPLEMENTED (review approved) | `internal/tui` committed; `docs/reports/stage-6-rereview.md` approves P1-1 closure and all prior P1/P2 findings; `cmd/kurctctl` exposes the `TUI` callback. Whole-project acceptance still pending the final audit fixes and fresh gates |
-| 7 | systemd/install, integration tests, README | COMPLETE (Stage 7 only) | `docs/reports/stage-7.md`; composition adapters over `internal/daemon`; user unit; `make install`; README; fake-backend end-to-end tests; scoped build/test/vet/race green. Client executable is `kurctctl`; daemon is `kurcld` |
+| 1 | Domain, protobuf, core contracts, fake core, neutral selector | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-1.md`, `stage-1-final-review.md`; PASS at `aea988a`; neutral layer stable at final `4cc3367` |
+| 2 | Mihomo adapter, generic supervisor, private endpoints | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-2.md`, `stage-2-final-review.md`; pinned v1.19.34 + local Shadowsocks + parser-fixture `-t`; stable at final `4cc3367` |
+| 3 | Storage, parsers, transactional subscriptions | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-3.md`, `stage-3-final-review.md`; migrations, parsers, transactional refresh, config/XDG paths |
+| 4 | Health-check scheduling, daemon reconciliation | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-4.md`, `stage-4-rereview.md`; R-7b CLOSED at `4cc3367`, no remaining blocker; neutral API in `daemon-contract.md` |
+| 5 | gRPC server/client, CLI | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-5.md`, `stage-5-final-review.md`; all v1 services, shared typed client, `kurctctl` CLI |
+| 6 | Bubble Tea/Bubbles TUI | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-6.md`, `stage-6-rereview.md`; real Bubbles components; real-PTY idle smoke `pty-smoke.md` 65/65 (dated) |
+| 7 | systemd/install, integration tests, README | IMPLEMENTED / REVIEW APPROVED | `docs/reports/stage-7.md`, `stage-7-rereview.md`; composition adapters, user unit, `make install`, README, fake-backend end-to-end tests |
 
-## Decisions log (Stage 1)
+## Decisions log (Stage 1 — historical chronology)
 
 - Module path: `github.com/Technik12345/kurcl` (repository was empty; no prior identity found).
 - Pinned Go version: `go 1.26.0` (supported; minimum declared by the concurrent
@@ -70,7 +92,7 @@ Updated: 2026-12-06
   `Status.Generation` field remain deferred because they change the shared
   `internal/core` contract.
 
-## Final review acceptance (Stage 1)
+## Final review acceptance (Stage 1 — historical chronology)
 
 - `docs/reports/stage-1-final-review.md` reviewed commit `aea988a`:
   Stage 1 spec compliance **PASS**, code quality **PASS with non-blocking residuals**,
@@ -83,7 +105,7 @@ Updated: 2026-12-06
   (`internal/supervisor`, `internal/core/mihomo`, `internal/boundarytest`) are
   now complete and independently verified.
 
-## Decisions log (Stage 2)
+## Decisions log (Stage 2 — historical chronology)
 
 - `internal/supervisor` is backend-neutral: no Mihomo YAML, controller or proxy
   group knowledge. It owns process-group termination, readiness, bounded
@@ -174,7 +196,7 @@ Updated: 2026-12-06
   This is the only neutral-contract change and is required by the authoritative
   contract doc.
 
-## Open concerns / limitations (Stage 2)
+## Open concerns / limitations (Stage 2 — historical chronology)
 
 - Real remote VLESS XHTTP/Hysteria2 interoperability is unverified (no
   credentials); parser support and local integration are not proof of working
@@ -217,7 +239,7 @@ Updated: 2026-12-06
 - `golangci-lint` is unusable in this environment (binary built with Go 1.26
   panics on a file requiring Go 1.27); `go vet` was used.
 
-## Decisions log (Stage 3)
+## Decisions log (Stage 3 — historical chronology)
 
 - Storage contract lives in `internal/storage`; SQLite details are isolated in
   `internal/storage/sqlite`. The driver is pure-Go `modernc.org/sqlite v1.49.1`
@@ -269,7 +291,7 @@ Updated: 2026-12-06
   and invalid configured proxies fail closed; errors and logs use subscription IDs
   and redacted hosts only.
 
-## Open concerns / limitations (Stage 3)
+## Open concerns / limitations (Stage 3 — historical chronology)
 
 - No daemon scheduler is implemented here; refresh scheduling belongs to Stage 4.
   `Manager` exposes per-source and refresh-all operations for the daemon/RPC.
@@ -290,7 +312,7 @@ Updated: 2026-12-06
 - Full repository `go test ./...` remains dependent on concurrently owned
   Stage 4/5 work; Stage 3 packages were verified explicitly.
 
-### Stage 4 handoff residuals (non-blocking)
+### Stage 4 handoff residuals (non-blocking — historical chronology)
 
 These are accepted residuals, not open Stage 1 findings. Stage 4 must handle them:
 
@@ -318,7 +340,7 @@ These are accepted residuals, not open Stage 1 findings. Stage 4 must handle the
   possible `Status.Generation` field remain deferred because they change the shared
   `internal/core` contract.
 
-## Open concerns / limitations (Stage 1)
+## Open concerns / limitations (Stage 1 — historical chronology)
 
 - Only the neutral layer and fake core exist; Mihomo, storage, RPC transport server, CLI and TUI
   are not implemented yet. No MVP claim.
@@ -335,7 +357,7 @@ These are accepted residuals, not open Stage 1 findings. Stage 4 must handle the
   Stage 2. Stage 1 and Stage 2 packages were verified explicitly; rerun the full
   suite after Stage 3/4 land.
 
-## Decisions log (Stage 5)
+## Decisions log (Stage 5 — historical chronology)
 
 - The RPC boundary lives in `internal/rpc/contract`. The server imports only
   neutral `internal/core`, `internal/node`, Stage 3 subscription views and
@@ -372,7 +394,7 @@ These are accepted residuals, not open Stage 1 findings. Stage 4 must handle the
   was deliberately not run so Stage 6 Charm requirements and other concurrent
   dependency updates are preserved.
 
-## Open concerns / limitations (Stage 5)
+## Open concerns / limitations (Stage 5 — historical chronology)
 
 - No `cmd/kurcld` composition root exists yet; daemon integration must implement
   `contract.Dependencies` and call `rpc.New`. Until then the CLI/TUI can only

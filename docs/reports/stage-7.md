@@ -1,13 +1,16 @@
 # Stage 7 Report — Composition, Deployment, Integration, Docs
 
 Date: 2026-12-06
-Status: **Stage 7 implemented; scoped gates green.**
-Independent review findings P0-1, P1-1 and P1-2 are fixed, with the P2
-lifecycle/path/test items addressed. Stage 7 re-review is still running. MVP
-acceptance is **not** claimed: it remains pending the final architecture audit
-fixes (CLI output sanitization B-1, `restart --no-restore` I-1, startup
-fail-closed race I-2, TUI log resync M-1), the daemon R-1/R-2/R-3 + finite-log
-sequence fixes, and fresh global gates on the resulting commit.
+Status: **REVIEW APPROVED — Stage 7 accepted at its scope.** Final code snapshot
+`4cc3367645d25e793caa43251f5730cc22dd184b`.
+Independent re-review (`docs/reports/stage-7-rereview.md`) records PASS for the
+composition/deployment/integration/docs scope: prior P0-1 (fresh-install systemd),
+P1-1 (truthful reload) and P1-2 (docs) blockers are fixed and verified; remaining
+items are documented non-blocking P2/P3 residuals. The whole-project acceptance
+and exact fresh gates are recorded in `docs/reports/final-verification.md` and
+`docs/reports/final-architecture-review.md`; final delivery summary is
+`docs/DELIVERY.md`. MVP is not claimed to satisfy every remote-interoperability
+criterion (see Known limitations).
 
 > **Executable names.** The client is **`kurctctl`** (`cmd/kurctctl`, binary
 > `kurctctl`) and the daemon is **`kurcld`**. No client alias is shipped.
@@ -146,11 +149,13 @@ arrive unchanged through the real daemon + gRPC + client.
   restart-required reasons, reload-result folding, redaction, on-disk drift
   warning, private-directory creation and symlink rejection.
 
-## Verification (scoped, at the Stage 7 remediation commit)
+## Verification (scoped at remediation, final gates referenced)
 
-Environment: Go 1.27.4; module `go 1.26.0`. `TMPDIR=/tmp/kt` (short path for
-Unix sockets; the default `/tmp` tmpfs was full). `GOTMPDIR` is not set because
+Environment: Go 1.27.4; module `go 1.26.0`. A short `TMPDIR` under
+`/tmp/opencode` avoids the Unix-socket path limit. `GOTMPDIR` is not set because
 it leaks into test temp paths.
+
+Scoped gates at the Stage 7 remediation commit (`7ce5f5c`/`d2f0e8a`/`9affc31`):
 
 ```text
 $ go build ./...                                             exit 0
@@ -164,10 +169,11 @@ $ make install DESTDIR=… PREFIX=/opt/kurcl                   binaries 0755, un
 $ make install DESTDIR=…                                     ExecStart=~/.local/bin/kurcld
 ```
 
-Full `go test ./...` / `go test -race ./...`: all Stage 7 packages and both
-binaries pass on the remediation commit. Global acceptance gates must be rerun on
-the commit that includes the final architecture-audit and daemon R-1/R-2/R-3
-fixes; this report does not claim them.
+Final whole-project gates on code snapshot `4cc3367` are recorded in
+`docs/reports/final-verification.md` §0 and `docs/DELIVERY.md`: build, full test,
+vet, race, `go mod verify`, proto regeneration (13 files byte-identical),
+`make build-binaries`, `make install`, pinned Mihomo v1.19.34 integration and the
+real-PTY CLI+TUI smoke (`docs/reports/pty-smoke.md`, 65/65, dated evidence).
 
 Manual fresh-home smoke (real binary, empty HOME, missing Mihomo):
 

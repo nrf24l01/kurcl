@@ -549,3 +549,460 @@ still operator-owned.**
   `v1.19.34` and remote protocol interoperability, fresh-home `systemd-run
   --user`, and `make install` into a real prefix. `kurctctl` is the correct
   client name; config reload remains restart-only/validate-only as documented.
+
+---
+
+## Final residual closure — R-3b and M-1b (post-fix verification)
+
+Date: 2026-12-06
+Snapshot: committed HEAD `802832b` (`fix(stage4): R-3b fail-closed disconnect
+only for core.StateStopped`), which includes `e567495` (`fix(stage6): dedupe log
+replay with bounded generation-scoped seen set`). Worktree changes at review
+time: this report, Stage 6/`tui-contract` doc updates, and a **test-only**
+adapter-harness fix in `internal/core/mihomo/startup_failclosed_test.go` (see
+"Pinned harness" below). No product (non-test) source is modified.
+
+Method: read both fix diffs and the changed files, ran the committed regression
+tests, re-ran the exact prior counterexamples through temporary `-overlay` tests
+(no repository test files added), and ran scoped build/vet/test/race. No
+implementation edits, no subagents.
+
+### R-3b — verified closed
+
+- **Code:** `internal/daemon/ops.go:75` now uses
+  `definitelyStopped := statusErr == nil && status.State == core.StateStopped`.
+  Every other state (`Ready`, `Degraded`, `Starting`, `Stopping`, `Error`) and an
+  unknown state (`Status` error) attempts `sel.Invalidate`/`Reject` on a detached
+  bounded context. On unverifiable fail-closed it now also clears the reported
+  selection before `stopCoreFailClosed`, and still returns `CORE_ERROR` with the
+  error chain — never `IDLE` while a selection is live.
+- **Contract:** `docs/reports/daemon-contract.md:267-277` and
+  `docs/reports/stage-4.md` state the same rule, including "`StateError` means
+  child termination was *not* confirmed".
+- **Table test:** `TestDisconnectFailClosedAcrossCoreStates` covers every defined
+  `core.State` plus a `Status` error, with and without a live selection and with
+  reject/stop failure. Verified assertions: only `StateStopped` skips `Reject`;
+  all others attempt it; a failed reject attempts `Stop`; the daemon never reports
+  `IDLE` while `core.Selected` is live; status selection is always cleared;
+  desired disconnect is always persisted. `TestDisconnectFailClosedErrorChain`
+  proves the typed error chain. All rows pass.
+- **Independent counterexample (previously failing):** a core whose `Status`
+  reports `StateError` while a selection is live now yields
+  `rejects_delta=1`, no live selection afterwards, and no fail-open `IDLE` with
+  routing still active. Output:
+
+  ```text
+  state=IDLE err=<nil> rejects_delta=1 live_selection_after=false
+  ```
+
+  (`IDLE` is correct here only because the reject succeeded and the selection is
+  gone; the earlier defect was `IDLE` with `live_selection_after=true` and
+  `rejects_delta=0`.)
+
+### M-1b — verified closed
+
+- **Code:** `internal/tui/update.go:1713-1749` adds a bounded,
+  generation-scoped seen-sequence set (`maxLogEntries + maxLogSeenSlack = 2064`,
+  FIFO-pruned). Replayed sequences advance `lastLogSeq` to consume the backlog but
+  are not appended; sequence `0` gap markers are never tracked; the set is
+  cleared in `resetStreamCursors` on a new snapshot generation. The bound is
+  slightly above the 2000-entry buffer, so every buffered sequence stays tracked
+  while pruning stays bounded.
+- **Tests:** `TestFinalAuditLogResyncReplayNotDuplicated`,
+  `TestFinalAuditLogSeenResetsOnNewGeneration`, `TestFinalAuditLogSeenBounded`,
+  `TestFinalAuditLogGapMarkersSeqZeroDoNotCollide`,
+  `TestFinalAuditLogRecoveryPreservesStateAndResetsOnSnapshot`, plus the earlier
+  five resync tests — all pass.
+- **Independent counterexample (previously failing):** pre-buffered sequence 10,
+  cursor reset to 0, replay of sequence 10 now appends once (count = 1), the
+  cursor advances to 10, sequence 11 is accepted, and a new generation accepts a
+  reused sequence 10. Output: `entries with sequence 10 after replay: 1,
+  lastLogSeq=10`.
+- **Generation correctness:** dedupe is scoped to the snapshot generation because
+  only a daemon restart/snapshot change calls `resetStreamCursors`; within one
+  generation daemon log sequences are monotonic, so suppressing a repeated
+  sequence cannot drop a genuinely new entry.
+
+### Scoped verification run here
+
+```text
+$ go build ./...                                   exit 0
+$ go vet ./internal/daemon ./internal/tui ./internal/core/mihomo   exit 0
+$ go test -count=1 ./internal/daemon ./internal/tui ./internal/cli \
+      ./internal/core/mihomo ./tests/integration
+ok  daemon 2.330s / tui 6.651s / cli 0.092s / mihomo 2.254s / integration 9.745s
+$ go test -race -count=1 ./internal/daemon ./internal/tui
+ok  daemon 3.412s / tui 32.880s
+$ MIHOMO_BINARY=/usr/bin/mihomo go test -run 'TestStartupIgnoresLegacyCachedSelection|TestPinnedStoreSelectedRestoresLegacySelectionControl' ./internal/core/mihomo
+--- SKIP: MIHOMO_BINARY is not the pinned v1.19.34: Mihomo Meta v1.19.3 ...
+```
+
+### Pinned harness (test-only, not a product defect)
+
+The verifier's pinned-startup flake is under fix by the adapter test owner in an
+**uncommitted test-only** change to
+`internal/core/mihomo/startup_failclosed_test.go`: it replaces a `/version`
+readiness wait (which can answer before proxy groups are registered and caused a
+`404` on the group query) with bounded polling for the `KURCL` selector and its
+expected members, polling for the group selection, and polling for the persisted
+`cache.db` selection, plus bounded process-exit waits. No adapter product code
+changed. This environment has only `v1.19.3`, so the pinned `v1.19.34` tests
+skip; **fresh stable pinned evidence is still required** before claiming pinned
+integration gates. This is an evidence gap, not a new architecture failure.
+
+### Final verdict
+
+**ACCEPT — no blocking findings remain.**
+
+- Architecture: **PASS** (adapter-only composition, domain neutrality, fake
+  interchangeability, enforced import boundaries).
+- Code quality: **PASS** (B-1, I-1, I-2, M-1, M-1b, R-1, R-2, R-3, R-3b, R-4,
+  R-5 independently closed; no redesign).
+- Spec compliance: **PASS**, conditional only on fresh evidence: run the global
+  gates (`go test ./...`, `go vet ./...`, `go test -race ./...`), the fresh-home
+  `systemd-run --user` check and `make install`, and a stable pinned `v1.19.34`
+  run of the fixed startup/crash harness — all on the final commit.
+
+Truthful, documented limitations (not defects, not blocking): configuration
+changes are apply-by-restart only (`config reload` validates and reports
+`restart required`, never hot-applies); remote VLESS XHTTP/REALITY, Hysteria2,
+VMess, Trojan and TUIC interoperability is unverified (no remote credentials;
+local Shadowsocks and `mihomo -t` schema coverage only); UDP ASSOCIATE is not
+advertised; one probe listener per node caps the default pool at 128 (hard cap
+512); reload may disrupt sessions and rollback is best-effort. The client
+executable is `kurctctl`.
+
+---
+
+## Acceptance re-opened — R-7 (P1) and R-6 (P2)
+
+Date: 2026-12-06
+Snapshot: committed HEAD `ca81046` (includes `802832b` R-3b and `e567495` M-1b).
+The daemon re-reviewer (`docs/reports/stage-4-rereview.md`, new R-6/R-7) found
+two adjacent daemon defects. Both were reproduced independently here through
+temporary `-overlay` tests; no repository test files or implementation were
+modified. The earlier B-1/I-1/I-2/R-3b/M-1b closures remain valid.
+
+### R-7 (P1, fail-closed) — pre-`Reload` membership failure clears status but leaves the old core routing
+
+**Where:** `internal/daemon/reconcile.go:405-434` (`handleMembershipChanged`),
+`internal/daemon/reconcile.go:258-335` (`ensureCore`), and
+`internal/daemon/reconcile.go` `filterSupported`.
+
+`ensureCore` calls `filterSupported`, which calls `core.Capabilities` **before**
+any `Reload`/`Start`/`Stop` or fail-closed reject. If that call fails (or
+`store.Pool` fails), `ensureCore` returns an error; `handleMembershipChanged`
+only does `clearSelection` + `setError(CORE_ERROR)` + retry. The core's live
+production selection is never rejected, so a node that was just disabled remains
+the routing target while status says `CORE_ERROR` with no selection.
+
+**Independent repro** (two nodes, connected to A; disable A; force
+`Capabilities` to return `ErrorKindUnavailable`; `NotifyPoolChanged`):
+
+```text
+state=CORE_ERROR statusSelection=<nil>
+coreSelected="9c5e…" coreSelectedLive=true activeWas="9c5e…"
+R7 CONFIRMED: disabled node is still the live production selection after
+Capabilities error
+```
+
+**Impact:** violates the mandatory fail-closed rule — production traffic
+continues to a disabled node and the daemon reports `CORE_ERROR`. This is a
+release-blocking P1 until fixed. Fix direction (owner): centralize
+membership-reconcile failure handling so **every** pre-`Reload` error path
+(`Pool`, `Capabilities`, `Supports`, listener validation) runs the same
+detached fail-closed `Invalidate`/`Reject` (stopping the core if unverifiable)
+before clearing the reported selection; bound the `Capabilities` call with
+`CoreOpTimeout`.
+
+### R-6 (P2) — no-op deliberate stop leaves a managed-stop credit that masks the next unexpected stop
+
+**Where:** `internal/daemon/managed.go:6-23`, `internal/daemon/ops.go:173`
+(`RestartCore`), `internal/daemon/reconcile.go:271,302,332,731,750`.
+
+`noteManagedStop` increments unconditionally before `core.Stop`. When the core
+is already stopped, `Stop` is a no-op but the credit remains. A later unmatched
+`LifecycleStopped` is then consumed as "expected" instead of raising
+`CORE_ERROR`.
+
+**Independent repro** (connected → `RestartCore(false)` → second
+`RestartCore(false)` while already stopped → emit an unexpected
+`LifecycleStopped`):
+
+```text
+managedStops credit after no-op stop = 1
+state after unexpected LifecycleStopped = IDLE
+R6 CONFIRMED: leaked managed-stop credit masked an unexpected LifecycleStopped
+```
+
+**Impact:** a genuine unexpected stop can be silently ignored (state stays
+`IDLE`/`CONNECTED` instead of `CORE_ERROR`). No direct traffic leak observed, but
+it defeats stop-vs-crash detection. Fix direction (owner): bind the suppression
+to the specific stop generation/instance (credit only when a stop actually
+transitioned the core, and clear/expire credits that are not consumed), rather
+than an unbounded counter.
+
+### Status of this review
+
+- **Prior closures unchanged:** B-1, I-1, I-2, M-1, M-1b, R-1, R-2, R-3, R-3b,
+  R-4, R-5 remain independently verified.
+- **New blocking:** **R-7 (P1)** — fail-closed violation on pre-`Reload`
+  membership errors. **R-6 (P2)** — masked unexpected stop.
+- **Scoped gates re-run at `ca81046`:** `go test` on daemon/tui/cli/integration
+  is green, but green tests do not cover R-7/R-6; the targeted repros above are
+  the evidence.
+
+**Final verdict: ACCEPTANCE CONDITIONAL (re-opened on R-7).** Do not accept the
+daemon until R-7 is fixed with central fail-closed membership-error handling and
+a regression covering `Capabilities`/`Pool`/`Supports` failures, and R-6 is fixed
+with generation-bound stop suppression. After the new commit: rerun the targeted
+R-7/R-6 repros plus the global gates (`go test ./...`, `go vet ./...`,
+`go test -race ./...`), the fresh-home `systemd-run --user` + `make install`
+check, and a stable pinned `v1.19.34` startup/crash run. The architecture and all
+other closures are unaffected; no broad re-review is required.
+
+Documented, non-blocking limitations remain truthful: config reload is
+validate/restart-only (no hot apply); remote VLESS XHTTP/REALITY, Hysteria2,
+VMess, Trojan and TUIC interoperability is unverified (local Shadowsocks +
+`mihomo -t` only); UDP ASSOCIATE is not advertised; the default runtime pool is
+128 nodes (hard cap 512); reload may disrupt sessions with best-effort rollback.
+The client executable is `kurctctl`.
+
+---
+
+## R-7 / R-6 closure — scoped independent verification
+
+Date: 2026-12-06
+Snapshot: committed HEAD `ca83c07` (`fix(stage4): R-7 fail-closed on any reconcile
+failure; R-6 generation-tagged stop credits`), which includes the test-only
+pinned-harness stabilizations `58d23e2` and `e4bc78e`. No implementation edits,
+no subagents, no new broad review. Only this report was modified.
+
+### R-7 (P1) — verified closed on both entry paths
+
+**Code:** a single `failClosedReconcile(ctx, cause)` in
+`internal/daemon/reconcile.go` clears the reported selection, clears the
+scheduler active target, rejects production on a detached bounded context, and
+calls `stopCoreFailClosed(errors.Join(cause, rejectErr))` when reject cannot be
+verified. It is invoked from `handleMembershipChanged` for `store.Pool` errors
+and from every `ensureCore` failure, and from `applyRound` when a round result is
+marked `failClosed` (`runRound` sets that for `Pool` and `ensureCore` errors).
+`filterSupported` bounds `core.Capabilities` with `CoreOpTimeout`. A failed
+subscription *fetch* is not routed through this path, so a healthy active node
+stays sticky.
+
+**Prior counterexample (membership, unmodified scenario):** two nodes, connected
+to A, disable A, force `Capabilities` to return `ErrorKindUnavailable`,
+`NotifyPoolChanged` →
+
+```text
+state=CORE_ERROR statusSelection=<nil>
+coreSelectedErr=Selected: no_selection: no production node is selected
+```
+
+The core no longer has a live production route (previously it still routed to
+the disabled node). **Fixed.**
+
+**Round path (new, same class):** force `Capabilities` to fail and call
+`Reconnect` while connected →
+
+```text
+round-path failure: state=CORE_ERROR selection=<nil> core route cleared
+```
+
+**Committed regression:** `TestMembershipReconcileFailureFailsClosed` (rows
+`capabilities_error`, `reload_unavailable`, `reload_validation_error`,
+`store_pool_error`; each asserts no live route and cleared selection),
+`TestMembershipReconcileFailureWithRejectFailureStopsCore`, and the positive
+control `TestFailedSubscriptionFetchKeepsHealthyActive` (sticky A retained). All
+pass.
+
+### R-6 (P2) — verified closed
+
+**Code:** credits are now a single generation-tagged slot
+(`expectedStopSet`/`expectedStopGen`/`appliedGen` in
+`internal/daemon/managed.go`). `managedStop` records the credit before `Stop` and
+discards it on failure; `noteManagedStop` records nothing when `Status` reports
+`StateStopped`; a successful `Start`/`Reload` calls `clearManagedStops`; and
+`consumeManagedStop(event.Generation)` refuses a credit for a different
+generation. A delayed stop from an older instance is ignored via
+`isStaleLifecycleGeneration`. Real crashes use `LifecycleExited` and are never
+filtered.
+
+**Prior counterexample (no-op stop then unexpected stop):** connected →
+`RestartCore(false)` → wait for the first credit to be consumed → second
+`RestartCore(false)` on the already-stopped core →
+
+```text
+no credit after no-op stop
+unexpected stop surfaced as CORE_ERROR
+```
+
+(An earlier attempt of this repro read the credit before the first
+`LifecycleStopped` was consumed and reported a false positive; with the event
+drained first, no credit is left and the unexpected stop is surfaced.)
+
+**True crash still surfaced:** after a managed stop and a reconnect, an emitted
+`LifecycleExited` still reaches `CORE_ERROR` (`true crash surfaced as
+CORE_ERROR`).
+
+**Committed regression:** `TestNoOpManagedStopDoesNotMaskUnexpectedStop`,
+`TestRepeatedNoOpStopDoesNotAccumulateCredits`,
+`TestFailedManagedStopDoesNotMaskUnexpectedStop` — all pass.
+
+### Docs consistency
+
+`docs/reports/daemon-contract.md` and `docs/reports/stage-4.md` describe exactly
+the implemented behavior: fail-closed on any reconciliation pipeline error
+(`Pool`/`List`/`Get`, `Capabilities`, `Supports`, `Validate`, `Reload`, `Start`),
+subscription-fetch failures excluded, generation-tagged credits with no-op/failed
+stop handling, and `CoreOpTimeout` bounding `Capabilities`. No claim exceeds the
+code.
+
+### Pinned harness (test-only)
+
+`58d23e2` and `e4bc78e` touch only `internal/core/mihomo/startup_failclosed_test.go`
+and `docs/reports/stage-2.md` — verified by name-only diff; no product file
+changed. They replace the `/version` readiness wait with bounded polling of the
+`KURCL` selector/members, group selection and persisted `cache.db`, and make the
+post-`Select` routing probe retry while the outbound path warms. The pre-`Select`
+zero-upstream poller and its assertions are unchanged. The verifier's stable
+pinned runs (race ×10 batches, full adapter race ×3) are the required fresh
+evidence for that harness; they are not reproducible here because this
+environment has only Mihomo `v1.19.3`, so the pinned tests skip locally.
+
+### Scoped verification at `ca83c07`
+
+```text
+$ go build ./...                                                     exit 0
+$ go vet ./internal/daemon ./internal/core/mihomo ./internal/tui ./internal/cli  exit 0
+$ go test -count=1 ./internal/daemon ./internal/tui ./internal/cli \
+      ./internal/core/mihomo ./tests/integration
+ok  daemon 2.570s / tui 6.762s / cli 0.075s / mihomo 2.268s / integration 8.624s
+$ go test -race -count=1 ./internal/daemon
+ok  daemon 3.539s
+```
+
+### Final verdict
+
+**ACCEPT.** No blocking findings remain.
+
+- Architecture: **PASS** (unchanged: adapter-only composition, neutral domain,
+  fake interchangeability, enforced import boundaries).
+- Code quality: **PASS.** All prior and reopened findings are independently
+  closed: B-1, I-1, I-2, M-1, M-1b, R-1, R-2, R-3, R-3b, R-4, R-5, **R-6,
+  R-7**.
+- Spec compliance: **PASS**, conditional only on the fresh global evidence still
+  running: `go test ./...`, `go vet ./...`, `go test -race ./...`, the fresh-home
+  `systemd-run --user` + `make install` check, and the stable pinned `v1.19.34`
+  run already reported by the verifier. These are evidence steps, not open
+  defects.
+
+Documented, truthful, non-blocking limitations: config changes are applied by
+daemon restart only (`config reload` validates and reports `restart required`,
+never hot-applies); remote VLESS XHTTP/REALITY, Hysteria2, VMess, Trojan and TUIC
+interoperability is unverified (local Shadowsocks and `mihomo -t` schema coverage
+only); UDP ASSOCIATE is not advertised; the default runtime pool is 128 nodes
+(hard cap 512); reload may disrupt sessions with best-effort rollback. The client
+executable is `kurctctl`.
+
+---
+
+## R-7b closure — shared fail-closed primitive (scoped verification)
+
+Date: 2026-12-06
+Snapshot: committed HEAD `4cc3367` (`fix(stage4): R-7b shared fail-closed
+primitive; empty pool never NO_AVAILABLE while routing`). No implementation
+edits, no subagents, no new broad review. Only this report was modified.
+
+### What R-7b was
+
+`failClosedEmpty` still inferred "stopped" from `!State.Ready()`, so an empty
+effective pool (last node disabled/removed, or all nodes incompatible) combined
+with a `Status` error or an `Error`/`Starting`/`Stopping` core skipped `Reject`
+and reported `NO_AVAILABLE_NODES` while the core kept routing the last node.
+
+### Code verified
+
+- `coreDefinitivelyStopped(ctx)` (`internal/daemon/reconcile.go`) is the single
+  predicate: true only for a nil `Status` error **and** `core.StateStopped`, with
+  the `Status` call bounded by `CoreOpTimeout`.
+- `closeProduction(ctx, cause)` clears the reported selection, returns when the
+  core is definitively stopped, otherwise rejects on a detached bounded context,
+  and on reject failure calls `stopCoreFailClosed(joined)` (sets `CORE_ERROR`
+  with the joined chain) and returns the failure.
+- Every fail-closed path now routes through it: `failClosedEmpty`,
+  `failClosedReconcile`, `Disconnect`, `handleFault`, the active-node-removal
+  branch, and the round empty/no-eligible paths (`runRound` sets `empty`;
+  `applyRound` calls `failClosedEmpty`).
+- Callers do not overwrite a failure: `failClosedEmpty` returns immediately when
+  `closeProduction` fails, and `Disconnect` returns before `setState(IDLE)`.
+- `docs/reports/daemon-contract.md` and `docs/reports/stage-4.md` describe
+  exactly this behavior.
+
+### Independent counterexamples (temporary overlay tests, no repo test edits)
+
+1. **Last node disabled + `Status` error, reject succeeds** →
+   `state=NO_AVAILABLE_NODES selection=<nil> rejects_delta=1 live=false`.
+   No live route, reject attempted, selection cleared.
+2. **Last node disabled + `StateError` + reject fails** →
+   `immediate=CORE_ERROR settled=CORE_ERROR stops=1 live=false`.
+   `CORE_ERROR` (not `NO_AVAILABLE`), core stopped, no live route, and the state
+   is not overwritten after settling.
+3. **Only `StateStopped` skips reject** →
+   `state=NO_AVAILABLE_NODES rejects_delta=0` with no live route.
+4. **`Disconnect` through the shared primitive** (`StateError` + reject failure)
+   → `CORE_ERROR`, non-nil error, never `IDLE` (R-3b preserved).
+
+Committed `TestFailClosedEmptyAcrossCoreStates` covers every `core.State` plus a
+`Status` error with live/non-live selection and reject/stop success/failure; all
+rows pass. The corrected `TestMembershipReconcileFailureWithRejectFailureStopsCore`
+now genuinely fails `Reject` and asserts `Stop` + `CORE_ERROR`.
+
+### Prior closures re-checked at `4cc3367`
+
+All pass: `TestMembershipReconcileFailureFailsClosed` (Capabilities/Reload
+unavailable/Reload invalid/Pool), `TestFailedSubscriptionFetchKeepsHealthyActive`,
+the R-6 trio, `TestDisconnectFailClosedAcrossCoreStates` + error chain, the I-1
+restart/crash set, and the independent R-7/R-6 counterexample repros.
+
+### Scoped gates at `4cc3367`
+
+```text
+$ go build ./...                                                     exit 0
+$ go vet ./internal/daemon ./internal/core/mihomo ./internal/tui ./internal/cli  exit 0
+$ go test -count=1 ./internal/daemon ./internal/tui ./internal/cli \
+      ./internal/core/mihomo ./tests/integration
+ok  daemon 2.529s / tui 4.260s / cli 0.013s / mihomo 2.130s / integration 5.487s
+$ go test -race -count=1 ./internal/daemon
+ok  daemon 3.530s
+```
+
+### Evidence note
+
+- Pinned harness stabilizations `58d23e2`/`e4bc78e` are test+docs only and are
+  accepted; pinned `v1.19.34` runs are the verifier's evidence (local binary is
+  `v1.19.3`, so pinned tests skip here).
+- `docs/reports/pty-smoke.md` records a real-binary, real-PTY idle CLI+TUI smoke
+  (65/65) at `ca83c07`. `4cc3367` changes only daemon fail-closed paths, not CLI
+  or TUI, so that smoke remains representative; a re-run at final HEAD is
+  optional evidence, not a defect.
+
+### Current verdict
+
+**ACCEPT — no blocking prior IDs remain.**
+
+- Architecture: **PASS** (unchanged).
+- Code quality: **PASS.** Closed: B-1, I-1, I-2, M-1, M-1b, R-1, R-2, R-3,
+  R-3b, R-4, R-5, R-6, R-7, **R-7b**.
+- Spec compliance: **PASS**, conditional only on the fresh global gates still
+  running at `4cc3367` (`go test ./...`, `go vet ./...`, `go test -race ./...`,
+  fresh-home `systemd-run --user` + `make install`) — evidence steps, not open
+  defects.
+
+Truthful, non-blocking limitations unchanged: restart-only config apply
+(`config reload` validates and reports `restart required`, never hot-applies);
+remote VLESS XHTTP/REALITY, Hysteria2, VMess, Trojan and TUIC interoperability
+unverified (local Shadowsocks + `mihomo -t` only); UDP ASSOCIATE not advertised;
+128-node default runtime pool (hard cap 512); reload may disrupt sessions with
+best-effort rollback. Client executable is `kurctctl`.
