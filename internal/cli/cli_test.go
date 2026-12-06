@@ -353,6 +353,12 @@ type fakeAPI struct {
 	addSubscriptionRequest *kurclv1.AddSubscriptionRequest
 	addSubscription        *kurclv1.AddSubscriptionResponse
 
+	nodes         []*kurclv1.NodeSummary
+	nodeDetail    *kurclv1.NodeDetail
+	coreStatus    *kurclv1.GetCoreStatusResponse
+	subscriptions []*kurclv1.Subscription
+	nodeErr       error
+
 	testEvents    []*kurclv1.TestEvent
 	refreshEvents []*kurclv1.RefreshEvent
 	logEvents     []*kurclv1.LogEntry
@@ -407,12 +413,18 @@ func (f *fakeAPI) Reconnect(context.Context, string) (*kurclv1.ReconnectResponse
 
 func (f *fakeAPI) ListNodes(context.Context, *kurclv1.ListNodesRequest) (*kurclv1.ListNodesResponse, error) {
 	f.record("ListNodes")
-	return &kurclv1.ListNodesResponse{}, nil
+	return &kurclv1.ListNodesResponse{Nodes: f.nodes}, nil
 }
 
 func (f *fakeAPI) GetNode(context.Context, string) (*kurclv1.GetNodeResponse, error) {
 	f.record("GetNode")
-	return &kurclv1.GetNodeResponse{}, nil
+	if f.nodeErr != nil {
+		return nil, f.nodeErr
+	}
+	if f.nodeDetail == nil {
+		return &kurclv1.GetNodeResponse{}, nil
+	}
+	return &kurclv1.GetNodeResponse{Node: f.nodeDetail}, nil
 }
 
 func (f *fakeAPI) AddNode(context.Context, string) (*kurclv1.AddNodeResponse, error) {
@@ -442,7 +454,7 @@ func (f *fakeAPI) TestNodes(context.Context, *kurclv1.TestNodesRequest) (client.
 
 func (f *fakeAPI) ListSubscriptions(context.Context) (*kurclv1.ListSubscriptionsResponse, error) {
 	f.record("ListSubscriptions")
-	return &kurclv1.ListSubscriptionsResponse{}, nil
+	return &kurclv1.ListSubscriptionsResponse{Subscriptions: f.subscriptions}, nil
 }
 
 func (f *fakeAPI) AddSubscription(_ context.Context, req *kurclv1.AddSubscriptionRequest) (*kurclv1.AddSubscriptionResponse, error) {
@@ -478,6 +490,9 @@ func (f *fakeAPI) CoreStatus(context.Context) (*kurclv1.GetCoreStatusResponse, e
 	f.record("CoreStatus")
 	if f.coreErr != nil {
 		return nil, f.coreErr
+	}
+	if f.coreStatus != nil {
+		return f.coreStatus, nil
 	}
 	return &kurclv1.GetCoreStatusResponse{}, nil
 }

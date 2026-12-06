@@ -56,7 +56,7 @@ func newLogsCommand(opts *Options, socketPath *string) *cobra.Command {
 						continue
 					}
 					line := fmt.Sprintf("%s %-5s %-10s %s",
-						formatTimestamp(entry.GetAt()), logLevelLabel(entry.GetLevel()), entry.GetSource(), entry.GetMessage())
+						formatTimestamp(entry.GetAt()), logLevelLabel(entry.GetLevel()), sanitizeLine(entry.GetSource()), sanitizeLine(entry.GetMessage()))
 					if fields := entry.GetFields(); len(fields) > 0 {
 						keys := make([]string, 0, len(fields))
 						for key := range fields {
@@ -65,7 +65,7 @@ func newLogsCommand(opts *Options, socketPath *string) *cobra.Command {
 						sort.Strings(keys)
 						parts := make([]string, 0, len(keys))
 						for _, key := range keys {
-							parts = append(parts, key+"="+fields[key])
+							parts = append(parts, sanitizeLine(key)+"="+sanitizeLine(fields[key]))
 						}
 						line += " " + strings.Join(parts, " ")
 					}

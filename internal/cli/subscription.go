@@ -49,10 +49,10 @@ func newSubListCommand(opts *Options, socketPath *string) *cobra.Command {
 				fmt.Fprintln(table, "ID\tNAME\tENABLED\tNODES\tLAST REFRESH\tINTERVAL\tURL\tERROR")
 				for _, sub := range response.GetSubscriptions() {
 					fmt.Fprintf(table, "%s\t%s\t%t\t%d\t%s\t%s\t%s\t%s\n",
-						sub.GetId(), sub.GetName(), sub.GetEnabled(), sub.GetNodeCount(),
+						sanitizeLine(sub.GetId()), sanitizeLine(sub.GetName()), sub.GetEnabled(), sub.GetNodeCount(),
 						formatTimestamp(sub.GetLastRefresh()),
 						formatDuration(sub.GetRefreshInterval().AsDuration()),
-						sub.GetRedactedUrl(), sub.GetLastError())
+						sanitizeLine(sub.GetRedactedUrl()), sanitizeLine(sub.GetLastError()))
 				}
 				return table.Flush()
 			})
@@ -87,9 +87,9 @@ func newSubAddCommand(opts *Options, socketPath *string) *cobra.Command {
 				}
 				sub := response.GetSubscription()
 				fmt.Fprintf(cmd.OutOrStdout(), "added subscription %s (%s), imported %d node(s)\n",
-					sub.GetId(), sub.GetName(), response.GetImportedNodes())
+					sanitizeLine(sub.GetId()), sanitizeLine(sub.GetName()), response.GetImportedNodes())
 				if sub.GetLastError() != "" {
-					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", sub.GetLastError())
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", sanitizeLine(sub.GetLastError()))
 				}
 				return nil
 			})
@@ -168,7 +168,7 @@ func newSubEnableCommand(opts *Options, socketPath *string, enable bool) *cobra.
 					return writeJSON(cmd, sub)
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s subscription %s (%s) enabled=%t\n",
-					name+"d", sub.GetId(), sub.GetName(), sub.GetEnabled())
+					name+"d", sanitizeLine(sub.GetId()), sanitizeLine(sub.GetName()), sub.GetEnabled())
 				return nil
 			})
 		},
@@ -236,13 +236,13 @@ func newSubRefreshCommand(opts *Options, socketPath *string) *cobra.Command {
 func printRefreshEvent(cmd *cobra.Command, event *kurclv1.RefreshEvent) {
 	out := cmd.OutOrStdout()
 	progress := event.GetProgress()
-	line := fmt.Sprintf("refresh %s: %d/%d", event.GetSubscriptionId(), progress.GetCompleted(), progress.GetTotal())
+	line := fmt.Sprintf("refresh %s: %d/%d", sanitizeLine(event.GetSubscriptionId()), progress.GetCompleted(), progress.GetTotal())
 	if event.GetSubscription() != nil {
 		sub := event.GetSubscription()
 		line += fmt.Sprintf(" nodes=%d enabled=%t", sub.GetNodeCount(), sub.GetEnabled())
 	}
 	if event.GetError() != "" {
-		line += " error=" + event.GetError()
+		line += " error=" + sanitizeLine(event.GetError())
 	}
 	if event.GetDone() {
 		line += " done"

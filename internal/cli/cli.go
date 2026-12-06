@@ -144,17 +144,17 @@ func Execute(ctx context.Context, root *cobra.Command) int {
 	var exit *ExitError
 	if errors.As(err, &exit) {
 		if exit.Err != nil && !errors.Is(exit.Err, context.Canceled) {
-			fmt.Fprintf(root.ErrOrStderr(), "error: %v\n", exit.Err)
+			fmt.Fprintf(root.ErrOrStderr(), "error: %v\n", sanitizeLine(exit.Err.Error()))
 		}
 		if exit.Hint != "" {
-			fmt.Fprintln(root.ErrOrStderr(), exit.Hint)
+			fmt.Fprintln(root.ErrOrStderr(), sanitizeMultiline(exit.Hint))
 		}
 		if exit.Code == 0 {
 			return 1
 		}
 		return exit.Code
 	}
-	fmt.Fprintf(root.ErrOrStderr(), "error: %v\n", err)
+	fmt.Fprintf(root.ErrOrStderr(), "error: %v\n", sanitizeLine(err.Error()))
 	return 1
 }
 
@@ -234,7 +234,7 @@ func daemonUnavailableHint(socketPath string) string {
 Start it with:
   systemctl --user enable --now kurcld.service
   systemctl --user status kurcld.service
-If you use a custom runtime directory, pass --socket with the daemon socket path.`, socketPath)
+If you use a custom runtime directory, pass --socket with the daemon socket path.`, sanitizeLine(socketPath))
 }
 
 func coreUnavailableHint() string {

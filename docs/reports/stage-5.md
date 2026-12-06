@@ -507,3 +507,72 @@ centralized `node.Redacted()` serialization, typed core-unavailable, cancelable
 streams, exit-2 usage errors, uncapped streaming and bounded `Stop` all remain.
 The TUI callback (`cli.Options.TUI → tui.Run(ctx, api)`) is unchanged and still
 compiles against `pkg/client.API`.
+
+## B-1 closure — CLI terminal-injection sanitization (2026-12-06)
+
+Final architecture review `docs/reports/final-architecture-review.md` B-1
+(Blocking): raw untrusted display fields (node name/server/SNI, subscription
+metadata, log lines, health reasons, errors, redacted config) were written to
+the terminal without control-character filtering, so a malicious subscription
+could inject CSI/OSC/DCS sequences. `--json` and the TUI were already safe.
+
+### Fix (Stage 5-owned `internal/cli` only)
+
+- New neutral helper `internal/cli/sanitize.go` (stdlib only, no TUI/domain/
+  styling imports): `sanitizeLine`, `sanitizeMultiline`, `sanitizeText`,
+  `sanitizeLines`. Policy mirrors the TUI: drop C0 controls (incl. ESC 0x1b,
+  BEL 0x07, NUL), C1 controls (single-byte CSI/OSC/DCS forms U+0080–U+009F), DEL,
+  invalid UTF-8 and bidi/format overrides (`U+202A–202E`, `U+2066–2069`,
+  `U+200B–200F`, `U+2060`, `U+061C`, `U+FEFF`); keep printable Unicode. ESC is a
+  C0 control, so dropping it neutralizes CSI/OSC/DCS introducers and the payload
+  becomes inert text.
+- `sanitizeLine` collapses newline/CR/tab to spaces (table/label safety);
+  `sanitizeMultiline` preserves line structure for the redacted config YAML.
+- Applied centrally at every human-output sink:
+  - `output.go`: `printSnapshot`, `printStatusShort`, and `shortID` (rune-safe).
+  - `nodes.go`: list table, add, enable, `printNodeDetail` (name, server, health
+    reason, sources, warnings, SNI, ALPN, fingerprint, transport host/path/mode,
+    REALITY key/short id, protocol options, check target/failure reason), and
+    `printTestEvent` (failure reason, error).
+  - `subscription.go`: list table, add (+warning), enable/disable, refresh error.
+  - `core.go`: status (id, version, last error, listener name/network/address,
+    probe reason), version, restart.
+  - `config.go`: redacted YAML (`sanitizeMultiline`), path, warnings.
+  - `monitor.go`: log source/message and sorted field keys/values.
+  - `cli.go`: `Execute` error text and `ExitError.Hint` (multiline), and the
+    daemon-unavailable hint's socket path.
+- Values sent to the daemon (URLs, URIs, search terms, ids, log source/level) are
+  never stripped before RPC. `--json` output still uses `protojson` (natively
+  escapes controls) and is not passed through the human sanitizer, so effective
+  values are unchanged.
+
+### Regression tests (`internal/cli/terminal_injection_test.go`)
+
+Seed 15 payloads (CSI color/cursor, OSC-8 hyperlink, OSC-52 clipboard, DCS, BEL,
+DEL, C1 CSI, C1 OSC, NUL, CRLF, invalid UTF-8, bidi override, bidi isolate,
+zero-width) through `fakeRPC` into `nodes list`, `nodes show`, `status`,
+`sub list`, `logs`, `config show`, `core status`, and an error path. For each:
+captured stdout/stderr contain **no** raw ESC/C0/C1/DEL/invalid-UTF-8/bidi (only
+`\n`/`\t` layout), and printable text is preserved (e.g. `RED` survives the CSI
+payload as inert text). A separate `--json` test asserts the output is valid
+JSON, contains no raw ESC byte, and decodes to the **unmutated** actual values
+(`name-<payload>`, `server-<payload>.example`).
+
+### Verification (exact, scoped)
+
+```text
+$ go build ./internal/cli ./cmd/kurctctl ./pkg/client ./internal/rpc/...
+exit 0
+$ go vet ./internal/cli ./cmd/kurctctl ./pkg/client ./internal/rpc/...
+exit 0
+$ go test -count=1 -timeout 120s ./internal/cli/... ./cmd/kurctctl/... ./pkg/client/... ./internal/rpc/...
+ok  internal/cli 0.012s, cmd/kurctctl 0.003s, pkg/client 0.391s, internal/rpc 0.367s, contract 0.002s
+$ go test -race -count=1 -timeout 150s ./internal/cli/... ./cmd/kurctctl/... ./pkg/client/... ./internal/rpc/...
+ok  (all packages, race clean)
+$ go test -count=5 -timeout 150s ./internal/cli/... ./cmd/kurctctl/...
+ok  internal/cli 0.043s, cmd/kurctctl 0.005s
+```
+
+No `go.mod`/`go.sum` change; `internal/tui`, `internal/node`, parser, daemon and
+the `internal/rpc` transport were not modified. TUI keeps its own sanitizer; no
+cross-component coupling was introduced.

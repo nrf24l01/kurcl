@@ -37,15 +37,15 @@ func newCoreStatusCommand(opts *Options, socketPath *string) *cobra.Command {
 					return writeJSON(cmd, response)
 				}
 				status := response.GetStatus()
-				fmt.Fprintf(cmd.OutOrStdout(), "Core:      %s %s\n", status.GetId(), status.GetVersion())
+				fmt.Fprintf(cmd.OutOrStdout(), "Core:      %s %s\n", sanitizeLine(status.GetId()), sanitizeLine(status.GetVersion()))
 				fmt.Fprintf(cmd.OutOrStdout(), "State:     %s\n", coreStateLabel(status.GetState()))
 				fmt.Fprintf(cmd.OutOrStdout(), "Since:     %s\n", formatTimestamp(status.GetSince()))
 				if status.GetLastError() != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), "Last error: %s\n", status.GetLastError())
+					fmt.Fprintf(cmd.OutOrStdout(), "Last error: %s\n", sanitizeLine(status.GetLastError()))
 				}
 				for _, listener := range status.GetListeners() {
 					fmt.Fprintf(cmd.OutOrStdout(), "Listener:  %s %s %s listening=%t\n",
-						listener.GetName(), listener.GetNetwork(), listener.GetAddress(), listener.GetListening())
+						sanitizeLine(listener.GetName()), sanitizeLine(listener.GetNetwork()), sanitizeLine(listener.GetAddress()), listener.GetListening())
 				}
 				capabilities := response.GetCapabilities()
 				if capabilities != nil {
@@ -57,7 +57,7 @@ func newCoreStatusCommand(opts *Options, socketPath *string) *cobra.Command {
 						streams.GetTraffic(), streams.GetLogs(), streams.GetLifecycle())
 					probe := capabilities.GetProbe()
 					fmt.Fprintf(cmd.OutOrStdout(), "Probe:     supported=%t exact_status=%t latency=%t %s\n",
-						probe.GetSupported(), probe.GetExactHttpStatus(), probe.GetLatency(), probe.GetReason())
+						probe.GetSupported(), probe.GetExactHttpStatus(), probe.GetLatency(), sanitizeLine(probe.GetReason()))
 					reload := capabilities.GetReload()
 					fmt.Fprintf(cmd.OutOrStdout(), "Reload:    supported=%t atomic=%t disrupts_sessions=%t\n",
 						reload.GetSupported(), reload.GetAtomic(), reload.GetDisruptsSessions())
@@ -82,7 +82,7 @@ func newCoreVersionCommand(opts *Options, socketPath *string) *cobra.Command {
 				if jsonFlag(cmd) {
 					return writeJSON(cmd, response)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", response.GetCoreId(), response.GetVersion())
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", sanitizeLine(response.GetCoreId()), sanitizeLine(response.GetVersion()))
 				return nil
 			})
 		},
@@ -107,7 +107,7 @@ func newCoreRestartCommand(opts *Options, socketPath *string) *cobra.Command {
 					return writeJSON(cmd, response)
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "core restarted: %s %s %s\n",
-					response.GetStatus().GetId(), response.GetStatus().GetVersion(), coreStateLabel(response.GetStatus().GetState()))
+					sanitizeLine(response.GetStatus().GetId()), sanitizeLine(response.GetStatus().GetVersion()), coreStateLabel(response.GetStatus().GetState()))
 				if response.GetDaemon() != nil {
 					printStatusShort(cmd.OutOrStdout(), response.GetDaemon())
 				}

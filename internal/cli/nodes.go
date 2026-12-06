@@ -57,7 +57,7 @@ func newNodesListCommand(opts *Options, socketPath *string) *cobra.Command {
 				fmt.Fprintln(table, "ID\tNAME\tPROTOCOL\tTRANSPORT\tHEALTH\tPING\tLAST CHECK\tACTIVE\tENABLED")
 				for _, node := range response.GetNodes() {
 					fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%t\t%t\n",
-						shortID(node.GetId()), node.GetName(),
+						shortID(node.GetId()), sanitizeLine(node.GetName()),
 						protocolLabel(node.GetProtocol()), transportLabel(node.GetTransport()),
 						healthLabel(node.GetHealth()), formatLatency(node.GetLatencyMs()),
 						formatTimestamp(node.GetLastChecked()), node.GetActive(), node.GetEnabled())
@@ -115,7 +115,7 @@ func newNodesAddCommand(opts *Options, socketPath *string) *cobra.Command {
 				}
 				node := response.GetNode()
 				fmt.Fprintf(cmd.OutOrStdout(), "added node %s (%s) protocol=%s transport=%s\n",
-					shortID(node.GetId()), node.GetName(), protocolLabel(node.GetProtocol()), transportLabel(node.GetTransport()))
+					shortID(node.GetId()), sanitizeLine(node.GetName()), protocolLabel(node.GetProtocol()), transportLabel(node.GetTransport()))
 				return nil
 			})
 		},
@@ -257,7 +257,7 @@ func newNodesEnableCommand(opts *Options, socketPath *string, enable bool) *cobr
 				if jsonFlag(cmd) {
 					return writeJSON(cmd, node)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s node %s (%s) enabled=%t\n", name+"d", shortID(node.GetId()), node.GetName(), node.GetEnabled())
+				fmt.Fprintf(cmd.OutOrStdout(), "%s node %s (%s) enabled=%t\n", name+"d", shortID(node.GetId()), sanitizeLine(node.GetName()), node.GetEnabled())
 				return nil
 			})
 		},
@@ -270,36 +270,36 @@ func printNodeDetail(out io.Writer, detail *kurclv1.NodeDetail) {
 		return
 	}
 	summary := detail.GetSummary()
-	fmt.Fprintf(out, "ID:           %s\n", summary.GetId())
-	fmt.Fprintf(out, "Name:         %s\n", summary.GetName())
+	fmt.Fprintf(out, "ID:           %s\n", sanitizeLine(summary.GetId()))
+	fmt.Fprintf(out, "Name:         %s\n", sanitizeLine(summary.GetName()))
 	fmt.Fprintf(out, "Enabled:      %t\n", summary.GetEnabled())
 	fmt.Fprintf(out, "Active:       %t\n", summary.GetActive())
 	fmt.Fprintf(out, "Protocol:     %s / %s / %s\n", protocolLabel(summary.GetProtocol()), transportLabel(summary.GetTransport()), securityLabel(summary.GetSecurity()))
-	fmt.Fprintf(out, "Server:       %s:%d\n", summary.GetServer(), summary.GetPort())
-	fmt.Fprintf(out, "Health:       %s %s\n", healthLabel(summary.GetHealth()), summary.GetHealthReason())
+	fmt.Fprintf(out, "Server:       %s:%d\n", sanitizeLine(summary.GetServer()), summary.GetPort())
+	fmt.Fprintf(out, "Health:       %s %s\n", healthLabel(summary.GetHealth()), sanitizeLine(summary.GetHealthReason()))
 	fmt.Fprintf(out, "Ping:         %s\n", formatLatency(summary.GetLatencyMs()))
 	fmt.Fprintf(out, "Last check:   %s\n", formatTimestamp(summary.GetLastChecked()))
 	if len(summary.GetSourceIds()) > 0 {
-		fmt.Fprintf(out, "Sources:      %s\n", strings.Join(summary.GetSourceIds(), ", "))
+		fmt.Fprintf(out, "Sources:      %s\n", sanitizeLine(strings.Join(summary.GetSourceIds(), ", ")))
 	}
 	for _, warning := range summary.GetWarnings() {
-		fmt.Fprintf(out, "Warning:      %s\n", warning)
+		fmt.Fprintf(out, "Warning:      %s\n", sanitizeLine(warning))
 	}
 	if connection := detail.GetConnection(); connection != nil {
 		fmt.Fprintln(out)
-		fmt.Fprintf(out, "SNI:          %s\n", connection.GetServerName())
-		fmt.Fprintf(out, "ALPN:         %s\n", strings.Join(connection.GetAlpn(), ", "))
-		fmt.Fprintf(out, "Fingerprint:  %s\n", connection.GetFingerprint())
+		fmt.Fprintf(out, "SNI:          %s\n", sanitizeLine(connection.GetServerName()))
+		fmt.Fprintf(out, "ALPN:         %s\n", sanitizeLine(strings.Join(connection.GetAlpn(), ", ")))
+		fmt.Fprintf(out, "Fingerprint:  %s\n", sanitizeLine(connection.GetFingerprint()))
 		fmt.Fprintf(out, "Insecure:     %t\n", connection.GetAllowInsecure())
 		if connection.GetTransportHost() != "" || connection.GetTransportPath() != "" || connection.GetTransportMode() != "" {
 			fmt.Fprintf(out, "Transport:    host=%s path=%s mode=%s\n",
-				connection.GetTransportHost(), connection.GetTransportPath(), connection.GetTransportMode())
+				sanitizeLine(connection.GetTransportHost()), sanitizeLine(connection.GetTransportPath()), sanitizeLine(connection.GetTransportMode()))
 		}
 		if connection.GetRealityPublicKey() != "" {
-			fmt.Fprintf(out, "REALITY:      key=%s short_id=%s\n", connection.GetRealityPublicKey(), connection.GetRealityShortId())
+			fmt.Fprintf(out, "REALITY:      key=%s short_id=%s\n", sanitizeLine(connection.GetRealityPublicKey()), sanitizeLine(connection.GetRealityShortId()))
 		}
 		for _, option := range connection.GetProtocolOptions() {
-			fmt.Fprintf(out, "Option:       %s=%s\n", option.GetKey(), option.GetValue())
+			fmt.Fprintf(out, "Option:       %s=%s\n", sanitizeLine(option.GetKey()), sanitizeLine(option.GetValue()))
 		}
 	}
 	if checks := detail.GetChecks(); len(checks) > 0 {
@@ -309,7 +309,7 @@ func printNodeDetail(out io.Writer, detail *kurclv1.NodeDetail) {
 		for _, check := range checks {
 			fmt.Fprintf(table, "%s\t%s\t%s\t%d\t%s\t%s\n",
 				checkLabel(check.GetCheck()), healthLabel(check.GetState()), formatLatency(check.GetLatencyMs()),
-				check.GetStatusCode(), check.GetTarget(), check.GetFailureReason())
+				check.GetStatusCode(), sanitizeLine(check.GetTarget()), sanitizeLine(check.GetFailureReason()))
 		}
 		_ = table.Flush()
 	}
@@ -322,11 +322,11 @@ func printTestEvent(cmd *cobra.Command, event *kurclv1.TestEvent) {
 	if result := event.GetResult(); result != nil {
 		line += fmt.Sprintf(" state=%s latency=%s status=%d", healthLabel(result.GetState()), formatLatency(result.GetLatencyMs()), result.GetStatusCode())
 		if result.GetFailureReason() != "" {
-			line += " failure=" + result.GetFailureReason()
+			line += " failure=" + sanitizeLine(result.GetFailureReason())
 		}
 	}
 	if event.GetError() != "" {
-		line += " error=" + event.GetError()
+		line += " error=" + sanitizeLine(event.GetError())
 	}
 	if event.GetDone() {
 		line += " done"

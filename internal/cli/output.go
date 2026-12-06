@@ -106,10 +106,16 @@ func formatRate(bytes uint64) string {
 }
 
 func shortID(id string) string {
+	id = sanitizeLine(id)
 	if len(id) <= 12 {
 		return id
 	}
-	return id[:12]
+	// Truncate on a rune boundary so a multi-byte id is never split.
+	runes := []rune(id)
+	if len(runes) <= 12 {
+		return string(runes)
+	}
+	return string(runes[:12])
 }
 
 func newTable(out io.Writer) *tabwriter.Writer {
@@ -133,12 +139,12 @@ func printSnapshot(cmdOut io.Writer, snapshot *kurclv1.GetSnapshotResponse) {
 	fmt.Fprintf(cmdOut, "State:        %s\n", daemonStateLabel(status.GetState()))
 	fmt.Fprintf(cmdOut, "Desired:      %s\n", desiredLabel(status.GetDesiredConnectivity()))
 	core := status.GetCore()
-	fmt.Fprintf(cmdOut, "Core:         %s %s (%s)\n", core.GetId(), core.GetVersion(), coreStateLabel(core.GetState()))
-	fmt.Fprintf(cmdOut, "SOCKS5:       %s\n", status.GetSocks5Address())
+	fmt.Fprintf(cmdOut, "Core:         %s %s (%s)\n", sanitizeLine(core.GetId()), sanitizeLine(core.GetVersion()), coreStateLabel(core.GetState()))
+	fmt.Fprintf(cmdOut, "SOCKS5:       %s\n", sanitizeLine(status.GetSocks5Address()))
 	if selection := status.GetSelection(); selection != nil {
-		label := selection.GetNodeId()
+		label := sanitizeLine(selection.GetNodeId())
 		if node := selectedNode(snapshot.GetNodes(), selection.GetNodeId()); node != nil {
-			label = node.GetName() + " (" + shortID(node.GetId()) + ")"
+			label = sanitizeLine(node.GetName()) + " (" + shortID(node.GetId()) + ")"
 			if latency := formatLatency(node.GetLatencyMs()); latency != "-" {
 				label += ", " + latency
 			}
@@ -148,12 +154,12 @@ func printSnapshot(cmdOut io.Writer, snapshot *kurclv1.GetSnapshotResponse) {
 		fmt.Fprintln(cmdOut, "Selected:     none")
 	}
 	fmt.Fprintf(cmdOut, "Uptime:       %s\n", formatUptime(status.GetUptimeSeconds()))
-	fmt.Fprintf(cmdOut, "Config:       %s\n", status.GetConfigPath())
+	fmt.Fprintf(cmdOut, "Config:       %s\n", sanitizeLine(status.GetConfigPath()))
 	if status.GetLastError() != "" {
-		fmt.Fprintf(cmdOut, "Last error:   %s\n", status.GetLastError())
+		fmt.Fprintf(cmdOut, "Last error:   %s\n", sanitizeLine(status.GetLastError()))
 	}
 	if core.GetLastError() != "" {
-		fmt.Fprintf(cmdOut, "Core error:   %s\n", core.GetLastError())
+		fmt.Fprintf(cmdOut, "Core error:   %s\n", sanitizeLine(core.GetLastError()))
 	}
 }
 
@@ -166,9 +172,9 @@ func printStatusShort(out io.Writer, status *kurclv1.DaemonStatus) {
 		daemonStateLabel(status.GetState()),
 		desiredLabel(status.GetDesiredConnectivity()),
 		coreStateLabel(status.GetCore().GetState()),
-		status.GetSocks5Address())
+		sanitizeLine(status.GetSocks5Address()))
 	if selection := status.GetSelection(); selection != nil {
-		fmt.Fprintf(out, " selected=%s", selection.GetNodeId())
+		fmt.Fprintf(out, " selected=%s", sanitizeLine(selection.GetNodeId()))
 	}
 	fmt.Fprintln(out)
 }
