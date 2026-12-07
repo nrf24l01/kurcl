@@ -59,6 +59,11 @@ type Options struct {
 
 	// SocketPath overrides Paths.DaemonSocket when non-empty.
 	SocketPath string
+
+	// EndpointDiagnosticRunner is an optional trusted construction-time runner
+	// injection for local tests. Production leaves it nil so the daemon uses
+	// endpointdiag.New(). It is never exposed through RPC or configuration.
+	EndpointDiagnosticRunner daemon.EndpointDiagnosticRunner
 }
 
 // Runtime is the runnable daemon. It adapts the neutral daemon service to the
@@ -96,13 +101,14 @@ type Runtime struct {
 }
 
 var (
-	_ contract.Daemon         = (*Runtime)(nil)
-	_ contract.Nodes          = (*Runtime)(nil)
-	_ contract.Subscriptions  = (*Runtime)(nil)
-	_ contract.Core           = (*Runtime)(nil)
-	_ contract.Config         = (*Runtime)(nil)
-	_ contract.Monitor        = (*Runtime)(nil)
-	_ daemon.ConfigController = (*Runtime)(nil)
+	_ contract.Daemon              = (*Runtime)(nil)
+	_ contract.Nodes               = (*Runtime)(nil)
+	_ contract.Subscriptions       = (*Runtime)(nil)
+	_ contract.Core                = (*Runtime)(nil)
+	_ contract.Config              = (*Runtime)(nil)
+	_ contract.Monitor             = (*Runtime)(nil)
+	_ contract.EndpointDiagnostics = (*Runtime)(nil)
+	_ daemon.ConfigController      = (*Runtime)(nil)
 )
 
 // New constructs the daemon but starts no listeners or background work.
@@ -220,11 +226,12 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	service, err := daemon.New(daemonConfig(opts.Config, opts.Paths, opts.Version), daemon.Deps{
-		Core:          coreImpl,
-		Store:         store,
-		Subscriptions: manager,
-		Logger:        logger,
-		AutoConnect:   opts.Config.Daemon.AutoConnect,
+		Core:                coreImpl,
+		Store:               store,
+		Subscriptions:       manager,
+		Logger:              logger,
+		AutoConnect:         opts.Config.Daemon.AutoConnect,
+		EndpointDiagnostics: opts.EndpointDiagnosticRunner,
 	})
 	if err != nil {
 		cleanupStore()
@@ -262,12 +269,13 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 
 func (r *Runtime) dependencies() contract.Dependencies {
 	return contract.Dependencies{
-		Daemon:        r,
-		Nodes:         r,
-		Subscriptions: r,
-		Core:          r,
-		Config:        r,
-		Monitor:       r,
+		Daemon:              r,
+		Nodes:               r,
+		Subscriptions:       r,
+		Core:                r,
+		Config:              r,
+		Monitor:             r,
+		EndpointDiagnostics: r,
 	}
 }
 

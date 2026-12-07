@@ -22,8 +22,8 @@ func TestKurclV1ServicesAreComplete(t *testing.T) {
 		{
 			file:      kurclv1.File_kurcl_v1_node_proto,
 			service:   "NodeService",
-			methods:   []string{"List", "Get", "Add", "Select", "Enable", "Disable", "Test"},
-			streaming: []string{"Test"},
+			methods:   []string{"List", "Get", "Add", "Select", "Enable", "Disable", "Test", "Diagnose"},
+			streaming: []string{"Test", "Diagnose"},
 		},
 		{
 			file:      kurclv1.File_kurcl_v1_subscription_proto,

@@ -121,3 +121,24 @@ func (s *nodeServer) Test(req *kurclv1.TestNodesRequest, stream kurclv1.NodeServ
 	}
 	return nil
 }
+
+// Diagnose streams a direct endpoint/SNI diagnostic for one stored node. The
+// request carries only a node ID; URL, address, port, executable, CA and flags
+// can never be supplied by a client. A daemon without the optional capability
+// returns a typed Unimplemented error instead of a fabricated success.
+func (s *nodeServer) Diagnose(req *kurclv1.DiagnoseEndpointRequest, stream kurclv1.NodeService_DiagnoseServer) error {
+	ctx := stream.Context()
+	if req.GetNodeId() == "" {
+		return invalidArgument(ctx, "NodeService.Diagnose", "node_id is required")
+	}
+	if s.deps.EndpointDiagnostics == nil {
+		return unsupportedError(ctx, "NodeService.Diagnose", "endpoint diagnostics")
+	}
+	emit := func(event contract.EndpointDiagnosticEvent) error {
+		return stream.Send(endpointDiagnosticEventToProto(event))
+	}
+	if err := s.deps.EndpointDiagnostics.DiagnoseEndpoint(ctx, req.GetNodeId(), emit); err != nil {
+		return statusError(ctx, "NodeService.Diagnose", err)
+	}
+	return nil
+}

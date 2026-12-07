@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/Technik12345/kurcl/internal/endpointdiag"
 	"github.com/Technik12345/kurcl/internal/events"
 	"github.com/Technik12345/kurcl/internal/healthcheck"
 	"github.com/Technik12345/kurcl/internal/node"
@@ -40,6 +41,9 @@ type Deps struct {
 	Logger *slog.Logger
 	// AutoConnect initializes desired connectivity on first run only.
 	AutoConnect bool
+	// EndpointDiagnostics is an optional trusted runner injection for local
+	// tests. Production leaves it nil so New uses endpointdiag.New().
+	EndpointDiagnostics EndpointDiagnosticRunner
 }
 
 // Service is the serialized daemon reconciliation service. All core and
@@ -60,6 +64,14 @@ type Service struct {
 	sched     *healthcheck.Scheduler
 	sel       *selector.Selector
 	configCtl ConfigController
+
+	endpointDiag  EndpointDiagnosticRunner
+	endpointSlots chan struct{}
+	diagMu        sync.Mutex
+	diagWG        sync.WaitGroup
+	diagClosed    bool
+	diagNext      uint64
+	diagCancels   map[uint64]context.CancelFunc
 
 	hub      *events.Hub[Event]
 	logHub   *events.Hub[LogRecord]
@@ -214,6 +226,9 @@ func New(cfg Config, deps Deps) (*Service, error) {
 		clock:         clock,
 		checker:       checker,
 		sel:           sel,
+		endpointDiag:  deps.EndpointDiagnostics,
+		endpointSlots: make(chan struct{}, maxConcurrentEndpointDiagnostics),
+		diagCancels:   make(map[uint64]context.CancelFunc),
 		hub:           events.NewHubWithQueue[Event](cfg.EventCapacity, cfg.EventQueue),
 		logHub:        events.NewHubWithQueue[LogRecord](cfg.EventCapacity, cfg.EventQueue),
 		snapshot:      randomSnapshotID(),
@@ -236,6 +251,9 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	}
 	s.hub.SetSnapshotID(s.snapshot)
 	s.logHub.SetSnapshotID(s.snapshot)
+	if s.endpointDiag == nil {
+		s.endpointDiag = endpointdiag.New()
+	}
 
 	s.sched, err = healthcheck.NewScheduler(cfg.Health, checker, healthcheck.ObserverFunc(s.observeCycle), clock)
 	if err != nil {
@@ -341,6 +359,7 @@ func (s *Service) stop(ctx context.Context) error {
 	if cancel != nil {
 		cancel()
 	}
+	s.stopEndpointDiagnostics()
 	s.sched.Stop()
 
 	waitDone := make(chan struct{})

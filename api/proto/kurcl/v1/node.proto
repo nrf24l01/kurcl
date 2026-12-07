@@ -5,6 +5,7 @@ package kurcl.v1;
 option go_package = "github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1";
 
 import "kurcl/v1/common.proto";
+import "google/protobuf/duration.proto";
 
 service NodeService {
   rpc List(ListNodesRequest) returns (ListNodesResponse);
@@ -14,6 +15,9 @@ service NodeService {
   rpc Enable(EnableNodeRequest) returns (EnableNodeResponse);
   rpc Disable(DisableNodeRequest) returns (DisableNodeResponse);
   rpc Test(TestNodesRequest) returns (stream TestEvent);
+  // Diagnose streams a bounded DIRECT endpoint/SNI diagnostic. It never
+  // determines proxy health and accepts only a stored node ID.
+  rpc Diagnose(DiagnoseEndpointRequest) returns (stream EndpointDiagnosticEvent);
 }
 
 message ListNodesRequest {
@@ -82,4 +86,82 @@ message TestEvent {
   string error = 5;
   bool done = 6;
   Operation operation = 7;
+}
+
+// EndpointDiagnosticScheme is the website scheme tested by one attempt.
+enum EndpointDiagnosticScheme {
+  ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED = 0;
+  ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS = 1;
+  ENDPOINT_DIAGNOSTIC_SCHEME_HTTP = 2;
+}
+
+// EndpointDiagnosticStage is a structured direct-diagnostic stage. A failed
+// attempt reports the stage where it failed; a complete HTTP response reports
+// COMPLETE with an optional HTTP status.
+enum EndpointDiagnosticStage {
+  ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED = 0;
+  ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE = 1;
+  ENDPOINT_DIAGNOSTIC_STAGE_TCP = 2;
+  ENDPOINT_DIAGNOSTIC_STAGE_TLS = 3;
+  ENDPOINT_DIAGNOSTIC_STAGE_REQUEST = 4;
+  ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE = 5;
+  ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE = 6;
+}
+
+// DiagnoseEndpointRequest identifies one stored node. URL, address, port,
+// executable, CA and curl flags are never accepted from a client.
+message DiagnoseEndpointRequest {
+  string node_id = 1;
+}
+
+// EndpointDiagnosticEvent is one sanitized transcript/stage observation or the
+// terminal final result. Text is actual sanitized curl output, never a response
+// body or credential. The final result is always streamed after the runner
+// completes, including unavailable/DNS-failure outcomes.
+message EndpointDiagnosticEvent {
+  string node_id = 1;
+  EndpointDiagnosticScheme scheme = 2;
+  EndpointDiagnosticStage stage = 3;
+  string address = 4;
+  uint32 port = 5;
+  string text = 6;
+  google.protobuf.Duration elapsed = 7;
+  optional int32 http_status = 8;
+  EndpointDiagnosticResult final = 9;
+}
+
+// EndpointDiagnosticResult is the bounded summary of one direct diagnostic.
+message EndpointDiagnosticResult {
+  string node_id = 1;
+  string name = 2;
+  repeated string addresses = 3;
+  repeated EndpointDiagnosticAttempt attempts = 4;
+  string resolve_error = 5;
+  bool unavailable = 6;
+  string unavailable_reason = 7;
+  bool canceled = 8;
+  bool timed_out = 9;
+  bool truncated = 10;
+  google.protobuf.Duration elapsed = 11;
+}
+
+// EndpointDiagnosticAttempt is the structured outcome of one address/scheme
+// pair. Outcome is COMPLETE iff a complete HTTP response was received; any
+// 4xx/5xx status is a response, never a failed stage.
+message EndpointDiagnosticAttempt {
+  EndpointDiagnosticScheme scheme = 1;
+  string address = 2;
+  uint32 port = 3;
+  EndpointDiagnosticStage outcome = 4;
+  optional int32 http_status = 5;
+  int32 exit_code = 6;
+  string error = 7;
+  google.protobuf.Duration elapsed = 8;
+  google.protobuf.Duration name_lookup = 9;
+  google.protobuf.Duration connect = 10;
+  google.protobuf.Duration tls_handshake = 11;
+  google.protobuf.Duration first_byte = 12;
+  bool timed_out = 13;
+  bool canceled = 14;
+  bool truncated = 15;
 }

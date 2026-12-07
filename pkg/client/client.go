@@ -260,6 +260,21 @@ func (c *Client) TestNodes(ctx context.Context, req *kurclv1.TestNodesRequest) (
 	return &recvStream[kurclv1.TestEvent]{inner: stream, cancel: cancel}, nil
 }
 
+// DiagnoseEndpoint opens the direct endpoint/SNI diagnostic stream. The request
+// carries only a stored node ID; the daemon owns executable, address and flags.
+func (c *Client) DiagnoseEndpoint(ctx context.Context, req *kurclv1.DiagnoseEndpointRequest) (Stream[*kurclv1.EndpointDiagnosticEvent], error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := c.nodes.Diagnose(streamCtx, req)
+	if err != nil {
+		cancel()
+		return nil, wrapError(err)
+	}
+	return &recvStream[kurclv1.EndpointDiagnosticEvent]{inner: stream, cancel: cancel}, nil
+}
+
 func (c *Client) ListSubscriptions(ctx context.Context) (*kurclv1.ListSubscriptionsResponse, error) {
 	callCtx, cancel := c.callContext(ctx)
 	defer cancel()

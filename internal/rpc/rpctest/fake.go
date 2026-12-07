@@ -38,12 +38,17 @@ type Fake struct {
 
 	TestEvents    []contract.TestEvent
 	RefreshEvents []contract.RefreshEvent
+	// EndpointDiagnosticEvents are emitted by DiagnoseEndpoint. When empty and
+	// no func is set, the fake returns typed ErrUnsupported rather than a
+	// fabricated success.
+	EndpointDiagnosticEvents []contract.EndpointDiagnosticEvent
 
-	TestFunc         func(context.Context, contract.TestRequest, func(contract.TestEvent) error) error
-	RefreshFunc      func(context.Context, contract.RefreshRequest, func(contract.RefreshEvent) error) error
-	WatchEventsFunc  func(context.Context, contract.EventCursor, uint32) (<-chan contract.Event, error)
-	WatchTrafficFunc func(context.Context, time.Duration) (<-chan core.TrafficSample, error)
-	WatchLogsFunc    func(context.Context, contract.EventCursor, core.LogLevel, string, bool, uint32) (<-chan contract.LogRecord, error)
+	TestFunc                func(context.Context, contract.TestRequest, func(contract.TestEvent) error) error
+	RefreshFunc             func(context.Context, contract.RefreshRequest, func(contract.RefreshEvent) error) error
+	EndpointDiagnosticsFunc func(context.Context, string, func(contract.EndpointDiagnosticEvent) error) error
+	WatchEventsFunc         func(context.Context, contract.EventCursor, uint32) (<-chan contract.Event, error)
+	WatchTrafficFunc        func(context.Context, time.Duration) (<-chan core.TrafficSample, error)
+	WatchLogsFunc           func(context.Context, contract.EventCursor, core.LogLevel, string, bool, uint32) (<-chan contract.LogRecord, error)
 
 	eventLog  []contract.Event
 	watchers  map[uint64]chan contract.Event
@@ -80,12 +85,13 @@ func New() *Fake {
 // Dependencies returns the fake as the server dependency set.
 func (f *Fake) Dependencies() contract.Dependencies {
 	return contract.Dependencies{
-		Daemon:        f,
-		Nodes:         f,
-		Subscriptions: f,
-		Core:          f,
-		Config:        f,
-		Monitor:       f,
+		Daemon:              f,
+		Nodes:               f,
+		Subscriptions:       f,
+		Core:                f,
+		Config:              f,
+		Monitor:             f,
+		EndpointDiagnostics: f,
 	}
 }
 
@@ -312,6 +318,30 @@ func (f *Fake) TestNodes(ctx context.Context, req contract.TestRequest, emit fun
 	f.mu.Unlock()
 	if len(events) == 0 {
 		return emit(contract.TestEvent{NodeID: req.NodeID, Progress: contract.Progress{Completed: 1, Total: 1}, Done: true})
+	}
+	for _, event := range events {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := emit(event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *Fake) DiagnoseEndpoint(ctx context.Context, nodeID string, emit func(contract.EndpointDiagnosticEvent) error) error {
+	if err := f.record("DiagnoseEndpoint"); err != nil {
+		return err
+	}
+	if f.EndpointDiagnosticsFunc != nil {
+		return f.EndpointDiagnosticsFunc(ctx, nodeID, emit)
+	}
+	f.mu.Lock()
+	events := append([]contract.EndpointDiagnosticEvent(nil), f.EndpointDiagnosticEvents...)
+	f.mu.Unlock()
+	if len(events) == 0 {
+		return contract.ErrUnsupported
 	}
 	for _, event := range events {
 		if err := ctx.Err(); err != nil {
@@ -647,10 +677,11 @@ func cloneNode(value contract.Node) contract.Node {
 // AssertDependencies is a compile-time proof that Fake implements the full
 // contract. It is used by tests.
 var _ contract.Dependencies = contract.Dependencies{
-	Daemon:        (*Fake)(nil),
-	Nodes:         (*Fake)(nil),
-	Subscriptions: (*Fake)(nil),
-	Core:          (*Fake)(nil),
-	Config:        (*Fake)(nil),
-	Monitor:       (*Fake)(nil),
+	Daemon:              (*Fake)(nil),
+	Nodes:               (*Fake)(nil),
+	Subscriptions:       (*Fake)(nil),
+	Core:                (*Fake)(nil),
+	Config:              (*Fake)(nil),
+	Monitor:             (*Fake)(nil),
+	EndpointDiagnostics: (*Fake)(nil),
 }

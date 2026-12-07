@@ -139,6 +139,14 @@ func (r *Runtime) TestNodes(ctx context.Context, req contract.TestRequest, emit 
 	})
 }
 
+// DiagnoseEndpoint streams a direct endpoint/SNI diagnostic. It works while the
+// proxy core is stopped and never changes health, selection or routing.
+func (r *Runtime) DiagnoseEndpoint(ctx context.Context, nodeID string, emit func(contract.EndpointDiagnosticEvent) error) error {
+	return r.service.DiagnoseEndpoint(ctx, nodeID, func(event daemon.EndpointDiagnosticEvent) error {
+		return emit(endpointDiagnosticEventFromDaemon(event))
+	})
+}
+
 // GetCoreStatus returns the neutral core status and truthful capabilities.
 func (r *Runtime) GetCoreStatus(ctx context.Context) (core.Status, core.Capabilities, error) {
 	return r.service.GetCoreStatus(ctx)

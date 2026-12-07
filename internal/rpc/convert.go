@@ -1198,3 +1198,94 @@ func sensitiveLogKey(key string) bool {
 	}
 	return false
 }
+
+func endpointDiagnosticSchemeToProto(value string) kurclv1.EndpointDiagnosticScheme {
+	switch value {
+	case "https":
+		return kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS
+	case "http":
+		return kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP
+	default:
+		return kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED
+	}
+}
+
+func endpointDiagnosticStageToProto(value string) kurclv1.EndpointDiagnosticStage {
+	switch value {
+	case "resolve":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE
+	case "tcp":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TCP
+	case "tls":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TLS
+	case "request":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_REQUEST
+	case "response":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE
+	case "complete":
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE
+	default:
+		return kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED
+	}
+}
+
+func optionalStatusProto(value *int) *int32 {
+	if value == nil {
+		return nil
+	}
+	converted := int32(*value)
+	return &converted
+}
+
+func endpointDiagnosticEventToProto(event contract.EndpointDiagnosticEvent) *kurclv1.EndpointDiagnosticEvent {
+	out := &kurclv1.EndpointDiagnosticEvent{
+		NodeId:     event.NodeID,
+		Scheme:     endpointDiagnosticSchemeToProto(event.Scheme),
+		Stage:      endpointDiagnosticStageToProto(event.Stage),
+		Address:    event.Address,
+		Port:       uint32(event.Port),
+		Text:       event.Text,
+		Elapsed:    duration(event.Elapsed),
+		HttpStatus: optionalStatusProto(event.Status),
+	}
+	if event.Final != nil {
+		out.Final = endpointDiagnosticResultToProto(*event.Final)
+	}
+	return out
+}
+
+func endpointDiagnosticResultToProto(result contract.EndpointDiagnosticResult) *kurclv1.EndpointDiagnosticResult {
+	out := &kurclv1.EndpointDiagnosticResult{
+		NodeId:            result.NodeID,
+		Name:              result.Name,
+		Addresses:         append([]string(nil), result.Addresses...),
+		ResolveError:      result.ResolveError,
+		Unavailable:       result.Unavailable,
+		UnavailableReason: result.UnavailableReason,
+		Canceled:          result.Canceled,
+		TimedOut:          result.TimedOut,
+		Truncated:         result.Truncated,
+		Elapsed:           duration(result.Elapsed),
+		Attempts:          make([]*kurclv1.EndpointDiagnosticAttempt, 0, len(result.Attempts)),
+	}
+	for _, attempt := range result.Attempts {
+		out.Attempts = append(out.Attempts, &kurclv1.EndpointDiagnosticAttempt{
+			Scheme:       endpointDiagnosticSchemeToProto(attempt.Scheme),
+			Address:      attempt.Address,
+			Port:         uint32(attempt.Port),
+			Outcome:      endpointDiagnosticStageToProto(attempt.Outcome),
+			HttpStatus:   optionalStatusProto(attempt.Status),
+			ExitCode:     int32(attempt.ExitCode),
+			Error:        attempt.Error,
+			Elapsed:      duration(attempt.Elapsed),
+			NameLookup:   duration(attempt.NameLookup),
+			Connect:      duration(attempt.Connect),
+			TlsHandshake: duration(attempt.TLSHandshake),
+			FirstByte:    duration(attempt.FirstByte),
+			TimedOut:     attempt.TimedOut,
+			Canceled:     attempt.Canceled,
+			Truncated:    attempt.Truncated,
+		})
+	}
+	return out
+}

@@ -238,6 +238,57 @@ type TestEvent struct {
 	Operation *Operation
 }
 
+// EndpointDiagnosticEvent is one direct endpoint/SNI diagnostic observation or
+// the terminal final result. Scheme/Stage values mirror the runner's structured
+// stages; clients must treat Final as the authoritative summary. It is separate
+// from HealthResult and never changes health, latency, selection or routing.
+type EndpointDiagnosticEvent struct {
+	NodeID  string
+	Scheme  string
+	Stage   string
+	Address string
+	Port    uint32
+	Text    string
+	Elapsed time.Duration
+	Status  *int
+	Final   *EndpointDiagnosticResult
+}
+
+// EndpointDiagnosticAttempt is the structured outcome of one address/scheme
+// pair. Outcome is "complete" only when a complete HTTP response was received.
+type EndpointDiagnosticAttempt struct {
+	Scheme       string
+	Address      string
+	Port         uint32
+	Outcome      string
+	Status       *int
+	ExitCode     int
+	Error        string
+	Elapsed      time.Duration
+	NameLookup   time.Duration
+	Connect      time.Duration
+	TLSHandshake time.Duration
+	FirstByte    time.Duration
+	TimedOut     bool
+	Canceled     bool
+	Truncated    bool
+}
+
+// EndpointDiagnosticResult is the bounded summary of one direct diagnostic.
+type EndpointDiagnosticResult struct {
+	NodeID            string
+	Name              string
+	Addresses         []string
+	Attempts          []EndpointDiagnosticAttempt
+	ResolveError      string
+	Unavailable       bool
+	UnavailableReason string
+	Canceled          bool
+	TimedOut          bool
+	Truncated         bool
+	Elapsed           time.Duration
+}
+
 // AddSubscriptionRequest creates a subscription source. URL is secret and must
 // never appear in responses or logs.
 type AddSubscriptionRequest struct {
@@ -480,6 +531,14 @@ type Monitor interface {
 	WatchLogs(ctx context.Context, after EventCursor, min core.LogLevel, source string, follow bool, buffer uint32) (<-chan LogRecord, error)
 }
 
+// EndpointDiagnostics is the optional direct endpoint/SNI diagnostic surface.
+// Implementations must reject unsupported backends with ErrUnsupported rather
+// than fabricate a successful result. It is deliberately not part of Nodes so
+// legacy fake node dependencies keep compiling.
+type EndpointDiagnostics interface {
+	DiagnoseEndpoint(ctx context.Context, nodeID string, emit func(EndpointDiagnosticEvent) error) error
+}
+
 // Dependencies is the complete daemon surface required by the RPC server.
 type Dependencies struct {
 	Daemon        Daemon
@@ -488,6 +547,9 @@ type Dependencies struct {
 	Core          Core
 	Config        Config
 	Monitor       Monitor
+	// EndpointDiagnostics is optional. When nil, NodeService.Diagnose returns a
+	// typed Unimplemented error instead of pretending diagnostics succeeded.
+	EndpointDiagnostics EndpointDiagnostics
 }
 
 // Validate checks that every required dependency is present.

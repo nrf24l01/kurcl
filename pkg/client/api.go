@@ -63,7 +63,15 @@ type ExtendedAPI interface {
 	CoreDiagnostics(ctx context.Context) (*kurclv1.GetCoreDiagnosticsResponse, error)
 }
 
+// EndpointDiagnosticAPI is the optional direct endpoint/SNI diagnostic stream.
+// It is deliberately separate from API and ExtendedAPI so legacy fake clients
+// and node dependencies do not have to implement it.
+type EndpointDiagnosticAPI interface {
+	DiagnoseEndpoint(ctx context.Context, req *kurclv1.DiagnoseEndpointRequest) (Stream[*kurclv1.EndpointDiagnosticEvent], error)
+}
+
 var (
-	_ API         = (*Client)(nil)
-	_ ExtendedAPI = (*Client)(nil)
+	_ API                   = (*Client)(nil)
+	_ ExtendedAPI           = (*Client)(nil)
+	_ EndpointDiagnosticAPI = (*Client)(nil)
 )

@@ -9,6 +9,7 @@ package kurclv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,120 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// EndpointDiagnosticScheme is the website scheme tested by one attempt.
+type EndpointDiagnosticScheme int32
+
+const (
+	EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED EndpointDiagnosticScheme = 0
+	EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS       EndpointDiagnosticScheme = 1
+	EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP        EndpointDiagnosticScheme = 2
+)
+
+// Enum value maps for EndpointDiagnosticScheme.
+var (
+	EndpointDiagnosticScheme_name = map[int32]string{
+		0: "ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED",
+		1: "ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS",
+		2: "ENDPOINT_DIAGNOSTIC_SCHEME_HTTP",
+	}
+	EndpointDiagnosticScheme_value = map[string]int32{
+		"ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED": 0,
+		"ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS":       1,
+		"ENDPOINT_DIAGNOSTIC_SCHEME_HTTP":        2,
+	}
+)
+
+func (x EndpointDiagnosticScheme) Enum() *EndpointDiagnosticScheme {
+	p := new(EndpointDiagnosticScheme)
+	*p = x
+	return p
+}
+
+func (x EndpointDiagnosticScheme) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EndpointDiagnosticScheme) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_node_proto_enumTypes[0].Descriptor()
+}
+
+func (EndpointDiagnosticScheme) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_node_proto_enumTypes[0]
+}
+
+func (x EndpointDiagnosticScheme) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EndpointDiagnosticScheme.Descriptor instead.
+func (EndpointDiagnosticScheme) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{0}
+}
+
+// EndpointDiagnosticStage is a structured direct-diagnostic stage. A failed
+// attempt reports the stage where it failed; a complete HTTP response reports
+// COMPLETE with an optional HTTP status.
+type EndpointDiagnosticStage int32
+
+const (
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED EndpointDiagnosticStage = 0
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE     EndpointDiagnosticStage = 1
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TCP         EndpointDiagnosticStage = 2
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TLS         EndpointDiagnosticStage = 3
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_REQUEST     EndpointDiagnosticStage = 4
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE    EndpointDiagnosticStage = 5
+	EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE    EndpointDiagnosticStage = 6
+)
+
+// Enum value maps for EndpointDiagnosticStage.
+var (
+	EndpointDiagnosticStage_name = map[int32]string{
+		0: "ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED",
+		1: "ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE",
+		2: "ENDPOINT_DIAGNOSTIC_STAGE_TCP",
+		3: "ENDPOINT_DIAGNOSTIC_STAGE_TLS",
+		4: "ENDPOINT_DIAGNOSTIC_STAGE_REQUEST",
+		5: "ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE",
+		6: "ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE",
+	}
+	EndpointDiagnosticStage_value = map[string]int32{
+		"ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED": 0,
+		"ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE":     1,
+		"ENDPOINT_DIAGNOSTIC_STAGE_TCP":         2,
+		"ENDPOINT_DIAGNOSTIC_STAGE_TLS":         3,
+		"ENDPOINT_DIAGNOSTIC_STAGE_REQUEST":     4,
+		"ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE":    5,
+		"ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE":    6,
+	}
+)
+
+func (x EndpointDiagnosticStage) Enum() *EndpointDiagnosticStage {
+	p := new(EndpointDiagnosticStage)
+	*p = x
+	return p
+}
+
+func (x EndpointDiagnosticStage) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EndpointDiagnosticStage) Descriptor() protoreflect.EnumDescriptor {
+	return file_kurcl_v1_node_proto_enumTypes[1].Descriptor()
+}
+
+func (EndpointDiagnosticStage) Type() protoreflect.EnumType {
+	return &file_kurcl_v1_node_proto_enumTypes[1]
+}
+
+func (x EndpointDiagnosticStage) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EndpointDiagnosticStage.Descriptor instead.
+func (EndpointDiagnosticStage) EnumDescriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{1}
+}
 
 type ListNodesRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -760,11 +875,453 @@ func (x *TestEvent) GetOperation() *Operation {
 	return nil
 }
 
+// DiagnoseEndpointRequest identifies one stored node. URL, address, port,
+// executable, CA and curl flags are never accepted from a client.
+type DiagnoseEndpointRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagnoseEndpointRequest) Reset() {
+	*x = DiagnoseEndpointRequest{}
+	mi := &file_kurcl_v1_node_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagnoseEndpointRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagnoseEndpointRequest) ProtoMessage() {}
+
+func (x *DiagnoseEndpointRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_node_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagnoseEndpointRequest.ProtoReflect.Descriptor instead.
+func (*DiagnoseEndpointRequest) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *DiagnoseEndpointRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+// EndpointDiagnosticEvent is one sanitized transcript/stage observation or the
+// terminal final result. Text is actual sanitized curl output, never a response
+// body or credential. The final result is always streamed after the runner
+// completes, including unavailable/DNS-failure outcomes.
+type EndpointDiagnosticEvent struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	NodeId        string                    `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Scheme        EndpointDiagnosticScheme  `protobuf:"varint,2,opt,name=scheme,proto3,enum=kurcl.v1.EndpointDiagnosticScheme" json:"scheme,omitempty"`
+	Stage         EndpointDiagnosticStage   `protobuf:"varint,3,opt,name=stage,proto3,enum=kurcl.v1.EndpointDiagnosticStage" json:"stage,omitempty"`
+	Address       string                    `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	Port          uint32                    `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
+	Text          string                    `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	Elapsed       *durationpb.Duration      `protobuf:"bytes,7,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	HttpStatus    *int32                    `protobuf:"varint,8,opt,name=http_status,json=httpStatus,proto3,oneof" json:"http_status,omitempty"`
+	Final         *EndpointDiagnosticResult `protobuf:"bytes,9,opt,name=final,proto3" json:"final,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointDiagnosticEvent) Reset() {
+	*x = EndpointDiagnosticEvent{}
+	mi := &file_kurcl_v1_node_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointDiagnosticEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointDiagnosticEvent) ProtoMessage() {}
+
+func (x *EndpointDiagnosticEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_node_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointDiagnosticEvent.ProtoReflect.Descriptor instead.
+func (*EndpointDiagnosticEvent) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *EndpointDiagnosticEvent) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticEvent) GetScheme() EndpointDiagnosticScheme {
+	if x != nil {
+		return x.Scheme
+	}
+	return EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED
+}
+
+func (x *EndpointDiagnosticEvent) GetStage() EndpointDiagnosticStage {
+	if x != nil {
+		return x.Stage
+	}
+	return EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED
+}
+
+func (x *EndpointDiagnosticEvent) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticEvent) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *EndpointDiagnosticEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticEvent) GetElapsed() *durationpb.Duration {
+	if x != nil {
+		return x.Elapsed
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticEvent) GetHttpStatus() int32 {
+	if x != nil && x.HttpStatus != nil {
+		return *x.HttpStatus
+	}
+	return 0
+}
+
+func (x *EndpointDiagnosticEvent) GetFinal() *EndpointDiagnosticResult {
+	if x != nil {
+		return x.Final
+	}
+	return nil
+}
+
+// EndpointDiagnosticResult is the bounded summary of one direct diagnostic.
+type EndpointDiagnosticResult struct {
+	state             protoimpl.MessageState       `protogen:"open.v1"`
+	NodeId            string                       `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Name              string                       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Addresses         []string                     `protobuf:"bytes,3,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	Attempts          []*EndpointDiagnosticAttempt `protobuf:"bytes,4,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	ResolveError      string                       `protobuf:"bytes,5,opt,name=resolve_error,json=resolveError,proto3" json:"resolve_error,omitempty"`
+	Unavailable       bool                         `protobuf:"varint,6,opt,name=unavailable,proto3" json:"unavailable,omitempty"`
+	UnavailableReason string                       `protobuf:"bytes,7,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
+	Canceled          bool                         `protobuf:"varint,8,opt,name=canceled,proto3" json:"canceled,omitempty"`
+	TimedOut          bool                         `protobuf:"varint,9,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	Truncated         bool                         `protobuf:"varint,10,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	Elapsed           *durationpb.Duration         `protobuf:"bytes,11,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *EndpointDiagnosticResult) Reset() {
+	*x = EndpointDiagnosticResult{}
+	mi := &file_kurcl_v1_node_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointDiagnosticResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointDiagnosticResult) ProtoMessage() {}
+
+func (x *EndpointDiagnosticResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_node_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointDiagnosticResult.ProtoReflect.Descriptor instead.
+func (*EndpointDiagnosticResult) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *EndpointDiagnosticResult) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticResult) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticResult) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticResult) GetAttempts() []*EndpointDiagnosticAttempt {
+	if x != nil {
+		return x.Attempts
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticResult) GetResolveError() string {
+	if x != nil {
+		return x.ResolveError
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticResult) GetUnavailable() bool {
+	if x != nil {
+		return x.Unavailable
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticResult) GetUnavailableReason() string {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticResult) GetCanceled() bool {
+	if x != nil {
+		return x.Canceled
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticResult) GetTimedOut() bool {
+	if x != nil {
+		return x.TimedOut
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticResult) GetElapsed() *durationpb.Duration {
+	if x != nil {
+		return x.Elapsed
+	}
+	return nil
+}
+
+// EndpointDiagnosticAttempt is the structured outcome of one address/scheme
+// pair. Outcome is COMPLETE iff a complete HTTP response was received; any
+// 4xx/5xx status is a response, never a failed stage.
+type EndpointDiagnosticAttempt struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Scheme        EndpointDiagnosticScheme `protobuf:"varint,1,opt,name=scheme,proto3,enum=kurcl.v1.EndpointDiagnosticScheme" json:"scheme,omitempty"`
+	Address       string                   `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Port          uint32                   `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
+	Outcome       EndpointDiagnosticStage  `protobuf:"varint,4,opt,name=outcome,proto3,enum=kurcl.v1.EndpointDiagnosticStage" json:"outcome,omitempty"`
+	HttpStatus    *int32                   `protobuf:"varint,5,opt,name=http_status,json=httpStatus,proto3,oneof" json:"http_status,omitempty"`
+	ExitCode      int32                    `protobuf:"varint,6,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Error         string                   `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	Elapsed       *durationpb.Duration     `protobuf:"bytes,8,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	NameLookup    *durationpb.Duration     `protobuf:"bytes,9,opt,name=name_lookup,json=nameLookup,proto3" json:"name_lookup,omitempty"`
+	Connect       *durationpb.Duration     `protobuf:"bytes,10,opt,name=connect,proto3" json:"connect,omitempty"`
+	TlsHandshake  *durationpb.Duration     `protobuf:"bytes,11,opt,name=tls_handshake,json=tlsHandshake,proto3" json:"tls_handshake,omitempty"`
+	FirstByte     *durationpb.Duration     `protobuf:"bytes,12,opt,name=first_byte,json=firstByte,proto3" json:"first_byte,omitempty"`
+	TimedOut      bool                     `protobuf:"varint,13,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	Canceled      bool                     `protobuf:"varint,14,opt,name=canceled,proto3" json:"canceled,omitempty"`
+	Truncated     bool                     `protobuf:"varint,15,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointDiagnosticAttempt) Reset() {
+	*x = EndpointDiagnosticAttempt{}
+	mi := &file_kurcl_v1_node_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointDiagnosticAttempt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointDiagnosticAttempt) ProtoMessage() {}
+
+func (x *EndpointDiagnosticAttempt) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_node_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointDiagnosticAttempt.ProtoReflect.Descriptor instead.
+func (*EndpointDiagnosticAttempt) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_node_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *EndpointDiagnosticAttempt) GetScheme() EndpointDiagnosticScheme {
+	if x != nil {
+		return x.Scheme
+	}
+	return EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED
+}
+
+func (x *EndpointDiagnosticAttempt) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticAttempt) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *EndpointDiagnosticAttempt) GetOutcome() EndpointDiagnosticStage {
+	if x != nil {
+		return x.Outcome
+	}
+	return EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED
+}
+
+func (x *EndpointDiagnosticAttempt) GetHttpStatus() int32 {
+	if x != nil && x.HttpStatus != nil {
+		return *x.HttpStatus
+	}
+	return 0
+}
+
+func (x *EndpointDiagnosticAttempt) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *EndpointDiagnosticAttempt) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *EndpointDiagnosticAttempt) GetElapsed() *durationpb.Duration {
+	if x != nil {
+		return x.Elapsed
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticAttempt) GetNameLookup() *durationpb.Duration {
+	if x != nil {
+		return x.NameLookup
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticAttempt) GetConnect() *durationpb.Duration {
+	if x != nil {
+		return x.Connect
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticAttempt) GetTlsHandshake() *durationpb.Duration {
+	if x != nil {
+		return x.TlsHandshake
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticAttempt) GetFirstByte() *durationpb.Duration {
+	if x != nil {
+		return x.FirstByte
+	}
+	return nil
+}
+
+func (x *EndpointDiagnosticAttempt) GetTimedOut() bool {
+	if x != nil {
+		return x.TimedOut
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticAttempt) GetCanceled() bool {
+	if x != nil {
+		return x.Canceled
+	}
+	return false
+}
+
+func (x *EndpointDiagnosticAttempt) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_kurcl_v1_node_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x13kurcl/v1/node.proto\x12\bkurcl.v1\x1a\x15kurcl/v1/common.proto\"~\n" +
+	"\x13kurcl/v1/node.proto\x12\bkurcl.v1\x1a\x15kurcl/v1/common.proto\x1a\x1egoogle/protobuf/duration.proto\"~\n" +
 	"\x10ListNodesRequest\x12)\n" +
 	"\x10include_disabled\x18\x01 \x01(\bR\x0fincludeDisabled\x12\x16\n" +
 	"\x06search\x18\x02 \x01(\tR\x06search\x12'\n" +
@@ -804,7 +1361,67 @@ const file_kurcl_v1_node_proto_rawDesc = "" +
 	"\x06result\x18\x04 \x01(\v2\x1b.kurcl.v1.HealthCheckResultR\x06result\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12\x12\n" +
 	"\x04done\x18\x06 \x01(\bR\x04done\x121\n" +
-	"\toperation\x18\a \x01(\v2\x13.kurcl.v1.OperationR\toperation2\xd3\x03\n" +
+	"\toperation\x18\a \x01(\v2\x13.kurcl.v1.OperationR\toperation\"2\n" +
+	"\x17DiagnoseEndpointRequest\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\x8e\x03\n" +
+	"\x17EndpointDiagnosticEvent\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12:\n" +
+	"\x06scheme\x18\x02 \x01(\x0e2\".kurcl.v1.EndpointDiagnosticSchemeR\x06scheme\x127\n" +
+	"\x05stage\x18\x03 \x01(\x0e2!.kurcl.v1.EndpointDiagnosticStageR\x05stage\x12\x18\n" +
+	"\aaddress\x18\x04 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04port\x18\x05 \x01(\rR\x04port\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\tR\x04text\x123\n" +
+	"\aelapsed\x18\a \x01(\v2\x19.google.protobuf.DurationR\aelapsed\x12$\n" +
+	"\vhttp_status\x18\b \x01(\x05H\x00R\n" +
+	"httpStatus\x88\x01\x01\x128\n" +
+	"\x05final\x18\t \x01(\v2\".kurcl.v1.EndpointDiagnosticResultR\x05finalB\x0e\n" +
+	"\f_http_status\"\xa8\x03\n" +
+	"\x18EndpointDiagnosticResult\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
+	"\taddresses\x18\x03 \x03(\tR\taddresses\x12?\n" +
+	"\battempts\x18\x04 \x03(\v2#.kurcl.v1.EndpointDiagnosticAttemptR\battempts\x12#\n" +
+	"\rresolve_error\x18\x05 \x01(\tR\fresolveError\x12 \n" +
+	"\vunavailable\x18\x06 \x01(\bR\vunavailable\x12-\n" +
+	"\x12unavailable_reason\x18\a \x01(\tR\x11unavailableReason\x12\x1a\n" +
+	"\bcanceled\x18\b \x01(\bR\bcanceled\x12\x1b\n" +
+	"\ttimed_out\x18\t \x01(\bR\btimedOut\x12\x1c\n" +
+	"\ttruncated\x18\n" +
+	" \x01(\bR\ttruncated\x123\n" +
+	"\aelapsed\x18\v \x01(\v2\x19.google.protobuf.DurationR\aelapsed\"\xa2\x05\n" +
+	"\x19EndpointDiagnosticAttempt\x12:\n" +
+	"\x06scheme\x18\x01 \x01(\x0e2\".kurcl.v1.EndpointDiagnosticSchemeR\x06scheme\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04port\x18\x03 \x01(\rR\x04port\x12;\n" +
+	"\aoutcome\x18\x04 \x01(\x0e2!.kurcl.v1.EndpointDiagnosticStageR\aoutcome\x12$\n" +
+	"\vhttp_status\x18\x05 \x01(\x05H\x00R\n" +
+	"httpStatus\x88\x01\x01\x12\x1b\n" +
+	"\texit_code\x18\x06 \x01(\x05R\bexitCode\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x123\n" +
+	"\aelapsed\x18\b \x01(\v2\x19.google.protobuf.DurationR\aelapsed\x12:\n" +
+	"\vname_lookup\x18\t \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"nameLookup\x123\n" +
+	"\aconnect\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationR\aconnect\x12>\n" +
+	"\rtls_handshake\x18\v \x01(\v2\x19.google.protobuf.DurationR\ftlsHandshake\x128\n" +
+	"\n" +
+	"first_byte\x18\f \x01(\v2\x19.google.protobuf.DurationR\tfirstByte\x12\x1b\n" +
+	"\ttimed_out\x18\r \x01(\bR\btimedOut\x12\x1a\n" +
+	"\bcanceled\x18\x0e \x01(\bR\bcanceled\x12\x1c\n" +
+	"\ttruncated\x18\x0f \x01(\bR\ttruncatedB\x0e\n" +
+	"\f_http_status*\x91\x01\n" +
+	"\x18EndpointDiagnosticScheme\x12*\n" +
+	"&ENDPOINT_DIAGNOSTIC_SCHEME_UNSPECIFIED\x10\x00\x12$\n" +
+	" ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS\x10\x01\x12#\n" +
+	"\x1fENDPOINT_DIAGNOSTIC_SCHEME_HTTP\x10\x02*\xa8\x02\n" +
+	"\x17EndpointDiagnosticStage\x12)\n" +
+	"%ENDPOINT_DIAGNOSTIC_STAGE_UNSPECIFIED\x10\x00\x12%\n" +
+	"!ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE\x10\x01\x12!\n" +
+	"\x1dENDPOINT_DIAGNOSTIC_STAGE_TCP\x10\x02\x12!\n" +
+	"\x1dENDPOINT_DIAGNOSTIC_STAGE_TLS\x10\x03\x12%\n" +
+	"!ENDPOINT_DIAGNOSTIC_STAGE_REQUEST\x10\x04\x12&\n" +
+	"\"ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE\x10\x05\x12&\n" +
+	"\"ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE\x10\x062\xa7\x04\n" +
 	"\vNodeService\x12?\n" +
 	"\x04List\x12\x1a.kurcl.v1.ListNodesRequest\x1a\x1b.kurcl.v1.ListNodesResponse\x12:\n" +
 	"\x03Get\x12\x18.kurcl.v1.GetNodeRequest\x1a\x19.kurcl.v1.GetNodeResponse\x12:\n" +
@@ -812,7 +1429,8 @@ const file_kurcl_v1_node_proto_rawDesc = "" +
 	"\x06Select\x12\x1b.kurcl.v1.SelectNodeRequest\x1a\x1c.kurcl.v1.SelectNodeResponse\x12C\n" +
 	"\x06Enable\x12\x1b.kurcl.v1.EnableNodeRequest\x1a\x1c.kurcl.v1.EnableNodeResponse\x12F\n" +
 	"\aDisable\x12\x1c.kurcl.v1.DisableNodeRequest\x1a\x1d.kurcl.v1.DisableNodeResponse\x129\n" +
-	"\x04Test\x12\x1a.kurcl.v1.TestNodesRequest\x1a\x13.kurcl.v1.TestEvent0\x01B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x04Test\x12\x1a.kurcl.v1.TestNodesRequest\x1a\x13.kurcl.v1.TestEvent0\x01\x12R\n" +
+	"\bDiagnose\x12!.kurcl.v1.DiagnoseEndpointRequest\x1a!.kurcl.v1.EndpointDiagnosticEvent0\x01B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_node_proto_rawDescOnce sync.Once
@@ -826,61 +1444,84 @@ func file_kurcl_v1_node_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_node_proto_rawDescData
 }
 
-var file_kurcl_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_kurcl_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_kurcl_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_kurcl_v1_node_proto_goTypes = []any{
-	(*ListNodesRequest)(nil),    // 0: kurcl.v1.ListNodesRequest
-	(*ListNodesResponse)(nil),   // 1: kurcl.v1.ListNodesResponse
-	(*GetNodeRequest)(nil),      // 2: kurcl.v1.GetNodeRequest
-	(*GetNodeResponse)(nil),     // 3: kurcl.v1.GetNodeResponse
-	(*AddNodeRequest)(nil),      // 4: kurcl.v1.AddNodeRequest
-	(*AddNodeResponse)(nil),     // 5: kurcl.v1.AddNodeResponse
-	(*SelectNodeRequest)(nil),   // 6: kurcl.v1.SelectNodeRequest
-	(*SelectNodeResponse)(nil),  // 7: kurcl.v1.SelectNodeResponse
-	(*EnableNodeRequest)(nil),   // 8: kurcl.v1.EnableNodeRequest
-	(*EnableNodeResponse)(nil),  // 9: kurcl.v1.EnableNodeResponse
-	(*DisableNodeRequest)(nil),  // 10: kurcl.v1.DisableNodeRequest
-	(*DisableNodeResponse)(nil), // 11: kurcl.v1.DisableNodeResponse
-	(*TestNodesRequest)(nil),    // 12: kurcl.v1.TestNodesRequest
-	(*TestEvent)(nil),           // 13: kurcl.v1.TestEvent
-	(*NodeSummary)(nil),         // 14: kurcl.v1.NodeSummary
-	(*NodeDetail)(nil),          // 15: kurcl.v1.NodeDetail
-	(*DaemonStatus)(nil),        // 16: kurcl.v1.DaemonStatus
-	(CheckType)(0),              // 17: kurcl.v1.CheckType
-	(*Progress)(nil),            // 18: kurcl.v1.Progress
-	(*HealthCheckResult)(nil),   // 19: kurcl.v1.HealthCheckResult
-	(*Operation)(nil),           // 20: kurcl.v1.Operation
+	(EndpointDiagnosticScheme)(0),     // 0: kurcl.v1.EndpointDiagnosticScheme
+	(EndpointDiagnosticStage)(0),      // 1: kurcl.v1.EndpointDiagnosticStage
+	(*ListNodesRequest)(nil),          // 2: kurcl.v1.ListNodesRequest
+	(*ListNodesResponse)(nil),         // 3: kurcl.v1.ListNodesResponse
+	(*GetNodeRequest)(nil),            // 4: kurcl.v1.GetNodeRequest
+	(*GetNodeResponse)(nil),           // 5: kurcl.v1.GetNodeResponse
+	(*AddNodeRequest)(nil),            // 6: kurcl.v1.AddNodeRequest
+	(*AddNodeResponse)(nil),           // 7: kurcl.v1.AddNodeResponse
+	(*SelectNodeRequest)(nil),         // 8: kurcl.v1.SelectNodeRequest
+	(*SelectNodeResponse)(nil),        // 9: kurcl.v1.SelectNodeResponse
+	(*EnableNodeRequest)(nil),         // 10: kurcl.v1.EnableNodeRequest
+	(*EnableNodeResponse)(nil),        // 11: kurcl.v1.EnableNodeResponse
+	(*DisableNodeRequest)(nil),        // 12: kurcl.v1.DisableNodeRequest
+	(*DisableNodeResponse)(nil),       // 13: kurcl.v1.DisableNodeResponse
+	(*TestNodesRequest)(nil),          // 14: kurcl.v1.TestNodesRequest
+	(*TestEvent)(nil),                 // 15: kurcl.v1.TestEvent
+	(*DiagnoseEndpointRequest)(nil),   // 16: kurcl.v1.DiagnoseEndpointRequest
+	(*EndpointDiagnosticEvent)(nil),   // 17: kurcl.v1.EndpointDiagnosticEvent
+	(*EndpointDiagnosticResult)(nil),  // 18: kurcl.v1.EndpointDiagnosticResult
+	(*EndpointDiagnosticAttempt)(nil), // 19: kurcl.v1.EndpointDiagnosticAttempt
+	(*NodeSummary)(nil),               // 20: kurcl.v1.NodeSummary
+	(*NodeDetail)(nil),                // 21: kurcl.v1.NodeDetail
+	(*DaemonStatus)(nil),              // 22: kurcl.v1.DaemonStatus
+	(CheckType)(0),                    // 23: kurcl.v1.CheckType
+	(*Progress)(nil),                  // 24: kurcl.v1.Progress
+	(*HealthCheckResult)(nil),         // 25: kurcl.v1.HealthCheckResult
+	(*Operation)(nil),                 // 26: kurcl.v1.Operation
+	(*durationpb.Duration)(nil),       // 27: google.protobuf.Duration
 }
 var file_kurcl_v1_node_proto_depIdxs = []int32{
-	14, // 0: kurcl.v1.ListNodesResponse.nodes:type_name -> kurcl.v1.NodeSummary
-	15, // 1: kurcl.v1.GetNodeResponse.node:type_name -> kurcl.v1.NodeDetail
-	14, // 2: kurcl.v1.AddNodeResponse.node:type_name -> kurcl.v1.NodeSummary
-	16, // 3: kurcl.v1.SelectNodeResponse.status:type_name -> kurcl.v1.DaemonStatus
-	14, // 4: kurcl.v1.EnableNodeResponse.node:type_name -> kurcl.v1.NodeSummary
-	14, // 5: kurcl.v1.DisableNodeResponse.node:type_name -> kurcl.v1.NodeSummary
-	17, // 6: kurcl.v1.TestNodesRequest.checks:type_name -> kurcl.v1.CheckType
-	17, // 7: kurcl.v1.TestEvent.check:type_name -> kurcl.v1.CheckType
-	18, // 8: kurcl.v1.TestEvent.progress:type_name -> kurcl.v1.Progress
-	19, // 9: kurcl.v1.TestEvent.result:type_name -> kurcl.v1.HealthCheckResult
-	20, // 10: kurcl.v1.TestEvent.operation:type_name -> kurcl.v1.Operation
-	0,  // 11: kurcl.v1.NodeService.List:input_type -> kurcl.v1.ListNodesRequest
-	2,  // 12: kurcl.v1.NodeService.Get:input_type -> kurcl.v1.GetNodeRequest
-	4,  // 13: kurcl.v1.NodeService.Add:input_type -> kurcl.v1.AddNodeRequest
-	6,  // 14: kurcl.v1.NodeService.Select:input_type -> kurcl.v1.SelectNodeRequest
-	8,  // 15: kurcl.v1.NodeService.Enable:input_type -> kurcl.v1.EnableNodeRequest
-	10, // 16: kurcl.v1.NodeService.Disable:input_type -> kurcl.v1.DisableNodeRequest
-	12, // 17: kurcl.v1.NodeService.Test:input_type -> kurcl.v1.TestNodesRequest
-	1,  // 18: kurcl.v1.NodeService.List:output_type -> kurcl.v1.ListNodesResponse
-	3,  // 19: kurcl.v1.NodeService.Get:output_type -> kurcl.v1.GetNodeResponse
-	5,  // 20: kurcl.v1.NodeService.Add:output_type -> kurcl.v1.AddNodeResponse
-	7,  // 21: kurcl.v1.NodeService.Select:output_type -> kurcl.v1.SelectNodeResponse
-	9,  // 22: kurcl.v1.NodeService.Enable:output_type -> kurcl.v1.EnableNodeResponse
-	11, // 23: kurcl.v1.NodeService.Disable:output_type -> kurcl.v1.DisableNodeResponse
-	13, // 24: kurcl.v1.NodeService.Test:output_type -> kurcl.v1.TestEvent
-	18, // [18:25] is the sub-list for method output_type
-	11, // [11:18] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	20, // 0: kurcl.v1.ListNodesResponse.nodes:type_name -> kurcl.v1.NodeSummary
+	21, // 1: kurcl.v1.GetNodeResponse.node:type_name -> kurcl.v1.NodeDetail
+	20, // 2: kurcl.v1.AddNodeResponse.node:type_name -> kurcl.v1.NodeSummary
+	22, // 3: kurcl.v1.SelectNodeResponse.status:type_name -> kurcl.v1.DaemonStatus
+	20, // 4: kurcl.v1.EnableNodeResponse.node:type_name -> kurcl.v1.NodeSummary
+	20, // 5: kurcl.v1.DisableNodeResponse.node:type_name -> kurcl.v1.NodeSummary
+	23, // 6: kurcl.v1.TestNodesRequest.checks:type_name -> kurcl.v1.CheckType
+	23, // 7: kurcl.v1.TestEvent.check:type_name -> kurcl.v1.CheckType
+	24, // 8: kurcl.v1.TestEvent.progress:type_name -> kurcl.v1.Progress
+	25, // 9: kurcl.v1.TestEvent.result:type_name -> kurcl.v1.HealthCheckResult
+	26, // 10: kurcl.v1.TestEvent.operation:type_name -> kurcl.v1.Operation
+	0,  // 11: kurcl.v1.EndpointDiagnosticEvent.scheme:type_name -> kurcl.v1.EndpointDiagnosticScheme
+	1,  // 12: kurcl.v1.EndpointDiagnosticEvent.stage:type_name -> kurcl.v1.EndpointDiagnosticStage
+	27, // 13: kurcl.v1.EndpointDiagnosticEvent.elapsed:type_name -> google.protobuf.Duration
+	18, // 14: kurcl.v1.EndpointDiagnosticEvent.final:type_name -> kurcl.v1.EndpointDiagnosticResult
+	19, // 15: kurcl.v1.EndpointDiagnosticResult.attempts:type_name -> kurcl.v1.EndpointDiagnosticAttempt
+	27, // 16: kurcl.v1.EndpointDiagnosticResult.elapsed:type_name -> google.protobuf.Duration
+	0,  // 17: kurcl.v1.EndpointDiagnosticAttempt.scheme:type_name -> kurcl.v1.EndpointDiagnosticScheme
+	1,  // 18: kurcl.v1.EndpointDiagnosticAttempt.outcome:type_name -> kurcl.v1.EndpointDiagnosticStage
+	27, // 19: kurcl.v1.EndpointDiagnosticAttempt.elapsed:type_name -> google.protobuf.Duration
+	27, // 20: kurcl.v1.EndpointDiagnosticAttempt.name_lookup:type_name -> google.protobuf.Duration
+	27, // 21: kurcl.v1.EndpointDiagnosticAttempt.connect:type_name -> google.protobuf.Duration
+	27, // 22: kurcl.v1.EndpointDiagnosticAttempt.tls_handshake:type_name -> google.protobuf.Duration
+	27, // 23: kurcl.v1.EndpointDiagnosticAttempt.first_byte:type_name -> google.protobuf.Duration
+	2,  // 24: kurcl.v1.NodeService.List:input_type -> kurcl.v1.ListNodesRequest
+	4,  // 25: kurcl.v1.NodeService.Get:input_type -> kurcl.v1.GetNodeRequest
+	6,  // 26: kurcl.v1.NodeService.Add:input_type -> kurcl.v1.AddNodeRequest
+	8,  // 27: kurcl.v1.NodeService.Select:input_type -> kurcl.v1.SelectNodeRequest
+	10, // 28: kurcl.v1.NodeService.Enable:input_type -> kurcl.v1.EnableNodeRequest
+	12, // 29: kurcl.v1.NodeService.Disable:input_type -> kurcl.v1.DisableNodeRequest
+	14, // 30: kurcl.v1.NodeService.Test:input_type -> kurcl.v1.TestNodesRequest
+	16, // 31: kurcl.v1.NodeService.Diagnose:input_type -> kurcl.v1.DiagnoseEndpointRequest
+	3,  // 32: kurcl.v1.NodeService.List:output_type -> kurcl.v1.ListNodesResponse
+	5,  // 33: kurcl.v1.NodeService.Get:output_type -> kurcl.v1.GetNodeResponse
+	7,  // 34: kurcl.v1.NodeService.Add:output_type -> kurcl.v1.AddNodeResponse
+	9,  // 35: kurcl.v1.NodeService.Select:output_type -> kurcl.v1.SelectNodeResponse
+	11, // 36: kurcl.v1.NodeService.Enable:output_type -> kurcl.v1.EnableNodeResponse
+	13, // 37: kurcl.v1.NodeService.Disable:output_type -> kurcl.v1.DisableNodeResponse
+	15, // 38: kurcl.v1.NodeService.Test:output_type -> kurcl.v1.TestEvent
+	17, // 39: kurcl.v1.NodeService.Diagnose:output_type -> kurcl.v1.EndpointDiagnosticEvent
+	32, // [32:40] is the sub-list for method output_type
+	24, // [24:32] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_node_proto_init() }
@@ -893,18 +1534,21 @@ func file_kurcl_v1_node_proto_init() {
 		(*TestNodesRequest_NodeId)(nil),
 		(*TestNodesRequest_All)(nil),
 	}
+	file_kurcl_v1_node_proto_msgTypes[15].OneofWrappers = []any{}
+	file_kurcl_v1_node_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_node_proto_rawDesc), len(file_kurcl_v1_node_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   14,
+			NumEnums:      2,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_kurcl_v1_node_proto_goTypes,
 		DependencyIndexes: file_kurcl_v1_node_proto_depIdxs,
+		EnumInfos:         file_kurcl_v1_node_proto_enumTypes,
 		MessageInfos:      file_kurcl_v1_node_proto_msgTypes,
 	}.Build()
 	File_kurcl_v1_node_proto = out.File

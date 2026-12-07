@@ -19,13 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	NodeService_List_FullMethodName    = "/kurcl.v1.NodeService/List"
-	NodeService_Get_FullMethodName     = "/kurcl.v1.NodeService/Get"
-	NodeService_Add_FullMethodName     = "/kurcl.v1.NodeService/Add"
-	NodeService_Select_FullMethodName  = "/kurcl.v1.NodeService/Select"
-	NodeService_Enable_FullMethodName  = "/kurcl.v1.NodeService/Enable"
-	NodeService_Disable_FullMethodName = "/kurcl.v1.NodeService/Disable"
-	NodeService_Test_FullMethodName    = "/kurcl.v1.NodeService/Test"
+	NodeService_List_FullMethodName     = "/kurcl.v1.NodeService/List"
+	NodeService_Get_FullMethodName      = "/kurcl.v1.NodeService/Get"
+	NodeService_Add_FullMethodName      = "/kurcl.v1.NodeService/Add"
+	NodeService_Select_FullMethodName   = "/kurcl.v1.NodeService/Select"
+	NodeService_Enable_FullMethodName   = "/kurcl.v1.NodeService/Enable"
+	NodeService_Disable_FullMethodName  = "/kurcl.v1.NodeService/Disable"
+	NodeService_Test_FullMethodName     = "/kurcl.v1.NodeService/Test"
+	NodeService_Diagnose_FullMethodName = "/kurcl.v1.NodeService/Diagnose"
 )
 
 // NodeServiceClient is the client API for NodeService service.
@@ -39,6 +40,9 @@ type NodeServiceClient interface {
 	Enable(ctx context.Context, in *EnableNodeRequest, opts ...grpc.CallOption) (*EnableNodeResponse, error)
 	Disable(ctx context.Context, in *DisableNodeRequest, opts ...grpc.CallOption) (*DisableNodeResponse, error)
 	Test(ctx context.Context, in *TestNodesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TestEvent], error)
+	// Diagnose streams a bounded DIRECT endpoint/SNI diagnostic. It never
+	// determines proxy health and accepts only a stored node ID.
+	Diagnose(ctx context.Context, in *DiagnoseEndpointRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[EndpointDiagnosticEvent], error)
 }
 
 type nodeServiceClient struct {
@@ -128,6 +132,25 @@ func (c *nodeServiceClient) Test(ctx context.Context, in *TestNodesRequest, opts
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type NodeService_TestClient = grpc.ServerStreamingClient[TestEvent]
 
+func (c *nodeServiceClient) Diagnose(ctx context.Context, in *DiagnoseEndpointRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[EndpointDiagnosticEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &NodeService_ServiceDesc.Streams[1], NodeService_Diagnose_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[DiagnoseEndpointRequest, EndpointDiagnosticEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type NodeService_DiagnoseClient = grpc.ServerStreamingClient[EndpointDiagnosticEvent]
+
 // NodeServiceServer is the server API for NodeService service.
 // All implementations must embed UnimplementedNodeServiceServer
 // for forward compatibility.
@@ -139,6 +162,9 @@ type NodeServiceServer interface {
 	Enable(context.Context, *EnableNodeRequest) (*EnableNodeResponse, error)
 	Disable(context.Context, *DisableNodeRequest) (*DisableNodeResponse, error)
 	Test(*TestNodesRequest, grpc.ServerStreamingServer[TestEvent]) error
+	// Diagnose streams a bounded DIRECT endpoint/SNI diagnostic. It never
+	// determines proxy health and accepts only a stored node ID.
+	Diagnose(*DiagnoseEndpointRequest, grpc.ServerStreamingServer[EndpointDiagnosticEvent]) error
 	mustEmbedUnimplementedNodeServiceServer()
 }
 
@@ -169,6 +195,9 @@ func (UnimplementedNodeServiceServer) Disable(context.Context, *DisableNodeReque
 }
 func (UnimplementedNodeServiceServer) Test(*TestNodesRequest, grpc.ServerStreamingServer[TestEvent]) error {
 	return status.Errorf(codes.Unimplemented, "method Test not implemented")
+}
+func (UnimplementedNodeServiceServer) Diagnose(*DiagnoseEndpointRequest, grpc.ServerStreamingServer[EndpointDiagnosticEvent]) error {
+	return status.Errorf(codes.Unimplemented, "method Diagnose not implemented")
 }
 func (UnimplementedNodeServiceServer) mustEmbedUnimplementedNodeServiceServer() {}
 func (UnimplementedNodeServiceServer) testEmbeddedByValue()                     {}
@@ -310,6 +339,17 @@ func _NodeService_Test_Handler(srv interface{}, stream grpc.ServerStream) error 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type NodeService_TestServer = grpc.ServerStreamingServer[TestEvent]
 
+func _NodeService_Diagnose_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(DiagnoseEndpointRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(NodeServiceServer).Diagnose(m, &grpc.GenericServerStream[DiagnoseEndpointRequest, EndpointDiagnosticEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type NodeService_DiagnoseServer = grpc.ServerStreamingServer[EndpointDiagnosticEvent]
+
 // NodeService_ServiceDesc is the grpc.ServiceDesc for NodeService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -346,6 +386,11 @@ var NodeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "Test",
 			Handler:       _NodeService_Test_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "Diagnose",
+			Handler:       _NodeService_Diagnose_Handler,
 			ServerStreams: true,
 		},
 	},
