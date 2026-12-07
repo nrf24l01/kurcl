@@ -127,6 +127,9 @@ type Model struct {
 	diag    diagnosticRun
 	diagSeq uint64
 
+	route    routingRun
+	routeSeq uint64
+
 	toast    toastState
 	toastSeq uint64
 
@@ -312,6 +315,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handleDiagnosticOpen(msg)
 	case diagnosticEventMsg:
 		return m, m.handleDiagnosticEvent(msg)
+	case routingApplyRequestMsg:
+		return m, m.handleRoutingApplyRequest(msg)
+	case routingApplyMsg:
+		return m, m.handleRoutingApplyResult(msg)
 
 	case reconnectTickMsg:
 		return m.handleReconnectTick(msg)
@@ -767,6 +774,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.keys.Matches(msg, keymap.ActionForceQuit) {
 		m.quitting = true
 		m.cancelActiveDiagnostic()
+		m.cancelActiveRouting()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -813,6 +821,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.keys.Matches(msg, keymap.ActionQuit) {
 		m.quitting = true
 		m.cancelActiveDiagnostic()
+		m.cancelActiveRouting()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -855,6 +864,9 @@ func (m *Model) closeTopModal() tea.Cmd {
 	top, origin := m.popModal()
 	if dm, ok := top.(*diagnosticModal); ok {
 		m.cancelDiagnostic(dm.id)
+	}
+	if rm, ok := top.(*routingModal); ok {
+		m.cancelRouting(rm.id)
 	}
 	top.Reset()
 	if p := m.pages[origin]; p != nil {
@@ -946,6 +958,7 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case pages.Quit:
 		m.quitting = true
 		m.cancelActiveDiagnostic()
+		m.cancelActiveRouting()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -969,6 +982,8 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, selectNodeCmd(m.ctx, m.client, a.NodeID)
 	case pages.DiagnoseEndpoint:
 		return true, m.startDiagnostic(a.NodeID)
+	case pages.OpenRoutingMode:
+		return true, m.startRoutingMode()
 	case pages.TestNodes:
 		return true, m.startTest(a)
 	case pages.SetNodeEnabled:
@@ -1042,6 +1057,17 @@ func (m *Model) bumpSnapshotEpoch() {
 	m.snapshotEpoch++
 	m.snapshotPending = 0
 	m.snapshotQueued = false
+}
+
+// forceReloadSnapshotCmd abandons any in-flight snapshot request and issues a
+// fresh one. It is used after a typed routing change so a stale pre-change
+// snapshot cannot remain the authoritative projection or wedge the coalescing
+// queue.
+func (m *Model) forceReloadSnapshotCmd() tea.Cmd {
+	m.bumpSnapshotEpoch()
+	m.snapshotRequestID++
+	m.snapshotPending = m.snapshotRequestID
+	return loadSnapshotCmd(m.ctx, m.client, m.snapshotPending, m.snapshotEpoch)
 }
 
 // requestDetail fetches a node's detail at a given snapshot revision. It

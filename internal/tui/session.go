@@ -118,6 +118,7 @@ func (m *Model) handleSnapshot(msg snapshotMsg) (tea.Model, tea.Cmd) {
 // activity) onto the freshly projected snapshot.
 func (m *Model) mergeRootState() {
 	m.snap.Details = m.details
+	m.applyRoutingRolesToDetails()
 	m.snap.Logs.Entries = m.logRing
 	m.snap.Logs.Stale = m.logStale
 	m.snap.Operations = m.mergedOperations()

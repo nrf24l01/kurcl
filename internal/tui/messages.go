@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
 	"github.com/Technik12345/kurcl/internal/tui/pages"
+	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
 
 // snapshotMsg carries the authoritative snapshot response. req identifies the
@@ -147,6 +148,25 @@ type diagnosticEventMsg struct {
 	stream DiagnosticStream
 	event  *kurclv1.EndpointDiagnosticEvent
 	err    error
+}
+
+// routingApplyRequestMsg is emitted by the routing dialog when the user
+// explicitly applies a draft. Root validates capability/connectivity, captures
+// the request identity and performs the RPC asynchronously.
+type routingApplyRequestMsg struct {
+	id       uint64
+	mode     viewmodel.RouteMode
+	pinnedID string
+	expected uint64
+	retry    bool
+}
+
+// routingApplyMsg completes one routing apply request. A late result whose id
+// is no longer active is ignored and cannot mutate a newer dialog or snapshot.
+type routingApplyMsg struct {
+	id   uint64
+	resp *kurclv1.SetRoutingPolicyResponse
+	err  error
 }
 
 // reconnectTickMsg retries the snapshot/event loop with bounded backoff.

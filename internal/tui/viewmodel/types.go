@@ -245,6 +245,31 @@ const (
 	OperationCanceled    OperationState = "CANCELED"
 )
 
+// RouteMode is the daemon-owned routing policy mode. The zero value is the
+// legacy sticky default when no routing status is reported.
+type RouteMode string
+
+const (
+	RouteModeUnspecified RouteMode = "UNSPECIFIED"
+	RouteModeSticky      RouteMode = "STICKY"
+	RouteModeSingle      RouteMode = "SINGLE"
+	RouteModeRoundRobin  RouteMode = "ROUND_ROBIN"
+)
+
+// RouteApplyState is the routing policy apply state. APPLIED means the live
+// effective route was verified; INACTIVE means logical intent was saved while
+// disconnected; PENDING is never presented as APPLIED.
+type RouteApplyState string
+
+const (
+	RouteApplyStateUnspecified RouteApplyState = "UNSPECIFIED"
+	RouteApplyStateApplied     RouteApplyState = "APPLIED"
+	RouteApplyStateInactive    RouteApplyState = "INACTIVE"
+	RouteApplyStatePending     RouteApplyState = "PENDING"
+	RouteApplyStateRejected    RouteApplyState = "REJECTED"
+	RouteApplyStateUnavailable RouteApplyState = "UNAVAILABLE"
+)
+
 // OperationKind identifies a long-running operation.
 type OperationKind string
 
@@ -318,6 +343,40 @@ type SelectionView struct {
 	SelectedAt *time.Time
 }
 
+// RoutingView is the neutral routing-policy projection. It separates the
+// configured logical intent from the verified effective route and never treats
+// a round-robin membership as one globally active node.
+//
+// Present is false when the daemon did not report routing status. Legacy and
+// absent status is projected as the sticky default, but Supported stays false
+// so the UI never claims a live-control capability the server did not report.
+type RoutingView struct {
+	Present             bool
+	Legacy              bool
+	ConfiguredMode      RouteMode
+	EffectiveMode       RouteMode
+	Generation          uint64
+	EffectiveGeneration uint64
+	State               RouteApplyState
+	Reason              Reason
+	PinnedID            string
+	ActiveID            string
+	Members             []string
+	SupportedModes      []RouteMode
+	LiveMembership      bool
+	Supported           bool
+	CapabilityReason    string
+}
+
+// Balanced reports whether either the configured or effective mode is
+// round-robin. The Overview must not present a single active node in balance.
+func (r RoutingView) Balanced() bool {
+	return r.Present && (r.ConfiguredMode == RouteModeRoundRobin || r.EffectiveMode == RouteModeRoundRobin)
+}
+
+// LiveControl reports whether the daemon reports a supported live routing API.
+func (r RoutingView) LiveControl() bool { return r.Present && r.Supported }
+
 // ListenerView is one core listener status.
 type ListenerView struct {
 	Name       string
@@ -387,6 +446,7 @@ type DaemonView struct {
 	Desired       Desired
 	Core          CoreStatusView
 	Selection     SelectionView
+	Routing       RoutingView
 	SOCKS5Address string
 	SOCKS5        SOCKS5View
 	Uptime        time.Duration
@@ -424,6 +484,11 @@ type NodeView struct {
 	Active       bool
 	HealthReason string
 	Warnings     []string
+
+	// BalancedMember and Pinned are routing roles. They are deliberately
+	// independent of Active (the production cursor/selection) and health.
+	BalancedMember bool
+	Pinned         bool
 
 	Eligibility          Eligibility
 	EligibilityReason    Reason

@@ -29,6 +29,11 @@ type TableRow struct {
 	Cells    []TableCell
 	Active   bool
 	Disabled bool
+	// Role is an optional one-cell routing role badge (for example M for a
+	// balanced member or P for a persistent single-mode pin). It is rendered in
+	// a dedicated marker cell, independent of focus, active selection and cell
+	// content, and only when at least one visible row has a role.
+	Role string
 	// Pending renders a static in-row marker; it never starts animation. The
 	// root owns the real spinner state and reduced-motion policy.
 	Pending bool
@@ -242,6 +247,14 @@ func (d DataTable) View(t theme.Theme) string {
 		markerW = 0
 		gap = 0
 	}
+	if markerW > 0 {
+		for i := range d.rows {
+			if d.rows[i].Role != "" {
+				markerW = 3
+				break
+			}
+		}
+	}
 	dataW := max(0, d.width-markerW-gap)
 	cols := d.cols
 	if len(cols) == 0 {
@@ -313,6 +326,21 @@ func (d DataTable) renderRow(t theme.Theme, index int, alloc []layout.Column, ma
 		} else {
 			b.WriteString(t.Styles.FocusMarker.Render(focus))
 			b.WriteString(t.Styles.ActiveMark.Render(active))
+		}
+		if markerW >= 3 {
+			role := SanitizeLine(row.Role)
+			if role == "" {
+				role = " "
+			}
+			if selected {
+				roleStyle := rowStyle
+				if fg := t.Styles.Accent.GetForeground(); fg != nil {
+					roleStyle = roleStyle.Foreground(fg)
+				}
+				b.WriteString(roleStyle.Render(role))
+			} else {
+				b.WriteString(t.Styles.Accent.Render(role))
+			}
 		}
 		if gap > 0 {
 			if selected {

@@ -28,6 +28,7 @@ type Client struct {
 	details  map[string]*kurclv1.NodeDetail
 	config   *kurclv1.GetConfigResponse
 	calls    []string
+	routing  []*kurclv1.SetRoutingPolicyRequest
 	clock    pages.Clock
 	logs     []*kurclv1.LogEntry
 	traffic  []*kurclv1.TrafficSample
@@ -40,6 +41,7 @@ var (
 	_ pages.Client                  = (*Client)(nil)
 	_ pages.ExtendedAPI             = (*Client)(nil)
 	_ client.EndpointDiagnosticAPI  = (*Client)(nil)
+	_ client.RoutingAPI             = (*Client)(nil)
 	_ client.Stream[*kurclv1.Event] = nil
 )
 
@@ -83,6 +85,18 @@ func (c *Client) Calls() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]string(nil), c.calls...)
+}
+
+// RoutingCalls returns clones of every typed routing request the fixture
+// received. It is test evidence only; production never imports fixtures.
+func (c *Client) RoutingCalls() []*kurclv1.SetRoutingPolicyRequest {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]*kurclv1.SetRoutingPolicyRequest, 0, len(c.routing))
+	for _, req := range c.routing {
+		out = append(out, proto.Clone(req).(*kurclv1.SetRoutingPolicyRequest))
+	}
+	return out
 }
 
 func (c *Client) record(call string) {
@@ -318,6 +332,147 @@ func (c *Client) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error) 
 func (c *Client) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
 	c.record("ReloadConfig")
 	return &kurclv1.ReloadConfigResponse{ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
+}
+
+// SetRoutingPolicy is the deterministic fixture implementation of the optional
+// typed routing API. It validates the same typed request shape as the daemon,
+// enforces the expected-generation CAS guard, and updates fixture-only routing
+// status/node roles. It never represents production data.
+func (c *Client) SetRoutingPolicy(ctx context.Context, req *kurclv1.SetRoutingPolicyRequest) (*kurclv1.SetRoutingPolicyResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls = append(c.calls, "SetRoutingPolicy")
+	c.routing = append(c.routing, proto.Clone(req).(*kurclv1.SetRoutingPolicyRequest))
+	if len(c.snaps) == 0 || c.snaps[0].GetStatus() == nil {
+		return nil, fmt.Errorf("fixtures: no snapshot status")
+	}
+	status := c.snaps[0].GetStatus()
+	cur := status.GetRouting()
+	if expected := req.GetExpectedGeneration(); expected != 0 && cur.GetGeneration() != 0 && expected != cur.GetGeneration() {
+		return nil, fmt.Errorf("%w: stale routing generation", client.ErrResyncRequired)
+	}
+	mode := req.GetMode()
+	switch mode {
+	case kurclv1.RouteMode_ROUTE_MODE_STICKY,
+		kurclv1.RouteMode_ROUTE_MODE_SINGLE,
+		kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+	default:
+		return nil, fmt.Errorf("fixtures: routing mode is required")
+	}
+	pin := req.GetPinnedNodeId()
+	if mode == kurclv1.RouteMode_ROUTE_MODE_SINGLE && pin == "" {
+		return nil, fmt.Errorf("fixtures: single mode requires a pinned node")
+	}
+	if mode != kurclv1.RouteMode_ROUTE_MODE_SINGLE && pin != "" {
+		return nil, fmt.Errorf("fixtures: a pinned node is only valid for single mode")
+	}
+	nodes := c.snaps[0].GetNodes()
+	if mode == kurclv1.RouteMode_ROUTE_MODE_SINGLE {
+		eligible := false
+		for _, n := range nodes {
+			if n.GetId() == pin && n.GetEnabled() && n.GetEligibility() == kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE {
+				eligible = true
+				break
+			}
+		}
+		if !eligible {
+			return nil, fmt.Errorf("fixtures: pinned node is not an eligible node")
+		}
+	}
+	generation := cur.GetGeneration() + 1
+	if generation == 0 {
+		generation = 1
+	}
+	state := kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED
+	if status.GetDesiredConnectivity() == kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_DISCONNECTED {
+		state = kurclv1.RouteApplyState_ROUTE_APPLY_STATE_INACTIVE
+	}
+	active := ""
+	var members []string
+	switch mode {
+	case kurclv1.RouteMode_ROUTE_MODE_SINGLE:
+		active = pin
+	case kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+		for _, n := range nodes {
+			if n.GetEnabled() && n.GetEligibility() == kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE {
+				members = append(members, n.GetId())
+			}
+		}
+	default:
+		active = cur.GetActiveNodeId()
+		if active == "" {
+			active = status.GetSelection().GetNodeId()
+		}
+		if active == "" {
+			for _, n := range nodes {
+				if n.GetEnabled() && n.GetEligibility() == kurclv1.NodeEligibility_NODE_ELIGIBILITY_ELIGIBLE {
+					active = n.GetId()
+					break
+				}
+			}
+		}
+	}
+	routing := &kurclv1.RoutingStatus{
+		ConfiguredMode:      mode,
+		EffectiveMode:       mode,
+		Generation:          generation,
+		EffectiveGeneration: generation,
+		State:               state,
+		PinnedNodeId:        pin,
+		ActiveNodeId:        active,
+		BalancedMemberIds:   members,
+		SupportedModes: []kurclv1.RouteMode{
+			kurclv1.RouteMode_ROUTE_MODE_STICKY,
+			kurclv1.RouteMode_ROUTE_MODE_SINGLE,
+			kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN,
+		},
+		LiveMembership: true,
+		Supported:      true,
+	}
+	if mode != kurclv1.RouteMode_ROUTE_MODE_SINGLE {
+		routing.PinnedNodeId = ""
+	}
+	for _, snap := range c.snaps {
+		st := snap.GetStatus()
+		if st == nil {
+			continue
+		}
+		st.Routing = proto.Clone(routing).(*kurclv1.RoutingStatus)
+		if st.Selection != nil {
+			st.Selection.NodeId = active
+			st.Selection.Generation = generation
+		}
+		for _, n := range snap.GetNodes() {
+			n.Active = active != "" && n.GetId() == active
+			n.Pinned = mode == kurclv1.RouteMode_ROUTE_MODE_SINGLE && n.GetId() == pin
+			n.BalancedMember = mode == kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN && containsString(members, n.GetId())
+		}
+	}
+	for id, d := range c.details {
+		summary := d.GetSummary()
+		if summary == nil {
+			continue
+		}
+		summary.Active = active != "" && id == active
+		summary.Pinned = mode == kurclv1.RouteMode_ROUTE_MODE_SINGLE && id == pin
+		summary.BalancedMember = mode == kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN && containsString(members, id)
+	}
+	return &kurclv1.SetRoutingPolicyResponse{
+		Status:  proto.Clone(c.snaps[0].GetStatus()).(*kurclv1.DaemonStatus),
+		Routing: proto.Clone(routing).(*kurclv1.RoutingStatus),
+	}, nil
+}
+
+func containsString(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) WatchEvents(ctx context.Context, req *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error) {
@@ -843,6 +998,7 @@ type assembleInput struct {
 	socks     *kurclv1.Socks5Status
 	traffic   *kurclv1.CapabilityStatus
 	diag      *kurclv1.CoreDiagnostics
+	routing   *kurclv1.RoutingStatus
 	activeID  string
 	retry     *kurclv1.DaemonStatus
 	ops       []*kurclv1.Operation
@@ -893,11 +1049,43 @@ func assemble(id ID, now time.Time, in assembleInput) *kurclv1.GetSnapshotRespon
 			pool.Failed++
 		}
 	}
+	routing := in.routing
+	if routing == nil {
+		state := kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED
+		if in.desired == kurclv1.DesiredConnectivity_DESIRED_CONNECTIVITY_DISCONNECTED {
+			state = kurclv1.RouteApplyState_ROUTE_APPLY_STATE_INACTIVE
+		}
+		routing = &kurclv1.RoutingStatus{
+			ConfiguredMode:      kurclv1.RouteMode_ROUTE_MODE_STICKY,
+			EffectiveMode:       kurclv1.RouteMode_ROUTE_MODE_STICKY,
+			Generation:          1,
+			EffectiveGeneration: 1,
+			State:               state,
+			ActiveNodeId:        in.activeID,
+			SupportedModes: []kurclv1.RouteMode{
+				kurclv1.RouteMode_ROUTE_MODE_STICKY,
+				kurclv1.RouteMode_ROUTE_MODE_SINGLE,
+				kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN,
+			},
+			LiveMembership: true,
+			Supported:      true,
+		}
+	}
+	selectionID := in.activeID
+	if routing.GetEffectiveMode() == kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN {
+		selectionID = ""
+	}
+	for _, n := range nodes {
+		n.Active = selectionID != "" && n.GetId() == selectionID
+		n.Pinned = routing.GetConfiguredMode() == kurclv1.RouteMode_ROUTE_MODE_SINGLE && n.GetId() == routing.GetPinnedNodeId()
+		n.BalancedMember = routing.GetEffectiveMode() == kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN && containsString(routing.GetBalancedMemberIds(), n.GetId())
+	}
 	status := &kurclv1.DaemonStatus{
 		State:               in.state,
 		DesiredConnectivity: in.desired,
 		Core:                in.core,
-		Selection:           &kurclv1.Selection{NodeId: in.activeID, Generation: 1, SelectedAt: timestamppb.New(now.Add(-18 * time.Minute))},
+		Selection:           &kurclv1.Selection{NodeId: selectionID, Generation: 1, SelectedAt: timestamppb.New(now.Add(-18 * time.Minute))},
+		Routing:             routing,
 		Socks5Address:       in.socks.GetConfiguredAddress(),
 		UptimeSeconds:       in.uptime,
 		EventSequence:       42,

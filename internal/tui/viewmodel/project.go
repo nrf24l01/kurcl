@@ -67,6 +67,7 @@ func Project(resp *kurclv1.GetSnapshotResponse, now time.Time) Snapshot {
 		Desired:       Desired(trimEnum(status.GetDesiredConnectivity().String(), "DESIRED_CONNECTIVITY_")),
 		Core:          projectCoreStatus(status.GetCore()),
 		Selection:     projectSelection(status.GetSelection()),
+		Routing:       ProjectRouting(status.GetRouting()),
 		SOCKS5Address: status.GetSocks5Address(),
 		SOCKS5:        projectSOCKS5(socks),
 		Uptime:        time.Duration(status.GetUptimeSeconds()) * time.Second,
@@ -87,7 +88,7 @@ func Project(resp *kurclv1.GetSnapshotResponse, now time.Time) Snapshot {
 	}
 
 	for _, n := range resp.GetNodes() {
-		out.Nodes = append(out.Nodes, projectNode(n, activeID))
+		out.Nodes = append(out.Nodes, projectNode(n, activeID, out.Status.Routing.Balanced()))
 	}
 	for _, s := range resp.GetSubscriptions() {
 		out.Subs = append(out.Subs, projectSubscription(s))
@@ -114,7 +115,7 @@ func ProjectNodeDetail(d *kurclv1.NodeDetail, activeID string, now time.Time) No
 	if d == nil {
 		return out
 	}
-	out.Summary = projectNode(d.GetSummary(), activeID)
+	out.Summary = projectNode(d.GetSummary(), activeID, false)
 	out.Connection = projectConnection(d.GetConnection())
 	for _, c := range d.GetChecks() {
 		out.Checks = append(out.Checks, projectCheck(c))
@@ -189,6 +190,87 @@ func projectSelection(s *kurclv1.Selection) SelectionView {
 		Generation: s.GetGeneration(),
 		SelectedAt: timePtr(s.GetSelectedAt()),
 	}
+}
+
+// ProjectRouting maps the additive routing status. A nil status (an older
+// daemon) is projected as the legacy sticky default without claiming support.
+func ProjectRouting(r *kurclv1.RoutingStatus) RoutingView {
+	if r == nil {
+		return RoutingView{
+			Legacy:         true,
+			ConfiguredMode: RouteModeSticky,
+			EffectiveMode:  RouteModeSticky,
+		}
+	}
+	configured := projectRouteMode(r.GetConfiguredMode())
+	effective := projectRouteMode(r.GetEffectiveMode())
+	legacy := r.GetConfiguredMode() == kurclv1.RouteMode_ROUTE_MODE_UNSPECIFIED
+	if legacy {
+		configured = RouteModeSticky
+		if effective == RouteModeUnspecified {
+			effective = RouteModeSticky
+		}
+	}
+	return RoutingView{
+		Present:             true,
+		Legacy:              legacy,
+		ConfiguredMode:      configured,
+		EffectiveMode:       effective,
+		Generation:          r.GetGeneration(),
+		EffectiveGeneration: r.GetEffectiveGeneration(),
+		State:               projectRouteApplyState(r.GetState()),
+		Reason:              projectReason(r.GetReason()),
+		PinnedID:            r.GetPinnedNodeId(),
+		ActiveID:            r.GetActiveNodeId(),
+		Members:             append([]string(nil), r.GetBalancedMemberIds()...),
+		SupportedModes:      projectRouteModes(r.GetSupportedModes()),
+		LiveMembership:      r.GetLiveMembership(),
+		Supported:           r.GetSupported(),
+		CapabilityReason:    r.GetCapabilityReason(),
+	}
+}
+
+func projectRouteMode(m kurclv1.RouteMode) RouteMode {
+	switch m {
+	case kurclv1.RouteMode_ROUTE_MODE_STICKY:
+		return RouteModeSticky
+	case kurclv1.RouteMode_ROUTE_MODE_SINGLE:
+		return RouteModeSingle
+	case kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+		return RouteModeRoundRobin
+	default:
+		return RouteModeUnspecified
+	}
+}
+
+func projectRouteApplyState(s kurclv1.RouteApplyState) RouteApplyState {
+	switch s {
+	case kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED:
+		return RouteApplyStateApplied
+	case kurclv1.RouteApplyState_ROUTE_APPLY_STATE_INACTIVE:
+		return RouteApplyStateInactive
+	case kurclv1.RouteApplyState_ROUTE_APPLY_STATE_PENDING:
+		return RouteApplyStatePending
+	case kurclv1.RouteApplyState_ROUTE_APPLY_STATE_REJECTED:
+		return RouteApplyStateRejected
+	case kurclv1.RouteApplyState_ROUTE_APPLY_STATE_UNAVAILABLE:
+		return RouteApplyStateUnavailable
+	default:
+		return RouteApplyStateUnspecified
+	}
+}
+
+func projectRouteModes(modes []kurclv1.RouteMode) []RouteMode {
+	if len(modes) == 0 {
+		return nil
+	}
+	out := make([]RouteMode, 0, len(modes))
+	for _, m := range modes {
+		if v := projectRouteMode(m); v != RouteModeUnspecified {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func projectCoreStatus(c *kurclv1.CoreStatus) CoreStatusView {
@@ -285,13 +367,16 @@ func projectOperations(ops []*kurclv1.Operation) []OperationView {
 	return out
 }
 
-func projectNode(n *kurclv1.NodeSummary, activeID string) NodeView {
+func projectNode(n *kurclv1.NodeSummary, activeID string, suppressActive bool) NodeView {
 	if n == nil {
 		return NodeView{}
 	}
 	active := n.GetActive()
 	if activeID != "" {
 		active = n.GetId() == activeID
+	}
+	if suppressActive {
+		active = false
 	}
 	v := NodeView{
 		ID:                   n.GetId(),
@@ -309,6 +394,8 @@ func projectNode(n *kurclv1.NodeSummary, activeID string) NodeView {
 		Active:               active,
 		HealthReason:         n.GetHealthReason(),
 		Warnings:             append([]string(nil), n.GetWarnings()...),
+		BalancedMember:       n.GetBalancedMember(),
+		Pinned:               n.GetPinned(),
 		Eligibility:          Eligibility(trimEnum(n.GetEligibility().String(), "NODE_ELIGIBILITY_")),
 		EligibilityReason:    projectReason(n.GetEligibilityReason()),
 		LoadState:            LoadState(trimEnum(n.GetLoadState().String(), "NODE_LOAD_STATE_")),

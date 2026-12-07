@@ -101,6 +101,13 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 			return m, notifyCmd("Daemon unreachable", "Config reload needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
 		}
 		return m, openModalCmd(newConfirmReload(m.theme, m.configPath(), m.originFocus()))
+	case keymap.ActionRouteMode:
+		// Live routing policy is distinct from read-only config editing. `m`
+		// opens the typed routing dialog; it never reloads or restarts.
+		if m.selectedCategory().name != CategorySelection {
+			m.OpenCategory(CategorySelection)
+		}
+		return m, func() tea.Msg { return pages.OpenRoutingMode{} }
 	case keymap.ActionRestartCore:
 		if m.snap.rpcOffline {
 			return m, notifyCmd("Daemon unreachable", "Core restart needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
@@ -213,6 +220,7 @@ func (m *Model) Hints() []keymap.Action {
 	// Enter works in both places: it opens a category from the list and the
 	// full report from the detail pane.
 	h = append(h, keymap.ActionInspect)
+	h = append(h, keymap.ActionRouteMode)
 	if m.focus == keymap.FocusDetail || m.focus == keymap.FocusActions || m.detailOpen {
 		h = append(h, keymap.ActionBack)
 	}

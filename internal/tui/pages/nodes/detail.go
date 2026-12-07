@@ -86,6 +86,15 @@ func (m *Model) detailText(d viewmodel.NodeDetailView, width int) string {
 	field("Protocol", format.ProtocolTransport(n.Protocol, n.Transport), theme.StatusNeutral)
 	field("Security", format.SecurityLabel(n.Security), securityStatus(n.Security))
 	field("Admin", enabledLabel(n.Enabled), adminStatus(n.Enabled))
+	if n.BalancedMember {
+		field("Balanced member", "yes — round-robin member", theme.StatusSuccess)
+	}
+	if n.Pinned {
+		field("Pinned", "yes — persistent single-mode pin", theme.StatusSuccess)
+	}
+	if !n.BalancedMember && !n.Pinned {
+		field("Routing role", "not a member or pin", theme.StatusMuted)
+	}
 	elig := format.EligibilityLabel(n.Eligibility)
 	if r := format.ReasonText(n.EligibilityReason); r != "" {
 		elig += " — " + r

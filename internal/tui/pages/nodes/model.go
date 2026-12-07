@@ -570,6 +570,16 @@ func (m *Model) sync() {
 	m.table = m.table.WithRows(rows)
 	m.rowsKey = key
 	m.footer = fmt.Sprintf("%d matching / %d total", len(out), len(m.snap.Nodes))
+	roles := false
+	for _, n := range out {
+		if n.BalancedMember || n.Pinned {
+			roles = true
+			break
+		}
+	}
+	if roles {
+		m.footer += " · M member · P pin"
+	}
 	if previous != "" && m.table.SelectedID() != previous {
 		found := false
 		for _, n := range out {
@@ -592,6 +602,13 @@ func (m *Model) signature() uint64 {
 	writeHash(h, m.snap.ActiveNodeID())
 	writeHash(h, strconv.FormatUint(m.snap.Revision, 10))
 	writeHash(h, strconv.Itoa(len(m.snap.Nodes)))
+	// Routing roles change without a snapshot revision in some daemons/fixtures.
+	// Include the routing generation/modes/member count so role badges and the
+	// footer legend are rebuilt when the live policy changes.
+	writeHash(h, strconv.FormatUint(m.snap.Status.Routing.Generation, 10))
+	writeHash(h, string(m.snap.Status.Routing.ConfiguredMode))
+	writeHash(h, string(m.snap.Status.Routing.EffectiveMode))
+	writeHash(h, strconv.Itoa(len(m.snap.Status.Routing.Members)))
 	// Real snapshots carry a monotonic revision, so a revision change is enough
 	// to invalidate the index. For revision-less test/edge snapshots, include a
 	// cheap per-node identity so health-only changes are not missed.
@@ -710,6 +727,13 @@ func (m *Model) row(n viewmodel.NodeView) components.TableRow {
 	if strings.TrimSpace(name) == "" {
 		name = components.TruncateMiddle(n.ID, 16)
 	}
+	role := ""
+	switch {
+	case n.BalancedMember:
+		role = "M"
+	case n.Pinned:
+		role = "P"
+	}
 	now := m.now()
 	var cells []components.TableCell
 	if m.compact {
@@ -729,7 +753,7 @@ func (m *Model) row(n viewmodel.NodeView) components.TableRow {
 			{Text: sourceNames(n.SourceIDs, m.snap.Subs), Muted: true},
 		}
 	}
-	return components.TableRow{ID: n.ID, Cells: cells, Active: n.Active, Disabled: !n.Enabled || n.Eligibility == viewmodel.EligibilityDisabled}
+	return components.TableRow{ID: n.ID, Cells: cells, Active: n.Active, Role: role, Disabled: !n.Enabled || n.Eligibility == viewmodel.EligibilityDisabled}
 }
 
 func nodeState(n viewmodel.NodeView) (string, theme.Status, string) {

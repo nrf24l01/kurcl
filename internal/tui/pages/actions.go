@@ -70,6 +70,11 @@ type SelectNode struct{ NodeID string }
 // lifecycle; root owns the cancellable diagnostic stream.
 type DiagnoseEndpoint struct{ NodeID string }
 
+// OpenRoutingMode opens the root-owned live routing mode/pin dialog. It is a
+// typed action, not a hidden key handler; root captures the snapshot generation
+// and performs any apply asynchronously through the optional RoutingAPI.
+type OpenRoutingMode struct{}
+
 // TestNodes starts a probe operation. All=true means every eligible node; the
 // operation never changes production selection.
 type TestNodes struct {

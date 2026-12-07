@@ -61,6 +61,7 @@ const (
 	ActionConnect      Action = "connect"
 	ActionDisconnect   Action = "disconnect"
 	ActionReconnect    Action = "reconnect"
+	ActionRouteMode    Action = "route.mode"
 	ActionRestartCore  Action = "core.restart"
 	ActionReloadConfig Action = "config.reload"
 	ActionCopy         Action = "copy"
@@ -148,6 +149,7 @@ func Default() KeyMap {
 		{Action: ActionConnect, Keys: []string{"c"}, KeyLabel: "c", Desc: "connect", Scope: ScopePage},
 		{Action: ActionDisconnect, Keys: []string{"x"}, KeyLabel: "x", Desc: "disconnect", Scope: ScopePage},
 		{Action: ActionReconnect, Keys: []string{"R"}, KeyLabel: "R", Desc: "reconnect", Scope: ScopePage},
+		{Action: ActionRouteMode, Keys: []string{"m"}, KeyLabel: "m", Desc: "routing mode", Scope: ScopePage},
 		{Action: ActionRestartCore, Keys: []string{"C"}, KeyLabel: "C", Desc: "restart core", Scope: ScopePage},
 		{Action: ActionReloadConfig, Keys: []string{"L"}, KeyLabel: "L", Desc: "reload config", Scope: ScopePage},
 		{Action: ActionCopy, Keys: []string{"y"}, KeyLabel: "y", Desc: "copy SOCKS", Scope: ScopePage},
@@ -475,6 +477,7 @@ const (
 	ModalTextDetail
 	ModalFullScreenDialog
 	ModalDiagnostic
+	ModalRouteMode
 )
 
 // Modal is a compatibility alias for ModalKind.
@@ -494,6 +497,7 @@ type Context struct {
 var pageActions = map[Page][]Action{
 	PageOverview: {
 		ActionConnect, ActionDisconnect, ActionReconnect, ActionAdd, ActionCopy,
+		ActionRouteMode,
 	},
 	PageNodes: {
 		ActionInspect, ActionSelectNode, ActionDiagnose, ActionTest, ActionTestAll,
@@ -509,8 +513,9 @@ var pageActions = map[Page][]Action{
 	},
 	PageSettings: {
 		// Settings are deliberately read-only in this release (DESIGN §8.2);
-		// do not advertise an edit action without a typed patch RPC.
-		ActionInspect, ActionReloadConfig, ActionRestartCore, ActionBack,
+		// do not advertise an edit action without a typed patch RPC. Live
+		// routing mode is a separate typed API action, not config editing.
+		ActionInspect, ActionReloadConfig, ActionRestartCore, ActionRouteMode, ActionBack,
 	},
 }
 
@@ -554,6 +559,9 @@ func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 		actions = append(actions, nav...)
 		if ctx.Page == PageNodes {
 			actions = append(actions, ActionDiagnose)
+		}
+		if ctx.Page == PageSettings || ctx.Page == PageOverview {
+			actions = append(actions, ActionRouteMode)
 		}
 		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusActions:
@@ -618,6 +626,9 @@ func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Bind
 		detail := append([]Action(nil), nav...)
 		if ctx.Page == PageNodes {
 			detail = append(detail, ActionDiagnose)
+		}
+		if ctx.Page == PageSettings || ctx.Page == PageOverview {
+			detail = append(detail, ActionRouteMode)
 		}
 		groups = [][]Action{detail, {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusActions:

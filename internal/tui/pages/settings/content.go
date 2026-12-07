@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/tui/components"
+	"github.com/Technik12345/kurcl/internal/tui/format"
 	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 )
@@ -434,25 +435,124 @@ func (m *Model) buildCore(b *detailBuilder) {
 }
 
 func (m *Model) buildSelection(b *detailBuilder) {
-	b.section("Policy")
-	b.field("Selection policy", "Sticky lowest latency (built-in)", theme.StatusNeutral)
-	b.fieldFrom("Configured strategy", []string{"selector", "selection"}, "strategy", "policy")
+	r := m.snap.routing
+	b.section("Live routing policy")
+	if !r.Present {
+		b.field("Live routing", "Not reported by daemon — legacy sticky default", theme.StatusWarning)
+		b.field("Live control", "Unavailable until the daemon reports routing capability", theme.StatusWarning)
+	} else {
+		b.field("Configured mode", formatRouteMode(r.ConfiguredMode), routeModeStatus(r, r.ConfiguredMode))
+		b.field("Effective mode", formatRouteMode(r.EffectiveMode), routeModeStatus(r, r.EffectiveMode))
+		b.field("Apply state", formatRouteApplyState(r.State), routeApplyStatus(r.State))
+		b.field("Generation", fmt.Sprintf("%d", r.Generation), theme.StatusNeutral)
+		if r.PinnedID != "" {
+			b.field("Pinned node", m.routingNodeRef(r.PinnedID), theme.StatusSuccess)
+		}
+		if r.Balanced() {
+			b.field("Balanced members", fmt.Sprintf("%d", len(r.Members)), theme.StatusNeutral)
+			b.field("Active node", "None — round-robin has no single active node", theme.StatusMuted)
+		} else if r.ActiveID != "" {
+			b.field("Active node", m.routingNodeRef(r.ActiveID), theme.StatusSuccess)
+		} else {
+			b.field("Active node", "None", theme.StatusMuted)
+		}
+		if r.LiveMembership {
+			b.field("Live membership", "Yes — health changes apply without reload/restart", theme.StatusSuccess)
+		}
+		if r.Supported {
+			b.field("Backend support", "Supported", theme.StatusSuccess)
+		} else {
+			reason := valueOr(strings.TrimSpace(r.CapabilityReason), "daemon did not report live routing capability")
+			b.field("Backend support", "Unsupported — "+reason, theme.StatusDanger)
+		}
+		if r.State == viewmodel.RouteApplyStateRejected || r.State == viewmodel.RouteApplyStateUnavailable {
+			if reason := reasonText(r.Reason); reason != "" {
+				b.field("Apply reason", reason, theme.StatusDanger)
+			}
+		}
+	}
+	b.note("Press m to edit this live policy through the typed routing API. L validates/reloads config and C restarts the core; neither is automatic, and a mode change never triggers them.", theme.StatusInfo)
+
+	b.section("Policy invariants")
 	b.field("No automatic failback", "Yes (policy)", theme.StatusSuccess)
+	b.field("No automatic reload/restart", "Yes — live apply only", theme.StatusSuccess)
+	if r.Present && r.Balanced() {
+		b.field("Balanced failures", "Failed members are removed; zero members reject traffic", theme.StatusNeutral)
+	}
+	if r.Present && r.ConfiguredMode == viewmodel.RouteModeSingle {
+		b.field("Single pin failure", "Reject traffic; no automatic fallback", theme.StatusWarning)
+	}
+
+	b.section("Bootstrap config (read-only)")
+	b.fieldFrom("Bootstrap strategy (YAML)", []string{"selector", "selection"}, "strategy", "policy")
 	b.fieldFrom("Selection timeout", []string{"selector", "selection"}, "selection_timeout", "timeout")
 	b.fieldFrom("Cooldown initial", []string{"selector", "selection"}, "cooldown.initial", "cooldown_initial", "initial")
 	b.fieldFrom("Cooldown maximum", []string{"selector", "selection"}, "cooldown.maximum", "cooldown_maximum", "maximum")
 	b.fieldFrom("Failback", []string{"selector", "selection"}, "failback", "fail_back")
+	if len(m.snap.config.Categories) > 0 {
+		b.note("YAML strategy is bootstrap/restart-only; it does not change the live routing mode above.", theme.StatusMuted)
+	}
 
-	b.section("Active node")
+	b.section("Production selection")
 	if m.snap.activeID == "" {
-		b.field("Active node", "None", theme.StatusMuted)
+		if r.Balanced() {
+			b.field("Active node", "None — balanced mode", theme.StatusMuted)
+		} else {
+			b.field("Active node", "None", theme.StatusMuted)
+		}
 	} else {
 		b.field("Name", valueOr(m.snap.activeName, "(unnamed)"), theme.StatusSuccess)
 		b.field("Stable ID", m.snap.activeID, theme.StatusNeutral)
 		b.field("Protocol", string(m.snap.activeProtocol)+"/"+string(m.snap.activeTransport), theme.StatusNeutral)
 	}
 	b.field("Selected at", formatTimePtr(m.snap.selection.SelectedAt), theme.StatusNeutral)
-	b.field("Generation", fmt.Sprintf("%d", m.snap.selection.Generation), theme.StatusNeutral)
+	b.field("Selection generation", fmt.Sprintf("%d", m.snap.selection.Generation), theme.StatusNeutral)
+}
+
+func (m *Model) routingNodeRef(id string) string {
+	for _, n := range m.snap.nodes {
+		if n.ID != id {
+			continue
+		}
+		name := components.SanitizeLine(n.Name)
+		if strings.TrimSpace(name) == "" {
+			name = components.SanitizeLine(n.ID)
+		}
+		return name + " (" + components.SanitizeLine(n.ID) + ")"
+	}
+	return components.SanitizeLine(id) + " (not in pool)"
+}
+
+func formatRouteMode(mode viewmodel.RouteMode) string { return format.RouteModeLabel(mode) }
+
+func formatRouteApplyState(state viewmodel.RouteApplyState) string {
+	return format.RouteApplyStateLabel(state)
+}
+
+func routeModeStatus(r viewmodel.RoutingView, mode viewmodel.RouteMode) theme.Status {
+	if !r.Present || !r.Supported {
+		return theme.StatusMuted
+	}
+	if mode == r.EffectiveMode {
+		return theme.StatusSuccess
+	}
+	if mode == r.ConfiguredMode {
+		return theme.StatusInfo
+	}
+	return theme.StatusNeutral
+}
+
+func routeApplyStatus(state viewmodel.RouteApplyState) theme.Status {
+	switch state {
+	case viewmodel.RouteApplyStateApplied:
+		return theme.StatusSuccess
+	case viewmodel.RouteApplyStateInactive, viewmodel.RouteApplyStatePending:
+		return theme.StatusWarning
+	case viewmodel.RouteApplyStateRejected, viewmodel.RouteApplyStateUnavailable:
+		return theme.StatusDanger
+	default:
+		return theme.StatusMuted
+	}
 }
 
 func (m *Model) buildHealth(b *detailBuilder) {

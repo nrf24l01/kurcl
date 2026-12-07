@@ -93,6 +93,7 @@ func (m *Model) Hints() []keymap.Action {
 	if m.snap.ActiveNodeID() != "" {
 		add(keymap.ActionInspect)
 	}
+	add(keymap.ActionRouteMode)
 	return out
 }
 func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
@@ -166,6 +167,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 		return m, func() tea.Msg {
 			return pages.Notify{Message: "No active node", Detail: "inspect the Nodes page for the full pool"}
 		}
+	case keymap.ActionRouteMode:
+		return m, func() tea.Msg { return pages.OpenRoutingMode{} }
 	case keymap.ActionRefresh:
 		return m, func() tea.Msg { return pages.ReloadSnapshot{} }
 	case keymap.ActionTestAll:
@@ -240,13 +243,13 @@ func (m *Model) header(width int) string {
 	case len(m.snap.Nodes) == 0 && len(m.snap.Subs) == 0:
 		right = "a Add subscription"
 	case m.snap.Status.Desired == viewmodel.DesiredDisconnected:
-		right = "c Connect"
+		right = "c Connect   m Routing"
 	case m.snap.Status.State == viewmodel.StateConnected:
-		right = "x Disconnect   R Reconnect   y Copy SOCKS"
+		right = "x Disconnect   R Reconnect   y Copy SOCKS   m Routing"
 	case m.snap.Pool.Eligible == 0:
-		right = "2 Inspect nodes   5 Diagnostics"
+		right = "2 Inspect nodes   5 Diagnostics   m Routing"
 	default:
-		right = "c Connect   R Reconnect"
+		right = "c Connect   R Reconnect   m Routing"
 	}
 	return components.SectionHeader(m.th, components.SectionHeaderSpec{
 		Width: width, Title: "Overview", Right: right, Focused: m.focus == keymap.FocusPrimary,
@@ -399,7 +402,10 @@ func (m *Model) compactHeroLines(h heroView, rows, width int) []string {
 		case viewmodel.StateConnecting:
 			line1 = m.th.Styles.Info.Render("CONNECTING")
 		}
-		if hasActive {
+		if st.Routing.Balanced() {
+			line1 += "  " + m.th.Styles.Info.Render("ROUND-ROBIN") + "  " +
+				m.th.Styles.Value.Render(format.Progress(uint32(len(st.Routing.Members)), 0)+" members")
+		} else if hasActive {
 			line1 += "  " + m.th.Styles.Value.Render(components.SanitizeLine(active.Name))
 			if active.LatencyMS != nil {
 				line1 += "  " + format.Latency(active.LatencyMS)
@@ -420,12 +426,12 @@ func (m *Model) compactHeroLines(h heroView, rows, width int) []string {
 		if ver == "" {
 			ver = m.snap.Diagnostics.InstalledVersion
 		}
-		line2 := "SOCKS5 " + dash(addr) + " · up " + format.Uptime(st.Uptime) + " · " + dash(core) + " " + dash(ver)
-		out := []string{components.FitLine(line1, width), m.th.Styles.Muted.Render(components.FitLine(line2, width))}
-		if rows == 1 {
-			return out[:1]
+		line2 := m.routingCompactLine() + m.th.Styles.Muted.Render(" · SOCKS5 "+dash(addr))
+		out := []string{components.FitLine(line1, width), components.FitLine(line2, width)}
+		if rows >= 3 {
+			out = append(out, m.th.Styles.Muted.Render(components.FitLine("up "+format.Uptime(st.Uptime)+" · "+dash(core)+" "+dash(ver), width)))
 		}
-		return out
+		return out[:min(rows, len(out))]
 	}
 	return m.fitHeroLines(h, rows)
 }
@@ -485,7 +491,12 @@ func (m *Model) compactChecksPanel(r layout.Rect) string {
 	bodyRows := max(1, inner.H-1)
 	c := m.snap.Checks
 	var toks []string
-	if !c.Present {
+	if m.snap.Status.Routing.Balanced() {
+		toks = []string{
+			"Round-robin — no single active node",
+			"Per-member checks are on the Nodes page (2 Nodes)",
+		}
+	} else if !c.Present {
 		toks = []string{"Not tested yet", "2 Nodes · t test"}
 	} else {
 		toks = append(toks,
@@ -508,7 +519,11 @@ func (m *Model) compactChecksPanel(r layout.Rect) string {
 	for _, line := range packed {
 		lines = append(lines, components.FitLine(m.th.Styles.Value.Render(line), inner.W))
 	}
-	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Active node checks", Body: strings.Join(lines, "\n"), PaddingH: 1, Focused: m.focus == keymap.FocusDetail})
+	title := "Active node checks"
+	if m.snap.Status.Routing.Balanced() {
+		title = "Member checks"
+	}
+	return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: title, Body: strings.Join(lines, "\n"), PaddingH: 1, Focused: m.focus == keymap.FocusDetail})
 }
 
 func checkLatency(c viewmodel.CheckView) string {
@@ -609,7 +624,11 @@ func (m *Model) viewPlain(r layout.Rect) string {
 	default:
 		lines = append(lines, m.th.StatusStyle(heroStatus(m.snap.Status.State)).Render(format.StateLabel(m.snap.Status.State)))
 	}
-	if n, ok := m.snap.ActiveNode(); ok {
+	lines = append(lines, m.routingHeroLine())
+	if m.snap.Status.Routing.Balanced() {
+		lines = append(lines, m.th.Styles.Info.Render("ROUND-ROBIN")+"  "+
+			m.th.Styles.Value.Render(format.Progress(uint32(len(m.snap.Status.Routing.Members)), 0)+" members"))
+	} else if n, ok := m.snap.ActiveNode(); ok {
 		lines = append(lines, components.SanitizeLine(n.Name)+"  "+format.Latency(n.LatencyMS))
 		lines = append(lines, m.th.Styles.Muted.Render(format.ProtocolTransport(n.Protocol, n.Transport)))
 	}
@@ -712,7 +731,7 @@ func (m *Model) poolPanel(r layout.Rect) string {
 			poolRow(m.th, innerW, "Healthy", fmtCount(p.Healthy), "Degraded", fmtCount(p.Degraded)),
 			poolRow(m.th, innerW, "Failed", fmtCount(p.Failed), "Untested", fmtCount(p.Untested)),
 			poolRow(m.th, innerW, "Incompat", fmtCount(p.Incompatible), "Disabled", fmtCount(p.Disabled)),
-			components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions · sticky", Width: innerW, LabelWidth: 9}),
+			components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions · " + m.routingShort(), Width: innerW, LabelWidth: 9}),
 		}
 	}
 	return components.BoundedPanel(m.th, components.PanelSpec{
@@ -721,6 +740,13 @@ func (m *Model) poolPanel(r layout.Rect) string {
 }
 
 func (m *Model) checksPanel(r layout.Rect) string {
+	if m.snap.Status.Routing.Balanced() {
+		lines := []string{
+			m.th.Styles.Value.Render("Round-robin has no single globally active node."),
+			m.th.Styles.Muted.Render("Per-member checks are on the Nodes page (2)."),
+		}
+		return components.BoundedPanel(m.th, components.PanelSpec{Rect: r, Title: "Member checks", Body: strings.Join(lines, "\n"), PaddingH: 1})
+	}
 	c := m.snap.Checks
 	if !c.Present {
 		lines := []string{
@@ -891,6 +917,7 @@ func (m *Model) hero() heroView {
 		return heroView{title: "DAEMON UNREACHABLE", status: theme.StatusDanger,
 			lines: []string{
 				"RPC is disconnected. Last known state is marked stale; live actions are disabled.",
+				m.routingHeroLine(),
 				"Start or check the daemon:",
 				m.th.Styles.Value.Render("systemctl --user status kurcld"),
 			},
@@ -908,8 +935,9 @@ func (m *Model) hero() heroView {
 		return heroView{title: "DISCONNECTED (manual)", status: theme.StatusMuted,
 			lines: []string{
 				"Desired connectivity is manual-off. The proxy is not routing traffic.",
+				m.routingHeroLine(),
 				"Auto-connect will not run until you connect explicitly.",
-				m.heroActions("c Connect"),
+				m.heroActions("c Connect", "m Routing mode"),
 			}}
 	case d.VersionCheck.Reason.Code == viewmodel.ReasonVersionMismatch ||
 		d.VersionCheck.Reason.Code == viewmodel.ReasonVersionUnverified ||
@@ -984,7 +1012,11 @@ func (m *Model) hero() heroView {
 		// Priority: state, selected node (+right-aligned latency), endpoint,
 		// duration/version, protocol (dropped first when height is tight).
 		lines := []string{m.th.Styles.Success.Render(m.th.Symbols.Active + " CONNECTED")}
-		if hasActive {
+		if status.Routing.Balanced() {
+			lines = append(lines, m.th.Styles.Info.Render("ROUND-ROBIN")+"  "+
+				m.th.Styles.Value.Render(format.Progress(uint32(len(status.Routing.Members)), 0)+" verified members"))
+			lines = append(lines, m.th.Styles.Muted.Render("No single globally active node; per-member checks are in Nodes."))
+		} else if hasActive {
 			lines = append(lines, m.metricLine(components.SanitizeLine(active.Name), format.Latency(active.LatencyMS)))
 			if active.Health == viewmodel.HealthDegraded {
 				lines = append(lines, m.th.Styles.Warning.Render("DEGRADED — fallback path active"))
@@ -992,9 +1024,10 @@ func (m *Model) hero() heroView {
 		} else {
 			lines = append(lines, m.th.Styles.Muted.Render("Selection details pending"))
 		}
+		lines = append(lines, m.routingHeroLine())
 		lines = append(lines, m.th.Styles.Value.Render(socks))
 		lines = append(lines, m.th.Styles.Muted.Render("up "+format.Uptime(status.Uptime)+" · "+dash(core)+" "+dash(version)))
-		if hasActive {
+		if hasActive && !status.Routing.Balanced() {
 			lines = append(lines, m.th.Styles.Muted.Render(format.ProtocolTransport(active.Protocol, active.Transport)+" · "+format.SecurityLabel(active.Security)))
 		}
 		return heroView{title: "Connection", status: theme.StatusSuccess, lines: lines}
@@ -1002,6 +1035,7 @@ func (m *Model) hero() heroView {
 		return heroView{title: "FAILOVER", status: theme.StatusWarning,
 			lines: append([]string{
 				"Active node failed both connectivity targets. Selecting the next candidate.",
+				m.routingHeroLine(),
 				m.progressLine(),
 			}, m.retryLine()...),
 			footer: []string{"t Test all", "4 Logs", "R Retry"}}
@@ -1009,6 +1043,7 @@ func (m *Model) hero() heroView {
 		return heroView{title: "CONNECTING", status: theme.StatusInfo,
 			lines: append([]string{
 				"Testing candidates and verifying the production SOCKS path.",
+				m.routingHeroLine(),
 				m.progressLine(),
 			}, m.retryLine()...),
 			footer: []string{"4 Logs"}}
@@ -1035,6 +1070,7 @@ func (m *Model) hero() heroView {
 	return heroView{title: "IDLE", status: theme.StatusMuted,
 		lines: []string{
 			"Daemon is idle; no proxy is active.",
+			m.routingHeroLine(),
 			"Connect to start a selection round.",
 		},
 		footer: []string{"c Connect", "3 Subscriptions"}}
@@ -1151,6 +1187,110 @@ func dash(s string) string {
 		return format.Dash
 	}
 	return s
+}
+
+// routingText is the compact, always-visible routing summary. It deliberately
+// separates configured intent from the verified effective route and never
+// describes round-robin as one active node.
+func (m *Model) routingText() string {
+	r := m.snap.Status.Routing
+	if !r.Present {
+		return "Routing sticky (legacy default) · live control unavailable"
+	}
+	text := "Routing " + format.RouteModeLabel(r.ConfiguredMode) + "→" + format.RouteModeLabel(r.EffectiveMode) +
+		" · " + format.RouteApplyStateLabel(r.State)
+	if r.Balanced() {
+		text += " · " + format.Progress(uint32(len(r.Members)), 0) + " members"
+	} else if r.PinnedID != "" {
+		text += " · pin " + m.routingIDRef(r.PinnedID)
+	} else if r.ActiveID != "" {
+		text += " · active " + m.routingIDRef(r.ActiveID)
+	}
+	if r.State == viewmodel.RouteApplyStateRejected || r.State == viewmodel.RouteApplyStateUnavailable {
+		if reason := strings.TrimSpace(format.ReasonText(r.Reason)); reason != "" {
+			text += " — " + reason
+		}
+	}
+	if m.snap.RPCOffline {
+		text += " (stale)"
+	}
+	return text
+}
+
+func (m *Model) routingHeroLine() string {
+	r := m.snap.Status.Routing
+	status := routingStateStatus(r.State)
+	if !r.Present || !r.Supported {
+		status = theme.StatusWarning
+	}
+	if m.snap.RPCOffline {
+		status = theme.StatusMuted
+	}
+	return m.th.StatusStyle(status).Render(components.SanitizeLine(m.routingText()))
+}
+
+// routingCompactText omits the pinned/active node name so a narrow hero can
+// keep both the routing mode and the SOCKS endpoint on one row.
+func (m *Model) routingCompactText() string {
+	r := m.snap.Status.Routing
+	if !r.Present {
+		return "Routing sticky (legacy)"
+	}
+	text := "Routing " + format.RouteModeLabel(r.ConfiguredMode) + "→" + format.RouteModeLabel(r.EffectiveMode) +
+		" · " + format.RouteApplyStateLabel(r.State)
+	if r.Balanced() {
+		text += " · " + format.Progress(uint32(len(r.Members)), 0) + " members"
+	}
+	return text
+}
+
+func (m *Model) routingCompactLine() string {
+	r := m.snap.Status.Routing
+	status := routingStateStatus(r.State)
+	if !r.Present || !r.Supported {
+		status = theme.StatusWarning
+	}
+	if m.snap.RPCOffline {
+		status = theme.StatusMuted
+	}
+	return m.th.StatusStyle(status).Render(components.SanitizeLine(m.routingCompactText()))
+}
+
+func (m *Model) routingShort() string {
+	r := m.snap.Status.Routing
+	if !r.Present {
+		return "sticky (legacy)"
+	}
+	text := format.RouteModeLabel(r.ConfiguredMode)
+	if r.Balanced() {
+		text += " (" + format.Progress(uint32(len(r.Members)), 0) + " members)"
+	}
+	if r.State != viewmodel.RouteApplyStateApplied && r.State != viewmodel.RouteApplyStateUnspecified {
+		text += " · " + format.RouteApplyStateLabel(r.State)
+	}
+	return text
+}
+
+func (m *Model) routingIDRef(id string) string {
+	for _, n := range m.snap.Nodes {
+		if n.ID == id {
+			return components.SanitizeLine(id)
+		}
+	}
+	return components.SanitizeLine(id) + " (not in pool)"
+}
+
+func routingStateStatus(s viewmodel.RouteApplyState) theme.Status {
+	switch s {
+	case viewmodel.RouteApplyStateApplied:
+		return theme.StatusSuccess
+	case viewmodel.RouteApplyStateInactive, viewmodel.RouteApplyStatePending:
+		return theme.StatusWarning
+	case viewmodel.RouteApplyStateRejected, viewmodel.RouteApplyStateUnavailable:
+		return theme.StatusDanger
+	default:
+		return theme.StatusMuted
+	}
 }
 
 func checkStatus(o viewmodel.CheckOutcome) theme.Status {

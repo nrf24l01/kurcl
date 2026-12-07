@@ -1,4 +1,4 @@
-Overview                                                                                       c Connect   R Reconnect
+Overview                                                                           c Connect   R Reconnect   m Routing
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ CORE STOPPED                                                           │ │ Proxy pool                              │
 │ The daemon is alive, but the proxy core is not running.                │ │ Imported          4 Eligible          4 │

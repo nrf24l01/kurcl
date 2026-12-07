@@ -84,8 +84,10 @@ type applied struct {
 
 	socks     viewmodel.SOCKS5View
 	selection viewmodel.SelectionView
+	routing   viewmodel.RoutingView
 	pool      viewmodel.PoolView
 	checks    viewmodel.ChecksView
+	nodes     []viewmodel.NodeView
 
 	activeID        string
 	activeName      string
@@ -226,6 +228,7 @@ func (m *Model) SetSnapshot(s viewmodel.Snapshot) {
 		coreLastError: s.Status.Core.LastError,
 		socks:         s.Status.SOCKS5,
 		selection:     s.Status.Selection,
+		routing:       s.Status.Routing,
 		pool:          s.Pool,
 		checks:        s.Checks,
 		config:        copyConfig(s.Config),
@@ -246,6 +249,10 @@ func (m *Model) SetSnapshot(s viewmodel.Snapshot) {
 	a.subs = make([]viewmodel.SubscriptionView, 0, len(s.Subs))
 	for _, sub := range s.Subs {
 		a.subs = append(a.subs, sub)
+	}
+	a.nodes = make([]viewmodel.NodeView, 0, len(s.Nodes))
+	for _, n := range s.Nodes {
+		a.nodes = append(a.nodes, n)
 	}
 	m.snap = a
 	m.rebuildDetail(false)

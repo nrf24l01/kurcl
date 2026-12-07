@@ -1,14 +1,15 @@
 KURCL                                                                      RPC ● online   PROXY ● ok
 [ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-Overview                                                 x Disconnect   R Reconnect   y Copy SOCKS  
+Overview                                     x Disconnect   R Reconnect   y Copy SOCKS   m Routing  
 ╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮  
 │ Connection                                                 │ │ Proxy pool                      │  
 │ ● CONNECTED                                                │ │ 18 imported · 16 eligible       │  
 │ Finland 3 · main                                     24 ms │ │ 16 loaded · 16 tested           │  
-│ SOCKS5 127.0.0.1:1080                                      │ │ 14 healthy · 1 degraded         │  
-│ up 18m 42s · mihomo 1.19.34                                │ │ 2 untested · 1 failed           │  
-│ VLESS/XHTTP · TLS                                          │ │ 1 incompat · 1 disabled         │  
+│ Routing sticky→sticky · APPLIED · active n-fi-3-main       │ │ 14 healthy · 1 degraded         │  
+│ SOCKS5 127.0.0.1:1080                                      │ │ 2 untested · 1 failed           │  
+│ up 18m 42s · mihomo 1.19.34                                │ │ 1 incompat · 1 disabled         │  
+│ VLESS/XHTTP · TLS                                          │ │                                 │  
 ╰────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────╯  
 ╭────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────╮  
 │ Live traffic                                               │ │ Active node checks              │  
@@ -21,7 +22,6 @@ Overview                                                 x Disconnect   R Reconn
 │ Recent activity                                                                                │  
 │ 23:59:58 INFO Selected Finland 3 · main (24 ms)                                                │  
 │ 23:59:56 INFO Initial probe completed: 12 healthy / 18 nodes                                   │  
-│ 23:59:45 INFO Refreshed Personal                                                               │  
 ╰────────────────────────────────────────────────────────────────────────────────────────────────╯  
                                                                                                     
                                                                                                     

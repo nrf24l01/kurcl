@@ -16,6 +16,40 @@ import (
 // timeout or an untested node.
 const Dash = "—"
 
+// RouteModeLabel renders a routing mode in the same lowercase vocabulary used
+// by the CLI and daemon.
+func RouteModeLabel(m viewmodel.RouteMode) string {
+	switch m {
+	case viewmodel.RouteModeSticky:
+		return "sticky"
+	case viewmodel.RouteModeSingle:
+		return "single"
+	case viewmodel.RouteModeRoundRobin:
+		return "round-robin"
+	default:
+		return "unspecified"
+	}
+}
+
+// RouteApplyStateLabel renders the routing apply state without collapsing
+// pending/inactive into applied.
+func RouteApplyStateLabel(s viewmodel.RouteApplyState) string {
+	switch s {
+	case viewmodel.RouteApplyStateApplied:
+		return "APPLIED"
+	case viewmodel.RouteApplyStateInactive:
+		return "INACTIVE"
+	case viewmodel.RouteApplyStatePending:
+		return "PENDING"
+	case viewmodel.RouteApplyStateRejected:
+		return "REJECTED"
+	case viewmodel.RouteApplyStateUnavailable:
+		return "UNAVAILABLE"
+	default:
+		return "UNSPECIFIED"
+	}
+}
+
 // Latency renders a latency in milliseconds, or Dash when absent.
 func Latency(ms *float64) string {
 	if ms == nil || *ms <= 0 {

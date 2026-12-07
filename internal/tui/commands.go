@@ -84,6 +84,20 @@ func reloadConfigCmd(ctx context.Context, c Client) tea.Cmd {
 	}
 }
 
+// applyRoutingPolicyCmd calls the optional typed routing API. It is never
+// invoked when the client does not implement it; the dialog shows an explicit
+// unavailable refusal instead.
+func applyRoutingPolicyCmd(ctx context.Context, c Client, id uint64, req *kurclv1.SetRoutingPolicyRequest) tea.Cmd {
+	return func() tea.Msg {
+		api, ok := c.(client.RoutingAPI)
+		if !ok {
+			return routingApplyMsg{id: id, err: errRoutingUnsupported}
+		}
+		resp, err := api.SetRoutingPolicy(ctx, req)
+		return routingApplyMsg{id: id, resp: resp, err: err}
+	}
+}
+
 func addNodeCmd(ctx context.Context, c Client, key, uri string) tea.Cmd {
 	return func() tea.Msg {
 		resp, err := c.AddNode(ctx, uri)
