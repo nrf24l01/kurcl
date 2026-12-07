@@ -1,7 +1,8 @@
 # Endpoint diagnostics, visible routing modes and richer terminal colors
 
 Date: 2026-12-07
-Status: proposed design; awaiting balancer disruption decision and approval.
+Status: requirements agreed; user explicitly rejected automatic balancer reloads.
+Implementation plan requires review before execution.
 Baseline: `8fa227a`. User-owned `TUI_SPEC.md` and local `fixture` stay untouched.
 
 ## Intent and agreed distinction
@@ -101,8 +102,10 @@ Balancer eligible membership follows the existing health/freshness/cooldown
 rules, including connectivity-usable DEGRADED nodes, rather than inventing a
 new health definition. Failure thresholds are retained. One usable member is
 allowed; zero members rejects. Do not mix latency measurements across targets.
-The outstanding user decision is whether automatic membership updates may
-perform a potentially disruptive core reload when the adapter requires it.
+Automatic core reloads for mode or balancer health/membership changes are
+forbidden. Use live updates only. If a change cannot be applied live, report
+the limitation and leave it unapplied; never substitute a reload/restart.
+Do not silently enable a deferred change when a later health event occurs.
 
 Overview and Settings show configured mode, effective route, pending/error state,
 and either pinned/active node or balanced member count. Never describe a balancer
@@ -118,8 +121,9 @@ Backend-neutral optional routing-policy capability/interface keeps load-balancer
 details inside the adapter. Unsupported backends explicitly reject unsupported
 modes; no fake or cosmetic mode switch. Verify pinned Mihomo support against its
 official docs and local integrations before exposing balancer as supported.
-If applying needs a disruptive reload, show that fact in confirmation rather
-than promise uninterrupted sessions.
+If applying needs a disruptive reload, leave the change unapplied and explain
+that explicit user reconfiguration is needed. No health event, mode selection
+or retry is permission for a reload/restart.
 
 Contract direction: an optional routing-policy controller applies and reads
 back a neutral policy (mode, pinned ID or member IDs, generation); unsupported
@@ -135,6 +139,21 @@ subgroup, if supported and integration-verified, only encodes the daemon-owned
 member set and round-robin distribution; it cannot choose health targets,
 perform autonomous health checks or add DIRECT/COMPATIBLE when empty. This is
 the narrowly scoped reconciliation of TASK.md's older no-balancing rule.
+
+The official API documents a scoped proxy-provider update distinct from
+`PUT /configs` (full core reload). Investigate a private, application-generated
+file provider for balanced membership, with provider/group autonomous health
+checks and periodic fetch disabled. Never use downloaded provider config.
+The adapter must prove live add/remove, fail-closed empty membership, readback
+and survival of an established connection using pinned Mihomo v1.19.34 before
+advertising this capability. A current documentation example is not that proof.
+If the live mechanism is unsafe/unavailable, stop at that gate and report the
+blocker rather than implement auto reload or a cosmetic balancer.
+
+References inspected 2026-12-07:
+`https://wiki.metacubex.one/en/api`,
+`https://wiki.metacubex.one/en/config/proxy-providers/`,
+`https://wiki.metacubex.one/en/config/proxy-groups/load-balance`.
 
 ## Presentation
 
