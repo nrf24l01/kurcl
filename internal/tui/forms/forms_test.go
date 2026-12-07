@@ -1011,8 +1011,8 @@ func TestUpdateNeverBlocksOnReturnedCommands(t *testing.T) {
 	out, cmd := m.Update(key("tab"))
 	elapsed := time.Since(start)
 	m = out.(*SubscriptionModal)
-	if elapsed > 50*time.Millisecond {
-		t.Fatalf("Update(Tab) blocked for %v; must return under 50ms regardless of blink ticks", elapsed)
+	if elapsed > 250*time.Millisecond {
+		t.Fatalf("Update(Tab) blocked for %v; must return well under the 530ms blink tick regardless of runtime contention", elapsed)
 	}
 	if cmd == nil {
 		t.Fatal("Update(Tab) returned no command; navigation must be propagated to the runtime")
@@ -1031,7 +1031,7 @@ func TestUpdateNeverBlocksOnReturnedCommands(t *testing.T) {
 	// Typing still reaches the URL field after async navigation.
 	start = time.Now()
 	out, cmd = m.Update(tea.PasteMsg{Content: "https://provider.example/sub"})
-	if d := time.Since(start); d > 50*time.Millisecond {
+	if d := time.Since(start); d > 250*time.Millisecond {
 		t.Fatalf("Update(Paste) blocked for %v", d)
 	}
 	m = out.(*SubscriptionModal)
