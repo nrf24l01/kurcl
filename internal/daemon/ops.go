@@ -32,7 +32,7 @@ func (s *Service) Connect(ctx context.Context) (Status, error) {
 		s.setDesired(storage.DesiredConnected)
 		s.setRestartSuppressed(false)
 		s.setState(StateConnecting, "")
-		s.startRound("")
+		s.startRoundOrigin("", s.connectOrigin())
 	})
 	if err == nil && opErr != nil {
 		err = opErr
@@ -133,7 +133,7 @@ func (s *Service) Reconnect(ctx context.Context, nodeID string) (Status, error) 
 		s.setDesired(storage.DesiredConnected)
 		s.setRestartSuppressed(false)
 		s.setState(StateConnecting, "")
-		s.startRound(preferred)
+		s.startRoundOrigin(preferred, s.connectOrigin())
 	})
 	if err == nil && opErr != nil {
 		err = opErr

@@ -245,6 +245,14 @@ func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.Nod
 	active := selection != nil && selection.NodeID == record.Node.ID
 	s.mu.Lock()
 	loaded := s.loaded[record.Node.ID]
+	runtimeLoaded := false
+	for _, n := range s.runtimeLoadedNodes {
+		if n.ID == record.Node.ID {
+			runtimeLoaded = true
+			break
+		}
+	}
+	state := s.state
 	s.mu.Unlock()
 
 	_, eligible := projection.eligible[record.Node.ID]
@@ -256,6 +264,16 @@ func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.Nod
 	warnings := append([]string(nil), projection.warnings[record.Node.ID]...)
 	if excluded && excludedReason.Message != "" {
 		warnings = mergeStrings(warnings, []string{excludedReason.Message})
+	}
+	// A supported, in-pool node that the running core never prepared cannot be
+	// used by a live-only policy change. Surface the required explicit action
+	// instead of silently applying or reloading.
+	if eligible && !runtimeLoaded && state != StateConnecting && state != StateStarting {
+		warnings = mergeStrings(warnings, []string{
+			"node is in the desired pool but not loaded in the running core; " +
+				"an explicit core restart or reconfiguration is required to load it " +
+				"(no automatic reload was performed)",
+		})
 	}
 
 	view := NodeView{

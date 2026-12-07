@@ -273,11 +273,13 @@ func (s *Service) setLoaded(nodes []node.Node) {
 	for _, n := range nodes {
 		s.loaded[n.ID] = true
 	}
+	s.runtimeLoadedNodes = cloneNodes(nodes)
 }
 
 func (s *Service) clearLoaded() {
 	s.mu.Lock()
 	s.loaded = make(map[node.ID]bool)
+	s.runtimeLoadedNodes = nil
 	s.mu.Unlock()
 }
 

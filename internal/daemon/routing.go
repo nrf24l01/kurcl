@@ -518,6 +518,37 @@ func (s *Service) reconcileBalancedHealth(ctx context.Context, changed node.ID) 
 		// removed member or publish stale CONNECTED state.
 		s.invalidateBalancedRounds()
 	}
+	s.applyBalancedLive(ctx, members, current, effective)
+}
+
+// reconcileBalancedPool applies a balanced membership change caused by the
+// desired pool changing (disable/remove/subscription refresh) using only nodes
+// already prepared in the running core. It never reloads, starts or stops the
+// core and preserves surviving members and established streams.
+func (s *Service) reconcileBalancedPool(ctx context.Context, unloaded []node.Node) {
+	if s.isClosing() || !s.desiredConnected() || s.configuredRouteMode() != core.RouteModeRoundRobin {
+		return
+	}
+	s.mu.Lock()
+	eligible := cloneNodes(s.eligible)
+	current := append([]node.ID(nil), s.routeMembers...)
+	effective := s.routeEffective.Clone()
+	s.mu.Unlock()
+	members := s.deriveBalancedMembers(eligible)
+	if sameIDs(members, current) && len(members) > 0 {
+		s.updateSchedulerBalanced(current)
+		s.setRouteState(RouteApplyApplied, s.appliedReason(nodeIDs(unloaded)))
+		s.publishStatus()
+		return
+	}
+	s.applyBalancedLiveWithUnloaded(ctx, members, current, effective, unloaded)
+}
+
+func (s *Service) applyBalancedLive(ctx context.Context, members, current []node.ID, effective core.RoutePolicy) {
+	s.applyBalancedLiveWithUnloaded(ctx, members, current, effective, nil)
+}
+
+func (s *Service) applyBalancedLiveWithUnloaded(ctx context.Context, members, current []node.ID, effective core.RoutePolicy, unloaded []node.Node) {
 	policy := core.RoutePolicy{
 		Mode:       core.RouteModeRoundRobin,
 		Members:    members,
@@ -550,7 +581,7 @@ func (s *Service) reconcileBalancedHealth(ctx context.Context, changed node.ID) 
 		return
 	}
 	s.markSocksVerified()
-	s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+	s.setRouteState(RouteApplyApplied, s.appliedReason(nodeIDs(unloaded)))
 	s.clearSelectionInMemory()
 	s.setState(StateConnected, "")
 	s.resetRetry()

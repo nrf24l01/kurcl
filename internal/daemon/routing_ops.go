@@ -89,7 +89,7 @@ func (s *Service) setRoutingPolicy(ctx context.Context, req RoutingPolicyRequest
 		s.publishStatus()
 		if s.desiredConnected() && !s.isRestartSuppressed() {
 			s.setState(StateConnecting, "")
-			s.startRound("")
+			s.startRoundOrigin("", originLoadedOnly)
 		}
 		return nil
 	}
@@ -167,7 +167,7 @@ func (s *Service) applyStickyMode(ctx context.Context, requested core.RoutePolic
 	s.setState(StateConnecting, "")
 	s.publishNodesChanged(nil, true)
 	s.publishStatus()
-	s.startRound("")
+	s.startRoundOrigin("", originLoadedOnly)
 	return nil
 }
 
@@ -193,9 +193,15 @@ func (s *Service) applySingleMode(ctx context.Context, requested core.RoutePolic
 		return nil
 	}
 
-	s.mu.Lock()
-	eligible := cloneNodes(s.eligible)
-	s.mu.Unlock()
+	pool, err := s.store.Pool(ctx)
+	if err != nil {
+		return err
+	}
+	result, err := s.resolveCorePool(ctx, pool, originLoadedOnly)
+	if err != nil {
+		return err
+	}
+	eligible := result.eligible
 	if !containsNodeID(eligible, requested.PinnedID) {
 		requested.Generation = s.nextRouteGeneration()
 		if err := s.persistConfiguredRouting(ctx, requested); err != nil {
@@ -206,6 +212,9 @@ func (s *Service) applySingleMode(ctx context.Context, requested core.RoutePolic
 		s.routeMembers = nil
 		s.mu.Unlock()
 		reason := "pinned node is unavailable, disabled or incompatible"
+		if containsNodeID(result.unloaded, requested.PinnedID) {
+			reason = unloadedNodesReason(result.unloaded)
+		}
 		s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: reason})
 		if err := s.closeProduction(ctx, nil); err != nil {
 			return err
@@ -255,7 +264,7 @@ func (s *Service) applySingleMode(ctx context.Context, requested core.RoutePolic
 	s.routeMembers = nil
 	s.mu.Unlock()
 	s.commitEffectiveRoute(policy)
-	s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+	s.setRouteState(RouteApplyApplied, s.appliedReason(nodeIDs(result.unloaded)))
 	s.setSelection(ctx, outcome.NodeID, outcome.Generation)
 	s.registerNodeLoaded(outcome.NodeID)
 	s.markSocksVerified()
@@ -268,10 +277,15 @@ func (s *Service) applySingleMode(ctx context.Context, requested core.RoutePolic
 }
 
 func (s *Service) applyBalancedMode(ctx context.Context, previous core.RoutePolicy) error {
-	s.mu.Lock()
-	eligible := cloneNodes(s.eligible)
-	s.mu.Unlock()
-	members, err := s.probeBalancedMembers(ctx, eligible)
+	pool, err := s.store.Pool(ctx)
+	if err != nil {
+		return err
+	}
+	result, err := s.resolveCorePool(ctx, pool, originLoadedOnly)
+	if err != nil {
+		return err
+	}
+	members, err := s.probeBalancedMembers(ctx, result.eligible)
 	if err != nil {
 		return err
 	}
@@ -313,7 +327,7 @@ func (s *Service) applyBalancedMode(ctx context.Context, previous core.RoutePoli
 		return nil
 	}
 	s.markSocksVerified()
-	s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+	s.setRouteState(RouteApplyApplied, s.appliedReason(nodeIDs(result.unloaded)))
 	s.setState(StateConnected, "")
 	s.resetRetry()
 	s.publishStatus()

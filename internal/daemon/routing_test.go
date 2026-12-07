@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/Technik12345/kurcl/internal/node"
 	"github.com/Technik12345/kurcl/internal/selector"
 	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/Technik12345/kurcl/internal/subscription"
 )
 
 type spyCore struct {
@@ -27,6 +29,8 @@ type spyCore struct {
 	blockRoute   <-chan struct{}
 	failMode     core.RouteMode
 	readbackMode *core.RouteMode
+	rejectHook   func()
+	rejects      int
 }
 
 func (s *spyCore) Start(ctx context.Context, cfg core.RuntimeConfig) error {
@@ -83,6 +87,29 @@ func (s *spyCore) counts() (starts, stops, reloads int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.starts, s.stops, s.reloads
+}
+
+func (s *spyCore) Reject(ctx context.Context) error {
+	s.mu.Lock()
+	s.rejects++
+	hook := s.rejectHook
+	s.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return s.Core.Reject(ctx)
+}
+
+func (s *spyCore) rejectCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rejects
+}
+
+func (s *spyCore) setRejectHook(hook func()) {
+	s.mu.Lock()
+	s.rejectHook = hook
+	s.mu.Unlock()
 }
 
 func (s *spyCore) blockNextRoute(block <-chan struct{}) {
@@ -1226,5 +1253,322 @@ func TestRoutingBlockedBalancedProbeRemovalNotReadded(t *testing.T) {
 	}
 	if policy.Mode != core.RouteModeRoundRobin || len(policy.Members) != 1 || policy.Members[0] != b.ID {
 		t.Fatalf("core route = %+v, want only B", policy)
+	}
+}
+
+// assertLifecycleUnchanged fails when a policy/health operation touched core
+// lifecycle. It is the central no-reload/no-restart assertion for B2.
+func assertLifecycleUnchanged(t *testing.T, h *routingHarness, starts, stops, reloads int) {
+	t.Helper()
+	gotStarts, gotStops, gotReloads := h.spy.counts()
+	if gotStarts != starts || gotStops != stops || gotReloads != reloads {
+		t.Fatalf("policy operation changed core lifecycle: starts %d->%d stops %d->%d reloads %d->%d",
+			starts, gotStarts, stops, gotStops, reloads, gotReloads)
+	}
+}
+
+func waitRoundIdle(t *testing.T, svc *Service) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		svc.mu.Lock()
+		active := svc.roundActive
+		pending := svc.pendingRound
+		svc.mu.Unlock()
+		if !active && !pending {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("selection round did not become idle")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func balancedHarness(t *testing.T, nodes []node.Node) *routingHarness {
+	t.Helper()
+	h := newRoutingHarness(t, nodes, true, true, nil)
+	healthyScript(h.script)
+	h.start(t)
+	h.waitState(t, StateConnected)
+	if _, err := h.svc.SetRoutingPolicy(context.Background(), RoutingPolicyRequest{Mode: core.RouteModeRoundRobin}); err != nil {
+		t.Fatalf("SetRoutingPolicy(balancer) error = %v", err)
+	}
+	waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && len(r.Members) == len(nodes)
+	})
+	return h
+}
+
+func findNodeView(t *testing.T, svc *Service, id node.ID) NodeView {
+	t.Helper()
+	views, err := svc.ListNodes(context.Background(), ListNodesOptions{IncludeDisabled: true})
+	if err != nil {
+		t.Fatalf("ListNodes() error = %v", err)
+	}
+	for _, view := range views {
+		if view.Node.ID == id {
+			return view
+		}
+	}
+	t.Fatalf("node %s not found", id)
+	return NodeView{}
+}
+
+// B2 regression 1: disabling a balanced member shrinks live membership with no
+// core lifecycle call.
+func TestRoutingBalancedDisableMemberLiveShrinkNoLifecycle(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+	starts, stops, reloads := h.spy.counts()
+
+	if err := h.base.SetNodeEnabled(ctx, a.ID, false); err != nil {
+		t.Fatalf("SetNodeEnabled(A) error = %v", err)
+	}
+	h.svc.NotifyPoolChanged()
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool { return len(r.Members) == 1 })
+	if status.Routing.Members[0] != b.ID {
+		t.Fatalf("members = %v, want only B", status.Routing.Members)
+	}
+	if status.State != StateConnected {
+		t.Fatalf("state = %s, want CONNECTED", status.State)
+	}
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+	policy, err := h.spy.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() error = %v", err)
+	}
+	if policy.Mode != core.RouteModeRoundRobin || len(policy.Members) != 1 || policy.Members[0] != b.ID {
+		t.Fatalf("core route = %+v, want only B", policy)
+	}
+}
+
+// B2 regression 2: a subscription refresh that removes a balanced member shrinks
+// live membership with no core lifecycle call.
+func TestRoutingBalancedSubscriptionRemovalLiveShrinkNoLifecycle(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+	starts, stops, reloads := h.spy.counts()
+
+	h.subs.mu.Lock()
+	h.subs.views = []subscription.SubscriptionView{{ID: "s1", Enabled: true}}
+	h.subs.refreshFn = func(refreshCtx context.Context, _ string) (subscription.RefreshResult, error) {
+		if _, err := h.base.DeleteNode(refreshCtx, a.ID); err != nil {
+			return subscription.RefreshResult{}, err
+		}
+		return subscription.RefreshResult{}, nil
+	}
+	h.subs.mu.Unlock()
+
+	h.svc.handleSubscriptionTick(ctx)
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool { return len(r.Members) == 1 })
+	if status.Routing.Members[0] != b.ID {
+		t.Fatalf("members = %v, want only B", status.Routing.Members)
+	}
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+}
+
+// B2 regression 3: a desired-but-unloaded node is not auto-loaded by the
+// membership handler, its loaded-only round or a subsequent retry.
+func TestRoutingBalancedUnloadedNodeNotAutoLoaded(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	c := testNode(t, "C")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+	starts, stops, reloads := h.spy.counts()
+
+	h.base.addNode(c)
+	h.svc.NotifyPoolChanged()
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && strings.Contains(r.Reason.Message, "not loaded")
+	})
+	if len(status.Routing.Members) != 2 || containsID(status.Routing.Members, c.ID) {
+		t.Fatalf("members = %v, want A,B without unloaded C", status.Routing.Members)
+	}
+	if status.State != StateConnected {
+		t.Fatalf("state = %s, want CONNECTED", status.State)
+	}
+	view := findNodeView(t, h.svc, c.ID)
+	if view.Loaded {
+		t.Fatalf("unloaded C projected as loaded")
+	}
+	joined := strings.Join(view.Warnings, "\n")
+	if !strings.Contains(joined, "not loaded in the running core") {
+		t.Fatalf("C warnings missing actionable reconfiguration reason: %v", view.Warnings)
+	}
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+
+	// Its own loaded-only round must not load C either.
+	h.svc.startRoundOrigin("", originLoadedOnly)
+	waitRoundIdle(t, h.svc)
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+	status, _ = h.svc.Status(ctx)
+	if containsID(status.Routing.Members, c.ID) {
+		t.Fatalf("loaded-only round added unloaded C: %v", status.Routing.Members)
+	}
+
+	// A subsequent retry must stay loaded-only (no reload) and keep B routing.
+	if got := h.svc.retryOrigin(); got.reloadReady {
+		t.Fatalf("retry origin = %+v, want no ready-core reload", got)
+	}
+	h.svc.mu.Lock()
+	h.svc.state = StateNoAvailableNodes
+	h.svc.mu.Unlock()
+	h.svc.startRoundOrigin("", h.svc.retryOrigin())
+	status = waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && len(r.Members) == 2
+	})
+	if containsID(status.Routing.Members, c.ID) {
+		t.Fatalf("retry added unloaded C: %v", status.Routing.Members)
+	}
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+}
+
+// B2 regression 4: switching to sticky while the desired pool has an unloaded
+// node must not reload through startRound; the selection stays on loaded nodes.
+func TestRoutingSwitchStickyWithUnloadedNodeNoReload(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	c := testNode(t, "C")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+
+	h.base.addNode(c)
+	h.svc.NotifyPoolChanged()
+	waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && strings.Contains(r.Reason.Message, "not loaded")
+	})
+	starts, stops, reloads := h.spy.counts()
+
+	if _, err := h.svc.SetRoutingPolicy(ctx, RoutingPolicyRequest{Mode: core.RouteModeSticky}); err != nil {
+		t.Fatalf("SetRoutingPolicy(sticky) error = %v", err)
+	}
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.ConfiguredMode == core.RouteModeSticky && r.State == RouteApplyApplied
+	})
+	if status.Selection == nil {
+		t.Fatal("sticky switch published CONNECTED with no selection")
+	}
+	if status.Selection.NodeID != a.ID && status.Selection.NodeID != b.ID {
+		t.Fatalf("selection = %s, want a loaded node", status.Selection.NodeID)
+	}
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+	policy, err := h.spy.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() error = %v", err)
+	}
+	if policy.Mode != core.RouteModeSticky {
+		t.Fatalf("core route = %+v, want sticky", policy)
+	}
+	// The deferred unloaded node must also keep retry and health-failover
+	// recovery loaded-only; it may not be silently loaded later.
+	if h.svc.retryOrigin().reloadReady {
+		t.Fatal("retry origin would reload while manual reconfiguration is pending")
+	}
+	if h.svc.failoverOrigin().reloadReady {
+		t.Fatal("failover origin would reload while manual reconfiguration is pending")
+	}
+	h.svc.startRoundOrigin("", h.svc.failoverOrigin())
+	waitRoundIdle(t, h.svc)
+	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+	status, _ = h.svc.Status(ctx)
+	if status.Selection == nil || (status.Selection.NodeID != a.ID && status.Selection.NodeID != b.ID) {
+		t.Fatalf("failover round selection = %+v, want a loaded node", status.Selection)
+	}
+}
+
+// B2 regression 5: an explicit restart is the permitted manual reconfiguration
+// that loads the new desired pool and acknowledges it.
+func TestRoutingExplicitRestartLoadsUnloadedNode(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	c := testNode(t, "C")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+
+	h.base.addNode(c)
+	h.svc.NotifyPoolChanged()
+	waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && strings.Contains(r.Reason.Message, "not loaded")
+	})
+	starts, _, _ := h.spy.counts()
+
+	if _, _, err := h.svc.RestartCore(ctx, true); err != nil {
+		t.Fatalf("RestartCore(restore=true) error = %v", err)
+	}
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool {
+		return r.State == RouteApplyApplied && len(r.Members) == 3
+	})
+	if !containsID(status.Routing.Members, c.ID) {
+		t.Fatalf("explicit restart did not load C: %v", status.Routing.Members)
+	}
+	gotStarts, _, _ := h.spy.counts()
+	if gotStarts <= starts {
+		t.Fatalf("explicit restart did not start the core: %d -> %d", starts, gotStarts)
+	}
+	loaded := false
+	for _, n := range h.core.LastConfig().Nodes {
+		if n.ID == c.ID {
+			loaded = true
+		}
+	}
+	if !loaded {
+		t.Fatal("explicit restart runtime config does not include C")
+	}
+}
+
+// B2 late-reject hardening: the generation check and Reject are atomic under
+// routeMu. A TryLock from inside Reject deterministically observes the lock.
+func TestRejectLateRouteHoldsRouteMu(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := balancedHarness(t, []node.Node{a, b})
+	applied := h.svc.currentEffectiveRoute()
+
+	var held bool
+	h.spy.setRejectHook(func() {
+		if h.svc.routeMu.TryLock() {
+			held = false
+			h.svc.routeMu.Unlock()
+			return
+		}
+		held = true
+	})
+	h.svc.rejectLateRouteIfCurrent(applied)
+	h.spy.setRejectHook(nil)
+	if !held {
+		t.Fatal("rejectLateRouteIfCurrent did not hold routeMu across Reject")
+	}
+}
+
+// B2 late-reject hardening: an old worker whose generation is older than the
+// committed effective policy must not issue Reject at all.
+func TestRejectLateRouteSkipsNewerPolicy(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := balancedHarness(t, []node.Node{a, b})
+	ctx := context.Background()
+	applied := h.svc.currentEffectiveRoute()
+	newer := applied.Clone()
+	newer.Generation = applied.Generation + 1
+	if err := h.svc.applyLiveRoutePolicy(ctx, newer); err != nil {
+		t.Fatalf("applyLiveRoutePolicy(newer) error = %v", err)
+	}
+	before := h.spy.rejectCount()
+	h.svc.rejectLateRouteIfCurrent(applied)
+	if got := h.spy.rejectCount(); got != before {
+		t.Fatalf("old worker rejected a newer route: rejects %d -> %d", before, got)
+	}
+	policy, err := h.spy.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() error = %v", err)
+	}
+	if policy.Generation != newer.Generation || policy.Mode != newer.Mode {
+		t.Fatalf("route = %+v, want newer generation %d", policy, newer.Generation)
 	}
 }

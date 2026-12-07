@@ -92,6 +92,19 @@ type Service struct {
 	// it before probing and refuses to apply its (now outdated) health snapshot
 	// if a reconcile occurred, even when it could allocate a newer generation.
 	balancedEpoch uint64
+	// runtimeLoadedNodes is the actual node set prepared in the running core. It
+	// is preserved across desired-pool pruning so a loaded-only policy reconcile
+	// knows which desired nodes can be used live without a reload.
+	runtimeLoadedNodes []node.Node
+	// roundOrigin is the lifecycle budget of the most recently started round. It
+	// is carried through pending-round handoff and retries so a mode-driven
+	// request never becomes an ordinary reload-enabled round.
+	roundOrigin roundOrigin
+	// deferredReconfig is set when a policy-driven reconcile found desired nodes
+	// that are not loaded in the running core. Health failovers and retries then
+	// stay loaded-only instead of silently reloading to apply that deferred
+	// manual reconfiguration.
+	deferredReconfig bool
 	// routeMu serializes live policy apply+commit across the control loop and
 	// cancellation-racing selection rounds. It is never held during persistence.
 	routeMu           sync.Mutex
@@ -153,6 +166,7 @@ type Service struct {
 	roundActive      bool
 	pendingRound     bool
 	pendingPreferred node.ID
+	pendingOrigin    roundOrigin
 	roundResults     chan roundResult
 
 	// Lifecycle.
@@ -455,7 +469,7 @@ func (s *Service) loop() {
 			// Never retry while a round is active/pending: doing so would cancel
 			// the very round the retry is trying to complete (livelock).
 			if s.shouldRetry() {
-				s.startRound("")
+				s.startRoundOrigin("", s.retryOrigin())
 			}
 		}
 		// Arm a retry timer only when desired connectivity is enabled, a retry is

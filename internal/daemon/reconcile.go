@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/Technik12345/kurcl/internal/core"
 	"github.com/Technik12345/kurcl/internal/healthcheck"
@@ -35,24 +36,53 @@ type roundResult struct {
 	routeReject  bool
 	routeReason  string
 	singlePin    node.ID
+	unloaded     []node.ID
 }
 
-// startRound requests a selection round. If a round is already running it is
-// invalidated (revision bump + cancellation) and the newest request becomes
-// pending; the new round starts when the obsolete goroutine exits. This keeps
-// at most one round touching the core while allowing the control loop to stay
-// responsive to newer commands.
+// roundOrigin is the lifecycle budget a selection round is allowed to spend.
+// Policy-driven rounds must never reload a ready core or stop/start it as a
+// substitute; explicit connect/startup may establish requested runtime.
+type roundOrigin struct {
+	// reloadReady permits a disruptive reload of a ready core.
+	reloadReady bool
+	// startStopped permits starting a definitively stopped core to establish
+	// the explicitly requested runtime.
+	startStopped bool
+}
+
+var (
+	// originBaseline is ordinary sticky/explicit-connect behavior.
+	originBaseline = roundOrigin{reloadReady: true, startStopped: true}
+	// originLoadedOnly is a policy-driven round: no lifecycle calls at all.
+	originLoadedOnly = roundOrigin{}
+)
+
+func (o roundOrigin) lifecycleAllowed() bool {
+	return o.reloadReady || o.startStopped
+}
+
+// startRound requests an ordinary baseline selection round.
 func (s *Service) startRound(preferred node.ID) {
+	s.startRoundOrigin(preferred, originBaseline)
+}
+
+// startRoundOrigin requests a selection round with an explicit lifecycle budget.
+// If a round is already running it is invalidated (revision bump + cancellation)
+// and the newest request (including its origin) becomes pending; the new round
+// starts when the obsolete goroutine exits.
+func (s *Service) startRoundOrigin(preferred node.ID, origin roundOrigin) {
 	s.mu.Lock()
 	if s.runCtx == nil || s.closing || s.desired != storage.DesiredConnected || s.restartSuppressed {
 		s.mu.Unlock()
 		return
 	}
+	s.roundOrigin = origin
 	if s.roundActive {
 		s.roundRevision++
 		cancel := s.roundCancel
 		s.pendingRound = true
 		s.pendingPreferred = preferred
+		s.pendingOrigin = origin
 		s.mu.Unlock()
 		if cancel != nil {
 			cancel()
@@ -72,7 +102,37 @@ func (s *Service) startRound(preferred node.ID) {
 	s.clearSelectionInMemory()
 
 	s.roundWG.Add(1)
-	go s.runRound(ctx, revision, preferred)
+	go s.runRound(ctx, revision, preferred, origin)
+}
+
+// retryOrigin preserves a deferred request's lifecycle budget across retries so
+// it can never become an ordinary reload-enabled round. A ready core is never
+// reloaded for a policy-driven retry; only an explicit-connect origin keeps the
+// permission to start a stopped core. A successful sticky round resumes the
+// ordinary baseline.
+func (s *Service) retryOrigin() roundOrigin {
+	s.mu.Lock()
+	origin := s.roundOrigin
+	state := s.state
+	deferred := s.deferredReconfig
+	s.mu.Unlock()
+	if s.configuredRouteMode() != core.RouteModeSticky {
+		return roundOrigin{startStopped: origin.startStopped}
+	}
+	if deferred || (origin == originLoadedOnly && state != StateConnected) {
+		return originLoadedOnly
+	}
+	return originBaseline
+}
+
+// connectOrigin is the lifecycle budget for an explicit Connect/Reconnect. It
+// may start a stopped core to establish the requested runtime, but it must not
+// reload a live balancer/single route. Ordinary sticky keeps the baseline.
+func (s *Service) connectOrigin() roundOrigin {
+	if s.configuredRouteMode() == core.RouteModeSticky {
+		return originBaseline
+	}
+	return roundOrigin{startStopped: true}
 }
 
 // cancelRound invalidates and cancels any in-flight or pending round. It does
@@ -83,6 +143,7 @@ func (s *Service) cancelRound() {
 	cancel := s.roundCancel
 	s.pendingRound = false
 	s.pendingPreferred = ""
+	s.pendingOrigin = originBaseline
 	s.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -90,7 +151,7 @@ func (s *Service) cancelRound() {
 }
 
 // runRound performs all long-running selection I/O off the control loop.
-func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.ID) {
+func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.ID, origin roundOrigin) {
 	defer s.roundWG.Done()
 	res := roundResult{revision: revision}
 	defer func() { s.postRound(res) }()
@@ -115,7 +176,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		return
 	}
 
-	eligible, err := s.ensureCore(ctx, pool)
+	poolResult, err := s.resolveCorePool(ctx, pool, origin)
 	if err != nil {
 		if ctx.Err() != nil {
 			res.canceled = true
@@ -127,10 +188,15 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		res.bumpRetry = true
 		return
 	}
+	eligible := poolResult.eligible
+	res.unloaded = nodeIDs(poolResult.unloaded)
 	if len(eligible) == 0 {
 		res.state = StateNoAvailableNodes
 		res.empty = true
 		res.errMsg = "no nodes are loadable by the configured core"
+		if len(res.unloaded) > 0 {
+			res.errMsg = unloadedNodesReason(poolResult.unloaded)
+		}
 		res.bumpRetry = true
 		return
 	}
@@ -353,9 +419,12 @@ func (s *Service) rejectLateRoute() {
 }
 
 // rejectLateRouteIfCurrent rejects a late round's route only when no newer
-// effective policy has superseded it. A newer mode change must not be undone by
-// an older round finishing late.
+// effective policy has superseded it. The generation check and the Reject are
+// held under routeMu so an old worker cannot reject a freshly committed newer
+// route between the check and the Reject.
 func (s *Service) rejectLateRouteIfCurrent(policy core.RoutePolicy) {
+	s.routeMu.Lock()
+	defer s.routeMu.Unlock()
 	if policy.Generation != 0 {
 		s.mu.Lock()
 		effectiveGeneration := s.routeEffective.Generation
@@ -389,8 +458,10 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 	s.roundCancel = nil
 	pending := s.pendingRound
 	pendingPreferred := s.pendingPreferred
+	pendingOrigin := s.pendingOrigin
 	s.pendingRound = false
 	s.pendingPreferred = ""
+	s.pendingOrigin = originBaseline
 	s.mu.Unlock()
 
 	if !stale && !res.canceled {
@@ -425,7 +496,7 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			s.updateSchedulerBalanced(res.routeApplied.Members)
 			s.markSocksVerified()
 			s.clearSelectionInMemory()
-			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+			s.setRouteState(RouteApplyApplied, s.appliedReason(res.unloaded))
 			s.setState(StateConnected, "")
 			s.resetRetry()
 			s.publishNodesChanged(nil, true)
@@ -436,7 +507,7 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			if !res.routeApplied.IsZero() && !s.commitEffectiveRoute(res.routeApplied) {
 				break
 			}
-			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+			s.setRouteState(RouteApplyApplied, s.appliedReason(res.unloaded))
 			s.setSelection(ctx, res.nodeID, res.generation)
 			s.registerNodeLoaded(res.nodeID)
 			s.markSocksVerified()
@@ -463,48 +534,128 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 	}
 
 	if pending && !s.isClosing() {
-		s.startRound(pendingPreferred)
+		s.startRoundOrigin(pendingPreferred, pendingOrigin)
 	}
 }
 
-// ensureCore starts or reloads the core with the eligible node set. Incompatible
-// and over-capacity nodes are excluded with visible reasons; they never fail the
-// whole pool. An absent binary or unreachable network is a core error. A reload
-// failure is failed closed so a rolled-back config can never route traffic to a
-// removed or disabled node.
+// appliedReason reports the applied routing reason, surfacing desired-but-unloaded
+// nodes as an actionable manual-reconfiguration notice without changing state.
+func (s *Service) appliedReason(unloaded []node.ID) core.Reason {
+	if len(unloaded) == 0 {
+		return core.Reason{Code: core.ReasonNone}
+	}
+	return core.Reason{
+		Code:    core.ReasonConfigReadOnly,
+		Message: unloadedNodesMessage(unloaded),
+	}
+}
+
+func nodeIDs(nodes []node.Node) []node.ID {
+	if len(nodes) == 0 {
+		return nil
+	}
+	out := make([]node.ID, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, n.ID)
+	}
+	return out
+}
+
+func unloadedNodesReason(nodes []node.Node) string {
+	return unloadedNodesMessage(nodeIDs(nodes))
+}
+
+// unloadedNodesMessage is an actionable reason for desired nodes that are not
+// prepared in the running core. It deliberately says no automatic reload was
+// performed so clients can offer an explicit core restart/reconfiguration.
+func unloadedNodesMessage(ids []node.ID) string {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		names = append(names, string(id))
+	}
+	return "node(s) " + strings.Join(names, ", ") +
+		" are in the desired pool but not loaded in the running core; " +
+		"an explicit core restart or reconfiguration is required to load them " +
+		"(no automatic reload was performed)"
+}
+
+// corePoolResult is the usable node set for one round or mode apply, plus any
+// desired-but-unloaded nodes that need an explicit manual core reconfiguration.
+type corePoolResult struct {
+	eligible []node.Node
+	unloaded []node.Node
+}
+
+// ensureCore is the baseline lifecycle path used by ordinary sticky behavior and
+// explicit connect/startup: it may start a stopped core or reload a ready one.
 func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node, error) {
+	result, err := s.resolveCorePool(ctx, pool, originBaseline)
+	return result.eligible, err
+}
+
+// resolveCorePool applies the lifecycle budget for one operation. It always
+// filters the desired pool; only originBaseline may start/reload the core.
+// Loaded-only origins reconcile against the actual loaded snapshot so desired
+// nodes that are not prepared in the running core stay unapplied with an
+// actionable reason instead of triggering an implicit reload.
+func (s *Service) resolveCorePool(ctx context.Context, pool []node.Node, origin roundOrigin) (corePoolResult, error) {
 	s.pruneNodeState(pool)
 	eligible, excluded, warnings, err := s.filterSupported(ctx, pool)
 	if err != nil {
-		return nil, err
+		return corePoolResult{}, err
 	}
 	signature := membershipSignature(eligible)
 	s.mu.Lock()
-	s.eligible = cloneNodes(eligible)
 	s.excluded = excluded
 	s.warnings = warnings
 	previousSignature := s.membershipSig
+	loadedNodes := cloneNodes(s.runtimeLoadedNodes)
 	s.mu.Unlock()
 
 	if len(eligible) == 0 {
-		if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
-			stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
-			_ = s.managedStop(stopCtx)
-			cancel()
+		if origin.lifecycleAllowed() {
+			if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
+				stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+				_ = s.managedStop(stopCtx)
+				cancel()
+			}
+			s.clearLoaded()
+			s.setEligible(nil)
+			s.sched.Update(healthcheck.Update{})
+			s.setDeferredReconfig(false)
+			return corePoolResult{}, nil
 		}
-		s.clearLoaded()
-		s.sched.Update(healthcheck.Update{})
-		return nil, nil
+		s.setEligible(nil)
+		return corePoolResult{}, nil
+	}
+
+	status, statusErr := s.core.Status(ctx)
+	ready := statusErr == nil && status.State.Ready()
+	if ready && previousSignature == signature {
+		// Membership is unchanged and already applied: skip a disruptive reload
+		// and preserve scheduler state.
+		s.setEligible(eligible)
+		s.setLoaded(eligible)
+		s.setDeferredReconfig(false)
+		return corePoolResult{eligible: eligible}, nil
+	}
+	if ready && !origin.reloadReady {
+		loaded, unloaded := splitLoadedNodes(eligible, loadedNodes)
+		s.setEligible(loaded)
+		s.updateScheduler(loaded)
+		s.setDeferredReconfig(len(unloaded) > 0)
+		return corePoolResult{eligible: loaded, unloaded: unloaded}, nil
+	}
+	if !origin.startStopped {
+		loaded, unloaded := splitLoadedNodes(eligible, loadedNodes)
+		s.setEligible(loaded)
+		s.updateScheduler(loaded)
+		s.setDeferredReconfig(len(unloaded) > 0)
+		return corePoolResult{eligible: loaded, unloaded: unloaded}, nil
 	}
 
 	cfg := s.nextRuntimeConfig(eligible)
-	status, statusErr := s.core.Status(ctx)
-	if statusErr == nil && status.State.Ready() {
-		if previousSignature == signature {
-			// Membership is unchanged and already applied: skip a disruptive
-			// reload and preserve scheduler state.
-			return eligible, nil
-		}
+	if ready {
 		// Serialize the reload with live policy applies and refresh the neutral
 		// predeclared generation if a concurrent mode change already advanced it.
 		s.routeMu.Lock()
@@ -522,16 +673,18 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		}
 		s.routeMu.Unlock()
 		if err != nil {
-			return nil, err
+			return corePoolResult{}, err
 		}
 		// Commit the signature only after a successful apply so a failed reload is
 		// retried rather than silently skipped.
 		s.setMembershipSignature(signature)
 		s.setAppliedGen(cfg.Generation)
 		s.clearManagedStops()
+		s.setEligible(eligible)
 		s.setLoaded(eligible)
 		s.updateScheduler(eligible)
-		return eligible, nil
+		s.setDeferredReconfig(false)
+		return corePoolResult{eligible: eligible}, nil
 	}
 	if statusErr == nil && status.State != core.StateStopped {
 		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
@@ -548,14 +701,53 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 	s.routeMu.Unlock()
 	if err != nil {
 		s.clearLoaded()
-		return nil, err
+		return corePoolResult{}, err
 	}
 	s.setMembershipSignature(signature)
 	s.setAppliedGen(cfg.Generation)
 	s.clearManagedStops()
+	s.setEligible(eligible)
 	s.setLoaded(eligible)
 	s.updateScheduler(eligible)
-	return eligible, nil
+	s.setDeferredReconfig(false)
+	return corePoolResult{eligible: eligible}, nil
+}
+
+// splitLoadedNodes returns desired eligible nodes already prepared in the
+// running core, and the remaining desired-but-unloaded nodes.
+func splitLoadedNodes(eligible, loaded []node.Node) ([]node.Node, []node.Node) {
+	set := make(map[node.ID]struct{}, len(loaded))
+	for _, n := range loaded {
+		set[n.ID] = struct{}{}
+	}
+	loadedEligible := make([]node.Node, 0, len(eligible))
+	var unloaded []node.Node
+	for _, n := range eligible {
+		if _, ok := set[n.ID]; ok {
+			loadedEligible = append(loadedEligible, n)
+			continue
+		}
+		unloaded = append(unloaded, n)
+	}
+	return loadedEligible, unloaded
+}
+
+func (s *Service) setEligible(nodes []node.Node) {
+	s.mu.Lock()
+	s.eligible = cloneNodes(nodes)
+	s.mu.Unlock()
+}
+
+func (s *Service) setDeferredReconfig(deferred bool) {
+	s.mu.Lock()
+	s.deferredReconfig = deferred
+	s.mu.Unlock()
+}
+
+func (s *Service) deferredReconfigPending() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deferredReconfig
 }
 
 func (s *Service) setMembershipSignature(signature string) {
@@ -713,47 +905,56 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 		s.failClosedEmpty(ctx, "no enabled nodes")
 		return
 	}
-	eligible, err := s.ensureCore(ctx, pool)
-	if err != nil {
-		// Any reconciliation pipeline failure (Capabilities/Reload/Start/...)
-		// must fail production closed before reporting CORE_ERROR.
-		s.failClosedReconcile(ctx, err)
-		return
-	}
-	if len(eligible) == 0 {
-		s.failClosedEmpty(ctx, "no nodes are loadable by the configured core")
-		return
-	}
 
 	mode := s.configuredRouteMode()
 	switch mode {
-	case core.RouteModeSingle:
+	case core.RouteModeSingle, core.RouteModeRoundRobin:
+		// Policy-driven modes reconcile against the actual loaded runtime only:
+		// a desired node that is not prepared in the running core must never
+		// trigger an implicit reload, stop or start.
+		result, err := s.resolveCorePool(ctx, pool, originLoadedOnly)
+		if err != nil {
+			s.failClosedReconcile(ctx, err)
+			return
+		}
+		if mode == core.RouteModeRoundRobin {
+			s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
+			s.reconcileBalancedPool(ctx, result.unloaded)
+			return
+		}
 		pin := s.configuredPin()
-		if !containsNodeID(eligible, pin) {
+		if len(result.eligible) == 0 || !containsNodeID(result.eligible, pin) {
 			reason := "pinned node " + string(pin) + " is unavailable, disabled or incompatible"
+			if containsNodeID(result.unloaded, pin) {
+				reason = unloadedNodesReason(result.unloaded)
+			}
 			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: reason})
-			if err := s.closeProduction(ctx, nil); err != nil {
+			if closeErr := s.closeProduction(ctx, nil); closeErr != nil {
 				return
 			}
 			s.updateSchedulerActive("")
 			s.setError(StateNoAvailableNodes, reason)
 			s.bumpRetry()
+			s.publishNodesChanged(nil, true)
+			s.publishStatus()
 			return
 		}
 		s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
 		s.setState(StateConnecting, "")
-		s.startRound("")
-	case core.RouteModeRoundRobin:
-		// A membership change may have removed a current member. Fail production
-		// closed before revalidating members so a removed node never keeps
-		// receiving traffic while isolated probes run.
-		s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
-		if err := s.closeProduction(ctx, nil); err != nil {
-			return
-		}
-		s.setState(StateConnecting, "")
-		s.startRound("")
+		s.startRoundOrigin("", originLoadedOnly)
 	default:
+		eligible, err := s.ensureCore(ctx, pool)
+		if err != nil {
+			// Any reconciliation pipeline failure (Capabilities/Reload/Start/...)
+			// must fail production closed before reporting CORE_ERROR.
+			s.failClosedReconcile(ctx, err)
+			return
+		}
+		if len(eligible) == 0 {
+			s.failClosedEmpty(ctx, "no nodes are loadable by the configured core")
+			return
+		}
+
 		active, ok := s.sel.Active()
 		if ok && containsNodeID(eligible, active) {
 			// Sticky: additions and removals elsewhere never preempt a healthy
@@ -846,7 +1047,7 @@ func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
 	s.setError(StateFailover, "local production path fault; reconnecting")
 	s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonProbeUnavailable, Message: fault.Error()})
 	s.bumpRetry()
-	s.startRound("")
+	s.startRoundOrigin("", s.failoverOrigin())
 }
 
 // handleHealthObservation feeds a completed active-node cycle to the selector and
@@ -891,8 +1092,17 @@ func (s *Service) handleHealthObservation(ctx context.Context, result healthchec
 		s.clearSelection(ctx)
 		s.setState(StateFailover, "active node failed both connectivity targets")
 		s.bumpRetry()
-		s.startRound("")
+		s.startRoundOrigin("", s.failoverOrigin())
 	}
+}
+
+// failoverOrigin keeps ordinary sticky failover on the baseline lifecycle budget
+// but refuses a reload while a policy-driven manual reconfiguration is pending.
+func (s *Service) failoverOrigin() roundOrigin {
+	if s.deferredReconfigPending() {
+		return originLoadedOnly
+	}
+	return originBaseline
 }
 
 // handleCoreLifecycle reacts to supervised core lifecycle transitions. A crash,
