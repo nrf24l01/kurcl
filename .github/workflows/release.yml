@@ -158,6 +158,11 @@ jobs:
       - build
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
       - name: Download archives
         uses: actions/download-artifact@v4
         with:
