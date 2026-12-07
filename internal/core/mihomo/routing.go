@@ -243,6 +243,120 @@ func validateRouteMembers(policy core.RoutePolicy, nodes []node.Node) error {
 	return nil
 }
 
+// rejectForApply confirms the selector is REJECT before any membership or
+// selection change so a partial apply can never route production through an
+// unintended member set. It stops the core when REJECT cannot be confirmed.
+func (c *Core) rejectForApply(ctx context.Context, api *apiClient, operation string) error {
+	if err := api.selectProxy(ctx, SelectGroup, RejectProxy); err != nil {
+		return asCoreError(operation, err)
+	}
+	rejected, err := api.group(ctx, SelectGroup)
+	if err != nil || rejected.Now != RejectProxy {
+		if err == nil {
+			err = fmt.Errorf("pre-apply reject confirmation mismatch: got %q", rejected.Now)
+		}
+		stopErr := c.failClosedAndStop("routing policy pre-apply reject confirmation failed")
+		return core.NewError(core.ErrorKindUnavailable, operation,
+			errors.Join(err, stopErr),
+			"pre-apply reject could not be confirmed; core stopped to guarantee fail-closed behavior")
+	}
+	return nil
+}
+
+// applyPolicyLive performs the live provider and selector changes for a policy
+// without mutating committed adapter state. Callers commit only after every
+// step is verified, so a failure can restore the exact previous state.
+func (c *Core) applyPolicyLive(ctx context.Context, api *apiClient, policy core.RoutePolicy, nodes []node.Node, providerFile string) error {
+	switch policy.Mode {
+	case core.RouteModeRoundRobin:
+		return c.applyRoundRobinLive(ctx, api, policy, nodes, providerFile)
+	case core.RouteModeSingle:
+		name := proxyName(policy.PinnedID)
+		if err := api.selectProxy(ctx, SelectGroup, name); err != nil {
+			return err
+		}
+		info, err := api.group(ctx, SelectGroup)
+		if err != nil {
+			return err
+		}
+		if info.Now != name {
+			return fmt.Errorf("single routing confirmation mismatch: got %q, want %q", info.Now, name)
+		}
+		return nil
+	case core.RouteModeSticky:
+		info, err := api.group(ctx, SelectGroup)
+		if err != nil {
+			return err
+		}
+		if info.Now != RejectProxy {
+			return fmt.Errorf("sticky routing confirmation mismatch: got %q", info.Now)
+		}
+		return nil
+	default:
+		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.SetRoutePolicy", nil,
+			"unknown routing mode "+string(policy.Mode))
+	}
+}
+
+func (c *Core) applyRoundRobinLive(ctx context.Context, api *apiClient, policy core.RoutePolicy, nodes []node.Node, providerFile string) error {
+	members, err := routeMemberNodes(policy, nodes)
+	if err != nil {
+		return err
+	}
+	if providerFile == "" {
+		return core.NewError(core.ErrorKindUnsupported, "mihomo.SetRoutePolicy", nil,
+			"routing machinery is not predeclared in the current core process; "+
+				"an explicit reload is required and no automatic reload was performed")
+	}
+	if err := writeBalanceProvider(providerFile, members); err != nil {
+		return err
+	}
+
+	if len(members) == 0 {
+		// Pinned Mihomo rejects a live provider update with no proxies. Keep
+		// the empty on-disk provider (safe on restart) and explicitly reject so
+		// no stale membership can receive traffic.
+		info, err := api.group(ctx, SelectGroup)
+		if err != nil {
+			return err
+		}
+		if info.Now != RejectProxy {
+			return fmt.Errorf("empty round-robin confirmation mismatch: got %q", info.Now)
+		}
+		return nil
+	}
+
+	if err := api.updateProvider(ctx, BalanceProvider); err != nil {
+		return err
+	}
+	gotProvider, err := api.provider(ctx, BalanceProvider)
+	if err != nil {
+		return err
+	}
+	want := balanceNames(members)
+	if !sameStringSet(providerNames(gotProvider), want) {
+		return fmt.Errorf("balance provider readback mismatch: got %v, want %v", providerNames(gotProvider), want)
+	}
+	group, err := api.group(ctx, BalanceGroup)
+	if err != nil {
+		return err
+	}
+	if !sameStringSet(group.All, want) {
+		return fmt.Errorf("balance group membership mismatch: got %v, want %v", group.All, want)
+	}
+	if err := api.selectProxy(ctx, SelectGroup, BalanceGroup); err != nil {
+		return err
+	}
+	confirmed, err := api.group(ctx, SelectGroup)
+	if err != nil {
+		return err
+	}
+	if confirmed.Now != BalanceGroup {
+		return fmt.Errorf("balanced routing confirmation mismatch: got %q", confirmed.Now)
+	}
+	return nil
+}
+
 // applyRoutePolicyLocked applies a verified policy while opMu is held. Every
 // failure path restores the previously verified route, or leaves production
 // rejected if restoration is impossible.
@@ -262,147 +376,40 @@ func (c *Core) applyRoutePolicyLocked(ctx context.Context, api *apiClient, polic
 
 	// Reject before changing membership or selection so a partial apply can
 	// never route production through an unintended member set.
-	if err := api.selectProxy(ctx, SelectGroup, RejectProxy); err != nil {
-		return asCoreError("mihomo.SetRoutePolicy", err)
-	}
-	rejected, err := api.group(ctx, SelectGroup)
-	if err != nil || rejected.Now != RejectProxy {
-		if err == nil {
-			err = fmt.Errorf("pre-apply reject confirmation mismatch: got %q", rejected.Now)
-		}
-		stopErr := c.failClosedAndStop("routing policy pre-apply reject confirmation failed")
-		return core.NewError(core.ErrorKindUnavailable, "mihomo.SetRoutePolicy",
-			errors.Join(err, stopErr),
-			"pre-apply reject could not be confirmed; core stopped to guarantee fail-closed behavior")
+	if err := c.rejectForApply(ctx, api, "mihomo.SetRoutePolicy"); err != nil {
+		return err
 	}
 
-	switch policy.Mode {
-	case core.RouteModeRoundRobin:
-		return c.applyRoundRobinLocked(ctx, api, policy, nodes, providerFile, before.Now, prevRoute, prevApplied, prevMembers)
-	case core.RouteModeSingle:
-		name := proxyName(policy.PinnedID)
-		if err := api.selectProxy(ctx, SelectGroup, name); err != nil {
-			return c.abortRouteChange(ctx, api, before.Now, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-		}
-		info, err := api.group(ctx, SelectGroup)
-		if err != nil || info.Now != name {
-			if err == nil {
-				err = fmt.Errorf("single routing confirmation mismatch: got %q, want %q", info.Now, name)
-			}
-			return c.abortRouteChange(ctx, api, before.Now, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-		}
-	case core.RouteModeSticky:
-		info, err := api.group(ctx, SelectGroup)
-		if err != nil || info.Now != RejectProxy {
-			if err == nil {
-				err = fmt.Errorf("sticky routing confirmation mismatch: got %q", info.Now)
-			}
-			return c.abortRouteChange(ctx, api, before.Now, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-		}
-	default:
-		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.SetRoutePolicy", nil,
-			"unknown routing mode "+string(policy.Mode))
+	if err := c.applyPolicyLive(ctx, api, policy, nodes, providerFile); err != nil {
+		return c.abortRouteChange(api, before.Now, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
 	}
+	c.commitRouteState(policy)
+	return nil
+}
 
+// commitRouteState records a fully verified policy. It must only be called
+// after every live controller step succeeded.
+func (c *Core) commitRouteState(policy core.RoutePolicy) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.route = policy.Clone()
 	c.routeApplied = true
-	c.balanceMembers = nil
+	if policy.Mode == core.RouteModeRoundRobin {
+		c.balanceMembers = append([]node.ID(nil), policy.Members...)
+	} else {
+		c.balanceMembers = nil
+	}
 	if policy.Mode == core.RouteModeSingle {
 		c.selected = policy.PinnedID
 	} else {
 		c.selected = ""
 	}
-	c.mu.Unlock()
-	return nil
-}
-
-func (c *Core) applyRoundRobinLocked(
-	ctx context.Context,
-	api *apiClient,
-	policy core.RoutePolicy,
-	nodes []node.Node,
-	providerFile, beforeTarget string,
-	prevRoute core.RoutePolicy,
-	prevApplied bool,
-	prevMembers []node.ID,
-) error {
-	members, err := routeMemberNodes(policy, nodes)
-	if err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-	if providerFile == "" {
-		return core.NewError(core.ErrorKindUnsupported, "mihomo.SetRoutePolicy", nil,
-			"routing machinery is not predeclared in the current core process; "+
-				"an explicit reload is required and no automatic reload was performed")
-	}
-	if err := writeBalanceProvider(providerFile, members); err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-
-	if len(members) == 0 {
-		// Pinned Mihomo rejects a live provider update with no proxies. Keep
-		// the empty on-disk provider (safe on restart) and explicitly reject so
-		// no stale membership can receive traffic.
-		info, err := api.group(ctx, SelectGroup)
-		if err != nil || info.Now != RejectProxy {
-			if err == nil {
-				err = fmt.Errorf("empty round-robin confirmation mismatch: got %q", info.Now)
-			}
-			return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-		}
-		c.mu.Lock()
-		c.route = policy.Clone()
-		c.routeApplied = true
-		c.balanceMembers = nil
-		c.selected = ""
-		c.mu.Unlock()
-		return nil
-	}
-
-	if err := api.updateProvider(ctx, BalanceProvider); err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-	gotProvider, err := api.provider(ctx, BalanceProvider)
-	if err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-	if want := balanceNames(members); !sameStringSet(providerNames(gotProvider), want) {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile,
-			fmt.Errorf("balance provider readback mismatch: got %v, want %v", providerNames(gotProvider), want))
-	}
-	group, err := api.group(ctx, BalanceGroup)
-	if err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-	if want := balanceNames(members); !sameStringSet(group.All, want) {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile,
-			fmt.Errorf("balance group membership mismatch: got %v, want %v", group.All, want))
-	}
-	if err := api.selectProxy(ctx, SelectGroup, BalanceGroup); err != nil {
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-	confirmed, err := api.group(ctx, SelectGroup)
-	if err != nil || confirmed.Now != BalanceGroup {
-		if err == nil {
-			err = fmt.Errorf("balanced routing confirmation mismatch: got %q", confirmed.Now)
-		}
-		return c.abortRouteChange(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile, err)
-	}
-
-	c.mu.Lock()
-	c.route = policy.Clone()
-	c.routeApplied = true
-	c.balanceMembers = append([]node.ID(nil), policy.Members...)
-	c.selected = ""
-	c.mu.Unlock()
-	return nil
 }
 
 // abortRouteChange restores the previous verified route, or leaves production
-// rejected when restoration fails.
+// rejected when restoration fails. It uses a bounded cleanup context so a
+// canceled caller cannot prevent fail-closed recovery.
 func (c *Core) abortRouteChange(
-	ctx context.Context,
 	api *apiClient,
 	beforeTarget string,
 	prevApplied bool,
@@ -412,7 +419,9 @@ func (c *Core) abortRouteChange(
 	providerFile string,
 	cause error,
 ) error {
-	restoreErr := c.restoreRoute(ctx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile)
+	restoreCtx, cancel := context.WithTimeout(context.Background(), c.cleanupTimeout())
+	defer cancel()
+	restoreErr := c.restoreRoute(restoreCtx, api, beforeTarget, prevApplied, prevRoute, prevMembers, nodes, providerFile)
 	if restoreErr == nil {
 		c.mu.Lock()
 		c.route = prevRoute.Clone()
@@ -428,7 +437,7 @@ func (c *Core) abortRouteChange(
 			"routing policy apply failed; previous verified route restored")
 	}
 
-	rejectErr := confirmReject(ctx, api)
+	rejectErr := confirmReject(restoreCtx, api)
 	var stopErr error
 	if rejectErr != nil {
 		stopErr = c.failClosedAndStop("routing policy apply failed and reject failed")
@@ -500,6 +509,16 @@ func (c *Core) restoreRoute(
 		return fmt.Errorf("restored route confirmation mismatch: got %q, want %q", info.Now, target)
 	}
 	return nil
+}
+
+// cleanupTimeout bounds fail-closed recovery even when the caller's context is
+// already canceled. It falls back to the package default for adapters built
+// directly without New's defaults.
+func (c *Core) cleanupTimeout() time.Duration {
+	if c.cfg.StartTimeout > 0 {
+		return c.cfg.StartTimeout
+	}
+	return defaultStartTimeout
 }
 
 func selectedNodeForTarget(target string, nodes []node.Node) node.ID {

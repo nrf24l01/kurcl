@@ -292,11 +292,17 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	if c.reloadErr != nil {
 		return c.reloadErr
 	}
-	c.runtime = cfg.Clone()
 	if !cfg.Route.IsZero() {
-		if err := c.applyRouteLocked(cfg.Route); err != nil {
+		// Validate against the candidate pool before committing the candidate
+		// runtime so a failed apply leaves the previous runtime and policy
+		// untouched, matching the real adapter's transactional reload.
+		if err := c.validateRouteLocked(cfg.Route, cfg.Nodes); err != nil {
 			return err
 		}
+	}
+	c.runtime = cfg.Clone()
+	if !cfg.Route.IsZero() {
+		c.commitRouteLocked(cfg.Route)
 	} else {
 		c.route = core.RoutePolicy{}
 		c.routeSet = false
@@ -472,15 +478,26 @@ func (c *Core) RoutePolicy(ctx context.Context) (core.RoutePolicy, error) {
 }
 
 func (c *Core) applyRouteLocked(policy core.RoutePolicy) error {
+	if err := c.validateRouteLocked(policy, c.runtime.Nodes); err != nil {
+		return err
+	}
+	c.commitRouteLocked(policy)
+	return nil
+}
+
+// validateRouteLocked checks a policy against a candidate node pool without
+// mutating adapter state, so Reload can reject a bad policy before committing
+// the candidate runtime.
+func (c *Core) validateRouteLocked(policy core.RoutePolicy, nodes []node.Node) error {
 	policy = policy.Normalized()
 	if err := policy.Validate(); err != nil {
 		return err
 	}
 	switch policy.Mode {
 	case core.RouteModeSticky:
-		c.selected = ""
+		return nil
 	case core.RouteModeSingle:
-		n, ok := findNode(c.runtime.Nodes, policy.PinnedID)
+		n, ok := findNode(nodes, policy.PinnedID)
 		if !ok {
 			return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
 				"pinned node is not loaded")
@@ -492,10 +509,9 @@ func (c *Core) applyRouteLocked(policy core.RoutePolicy) error {
 			}
 			return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil, reason)
 		}
-		c.selected = policy.PinnedID
 	case core.RouteModeRoundRobin:
 		for _, id := range policy.Members {
-			n, ok := findNode(c.runtime.Nodes, id)
+			n, ok := findNode(nodes, id)
 			if !ok {
 				return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
 					"round-robin member "+string(id)+" is not loaded")
@@ -508,12 +524,21 @@ func (c *Core) applyRouteLocked(policy core.RoutePolicy) error {
 				return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil, reason)
 			}
 		}
-		// A balanced route has no single active node.
-		c.selected = ""
 	}
+	return nil
+}
+
+// commitRouteLocked records a validated policy.
+func (c *Core) commitRouteLocked(policy core.RoutePolicy) {
+	policy = policy.Normalized()
 	c.route = policy.Clone()
 	c.routeSet = true
-	return nil
+	if policy.Mode == core.RouteModeSingle {
+		c.selected = policy.PinnedID
+	} else {
+		// A balanced or sticky route has no single active node.
+		c.selected = ""
+	}
 }
 
 func sameRoutePolicy(a, b core.RoutePolicy) bool {

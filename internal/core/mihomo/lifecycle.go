@@ -429,6 +429,10 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", nil,
 			fmt.Sprintf("stale generation %d is older than active generation %d", cfg.Generation, currentGeneration))
 	}
+	// Routing generations are monotonic only when both sides carry a
+	// generation. A zero generation means "unversioned" (for example an
+	// explicit sticky policy) and is intentionally not compared; callers that
+	// version policies must always supply a nonzero generation.
 	if !cfg.Route.IsZero() && prevRouteApplied && prevRoute.Generation != 0 && cfg.Route.Generation != 0 {
 		next := cfg.Route.Normalized()
 		prevPolicy := prevRoute.Normalized()
@@ -497,16 +501,27 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
 			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
-	// The reloaded process now references the candidate provider file (if any).
-	// Keep it even if later verification forces a best-effort rollback; the
-	// previous file was never overwritten because each generation uses a new
-	// private path.
-	keepBalanceFile = balanceFile != ""
+	// The candidate runtime config is now live, but the previous runtime file
+	// is intentionally left untouched until every verification, including the
+	// routing policy, succeeds. A later failure can therefore reload the exact
+	// previous bytes instead of committing a config the caller was told failed.
+	rollbackCandidate := func(cause error) error {
+		rollbackErr := c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, cause)
+		c.mu.Lock()
+		restored := c.state.Ready()
+		c.mu.Unlock()
+		if !restored {
+			// The previous config could not be restored. Keep the candidate
+			// provider file because the running process may still reference it.
+			keepBalanceFile = balanceFile != ""
+		}
+		return rollbackErr
+	}
 
 	version, err := api.version(ctx)
 	if err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
 	}
 	if err := c.verifyVersion(version); err != nil {
 		stopErr := c.failClosedAndStop("reload detected an unsupported Mihomo version")
@@ -515,45 +530,58 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 			"reload detected an unsupported Mihomo version; core stopped")
 	}
 	if err := verifySOCKSListenerHandshake(ctx, cfg.Listener.Socks5Address); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
 	}
 	if err := verifyProbeListeners(ctx, listeners); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
 	}
 	info, err := api.group(ctx, SelectGroup)
 	if err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
 	}
 	if info.Now != RejectProxy && !containsProxyName(cfg.Nodes, info.Now) {
 		if err := confirmReject(ctx, api); err != nil {
-			return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-				prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+			return rollbackCandidate(err)
 		}
 	}
 	if selectedValid {
 		want := proxyName(prevSelected)
 		if info.Now != want {
 			if err := api.selectProxy(ctx, SelectGroup, want); err != nil {
-				return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-					prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+				return rollbackCandidate(err)
 			}
 			confirmed, confirmErr := api.group(ctx, SelectGroup)
 			if confirmErr != nil || confirmed.Now != want {
-				return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-					prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, confirmErr)
+				if confirmErr == nil {
+					confirmErr = fmt.Errorf("reload selection confirmation mismatch: got %q, want %q", confirmed.Now, want)
+				}
+				return rollbackCandidate(confirmErr)
 			}
 		}
 	} else if err := confirmReject(ctx, api); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
+	}
+
+	// Apply and verify the routing policy while the previous runtime file is
+	// still intact. Nothing is committed until the live policy is confirmed.
+	if routing {
+		if err := c.rejectForApply(ctx, api, "mihomo.Reload"); err != nil {
+			c.mu.Lock()
+			running := c.started && c.state.Ready()
+			c.mu.Unlock()
+			if !running {
+				// rejectForApply already stopped the core to stay fail-closed.
+				return err
+			}
+			return rollbackCandidate(err)
+		}
+		if err := c.applyPolicyLive(ctx, api, cfg.Route.Normalized(), cfg.Nodes, balanceFile); err != nil {
+			return rollbackCandidate(err)
+		}
 	}
 
 	if err := os.Rename(c.nextPath(), c.runtimePath()); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
-			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
+		return rollbackCandidate(err)
 	}
 
 	now := time.Now()
@@ -562,15 +590,31 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.listeners = listeners
 	c.generation = cfg.Generation
 	c.routingPrepared = routing
-	c.route = core.RoutePolicy{}
-	c.routeApplied = false
-	c.balanceMembers = nil
-	c.balanceFile = balanceFile
-	if selectedValid {
-		c.selected = prevSelected
+	if routing {
+		policy := cfg.Route.Normalized()
+		c.route = policy.Clone()
+		c.routeApplied = true
+		if policy.Mode == core.RouteModeRoundRobin {
+			c.balanceMembers = append([]node.ID(nil), policy.Members...)
+		} else {
+			c.balanceMembers = nil
+		}
+		if policy.Mode == core.RouteModeSingle {
+			c.selected = policy.PinnedID
+		} else {
+			c.selected = ""
+		}
 	} else {
-		c.selected = ""
+		c.route = core.RoutePolicy{}
+		c.routeApplied = false
+		c.balanceMembers = nil
+		if selectedValid {
+			c.selected = prevSelected
+		} else {
+			c.selected = ""
+		}
 	}
+	c.balanceFile = balanceFile
 	c.version = version
 	c.state = core.StateReady
 	c.since = now
@@ -578,12 +622,7 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.socksVerifiedAt = now
 	c.mu.Unlock()
 	c.setRedactorFor(cfg.Nodes)
-	if routing {
-		if err := c.applyRoutePolicyLocked(ctx, api, cfg.Route); err != nil {
-			return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload", err,
-				"config reloaded but routing policy could not be applied; production rejected")
-		}
-	}
+	keepBalanceFile = balanceFile != ""
 	if prevBalanceFile != "" && prevBalanceFile != balanceFile {
 		_ = removeIfExists(prevBalanceFile)
 	}

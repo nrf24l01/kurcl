@@ -121,6 +121,52 @@ func TestFakeRoutePolicyFailureHooksAndCapability(t *testing.T) {
 	}
 }
 
+func TestFakeReloadRoutingFailurePreservesPreviousState(t *testing.T) {
+	ctx := context.Background()
+	coreImpl, a, b := startRoutingFake(t)
+	if err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{
+		Mode: core.RouteModeSingle, PinnedID: a.ID, Generation: 1,
+	}); err != nil {
+		t.Fatalf("SetRoutePolicy(single) error = %v", err)
+	}
+	before, err := coreImpl.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() error = %v", err)
+	}
+
+	// The candidate references node B, but the candidate pool only contains A,
+	// so the reload must fail without committing either the runtime or policy.
+	reload := core.RuntimeConfig{
+		Generation: 2,
+		Nodes:      []node.Node{a},
+		Route: core.RoutePolicy{
+			Mode: core.RouteModeRoundRobin, Members: []node.ID{b.ID}, Generation: 2,
+		},
+	}
+	if err := coreImpl.Reload(ctx, reload); !errors.Is(err, core.ErrInvalidConfig) {
+		t.Fatalf("Reload() error = %v, want ErrInvalidConfig", err)
+	}
+
+	after, err := coreImpl.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() after failed reload error = %v", err)
+	}
+	if after.Mode != before.Mode || after.PinnedID != before.PinnedID || after.Generation != before.Generation {
+		t.Fatalf("failed reload committed a route: before=%+v after=%+v", before, after)
+	}
+	status, err := coreImpl.Status(ctx)
+	if err != nil || status.Selected != a.ID {
+		t.Fatalf("failed reload changed selection: %+v, %v", status, err)
+	}
+	// Node B must still be loaded. If the fake had assigned the candidate
+	// runtime before the failed apply, B would be gone.
+	if err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{
+		Mode: core.RouteModeSingle, PinnedID: b.ID, Generation: 2,
+	}); err != nil {
+		t.Fatalf("previous node pool was lost after a failed reload: %v", err)
+	}
+}
+
 func TestFakeRoutePolicyReadbackIsDeepCopy(t *testing.T) {
 	ctx := context.Background()
 	coreImpl, a, b := startRoutingFake(t)
