@@ -1,0 +1,1126 @@
+{
+  "binary": {
+    "path": "$TMP/opencode/k/kurcl-fixture-e5",
+    "sha256": "9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668"
+  },
+  "captures": [
+    "endpoint-routing-single-F01-overview-120x40-none/01-mode-chooser",
+    "endpoint-routing-single-F01-overview-120x40-none/02-single-applied",
+    "endpoint-routing-single-F01-overview-120x40-none/03-single-overview"
+  ],
+  "code_revision": {
+    "clean_source": true,
+    "head": "adea7c29d3e28e903ddbca868448d102bc36af4e",
+    "tracked_dirty_other": [],
+    "tracked_dirty_source": [],
+    "tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+    "untracked_generated": [
+      "scripts/tui_capture/__pycache__/__init__.cpython-314.pyc",
+      "scripts/tui_capture/__pycache__/pty_session.cpython-314.pyc",
+      "scripts/tui_capture/__pycache__/script.cpython-314.pyc",
+      "scripts/tui_capture/__pycache__/terminal.cpython-314.pyc"
+    ],
+    "untracked_other": [
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-balanced-F01-overview-120x40-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-balanced-F01-overview-40x12-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-balanced-F01-overview-72x24-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-120x40-ansi.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-120x40-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-120x40-light.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-120x40-none.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-40x12-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-40x12-none.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-diag-F01-nodes-72x24-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-disconnected-F12-overview-120x40-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-f14-pin-transition-120x40-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-single-F01-overview-120x40-ansi.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-single-F01-overview-120x40-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-single-F01-overview-120x40-light.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-single-F01-overview-40x12-dark.json",
+      "docs/screenshots/endpoint-routing/.runs/endpoint-routing-single-F01-overview-72x24-dark.json",
+      "docs/screenshots/endpoint-routing/build-revision.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/01-balanced-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/01-balanced-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/01-balanced-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/02-balanced-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/02-balanced-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/02-balanced-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/03-balanced-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/03-balanced-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/03-balanced-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/04-balanced-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/04-balanced-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/04-balanced-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/05-balanced-node-detail.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/05-balanced-node-detail.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/05-balanced-node-detail.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/06-balanced-settings.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/06-balanced-settings.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/06-balanced-settings.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-120x40-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/01-balanced-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/01-balanced-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/01-balanced-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/02-balanced-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/02-balanced-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/02-balanced-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/03-balanced-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/03-balanced-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/03-balanced-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/04-balanced-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/04-balanced-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/04-balanced-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-40x12-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/01-balanced-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/01-balanced-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/01-balanced-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/02-balanced-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/02-balanced-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/02-balanced-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/03-balanced-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/03-balanced-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/03-balanced-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/04-balanced-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/04-balanced-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/04-balanced-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/05-balanced-settings.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/05-balanced-settings.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/05-balanced-settings.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-balanced-F01-overview-72x24-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-ansi/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-ansi/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-ansi/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-ansi/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-ansi/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-dark/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-dark/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-dark/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-light/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-light/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-light/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-light/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-light/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-none/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-none/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-none/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-none/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-120x40-none/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-dark/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-dark/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-dark/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-none/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-none/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-none/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-none/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-40x12-none/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-72x24-dark/01-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-72x24-dark/01-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-72x24-dark/01-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-72x24-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-diag-F01-nodes-72x24-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/01-disconnected-overview-default.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/01-disconnected-overview-default.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/01-disconnected-overview-default.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/02-disconnected-single-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/02-disconnected-single-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/02-disconnected-single-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/03-disconnected-inactive-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/03-disconnected-inactive-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/03-disconnected-inactive-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/04-disconnected-overview-single.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/04-disconnected-overview-single.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/04-disconnected-overview-single.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-disconnected-F12-overview-120x40-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/01-before.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/01-before.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/01-before.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/02-after.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/02-after.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/02-after.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-f14-pin-transition-120x40-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/01-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/01-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/01-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/02-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/02-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/02-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/03-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/03-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/03-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-ansi/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/01-overview-sticky.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/01-overview-sticky.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/01-overview-sticky.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/02-settings-selection-sticky.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/02-settings-selection-sticky.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/02-settings-selection-sticky.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/03-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/03-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/03-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/04-single-pin-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/04-single-pin-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/04-single-pin-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/05-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/05-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/05-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/06-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/06-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/06-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/07-single-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/07-single-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/07-single-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/08-single-node-detail.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/08-single-node-detail.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/08-single-node-detail.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/09-single-endpoint-diagnostic.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/09-single-endpoint-diagnostic.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/09-single-endpoint-diagnostic.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/10-nodes-after-diagnostic-esc.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/10-nodes-after-diagnostic-esc.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/10-nodes-after-diagnostic-esc.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/11-settings-selection-single.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/11-settings-selection-single.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/11-settings-selection-single.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/12-settings-routing-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/12-settings-routing-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/12-settings-routing-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/13-settings-after-chooser-esc.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/13-settings-after-chooser-esc.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/13-settings-after-chooser-esc.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/01-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/01-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/01-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/02-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/02-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/02-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/03-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/03-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/03-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-light/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/01-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/01-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/01-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/02-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/02-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/02-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/03-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/03-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/03-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-120x40-none/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/01-overview-sticky.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/01-overview-sticky.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/01-overview-sticky.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/02-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/02-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/02-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/03-single-pin-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/03-single-pin-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/03-single-pin-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/04-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/04-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/04-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/05-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/05-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/05-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/06-single-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/06-single-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/06-single-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/07-settings-selection-single.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/07-settings-selection-single.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/07-settings-selection-single.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-40x12-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/01-overview-sticky.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/01-overview-sticky.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/01-overview-sticky.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/02-settings-selection-sticky.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/02-settings-selection-sticky.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/02-settings-selection-sticky.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/03-mode-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/03-mode-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/03-mode-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/04-single-pin-chooser.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/04-single-pin-chooser.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/04-single-pin-chooser.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/05-single-applied.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/05-single-applied.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/05-single-applied.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/06-single-overview.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/06-single-overview.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/06-single-overview.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/07-single-nodes.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/07-single-nodes.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/07-single-nodes.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/08-settings-selection-single.ansi",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/08-settings-selection-single.png",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/08-settings-selection-single.txt",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/run.json",
+      "docs/screenshots/endpoint-routing/endpoint-routing-single-F01-overview-72x24-dark/session.ansi",
+      "docs/screenshots/endpoint-routing/index.json",
+      "docs/screenshots/endpoint-routing/manifest.json"
+    ],
+    "untracked_source": [],
+    "untracked_user": [
+      "TUI_SPEC.md",
+      "fixture"
+    ]
+  },
+  "command": [
+    "$TMP/opencode/k/kurcl-fixture-e5"
+  ],
+  "cwd": "$HOME/vscodeprojects/kurcl",
+  "deterministic": {
+    "enabled": true,
+    "frame_hashes": [
+      "aee9c98883e402519ac4b7d4b3713f0a9847dba3afb6424c021eaca614538790",
+      "70636c63286782807faffed0e0e0c4486a58a3cb06a068098aa9b01865daf61e",
+      "8ebfe5de5d0f17dc413199bfbf0e95e76376c3b28028810cc86326e88eed50d4"
+    ],
+    "quiet_ms": 300,
+    "sha256": "beaf63f2af9b574671bdd2a3a58baf46aa3b8321acfd9b647213c963355f98e1",
+    "stable_frames": 2,
+    "stable_interval_ms": 100
+  },
+  "duration_ms": 0,
+  "env": {
+    "KURCL_FIXTURE": "1",
+    "KURCL_FIXTURE_BANNER": "TEST FIXTURE",
+    "KURCL_FIXTURE_CLOCK": "2026-01-01T00:00:00Z",
+    "KURCL_FIXTURE_ID": "F01",
+    "KURCL_FIXTURE_SCENARIO": "F01",
+    "KURCL_FIXTURE_SCREEN": "overview",
+    "KURCL_FIXTURE_SEED": "0",
+    "KURCL_THEME": "none",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "NO_COLOR": "1",
+    "SOURCE_DATE_EPOCH": "0",
+    "TERM": "dumb",
+    "TZ": "UTC",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "env_mode": "minimal",
+  "evidence_class": "fixture",
+  "exit": {
+    "alt_enter_seen": true,
+    "alt_exit_seen": true,
+    "alt_screen_seen": true,
+    "code": 0,
+    "cursor_hidden_seen": true,
+    "cursor_shown_seen": true,
+    "duration_ms": 0,
+    "feed_errors": [],
+    "signal": null,
+    "synchronized_output_seen": false,
+    "termios_final": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_initial": {
+      "cflag": 983231,
+      "echo": true,
+      "icanon": true,
+      "iexten": true,
+      "iflag": 1280,
+      "isig": true,
+      "ispeed": 38400,
+      "lflag": 35387,
+      "oflag": 5,
+      "ospeed": 38400
+    },
+    "termios_restored": true,
+    "timed_out": false
+  },
+  "finished_at": null,
+  "fixture_contract": "docs/redesign/FIXTURE-CONTRACT.md",
+  "fixture_id": "F01",
+  "font": {
+    "ascent": 16,
+    "cell_height": 21,
+    "cell_width": 9,
+    "coverage": {
+      "arrows": {
+        "category": "arrows",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "ascii": {
+        "category": "ascii",
+        "covered": 74,
+        "missing": [],
+        "ok": true,
+        "total": 74
+      },
+      "block-elements": {
+        "category": "block-elements",
+        "covered": 9,
+        "missing": [],
+        "ok": true,
+        "total": 9
+      },
+      "box-drawing": {
+        "category": "box-drawing",
+        "covered": 12,
+        "missing": [],
+        "ok": true,
+        "total": 12
+      },
+      "cjk": {
+        "category": "cjk",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "combining": {
+        "category": "combining",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "cyrillic": {
+        "category": "cyrillic",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "emoji": {
+        "category": "emoji",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "flags": {
+        "category": "flags",
+        "covered": 2,
+        "missing": [],
+        "ok": true,
+        "total": 2
+      },
+      "fullwidth": {
+        "category": "fullwidth",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "geometric": {
+        "category": "geometric",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "greek": {
+        "category": "greek",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "latin-ext": {
+        "category": "latin-ext",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "math": {
+        "category": "math",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      }
+    },
+    "coverage_missing_categories": [],
+    "descent": 5,
+    "fallback_chain": [
+      {
+        "cmap_codepoints": 44810,
+        "family": "Noto Sans CJK SC",
+        "kind": "cjk",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "pinned": true,
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "emoji-color",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoColorEmoji.ttf",
+        "pinned": true,
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1363,
+        "family": "JetBrains Mono",
+        "kind": "primary",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoColorEmoji.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 5918,
+        "family": "DejaVu Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2965,
+        "family": "Noto Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17666,
+        "family": "NanumGothic",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/NanumGothic.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "48a28e97b34fc8e5b157657633670cd1b7de126cfc414da65ce9c3d5bc8be733",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17559,
+        "family": "NanumSquare",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/NanumSquareR.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "5a51deae5237435d9a0bc0cc6cc30619a914b29801f895698cfdacadcad06e94",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 840,
+        "family": "Noto Sans Symbols",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "d0e98e9a2c046594c5021437273943be7e79e0fd980fde125279e22302212595",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2641,
+        "family": "Noto Sans Symbols 2",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      }
+    ],
+    "family": "JetBrains Mono",
+    "files": {
+      "bold": "/usr/share/fonts/TTF/JetBrainsMono-Bold.ttf",
+      "bold_italic": "/usr/share/fonts/TTF/JetBrainsMono-BoldItalic.ttf",
+      "italic": "/usr/share/fonts/TTF/JetBrainsMono-Italic.ttf",
+      "regular": "/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf"
+    },
+    "glyph_coverage": {
+      "cjk_sample": true,
+      "cmap_codepoints": 1363,
+      "emoji_sample": true
+    },
+    "notes": [],
+    "prefer_color_emoji": true,
+    "sha256": {
+      "bold": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+      "bold_italic": "4039d5ce0ed225bf9c8b2c8c6436290ae2f356b7e90d70fa666227238324aa3b",
+      "italic": "9d0a1f7a708e6af183f1193b7e81d40da294f5c67682c085d8401c60aac8ded4",
+      "regular": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f"
+    },
+    "size": 15
+  },
+  "fonts": {
+    "cache_metadata": {
+      "cache": "$TMP/opencode/tui-capture-fonts",
+      "data_only": true,
+      "fonts": {
+        "NotoColorEmoji.ttf": {
+          "data_only": true,
+          "expected_bytes": 10730124,
+          "expected_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+          "license": "SIL Open Font License 1.1",
+          "license_url": "[REDACTED:non_allowlisted_url]",
+          "present": true,
+          "revision": "v2026-09-24-unicode18_0",
+          "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+          "upstream": "[REDACTED:non_allowlisted_url]",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        },
+        "NotoSansCJKsc-Regular.otf": {
+          "data_only": true,
+          "expected_bytes": 16437364,
+          "expected_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+          "license": "SIL Open Font License 1.1",
+          "license_url": "[REDACTED:non_allowlisted_url]",
+          "present": true,
+          "revision": "Sans2.004",
+          "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+          "upstream": "[REDACTED:non_allowlisted_url]",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        }
+      },
+      "generated_at": "2026-12-07T09:57:09Z",
+      "installed_system_wide": false,
+      "licenses": {
+        "noto-cjk-LICENSE": {
+          "expected_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+          "present": true,
+          "revision": "Sans2.004",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        },
+        "noto-emoji-LICENSE": {
+          "expected_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+          "present": true,
+          "revision": "v2026-09-24-unicode18_0",
+          "url": "[REDACTED:non_allowlisted_url]",
+          "verified": true
+        }
+      },
+      "schema": "tui-capture/font-cache/v1",
+      "status": "pass"
+    },
+    "fallback_chain": [
+      {
+        "cmap_codepoints": 44810,
+        "family": "Noto Sans CJK SC",
+        "kind": "cjk",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "pinned": true,
+        "revision": "Sans2.004",
+        "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "emoji-color",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoColorEmoji.ttf",
+        "pinned": true,
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "pinned-cache"
+        ],
+        "upstream": "[REDACTED:non_allowlisted_url]"
+      },
+      {
+        "cmap_codepoints": 1363,
+        "family": "JetBrains Mono",
+        "kind": "primary",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 1510,
+        "family": "Noto Color Emoji",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoColorEmoji.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 5918,
+        "family": "DejaVu Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2965,
+        "family": "Noto Sans",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17666,
+        "family": "NanumGothic",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/NanumGothic.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "48a28e97b34fc8e5b157657633670cd1b7de126cfc414da65ce9c3d5bc8be733",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 17559,
+        "family": "NanumSquare",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/TTF/NanumSquareR.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "5a51deae5237435d9a0bc0cc6cc30619a914b29801f895698cfdacadcad06e94",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 840,
+        "family": "Noto Sans Symbols",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "d0e98e9a2c046594c5021437273943be7e79e0fd980fde125279e22302212595",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      },
+      {
+        "cmap_codepoints": 2641,
+        "family": "Noto Sans Symbols 2",
+        "kind": "fallback",
+        "license": null,
+        "license_url": null,
+        "path": "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+        "pinned": false,
+        "revision": null,
+        "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d",
+        "sources": [
+          "system"
+        ],
+        "upstream": null
+      }
+    ],
+    "pinned_cache": {
+      "NotoColorEmoji.ttf": {
+        "actual_bytes": 10730124,
+        "actual_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "data_only": true,
+        "exists": true,
+        "expected_bytes": 10730124,
+        "expected_sha256": "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoColorEmoji.ttf",
+        "revision": "v2026-09-24-unicode18_0",
+        "sha256_ok": true,
+        "upstream": "[REDACTED:non_allowlisted_url]",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "NotoSansCJKsc-Regular.otf": {
+        "actual_bytes": 16437364,
+        "actual_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "data_only": true,
+        "exists": true,
+        "expected_bytes": 16437364,
+        "expected_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        "license": "SIL Open Font License 1.1",
+        "license_url": "[REDACTED:non_allowlisted_url]",
+        "path": "$TMP/opencode/tui-capture-fonts/NotoSansCJKsc-Regular.otf",
+        "revision": "Sans2.004",
+        "sha256_ok": true,
+        "upstream": "[REDACTED:non_allowlisted_url]",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "noto-cjk-LICENSE": {
+        "actual_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+        "exists": true,
+        "expected_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+        "path": "$TMP/opencode/tui-capture-fonts/licenses/noto-cjk-LICENSE",
+        "revision": "Sans2.004",
+        "url": "[REDACTED:non_allowlisted_url]"
+      },
+      "noto-emoji-LICENSE": {
+        "actual_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+        "exists": true,
+        "expected_sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+        "path": "$TMP/opencode/tui-capture-fonts/licenses/noto-emoji-LICENSE",
+        "revision": "v2026-09-24-unicode18_0",
+        "url": "[REDACTED:non_allowlisted_url]"
+      }
+    },
+    "prefer_color_emoji": true,
+    "primary": "JetBrains Mono"
+  },
+  "id": "endpoint-routing-single-F01-overview-120x40-none",
+  "label": "endpoint-routing-single-F01-overview-120x40-none",
+  "sanitization": {
+    "allowed_hosts": [
+      "127.0.0.1",
+      "::1",
+      "backup.example",
+      "cp.cloudflare.com",
+      "example.com",
+      "example.net",
+      "example.org",
+      "localhost",
+      "provider.example",
+      "www.gstatic.com"
+    ],
+    "allowed_suffixes": [
+      ".example",
+      ".example.com",
+      ".example.net",
+      ".example.org",
+      ".invalid",
+      ".localhost",
+      ".test"
+    ],
+    "custom_redactions": 0,
+    "status": "pass"
+  },
+  "scenario": "F01",
+  "scenario_contract": {
+    "id": "F01",
+    "initial_input": null,
+    "name": "Connected, 18 nodes, 2 subscriptions",
+    "notes": "",
+    "screens": [
+      "overview",
+      "nodes",
+      "subscriptions",
+      "settings-diagnostics"
+    ]
+  },
+  "screen": "overview",
+  "script": {
+    "source": "$TMP/opencode/capture-feature/scripts/final/endpoint-routing-single-none.json",
+    "steps": [
+      {
+        "action": "wait_stable",
+        "timeout_ms": 20000
+      },
+      {
+        "action": "key",
+        "key": "m"
+      },
+      {
+        "action": "wait_for_text",
+        "text": "Choose a routing mode"
+      },
+      {
+        "action": "screenshot",
+        "name": "mode-chooser",
+        "require_text": [
+          "Choose a routing mode",
+          "Sticky lowest ping (default)",
+          "Single node",
+          "Round-robin"
+        ]
+      },
+      {
+        "action": "key",
+        "key": "down"
+      },
+      {
+        "action": "key",
+        "key": "enter"
+      },
+      {
+        "action": "wait_for_text",
+        "text": "APPLIED — effective route verified"
+      },
+      {
+        "action": "screenshot",
+        "name": "single-applied",
+        "require_text": [
+          "APPLIED — effective route verified",
+          "Configured: single"
+        ]
+      },
+      {
+        "action": "key",
+        "key": "esc"
+      },
+      {
+        "action": "wait",
+        "ms": 400
+      },
+      {
+        "action": "screenshot",
+        "name": "single-overview",
+        "require_text": [
+          "Routing single→single · APPLIED · pin n-fi-3-main"
+        ]
+      },
+      {
+        "action": "quit"
+      },
+      {
+        "action": "wait_exit",
+        "timeout_ms": 10000
+      }
+    ]
+  },
+  "session_ansi": {
+    "bytes": 12115,
+    "path": "endpoint-routing-single-F01-overview-120x40-none/session.ansi",
+    "sha256": "fd0f73af47f42165f61b35959f2b0f9e0cbb08cb369ba31b3791b7e60faaf02a"
+  },
+  "started_at": null,
+  "status": "pass",
+  "terminal": {
+    "colorterm": null,
+    "columns": 120,
+    "no_color": true,
+    "rows": 40,
+    "term": "dumb"
+  },
+  "theme": "none",
+  "transition": null,
+  "unicode": {
+    "categories": {
+      "arrows": {
+        "category": "arrows",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "ascii": {
+        "category": "ascii",
+        "covered": 74,
+        "missing": [],
+        "ok": true,
+        "total": 74
+      },
+      "block-elements": {
+        "category": "block-elements",
+        "covered": 9,
+        "missing": [],
+        "ok": true,
+        "total": 9
+      },
+      "box-drawing": {
+        "category": "box-drawing",
+        "covered": 12,
+        "missing": [],
+        "ok": true,
+        "total": 12
+      },
+      "cjk": {
+        "category": "cjk",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "combining": {
+        "category": "combining",
+        "covered": 6,
+        "missing": [],
+        "ok": true,
+        "total": 6
+      },
+      "cyrillic": {
+        "category": "cyrillic",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "emoji": {
+        "category": "emoji",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "flags": {
+        "category": "flags",
+        "covered": 2,
+        "missing": [],
+        "ok": true,
+        "total": 2
+      },
+      "fullwidth": {
+        "category": "fullwidth",
+        "covered": 5,
+        "missing": [],
+        "ok": true,
+        "total": 5
+      },
+      "geometric": {
+        "category": "geometric",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "greek": {
+        "category": "greek",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "latin-ext": {
+        "category": "latin-ext",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      },
+      "math": {
+        "category": "math",
+        "covered": 7,
+        "missing": [],
+        "ok": true,
+        "total": 7
+      }
+    },
+    "missing_categories": [],
+    "required": false,
+    "required_categories": [],
+    "status": "pass"
+  }
+}

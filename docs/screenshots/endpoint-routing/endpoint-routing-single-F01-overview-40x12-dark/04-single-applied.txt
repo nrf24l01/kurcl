@@ -1,0 +1,12 @@
+TEST FIXTURE
+╭──────────────────────────────────────╮
+│ Routing mode                         │
+│                                      │
+│ Current live policy                  │
+│ Apply state: APPLIED                 │
+│ Configured: single                   │
+│ Effective: single                    │
+│ Generation: 2 (expected CAS; latest  │
+│ Pinned: Finland 3 · main (n-fi-3-mai │
+│ ↑↓ choose · Tab mode/pin · Enter app │
+╰──────────────────────────────────────╯

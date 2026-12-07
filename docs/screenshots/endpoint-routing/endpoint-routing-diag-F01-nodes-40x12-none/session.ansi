@@ -1,0 +1,39 @@
+[?2026$p[?2027$p]11;?[>4m[?1049h[?25l[?5W[?2004h[>4;2m[>1u[?u[H[2JKURCL  TEST FIXTURE RPC * online   PR...
+Nodes (18)  Filter: all · Sort: laten...
++--------------------------------------+
+| > Node pool                          |
+|    NAME              STATE      PING |
+| >* Finland 3 · main  HEALTHY   24 ms |
+|    Finland 3 · alt   HEALTHY   31 ms |
+|    Netherlands 1     HEALTHY   41 ms |
+|    Sweden 3          HEALTHY   68 ms |
+| 18 matching / 18 total               |
++--------------------------------------+
+? help  q ... CONNECTED · v0.1.0-fixtur[?7le[?7h[4;10Hdetails · Finland 3 · main
+| Finland 3 · main                    
+| * ACTIVE  HEALTHY                   [7;6H                                 
+| Stable ID    n-fi-3-main            
+| Issuer       Personal               
+| Esc back · D DIRECT diagnostic[HTEST FIXTURE[K
++--------------------------------------+
+| > Endpoint diagnostic · Finland 3 ·  |
+| DIRECT — not proxy health        
+| Status: RUNNING — waiting for the...
+| HTTPS 443: running…
+| HTTP 80: running…
+| TLS uses the system CA store.
+| REALITY/creds/pins/ALPN not tested.
+| HTTPS  resolve  198.51.100.10:443  2
+| TLS=system CA · REALITY/pins/ALPN un |
++--------------------------------------[?7l+[?7h[5;11HCOMPLETE                    [6;14Hfailed at tls — certif...[7;13Hesponded HTTP 403 — end...[HKURCL  TEST FIXTURE RPC * online   PR...
+Nodes (18)  Filter: all · Sort: laten...
++--------------------------------------+
+| Node details · Finland 3 · main
+| Finland 3 · main
+| * ACTIVE  HEALTHY                   
+|                                     
+| Stable ID    n-fi-3-main     
+| Issuer       Personal              
+| Esc back · D DIRECT diagnostic      
++--------------------------------------+
+? help  q ... CONNECTED · v0.1.0-fixtur[?7le[?7h[>4m[<1u[?1049l[?25h[?2004l

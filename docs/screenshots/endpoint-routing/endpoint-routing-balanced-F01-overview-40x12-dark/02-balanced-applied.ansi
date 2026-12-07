@@ -1,0 +1,7 @@
+[4;3H[30X
+[38;2;165;180;252;1mCurrent live policy[m          
+[3G[38;2;165;180;252mApply state: [38;2;105;217;165mAPPLIED[m
+[3G[38;2;165;180;252mConfigured: round-robin[m
+[3G[38;2;165;180;252mEffective: [38;2;105;217;165mround-robin[m        
+[3G[38;2;165;180;252mGeneration: [38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [m
+[3G[38;2;165;180;252mMembers: [38;2;226;232;240m16[38;2;148;163;184m · per-member checks are [m

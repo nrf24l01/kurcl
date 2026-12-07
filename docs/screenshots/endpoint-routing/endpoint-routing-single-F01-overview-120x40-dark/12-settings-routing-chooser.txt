@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  Selection                                                                    Config read-only · live routing
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories    ╭──────────────────────────────────────────────────────────────────────────────────────╮             │
+│   General     │ Routing mode                                                                         │             │
+│   SOCKS5      │ Choose a routing mode                                                                │             │
+│   Core        │   Sticky lowest ping (default)                                                       │             │
+│ › Selection   │     Choose the lowest comparable healthy latency at connect/failover; stay until     │             │
+│   Health check│     failure or explicit change.                                                      │             │
+│   Subscription│ [›] Single node                                                                      │             │
+│   Logging     │     Pin one eligible node; no automatic fallback. If the pin fails, traffic is       │             │
+│   Diagnostics │     rejected until you change it.                                                    │tart         │
+│   Raw config  │   Round-robin                                                                        │             │
+│               │     Balance new connections across verified healthy members. There is no single      │             │
+│               │     globally active node.                                                            │iting stays  │
+│               │                                                                                      │er is        │
+│               │ Current live policy                                                                  │             │
+│               │ Apply state: APPLIED                                                                 │             │
+│               │ Configured: single                                                                   │             │
+│               │ Effective: single                                                                    │             │
+│               │ Generation: 2 (expected CAS; latest 2)                                               │             │
+│               │ Pinned: Finland 3 · main (n-fi-3-main)                                               │             │
+│               │ Active: Finland 3 · main (n-fi-3-main)                                               │             │
+│               │ Backend: supported                                                                   │             │
+│               │                                                                                      │             │
+│               │ Pinned node (single mode)                                                            │             │
+│               │   Finland 3 · main  (n-fi-3-main)  HEALTHY                                           │             │
+│               │   Finland 3 · alt  (n-fi-3-alt)  HEALTHY                                             │             │
+│               │   Netherlands 1  (n-nl-1)  HEALTHY                                                   │             │
+│               │   Sweden 3  (n-se-3)  HEALTHY                                                        │             │
+│               │   Germany 1  (n-de-1)  DEGRADED                                                      │             │
+│               │ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close                         │             │
+│               ╰──────────────────────────────────────────────────────────────────────────────────────╯             │
+│                           │ │ Config read-only · m live routing · L reload · C restart                             │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

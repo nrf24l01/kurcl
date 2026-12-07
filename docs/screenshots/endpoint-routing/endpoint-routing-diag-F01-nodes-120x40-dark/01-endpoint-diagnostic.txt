@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (18)  Filter: all · Sort: latency ↑ · / Search
+╭──────────────────────────────────────────────────────────────────────────────╮ ╭───────────────────────────────────╮
+│ Node pool     ╭──────────────────────────────────────────────────────────────────────────────────────╮d 3 · main   │
+│    NAME       │ Endpoint diagnostic · Finland 3 · main                                               │             │
+│  ● Finland 3 ·│ Node: Finland 3 · main (n-fi-3-main)                                                 │             │
+│    Finland 3 ·│ DIRECT — not proxy health                                                            │             │
+│    Netherlands│ Status: COMPLETE                                                                     │in           │
+│    Sweden 3   │ HTTPS 443: failed at tls — certificate verify failed                                 │             │
+│    Germany 1  │ HTTP 80: responded HTTP 403 — endpoint response, not tunnel success                  │0.10:443     │
+│    Denmark 1  │ TLS uses the system CA store.                                                        │TP           │
+│    Norway 2   │ REALITY, proxy credentials, pins, configured ALPN not tested.                        │             │
+│    France 3   │ HTTPS  resolve  198.51.100.10:443  2ms  TEST FIXTURE synthetic trace — not live netw │             │
+│    Spain 4    │ ork output. Trying 198.51.100.10:443...                                              │             │
+│    Italy 5    │ HTTPS  tcp  198.51.100.10:443  8ms  Connected to 198.51.100.10 port 443              │             │
+│    Japan 6    │ HTTPS  tls  198.51.100.10:443  21ms  TLS handshake failed: certificate verify failed │             │
+│    Canada 7   │ HTTP  resolve  198.51.100.10:80  2ms  Trying 198.51.100.10:80...                     │             │
+│    Brazil 8   │ HTTP  tcp  198.51.100.10:80  7ms  Connected to 198.51.100.10 port 80                 │             │
+│    India 9    │ HTTP  request  198.51.100.10:80  9ms  GET / HTTP/1.1                                 │             │
+│    Australia 1│ HTTP  response  198.51.100.10:80  12ms  HTTP 403  HTTP/1.1 403 Forbidden             │             │
+│    Austria 2  │                                                                                      │             │
+│    Poland 1   │                                                                                      │ ms  3s ago  │
+│    Switzerland│                                                                                      │             │
+│               │                                                                                      │ 3s ago      │
+│               │                                                                                      │UCCEEDED     │
+│               │                                                                                      │             │
+│               │                                                                                      │ ago         │
+│               │                                                                                      │             │
+│               │                                                                                      │             │
+│               │                                                                                      │             │
+│               │                                                                                      │et           │
+│               │ TLS=system CA · REALITY/pins/ALPN untested · Esc cancel/close · ↑↓ scroll            │1.1          │
+│               ╰──────────────────────────────────────────────────────────────────────────────────────╯             │
+│ 18 matching / 18 total                                                       │ │ D DIRECT diagnostic               │
+╰──────────────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                         x Disconnect   R Reconnect   y Copy SOCKS   m Routing
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Connection    ╭──────────────────────────────────────────────────────────────────────────────────────╮             │
+│ ● CONNECTED   │ Routing mode                                                                         │e         16 │
+│ ROUND-ROBIN  1│ Choose a routing mode                                                                │          16 │
+│ No single glob│   Sticky lowest ping (default)                                                       │d          1 │
+│ Routing round-│     Choose the lowest comparable healthy latency at connect/failover; stay until     │d          2 │
+│ SOCKS5 127.0.0│     failure or explicit change.                                                      │d          1 │
+│ up 18m 42s · m│   Single node                                                                        │             │
+╰───────────────│     Pin one eligible node; no automatic fallback. If the pin fails, traffic is       │─────────────╯
+╭───────────────│     rejected until you change it.                                                    │─────────────╮
+│ Live traffic  │ [›] Round-robin                                                                      │             │
+│ ↓ 22.5 KiB/s  │     Balance new connections across verified healthy members. There is no single      │lobally acti │
+│               │     globally active node.                                                            │e Nodes page │
+│ Session ↓ 183.│                                                                                      │             │
+│               │ Current live policy                                                                  │             │
+│               │ Apply state: APPLIED                                                                 │             │
+╰───────────────│ Configured: round-robin                                                              │─────────────╯
+╭───────────────│ Effective: round-robin                                                               │─────────────╮
+│ Recent activit│ Generation: 2 (expected CAS; latest 2)                                               │             │
+│ 00:00:00 INFO │ Members: 16 · per-member checks are on Nodes                                         │             │
+│ 00:00:00 INFO │ Active: none — round-robin has no single active node                                 │             │
+│ 00:00:00 INFO │ Backend: supported                                                                   │             │
+│               │ APPLIED — effective route verified live; no core reload/restart                      │             │
+│               │                                                                                      │             │
+│               │ Live apply only: this dialog never reloads or restarts the core. A disconnected save │             │
+╰───────────────│ stays INACTIVE until the next explicit connect.                                      │─────────────╯
+                │                                                                                      │
+                │                                                                                      │
+                │                                                                                      │
+                │ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close                         │
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

@@ -1,0 +1,25 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "1"},
+    {"action": "wait_for_text", "text": "Routing sticky→sticky"},
+    {"action": "key", "key": "m"},
+    {"action": "wait_for_text", "text": "Choose a routing mode"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "tab"},
+    {"action": "key", "key": "down"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "before", "phase": "before", "require_text": ["Pinned node (single mode)", "Finland 3 · alt  (n-fi-3-alt)"], "require_regex": ["\\[›\\][^\\n]*n-fi-3-alt"], "forbid_text": ["[›] Finland 3 · main"]},
+    {"action": "fixture_advance", "phase": "after"},
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "APPLIED — effective route verified", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "after", "phase": "after", "require_text": ["APPLIED — effective route verified", "Pinned: Finland 3 · alt (n-fi-3-alt)", "Active: Finland 3 · alt (n-fi-3-alt)"], "forbid_text": ["n-fi-3-main"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 400},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

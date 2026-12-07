@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────
+Over╭──────────────────────────────────────────────────────────────╮ng
+╭───│ Routing mode                                                 │─╮
+│ Co│                                                              │ │
+│ ● │ Current live policy                                          │ │
+│ Ro│ Apply state: APPLIED                                         │ │
+╰───│ Configured: round-robin                                      │─╯
+    │ Effective: round-robin                                       │
+╭───│ Generation: 2 (expected CAS; latest 2)                       │─╮
+│ Pr│ Members: 16 · per-member checks are on Nodes                 │ │
+│ 18│ Active: none — round-robin has no single active node         │ │
+│ 1 │ Backend: supported                                           │ │
+╰───│ APPLIED — effective route verified live; no core reload/rest │─╯
+    │                                                              │
+╭───│ Live apply only: this dialog never reloads or restarts the   │─╮
+│ Me│ core. A disconnected save stays INACTIVE until the next      │ │
+│ Ro│ explicit connect.                                            │ │
+│ Pe│ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close │ │
+╰───╰──────────────────────────────────────────────────────────────╯─╯
+────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                       CONNECTED · v0.1.0-fixture

@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                         RPC ● online   PROXY stopped
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                                                         c Connect   m Routing
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ DISCONNECTED (╭──────────────────────────────────────────────────────────────────────────────────────╮             │
+│ Desired connec│ Routing mode                                                                         │e          5 │
+│ Routing sticky│ Choose a routing mode                                                                │           5 │
+│ Auto-connect w│   Sticky lowest ping (default)                                                       │d          1 │
+│ [ c Connect ] │     Choose the lowest comparable healthy latency at connect/failover; stay until     │d          1 │
+│               │     failure or explicit change.                                                      │d          0 │
+│               │ › Single node                                                                        │             │
+╰───────────────│     Pin one eligible node; no automatic fallback. If the pin fails, traffic is       │─────────────╯
+╭───────────────│     rejected until you change it.                                                    │─────────────╮
+│ Live traffic  │   Round-robin                                                                        │             │
+│ Traffic idle —│     Balance new connections across verified healthy members. There is no single      │tive node ye │
+│               │     globally active node.                                                            │ and run a t │
+│               │                                                                                      │             │
+│               │ Current live policy                                                                  │             │
+│               │ Apply state: INACTIVE                                                                │             │
+╰───────────────│ Configured: sticky                                                                   │─────────────╯
+╭───────────────│ Effective: sticky                                                                    │─────────────╮
+│ Recent activit│ Generation: 1 (expected CAS; latest 1)                                               │             │
+│ 00:00:00 INFO │ Backend: supported                                                                   │             │
+│ 00:00:00 INFO │                                                                                      │             │
+│ 00:00:00 INFO │ Pinned node (single mode)                                                            │             │
+│               │ [›] Finland 3 · main  (n-fi-3-main)  HEALTHY                                         │             │
+│               │   Finland 3 · alt  (n-fi-3-alt)  HEALTHY                                             │             │
+│               │   Netherlands 1  (n-nl-1)  HEALTHY                                                   │             │
+╰───────────────│   Sweden 3  (n-se-3)  HEALTHY                                                        │─────────────╯
+                │   Germany 1  (n-de-1)  DEGRADED                                                      │
+                │                                                                                      │
+                │ Live apply only: this dialog never reloads or restarts the core. A disconnected save │
+                │ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close                         │
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Disconnected (manual) — proxy is not routing
+esc back/cancel  ? help                                                                            IDLE · v0.1.0-fixture

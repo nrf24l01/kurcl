@@ -1,0 +1,12 @@
+TEST FIXTURE
+╭──────────────────────────────────────╮
+│ Routing mode                         │
+│   Sticky lowest ping (default)       │
+│     Lowest healthy ping until        │
+│     failure.                         │
+│   Single node                        │
+│     Pin one node; no automatic       │
+│     fallback.                        │
+│ [›] Round-robin                      │
+│ ↑↓ choose · Tab mode/pin · Enter app │
+╰──────────────────────────────────────╯

@@ -1,0 +1,15 @@
+[6;7H[21X
+[38;2;165;180;252;1mCurrent live policy[m           
+[7G[38;2;165;180;252mApply state: [38;2;105;217;165mAPPLIED[m[31X
+[7G[38;2;165;180;252mConfigured: round-robin[m[37X
+[7G[38;2;165;180;252mEffective: [38;2;105;217;165mround-robin[m
+[7G[38;2;165;180;252mGeneration: [38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m2[38;2;148;163;184m)[m[22X
+[7G[38;2;165;180;252mMembers: [38;2;226;232;240m16[38;2;148;163;184m · per-member checks are on Nodes[m       
+[7G[38;2;165;180;252mActive: [38;2;148;163;184mnone — round-robin has no single active node[m
+[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m[42X
+[7G[38;2;105;217;165mAPPLIED — effective route verified live; no core reload/rest[m
+
+[7G[38;2;148;163;184mLive apply only: this dialog never reloads or restarts the[m
+[3G[38;2;165;180;252;1mMe[38;2;129;183;255;22m│[m [38;2;148;163;184mcore. A disconnected save stays INACTIVE until the next[m
+[3G[38;2;226;232;240mRo[38;2;129;183;255m│[m [38;2;148;163;184mexplicit connect.[m 
+[3G[38;2;226;232;240mPe[38;2;129;183;255m│[m

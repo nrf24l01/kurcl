@@ -1,0 +1,14 @@
+[8;19H                     [9;19HCurrent live policy             [10;19HApply state: PENDING                                                            [11;19HConfigured: sticky             [12;19HEffective: sticky[13;19HGeneration: 1 (expected CAS; latest 1)                                        [14;19HActive: Finland 3 · main (n-fi-3-main)[15;19HBackend: supported[16;19HPENDING — applying; not yet APPLIED/CONNECTED                                  [17;23H                     [18;19HPinned node (single mode)[19;19H  Finland 3 · main  (n-fi-3-main)  HEALTHY[20;19H  Finland 3 · alt  (n-fi-3-alt)  HEALTHY[21;19H  Netherlands 1  (n-nl-1)  HEALTHY[22;19H  Sweden 3  (n-se-3)  HEALTHY[23;19H  Germany 1  (n-de-1)  DEGRADED       [24;19H  Austria 2  (n-at-2)  FAILED         [25;19H  Denmark 1  (n-10)  HEALTHY[26;21HNorway 2  (n-11)  HEALTHY[27;19H  France 3  (n-12)  HEALTHY                                                         [28;19H  Spain 4  (n-13)  HEALTHY                     [29;21HItaly 5  (n-14)  HEALTHY[30;21HJapan 6  (n-15)  HEALTHY[31;21HCanada 7  (n-16)  HEALTHY[32;21HBrazil 8  (n-17)  HEALTHY[33;21HIndia 9  (n-18)  HEALTHY[34;19HApplying… · Esc close (does not claim APPLIED) · ↑↓ navigat[31;34r[31;1HM[1;40r[23;26r[23;1HM[1;40r[18;22r[18;1HM[1;40r[9;12Hingle[10;32HAPPLIED[11;32Hingle
+[6Dingle
+[5D2 (expected CAS; latest 2[14;19HPinned
+[6DActive: Finland 3 · main (n-fi-3-main)[16;19HBackend: supported                           [17;19HAPPLIED — effective route verified live; no core reload/restart
+| Session v 183.|                                                                                      | PASS  24 ms |
+|               | Pinned node (single mode)                                                            |            
+
++---------------|   Finland 3 · alt  (n-fi-3-alt)  HEALTHY                                             |-------------+
+
+| Recent activit|   Sweden 3  (n-se-3)  HEALTHY                                                        |             |
+| 00:00:00 INFO 
+
+
+[4CNorway 2  (n-11[28;21HFrance 3  (n-12)  HEALTHY[29;21HSpain 4  (n-13[30;21HItaly 5  (n-14[31;17H|   Japan 6  (n-15)  HEALTHY                                                           |[34;19H↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close

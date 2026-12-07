@@ -1,0 +1,57 @@
+{
+  "binary": {
+    "path": "/tmp/opencode/k/kurcl-fixture-e5",
+    "sha256": "9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668"
+  },
+  "build_command": [
+    "go",
+    "build",
+    "-trimpath",
+    "-buildvcs=false",
+    "-o",
+    "/tmp/opencode/k/kurcl-fixture-e5",
+    "./internal/tui/cmd/fixture"
+  ],
+  "build_isolation": {
+    "archive_bytes": 85094400,
+    "archive_sha256": "7afab82fbf354ae683810e91ba1eb935755f0b8a6edaac6b1437090dc04c4295",
+    "build_cwd": "private git-archive export",
+    "cleanup": "private TemporaryDirectory removed",
+    "go_env": {
+      "CGO_ENABLED": "0",
+      "GO111MODULE": "on",
+      "GOENV": "off",
+      "GOFLAGS": "-mod=readonly",
+      "GOWORK": "off",
+      "SOURCE_DATE_EPOCH": "0"
+    },
+    "head": "adea7c29d3e28e903ddbca868448d102bc36af4e",
+    "members": 8254,
+    "method": "git-archive",
+    "source_worktree_used": false,
+    "tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+    "version_cwd": "private git-archive export"
+  },
+  "built_at": "2026-12-07T09:55:32Z",
+  "clean_source": true,
+  "go_version": "go version go1.27.4-X:nodwarf5 linux/amd64",
+  "head": "adea7c29d3e28e903ddbca868448d102bc36af4e",
+  "schema": "tui-capture/build-revision/v1",
+  "source_date_epoch": "0",
+  "status": "pass",
+  "tracked_dirty_other": [],
+  "tracked_dirty_source": [],
+  "tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+  "untracked_generated": [
+    "scripts/tui_capture/__pycache__/__init__.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/pty_session.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/script.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/terminal.cpython-314.pyc"
+  ],
+  "untracked_other": [],
+  "untracked_source": [],
+  "untracked_user": [
+    "TUI_SPEC.md",
+    "fixture"
+  ]
+}

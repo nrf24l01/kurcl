@@ -1,0 +1,12 @@
+KURCL  TEST FIXTURE RPC ● online   PROX…
+Settings Config read-only · live routing
+╭──────────────────────────────────────╮
+│ Selection                            │
+│ Live routing policy                  │
+│ Configured mode                      │
+│ single                               │
+│ Effective mode                       │
+│ single                               │
+│ Config read-only · m live routing ·  │
+╰──────────────────────────────────────╯
+? help  q qu… CONNECTED · v0.1.0-fixture

@@ -1,0 +1,14 @@
+[6;7H[13X
+[38;2;165;180;252;1mCurrent live policy[m[41X
+[7G[38;2;165;180;252mApply state: [38;2;105;217;165mAPPLIED[m[24X
+[7G[38;2;165;180;252mConfigured: single[m
+[7G[38;2;165;180;252mEffective: [38;2;105;217;165msingle[m  
+[7G[38;2;165;180;252mGeneration: [38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m2[38;2;148;163;184m)[m
+[7G[38;2;165;180;252mPinned: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m
+[7G[38;2;165;180;252mActive: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m
+[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m[20X
+[7G[38;2;105;217;165mAPPLIED — effective route verified live; no core reload/rest[m
+[7G[18X
+[38;2;165;180;252;1mPinned node (single mode)[m
+[7G[38;2;129;183;255m[›] Finland 3 · main  (n-fi-3-main)  HEALTHY[m
+[7G[38;2;226;232;240m  Finland 3 · alt  (n-fi-3-alt)  HEALTHY[m    

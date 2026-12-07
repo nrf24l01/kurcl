@@ -1,0 +1,23 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "screenshot", "name": "disconnected-overview-default", "require_text": ["DISCONNECTED (manual)", "Routing sticky→sticky · INACTIVE"]},
+    {"action": "key", "key": "m"},
+    {"action": "wait_for_text", "text": "Choose a routing mode"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "tab"},
+    {"action": "key", "key": "down"},
+    {"action": "wait_for_text", "text": "Pinned node (single mode)"},
+    {"action": "screenshot", "name": "disconnected-single-chooser", "require_text": ["Pinned node (single mode)", "n-fi-3-main"]},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "INACTIVE — saved while disconnected"},
+    {"action": "screenshot", "name": "disconnected-inactive-applied", "require_text": ["INACTIVE — saved while disconnected", "Configured: single", "Pinned: Finland 3 · main", "Active: Finland 3 · main"], "forbid_text": ["APPLIED — effective route verified", "Routing single→single · APPLIED"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 400},
+    {"action": "screenshot", "name": "disconnected-overview-single", "require_text": ["DISCONNECTED (manual)", "Routing single→single · INACTIVE · pin n-fi-3-main"], "forbid_text": ["Routing single→single · APPLIED"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

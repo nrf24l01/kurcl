@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC ● online   PROXY ● ok
+1 Over  [ 2 Nodes ]  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────
+Node╭──────────────────────────────────────────────────────────────╮
+╭───│ Endpoint diagnostic · Finland 3 · main                       │─╮
+│ No│ Node: Finland 3 · main (n-fi-3-main)                         │ │
+│ Fi│ DIRECT — not proxy health                                    │ │
+│ ● │ Status: COMPLETE                                             │ │
+│   │ HTTPS 443: failed at tls — certificate verify failed         │ │
+│ St│ HTTP 80: responded HTTP 403 — endpoint response, not tunnel… │ │
+│ Is│ TLS uses the system CA store.                                │ │
+│ En│ REALITY, proxy credentials, pins, configured ALPN not …      │ │
+│ Pr│ HTTP  resolve  198.51.100.10:80  2ms  Trying 198.51.100.10:8 │ │
+│ Se│ 0...                                                         │ │
+│ Ad│ HTTP  tcp  198.51.100.10:80  7ms  Connected to 198.51.100.10 │ │
+│ El│  port 80                                                     │ │
+│ Lo│ HTTP  request  198.51.100.10:80  9ms  GET / HTTP/1.1         │ │
+│ Co│ HTTP  response  198.51.100.10:80  12ms  HTTP 403  HTTP/1.1 4 │ │
+│ He│ 03 Forbidden                                                 │ │
+│ Es│ TLS=system CA · REALITY/pins/ALPN untested · Esc cancel/clos │ │
+╰───╰──────────────────────────────────────────────────────────────╯─╯
+────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                       CONNECTED · v0.1.0-fixture

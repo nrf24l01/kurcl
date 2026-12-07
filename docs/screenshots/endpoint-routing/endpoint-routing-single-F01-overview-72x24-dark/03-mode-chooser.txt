@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────
+Over╭──────────────────────────────────────────────────────────────╮ng
+╭───│ Routing mode                                                 │─╮
+│ Co│ Choose a routing mode                                        │ │
+│ ● │ [›] Sticky lowest ping (default)                             │ │
+│ Ro│     Choose the lowest comparable healthy latency at          │ │
+╰───│     connect/failover; stay until failure or explicit change. │─╯
+    │   Single node                                                │
+╭───│     Pin one eligible node; no automatic fallback. If the pin │─╮
+│ Pr│     fails, traffic is rejected until you change it.          │ │
+│ 18│   Round-robin                                                │ │
+│ 1 │     Balance new connections across verified healthy members. │ │
+╰───│     There is no single globally active node.                 │─╯
+    │                                                              │
+╭───│ Current live policy                                          │─╮
+│ Ac│ Apply state: APPLIED                                         │ │
+│ VP│ Configured: sticky                                           │ │
+│ Ch│ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close │ │
+╰───╰──────────────────────────────────────────────────────────────╯─╯
+────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                       CONNECTED · v0.1.0-fixture

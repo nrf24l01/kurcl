@@ -1,0 +1,9 @@
+[24;27r[24;1HM[1;40r[8;3H[38;2;165;180;252mROUND-ROBIN[m  [38;2;226;232;240m1[m
+[3G[38;2;148;163;184mNo single glob[m
+[3G[38;2;105;217;165mRouting round-[m
+[3G[38;2;226;232;240mSOCKS5 127.0.0[m
+[3G[38;2;148;163;184mup 18m 42s · m[m[16;105H[38;2;226;232;240mlobally acti[m[17;105H[38;2;148;163;184me Nodes page[m[18;106H           [21;31H[38;2;165;180;252mround-robin[m[22;30H[38;2;105;217;165mround-robin[m[23;31H[38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m2[m
+[38;2;52;65;85m│[m [38;2;148;163;184m00:00:00[m [38;2;165;180;252mINFO[m [38;2;129;183;255m│[m [38;2;165;180;252mMembers: [38;2;226;232;240m16[38;2;148;163;184m · per-member checks are on Nodes[m[41X[24;104H[38;2;129;183;255m│[m             [38;2;52;65;85m│[m[25;27H[38;2;148;163;184mnone — round-robin has no single active node[m
+
+[3G[14X[27;17H[38;2;129;183;255m│[m [38;2;105;217;165mAPPLIED — effective route verified live; no core reload/restart[m[28;19H[47X
+[38;2;148;163;184mLive apply only: this dialog never reloads or restarts the core. A disconnected save[m[30;19H[38;2;148;163;184mstays INACTIVE until the next explicit connect.[m

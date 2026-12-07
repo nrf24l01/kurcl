@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+[ 1 Overview ]  2 Nodes  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Overview                                                         x Disconnect   R Reconnect   y Copy SOCKS   m Routing
+╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
+│ Connection    ╭──────────────────────────────────────────────────────────────────────────────────────╮             │
+│ ● CONNECTED   │ Routing mode                                                                         │e         16 │
+│ Finland 3 · ma│                                                                                      │          16 │
+│ Routing single│ Current live policy                                                                  │d          1 │
+│ SOCKS5 127.0.0│ Apply state: APPLIED                                                                 │d          2 │
+│ up 18m 42s · m│ Configured: single                                                                   │d          1 │
+│ VLESS/XHTTP · │ Effective: single                                                                    │             │
+╰───────────────│ Generation: 2 (expected CAS; latest 2)                                               │─────────────╯
+╭───────────────│ Pinned: Finland 3 · main (n-fi-3-main)                                               │─────────────╮
+│ Live traffic  │ Active: Finland 3 · main (n-fi-3-main)                                               │             │
+│ ↓ 22.5 KiB/s  │ Backend: supported                                                                   │ PASS  24 ms │
+│               │ APPLIED — effective route verified live; no core reload/restart                      │  NOT NEEDED │
+│ Session ↓ 183.│                                                                                      │ PASS  24 ms │
+│               │ Pinned node (single mode)                                                            │             │
+│               │   Finland 3 · main  (n-fi-3-main)  HEALTHY                                           │             │
+╰───────────────│   Finland 3 · alt  (n-fi-3-alt)  HEALTHY                                             │─────────────╯
+╭───────────────│   Netherlands 1  (n-nl-1)  HEALTHY                                                   │─────────────╮
+│ Recent activit│   Sweden 3  (n-se-3)  HEALTHY                                                        │             │
+│ 00:00:00 INFO │   Germany 1  (n-de-1)  DEGRADED                                                      │             │
+│ 00:00:00 INFO │   Austria 2  (n-at-2)  FAILED                                                        │             │
+│ 00:00:00 INFO │   Denmark 1  (n-10)  HEALTHY                                                         │             │
+│               │   Norway 2  (n-11)  HEALTHY                                                          │             │
+│               │   France 3  (n-12)  HEALTHY                                                          │             │
+│               │   Spain 4  (n-13)  HEALTHY                                                           │             │
+╰───────────────│   Italy 5  (n-14)  HEALTHY                                                           │─────────────╯
+                │   Japan 6  (n-15)  HEALTHY                                                           │
+                │   Canada 7  (n-16)  HEALTHY                                                          │
+                │   Brazil 8  (n-17)  HEALTHY                                                          │
+                │ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close                         │
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

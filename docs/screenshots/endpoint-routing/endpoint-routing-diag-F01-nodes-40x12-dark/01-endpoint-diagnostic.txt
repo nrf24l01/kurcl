@@ -1,0 +1,12 @@
+TEST FIXTURE
+╭──────────────────────────────────────╮
+│ Endpoint diagnostic · Finland 3 · ma │
+│ DIRECT — not proxy health            │
+│ Status: COMPLETE                     │
+│ HTTPS 443: failed at tls — certific… │
+│ HTTP 80: responded HTTP 403 — endpo… │
+│ TLS uses the system CA store.        │
+│ REALITY/creds/pins/ALPN not tested.  │
+│ HTTPS  resolve  198.51.100.10:443  2 │
+│ TLS=system CA · REALITY/pins/ALPN un │
+╰──────────────────────────────────────╯

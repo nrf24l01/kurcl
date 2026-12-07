@@ -1,0 +1,45 @@
+[2;9H[38;2;148;163;184m2 Nodes[m  [38;2;148;163;184m3 Subs[m  [38;2;148;163;184m4 Logs[m  [38;2;129;183;255;48;2;27;35;48;1;4m[[22m [1m5[22m [1mSet[22m [1m][m
+
+[38;2;165;180;252;1mSettings[m  [38;2;148;163;184mSelection[m[20X[4;40H[38;2;148;163;184mConfig read-only · live routing[m[6;3H[38;2;129;183;255;1mSelection[m
+[3G[38;2;165;180;252;1mLive routing policy[m[42X
+[3G[38;2;165;180;252mConfigured mode[m        [38;2;105;217;165msingle[m[37X
+[3G[38;2;165;180;252mEffective mode[m         [38;2;105;217;165msingle[m[32X
+[3G[38;2;165;180;252mApply state[m            [38;2;105;217;165mAPPLIED[m[31X
+[3G[38;2;165;180;252mGeneration[m             [38;2;226;232;240m2[m[37X
+[3G[38;2;165;180;252mPinned node[m            [38;2;105;217;165mFinland 3 · main (n-fi-3-main)[m        
+[3G[38;2;165;180;252mActive node[m            [38;2;105;217;165mFinland 3 · main (n-fi-3-main)[m        
+[3G[38;2;165;180;252mLive membership[m        [38;2;105;217;165mYes — health changes apply without[m    
+[3G[23X[15;26H[38;2;105;217;165mreload/restart[m[24X
+[3G[38;2;165;180;252mBackend support[m        [38;2;105;217;165mSupported[m[29X
+[3G[61X
+[38;2;165;180;252mLive routing is editable with m through the typed routing API.[m
+[3G[38;2;165;180;252mConfig editing stays read-only; L validates/reloads config and C[m
+[3G[38;2;148;163;184mConfig read-only · m live routing · L reload · C restart[m[24;35H[38;2;129;183;255;1mm[m [38;2;148;163;184mrouting [m[6;3H[38;2;129;183;255;1mCategories[m
+[3G  [38;2;226;232;240mGeneral[m          
+[3G  [38;2;226;232;240mSOCKS5[m[21X
+[3G  [38;2;226;232;240mCore[m[23X
+[3G› [38;2;129;183;255;1mSelection[m[19X
+[3G  [38;2;226;232;240mHealth checks[m         
+[3G  [38;2;226;232;240mSubscriptions[m[38X
+[3G  [38;2;226;232;240mLogging[m[44X
+[3G  [38;2;226;232;240mDiagnostics[m[44X
+[5G[38;2;226;232;240mRaw config[m[25X
+[3G[32X
+
+[62X
+[64X
+[56X[6d[38;2;129;183;255;1mSelection[m 
+[3G[38;2;165;180;252;1mLive routing policy[m
+[3G[38;2;165;180;252mConfigured mode[m        [38;2;105;217;165msingle[m
+[3G[38;2;165;180;252mEffective mode[m         [38;2;105;217;165msingle[m
+[3G[38;2;165;180;252mApply state[m            [38;2;105;217;165mAPPLIED[m
+[3G[38;2;165;180;252mGeneration[m             [38;2;226;232;240m2[m
+[3G[38;2;165;180;252mPinned node[m            [38;2;105;217;165mFinland 3 · main (n-fi-3-main)[m
+[3G[38;2;165;180;252mActive node[m            [38;2;105;217;165mFinland 3 · main (n-fi-3-main)[m
+[3G[38;2;165;180;252mLive membership[m        [38;2;105;217;165mYes — health changes apply without[m
+[5G[21X[15;26H[38;2;105;217;165mreload/restart[m
+[3G[38;2;165;180;252mBackend support[m        [38;2;105;217;165mSupported[m
+
+[3G[38;2;165;180;252mLive routing is editable with m through the typed routing API.[m
+[3G[38;2;165;180;252mConfig editing stays read-only; L validates/reloads config and C[m
+[3G[38;2;148;163;184mConfig read-only · m live routing · L reload · C restart[m

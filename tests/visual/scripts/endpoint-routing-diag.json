@@ -1,0 +1,16 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "D DIRECT diagnostic"},
+    {"action": "key", "key": "D"},
+    {"action": "wait_for_text", "text": "COMPLETE"},
+    {"action": "screenshot", "name": "endpoint-diagnostic", "require_text": ["TEST FIXTURE", "Endpoint diagnostic", "DIRECT — not proxy health", "HTTPS 443", "HTTP 80", "failed at tls", "responded HTTP 403"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 400},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

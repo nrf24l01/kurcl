@@ -1,0 +1,12 @@
+TEST FIXTURE
+╭──────────────────────────────────────╮
+│ Routing mode                         │
+│                                      │
+│ Current live policy                  │
+│ Apply state: APPLIED                 │
+│ Configured: round-robin              │
+│ Effective: round-robin               │
+│ Generation: 2 (expected CAS; latest  │
+│ Members: 16 · per-member checks are  │
+│ ↑↓ choose · Tab mode/pin · Enter app │
+╰──────────────────────────────────────╯

@@ -1,0 +1,13 @@
+[6;7H[38;2;226;232;240m  Round-robin[m        
+[7G[38;2;148;163;184m    Balance new connections across verified healthy members.[m[8;11H[38;2;148;163;184mThere is no single globally active node.[m       
+[7G[60X
+[38;2;165;180;252;1mCurrent live policy[m
+[7G[38;2;165;180;252mApply state: [38;2;105;217;165mAPPLIED[m[40X
+[7G[38;2;165;180;252mConfigured: sticky[m[33X
+[7G[38;2;165;180;252mEffective: [38;2;105;217;165msticky[m
+[7G[38;2;165;180;252mGeneration: [38;2;226;232;240m1[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m1[38;2;148;163;184m)[m[22X
+[7G[38;2;165;180;252mActive: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m      
+[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m
+[7G[19X
+[38;2;165;180;252;1mPinned node (single mode)[m
+[7G[38;2;129;183;255m[›] Finland 3 · main  (n-fi-3-main)  HEALTHY[m

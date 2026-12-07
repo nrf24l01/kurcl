@@ -1,0 +1,29 @@
+{
+  "schema": "tui-capture/endpoint-routing-plan/v1",
+  "feature": "endpoint routing UI evidence (D diagnostics, m mode control, Nodes M/P roles, Settings Selection)",
+  "source_revision": "adea7c29d3e28e903ddbca868448d102bc36af4e",
+  "source_tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+  "fixture_binary_sha256": "9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668",
+  "fixture_binary": "/tmp/opencode/k/kurcl-fixture-e5",
+  "formats": "png,text,ansi",
+  "runs": [
+    {"label": "endpoint-routing-diag-F01-nodes-120x40-dark", "fixture": "F01", "screen": "nodes", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-120x40-light", "fixture": "F01", "screen": "nodes", "width": 120, "height": 40, "theme": "light", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-120x40-ansi", "fixture": "F01", "screen": "nodes", "width": 120, "height": 40, "theme": "ansi", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-120x40-none", "fixture": "F01", "screen": "nodes", "width": 120, "height": 40, "theme": "none", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-72x24-dark", "fixture": "F01", "screen": "nodes", "width": 72, "height": 24, "theme": "dark", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-40x12-dark", "fixture": "F01", "screen": "nodes", "width": 40, "height": 12, "theme": "dark", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-diag-F01-nodes-40x12-none", "fixture": "F01", "screen": "nodes", "width": 40, "height": 12, "theme": "none", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-120x40-dark", "fixture": "F01", "screen": "overview", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-single-standard.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-balanced-F01-overview-120x40-dark", "fixture": "F01", "screen": "overview", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-balanced-standard.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-72x24-dark", "fixture": "F01", "screen": "overview", "width": 72, "height": 24, "theme": "dark", "script": "endpoint-routing-single-compact.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-balanced-F01-overview-72x24-dark", "fixture": "F01", "screen": "overview", "width": 72, "height": 24, "theme": "dark", "script": "endpoint-routing-balanced-compact.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-40x12-dark", "fixture": "F01", "screen": "overview", "width": 40, "height": 12, "theme": "dark", "script": "endpoint-routing-single-tiny.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-balanced-F01-overview-40x12-dark", "fixture": "F01", "screen": "overview", "width": 40, "height": 12, "theme": "dark", "script": "endpoint-routing-balanced-tiny.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-120x40-light", "fixture": "F01", "screen": "overview", "width": 120, "height": 40, "theme": "light", "script": "endpoint-routing-single-light.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-120x40-ansi", "fixture": "F01", "screen": "overview", "width": 120, "height": 40, "theme": "ansi", "script": "endpoint-routing-single-ansi.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-single-F01-overview-120x40-none", "fixture": "F01", "screen": "overview", "width": 120, "height": 40, "theme": "none", "script": "endpoint-routing-single-none.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-disconnected-F12-overview-120x40-dark", "fixture": "F12", "screen": "overview", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-disconnected-f12.json", "required": ["TEST FIXTURE"]},
+    {"label": "endpoint-routing-f14-pin-transition-120x40-dark", "fixture": "F14", "screen": "nodes", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-f14-transition.json", "required": ["TEST FIXTURE"]}
+  ]
+}

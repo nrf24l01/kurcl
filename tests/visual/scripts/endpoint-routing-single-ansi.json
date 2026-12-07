@@ -1,0 +1,19 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "m"},
+    {"action": "wait_for_text", "text": "Choose a routing mode"},
+    {"action": "screenshot", "name": "mode-chooser", "require_text": ["Choose a routing mode", "Sticky lowest ping (default)", "Single node", "Round-robin"]},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "APPLIED — effective route verified"},
+    {"action": "screenshot", "name": "single-applied", "require_text": ["APPLIED — effective route verified", "Configured: single"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 400},
+    {"action": "screenshot", "name": "single-overview", "require_text": ["Routing single→single · APPLIED · pin n-fi-3-main"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

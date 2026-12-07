@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  Selection                                                                    Config read-only · live routing
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ Selection                                                                            │
+│   General                 │ │ Live routing policy                                                                  │
+│   SOCKS5                  │ │ Configured mode            single                                                    │
+│   Core                    │ │ Effective mode             single                                                    │
+│ › Selection               │ │ Apply state                APPLIED                                                   │
+│   Health checks           │ │ Generation                 2                                                         │
+│   Subscriptions           │ │ Pinned node                Finland 3 · main (n-fi-3-main)                            │
+│   Logging                 │ │ Active node                Finland 3 · main (n-fi-3-main)                            │
+│   Diagnostics             │ │ Live membership            Yes — health changes apply without reload/restart         │
+│   Raw config              │ │ Backend support            Supported                                                 │
+│                           │ │                                                                                      │
+│                           │ │ Live routing is editable with m through the typed routing API. Config editing stays  │
+│                           │ │ read-only; L validates/reloads config and C restarts the core, and neither is        │
+│                           │ │ automatic or triggered by a mode change.                                             │
+│                           │ │                                                                                      │
+│                           │ │ Policy invariants                                                                    │
+│                           │ │ No automatic failback      Yes (policy)                                              │
+│                           │ │ No automatic reload/restart                                                          │
+│                           │ │ Yes — live apply only                                                                │
+│                           │ │ Single pin failure         Reject traffic; no automatic fallback                     │
+│                           │ │                                                                                      │
+│                           │ │ Bootstrap config (read-only)                                                         │
+│                           │ │ Bootstrap strategy (YAML)  Not reported by daemon                                    │
+│                           │ │ Selection timeout          Not reported by daemon                                    │
+│                           │ │ Cooldown initial           Not reported by daemon                                    │
+│                           │ │ Cooldown maximum           Not reported by daemon                                    │
+│                           │ │ Failback                   Not reported by daemon                                    │
+│                           │ │                                                                                      │
+│                           │ │ Production selection                                                                 │
+│                           │ │ Name                       Finland 3 · main                                          │
+│                           │ │ Config read-only · m live routing · L reload · C restart                             │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  m routing mode  esc back/cancel  L reload config  C restar… CONNECTED · v0.1.0-fixture

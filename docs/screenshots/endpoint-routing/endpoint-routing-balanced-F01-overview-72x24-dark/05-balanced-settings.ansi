@@ -1,0 +1,30 @@
+[2;9H[38;2;148;163;184m2 Nodes[m  [38;2;148;163;184m3 Subs[m  [38;2;148;163;184m4 Logs[m  [38;2;129;183;255;48;2;27;35;48;1;4m[[22m [1m5[22m [1mSet[22m [1m][m
+
+[38;2;165;180;252;1mSettings[m  [38;2;148;163;184mGeneral[m[44X[4;62H[38;2;148;163;184mRead-only[m[6;3H[38;2;129;183;255;1mCategories[m
+[3G› [38;2;129;183;255;1mGeneral[m[52X
+[3G  [38;2;226;232;240mSOCKS5[m[58X
+[3G  [38;2;226;232;240mCore[m[55X
+[3G  [38;2;226;232;240mSelection[m[50X
+[3G  [38;2;226;232;240mHealth checks[m[46X
+[3G  [38;2;226;232;240mSubscriptions[m[46X
+[3G  [38;2;226;232;240mLogging[m[52X
+[3G  [38;2;226;232;240mDiagnostics[m[48X
+[3G  [38;2;226;232;240mRaw config[m[49X
+[3G[61X
+[61X
+[61X
+[61X
+[41X[24;35H[38;2;129;183;255;1mm[m [38;2;148;163;184mrouting [m[4;11H[38;2;148;163;184mSelection[m[20X[4;40H[38;2;148;163;184mConfig read-only · live routing[m[6;3H[38;2;129;183;255;1mSelection[m 
+[3G[38;2;165;180;252;1mLive routing policy[m
+[3G[38;2;165;180;252mConfigured mode[m        [38;2;105;217;165mround-robin[m
+[3G[38;2;165;180;252mEffective mode[m         [38;2;105;217;165mround-robin[m
+[3G[38;2;165;180;252mApply state[m            [38;2;105;217;165mAPPLIED[m
+[3G[38;2;165;180;252mGeneration[m             [38;2;226;232;240m2[m
+[3G[38;2;165;180;252mBalanced members[m       [38;2;226;232;240m16[m
+[3G[38;2;165;180;252mActive node[m            [38;2;148;163;184mNone — round-robin has no single active[m
+[5G[21X[14;26H[38;2;148;163;184mnode[m
+[3G[38;2;165;180;252mLive membership[m        [38;2;105;217;165mYes — health changes apply without[m[16;26H[38;2;105;217;165mreload/restart[m
+[3G[38;2;165;180;252mBackend support[m        [38;2;105;217;165mSupported[m
+
+[3G[38;2;165;180;252mLive routing is editable with m through the typed routing API.[m
+[3G[38;2;148;163;184mConfig read-only · m live routing · L reload · C restart[m

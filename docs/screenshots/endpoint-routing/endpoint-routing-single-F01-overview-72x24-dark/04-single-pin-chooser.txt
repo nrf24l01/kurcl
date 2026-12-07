@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC ● online   PROXY ● ok
+[ 1 Over ]  2 Nodes  3 Subs  4 Logs  5 Set
+────────────────────────────────────────────────────────────────────────
+Over╭──────────────────────────────────────────────────────────────╮ng
+╭───│ Routing mode                                                 │─╮
+│ Co│   Round-robin                                                │ │
+│ ● │     Balance new connections across verified healthy members. │ │
+│ Ro│     There is no single globally active node.                 │ │
+╰───│                                                              │─╯
+    │ Current live policy                                          │
+╭───│ Apply state: APPLIED                                         │─╮
+│ Pr│ Configured: sticky                                           │ │
+│ 18│ Effective: sticky                                            │ │
+│ 1 │ Generation: 1 (expected CAS; latest 1)                       │ │
+╰───│ Active: Finland 3 · main (n-fi-3-main)                       │─╯
+    │ Backend: supported                                           │
+╭───│                                                              │─╮
+│ Ac│ Pinned node (single mode)                                    │ │
+│ VP│ [›] Finland 3 · main  (n-fi-3-main)  HEALTHY                 │ │
+│ Ch│ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close │ │
+╰───╰──────────────────────────────────────────────────────────────╯─╯
+────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                       CONNECTED · v0.1.0-fixture

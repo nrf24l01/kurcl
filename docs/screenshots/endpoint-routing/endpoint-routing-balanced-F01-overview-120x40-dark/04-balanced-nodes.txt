@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  [ 2 Nodes ]  3 Subscriptions  4 Logs  5 Settings
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Nodes (18)  Filter: all · Sort: latency ↑ · / Search
+╭──────────────────────────────────────────────────────────────────────────────╮ ╭───────────────────────────────────╮
+│ Node pool                                                                    │ │ Node details · Finland 3 · main   │
+│     NAME                         PROTOCOL    STATE      PING    AGE SOURCE   │ │ Finland 3 · main                  │
+│ › M Finland 3 · main             VLESS/XHTTP HEALTHY   24 ms 3s ago Personal │ │ HEALTHY                           │
+│   M Finland 3 · alt              VLESS/XHTTP HEALTHY   31 ms 3s ago Personal │ │                                   │
+│   M Netherlands 1                HY2/QUIC    HEALTHY   41 ms 3s ago Personal │ │ Stable ID   n-fi-3-main           │
+│   M Sweden 3                     VLESS/XHTTP HEALTHY   68 ms 3s ago Backup   │ │ Issuer      Personal              │
+│   M Germany 1                    HY2/QUIC    DEGRADED  88 ms 3s ago Backup   │ │ Endpoint    198.51.100.10:443     │
+│   M Denmark 1                    VLESS/XHTTP HEALTHY   90 ms 3s ago Personal │ │ Protocol    VLESS/XHTTP           │
+│   M Norway 2                     HY2/QUIC    HEALTHY  103 ms 3s ago Backup   │ │ Security    TLS                   │
+│   M France 3                     VMESS/WS    HEALTHY  116 ms 3s ago Personal │ │ Admin       enabled               │
+│   M Spain 4                      VLESS/XHTTP HEALTHY  129 ms 3s ago Backup   │ │ Member      round-robin member    │
+│   M Italy 5                      HY2/QUIC    HEALTHY  142 ms 3s ago Personal │ │ Eligibility ELIGIBLE              │
+│   M Japan 6                      VMESS/WS    HEALTHY  155 ms 3s ago Backup   │ │ Load state  LOADED                │
+│   M Canada 7                     VLESS/XHTTP HEALTHY  168 ms 3s ago Personal │ │ Compat      SUPPORTED             │
+│   M Brazil 8                     HY2/QUIC    HEALTHY  181 ms 3s ago Backup   │ │ Health      HEALTHY               │
+│   M India 9                      VMESS/WS    HEALTHY  194 ms 3s ago Personal │ │ Latency     24 ms                 │
+│   M Australia 10                 VLESS/XHTTP HEALTHY  207 ms 3s ago Backup   │ │ Checked     3s ago                │
+│   M Austria 2                    TROJAN/TCP  FAILED        — 3s ago Backup   │ │                                   │
+│     Poland 1                     VLESS/XHTTP INCOMPAT      —      — Backup   │ │ Checks                            │
+│     Switzerland 2                SS/TCP      DISABLED      —      — Backup   │ │ VPN connect  PASS  24 ms  3s ago  │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │ Fallback  NOT NEEDED  3s ago      │
+│                                                                              │ │ Reason      PRIMARY SUCCEEDED     │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │ Ping  PASS  24 ms  3s ago         │
+│                                                                              │ │   expected HTTP 204               │
+│                                                                              │ │                                   │
+│                                                                              │ │ Connection (redacted)             │
+│                                                                              │ │ Server name example.net           │
+│                                                                              │ │ ALPN        h2, http/1.1          │
+│ 18 matching / 18 total · M member · P pin                                    │ │ D DIRECT diagnostic               │
+╰──────────────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  s select node  D DIRECT diagnostic  t test  T test all  / … CONNECTED · v0.1.0-fixture

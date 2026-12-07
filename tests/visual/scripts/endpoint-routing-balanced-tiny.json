@@ -1,0 +1,23 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "m"},
+    {"action": "wait_for_text", "text": "Choose a routing mode"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "screenshot", "name": "balanced-chooser", "require_text": ["Round-robin"], "require_regex": ["\\[›\\] Round-robin"]},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "APPLIED"},
+    {"action": "screenshot", "name": "balanced-applied", "require_text": ["APPLIED", "Configured: round-robin", "Members: 16"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 400},
+    {"action": "screenshot", "name": "balanced-overview", "require_text": ["Routing round-robin→round-robin", "ROUND-ROBIN"]},
+    {"action": "key", "key": "2"},
+    {"action": "wait_for_text", "text": "Node pool"},
+    {"action": "screenshot", "name": "balanced-nodes", "require_text": ["M member"], "require_regex": ["M[^\\n]*Finland 3 · main"]},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

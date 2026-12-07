@@ -1,0 +1,24 @@
+KURCL  TEST FIXTURE                            RPC ● online   PROXY ● ok
+1 Over  2 Nodes  3 Subs  4 Logs  [ 5 Set ]
+────────────────────────────────────────────────────────────────────────
+Settings  Selection                    Config read-only · live routing
+╭────────────────────────────────────────────────────────────────────╮
+│ Selection                                                          │
+│ Live routing policy                                                │
+│ Configured mode        round-robin                                 │
+│ Effective mode         round-robin                                 │
+│ Apply state            APPLIED                                     │
+│ Generation             2                                           │
+│ Balanced members       16                                          │
+│ Active node            None — round-robin has no single active     │
+│                        node                                        │
+│ Live membership        Yes — health changes apply without          │
+│                        reload/restart                              │
+│ Backend support        Supported                                   │
+│                                                                    │
+│ Live routing is editable with m through the typed routing API.     │
+│ Config read-only · m live routing · L reload · C restart           │
+╰────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+? help  q quit UI  enter inspect  m routing … CONNECTED · v0.1.0-fixture

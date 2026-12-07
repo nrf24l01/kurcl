@@ -1,0 +1,12 @@
+TEST FIXTURE
+╭──────────────────────────────────────╮
+│ Routing mode                         │
+│ Effective: sticky                    │
+│ Generation: 1 (expected CAS; latest  │
+│ Active: Finland 3 · main (n-fi-3-mai │
+│ Backend: supported                   │
+│                                      │
+│ Pinned node (single mode)            │
+│ [›] Finland 3 · main  (n-fi-3-main)  │
+│ ↑↓ choose · Tab mode/pin · Enter app │
+╰──────────────────────────────────────╯
