@@ -98,6 +98,11 @@ func (m *settingsEditorModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 			m.resultMessage = "Saved — restart required"
 			m.resultStatus = theme.StatusWarning
 		}
+		// Adopt the new revision so a follow-up edit in the same dialog is not
+		// rejected as a stale save.
+		if rev := msg.resp.GetRevision(); rev != 0 {
+			m.revision = rev
+		}
 		// Refresh the field list from the response so a saved value is shown.
 		if len(msg.resp.GetCategories()) > 0 {
 			m.applyCategories(msg.resp.GetCategories())

@@ -167,3 +167,40 @@ func TestSettingsEditorReadOnlyFieldDoesNotSave(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsEditorAdoptsSavedRevision(t *testing.T) {
+	m := newTestEditor()
+	next, _ := m.Update(keyOf("enter"))
+	m = next.(*settingsEditorModal)
+	next, _ = m.Update(keyOf("up"))
+	m = next.(*settingsEditorModal)
+	next, cmd := m.Update(keyOf("enter"))
+	m = next.(*settingsEditorModal)
+	req := cmd().(settingsSaveRequest)
+	if req.revision != 5 {
+		t.Fatalf("first save revision = %d, want 5", req.revision)
+	}
+	next, _ = m.Update(settingsSavedMsg{id: 1, resp: &kurclv1.UpdateConfigResponse{
+		Saved: true, Revision: 6,
+		ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED,
+	}})
+	m = next.(*settingsEditorModal)
+	// A second edit must use the new revision, not the stale one.
+	next, _ = m.Update(keyOf("enter")) // leave result state back to list
+	m = next.(*settingsEditorModal)
+	next, _ = m.Update(keyOf("down"))
+	m = next.(*settingsEditorModal)
+	next, _ = m.Update(keyOf("enter"))
+	m = next.(*settingsEditorModal)
+	next, _ = m.Update(keyOf("down")) // change format text -> json
+	m = next.(*settingsEditorModal)
+	next, cmd = m.Update(keyOf("enter"))
+	m = next.(*settingsEditorModal)
+	if cmd == nil {
+		t.Fatal("second save produced no command")
+	}
+	req = cmd().(settingsSaveRequest)
+	if req.revision != 6 {
+		t.Fatalf("second save revision = %d, want 6", req.revision)
+	}
+}
