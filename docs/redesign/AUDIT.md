@@ -5,7 +5,7 @@ existing report was modified by this task.** The only files added are the five
 new documents listed in §12.
 
 Date: 2026-12-06
-Repository: `/home/Technik12345/vscodeprojects/kurcl`
+Repository: a local checkout of this project
 HEAD inspected: `1c671d9` (`docs: final delivery, acceptance closeout and review artifacts`)
 Branch: `master`
 Go toolchain: `go1.27.4-X:nodwarf5 linux/amd64`
@@ -61,8 +61,9 @@ re-skinned.
 
 ### 1.1 Real PTY captures of the current binary
 
-Built from the inspected tree and run against the user's real daemon (read-only;
-the TUI sends no disconnect):
+Built from the inspected tree and run against a live daemon (read-only; the
+TUI sends no disconnect). Node/subscription identifiers in this excerpt are
+replaced with placeholders:
 
 ```sh
 go build -trimpath -o /tmp/opencode/auditbin/kurctctl ./cmd/kurctctl
@@ -87,11 +88,11 @@ socks5: 127.0.0.1:1080
 app version: 1c671d9
 
 Active node
-name: 🇸🇪 Sweden 3
-id: 7481e9d590c7af356481df54e0c6213283dd0e86a854dd840c207771c7e07012
+name: Example node
+id: 0000000000000000000000000000000000000000000000000000000000000000
 protocol/transport: VLESS/XHTTP   security: TLS
 health: OK   latency: 436 ms   last check: 2026-12-06 16:28:33
-server: 100.64.0.19:443
+server: 203.0.113.10:443
 vpn: OK  latency —  status 0  at 2026-12-06 16:28:33
 fallback: UNKNOWN  latency —  status 0  at 2026-12-06 16:28:33
   error: not_run: primary connectivity succeeded
@@ -105,7 +106,7 @@ Streams / diagnostics
 events: CONNECTED
 logs: connected
 traffic: connected
-config: /home/Technik12345/.config/kurcl/config.yaml
+config: ~/.config/kurcl/config.yaml
 rpc connected  •  CONNECTED
 c connect • x disconnect • R reconnect • r refresh • tab next view • ? help • q quit TUI
 ```
@@ -124,10 +125,10 @@ notice, and no way to discover keys.
 
 ```text
  Name                                            Source        Protocol      Health     Ping     Last        Active
- 🇸🇪 Sweden 3                                     px.usr.bobe…  VLESS/XHTTP   OK         278 ms   4s ago      ACTIVE
- 🇫🇮 Finland 3 · alt                              px.usr.bobe…  VLESS/XHTTP   FAIL       —        50s ago
- 🇫🇮 Finland 3 · main                             px.usr.bobe…  VLESS/XHTTP   OK         330 ms   1m ago
- 🇳🇱 Netherlands 1                                px.usr.bobe…  VLESS/XHTTP   OK         983 ms   1m ago
+ Example node                                    provider…     VLESS/XHTTP   OK         278 ms   4s ago      ACTIVE
+ Example node 2                                  provider…     VLESS/XHTTP   FAIL       —        50s ago
+ Example node 3                                  provider…     VLESS/XHTTP   OK         330 ms   1m ago
+ Example node 4                                  provider…     VLESS/XHTTP   OK         983 ms   1m ago
 ```
 
 Then 20+ blank rows. No detail pane at 120 columns (it appears only after
@@ -148,8 +149,8 @@ protocol under Health, and health under Ping:
 
 ```text
  Name                Protocol    Health     Ping     Active      Node detail  [Esc/i close]
- 🇸🇪 Sweden 3         px.usr.bo…  VLESS/XH…  OK       303 ms      🇫🇮 Finland 3 · alt
- 🇫🇮 Finland 3 · alt  px.usr.bo…  VLESS/XH…  FAIL     —           id: ca7e9196df9bc521d5d1ba9b5176eba6c28986b935846ad8
+ Example node        provider…   VLESS/XH…  OK       303 ms      Example node 2
+ Example node 2      provider…   VLESS/XH…  FAIL     —           id: 1111111111111111111111111111111111111111111111111111111111111111
 ```
 
 Root cause: `layoutComponents()` changes `nodeTable.SetColumns(...)` when
