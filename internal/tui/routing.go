@@ -300,6 +300,11 @@ type routingModal struct {
 	section     int // 0 = modes, 1 = pin list
 	modeTouched bool
 	pinTouched  bool
+	// draftPinID is the stable ID of an explicitly chosen draft pin. It is the
+	// source of truth for a touched draft; pinIndex is only the resolved cursor.
+	// A rebuilt node list must re-resolve by this ID and never retarget the same
+	// index to a different node.
+	draftPinID string
 
 	expectedGeneration uint64
 	latestGeneration   uint64
@@ -363,13 +368,36 @@ func (m *routingModal) defaultPinIndex() int {
 		if id == "" {
 			continue
 		}
-		for i, n := range m.nodes {
-			if n.id == id {
-				return i
-			}
+		if idx := m.nodeIndexByID(id); idx >= 0 {
+			return idx
 		}
 	}
 	return -1
+}
+
+func (m *routingModal) nodeIndexByID(id string) int {
+	if id == "" {
+		return -1
+	}
+	for i, n := range m.nodes {
+		if n.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// rebuildPinSelection re-resolves the pin cursor after the node list is
+// rebuilt. An explicit draft keeps its stable ID: if that node disappeared the
+// cursor becomes unresolved (-1) and the user must choose again. It never
+// silently retargets to whatever node now sits at the same index. An untouched
+// draft follows the live pin/active node by stable ID.
+func (m *routingModal) rebuildPinSelection() {
+	if !m.pinTouched {
+		m.pinIndex = m.defaultPinIndex()
+		return
+	}
+	m.pinIndex = m.nodeIndexByID(m.draftPinID)
 }
 
 func routeModeIndex(mode viewmodel.RouteMode) int {
@@ -456,6 +484,7 @@ func (m *routingModal) move(delta int) {
 		}
 		m.pinIndex = min(max(0, m.pinIndex+delta), len(m.nodes)-1)
 		m.pinTouched = true
+		m.draftPinID = m.nodes[m.pinIndex].id
 	}
 	m.clearResult()
 	m.scrollToSelection()
@@ -509,11 +538,29 @@ func (m *routingModal) requestApply(retry bool) tea.Cmd {
 	}
 	pinned := ""
 	if mode == viewmodel.RouteModeSingle {
-		if m.pinIndex < 0 || m.pinIndex >= len(m.nodes) {
-			m.refuse(viewmodel.RouteApplyStateRejected, "choose an eligible node for single mode")
-			return nil
+		if m.pinTouched {
+			// The explicit draft pin is a stable ID, never an index. If that
+			// node disappeared while the dialog was open, refuse and require an
+			// explicit new choice instead of silently retargeting to whatever
+			// node now occupies the old index.
+			idx := m.nodeIndexByID(m.draftPinID)
+			if m.draftPinID == "" || idx < 0 {
+				reason := "draft pin unavailable — choose another node"
+				if m.draftPinID != "" {
+					reason = "draft pin " + components.SanitizeLine(m.draftPinID) + " is no longer available — choose another node"
+				}
+				m.refuse(viewmodel.RouteApplyStateRejected, reason)
+				return nil
+			}
+			m.pinIndex = idx
+			pinned = m.draftPinID
+		} else {
+			if m.pinIndex < 0 || m.pinIndex >= len(m.nodes) {
+				m.refuse(viewmodel.RouteApplyStateRejected, "choose an eligible node for single mode")
+				return nil
+			}
+			pinned = m.nodes[m.pinIndex].id
 		}
-		pinned = m.nodes[m.pinIndex].id
 	}
 	if retry {
 		// Explicit retry re-captures the latest generation. Nothing is retried
@@ -600,9 +647,7 @@ func (m *routingModal) applyResult(resp *kurclv1.SetRoutingPolicyResponse, err e
 	if !m.modeTouched {
 		m.modeIndex = routeModeIndex(r.ConfiguredMode)
 	}
-	if !m.pinTouched {
-		m.pinIndex = m.defaultPinIndex()
-	}
+	m.rebuildPinSelection()
 	m.resultState = r.State
 	m.resultReason = r.Reason
 	switch r.State {
@@ -641,12 +686,10 @@ func (m *routingModal) SetSnapshot(snap viewmodel.Snapshot) {
 	// the matching or newer generation.
 	if r.Present && r.Generation > 0 && m.latestGeneration > 0 && r.Generation < m.latestGeneration {
 		m.offline = snap.RPCOffline
+		prevMode, prevPin := m.modeIndex, m.pinIndex
 		m.nodes = routingNodeChoices(snap)
-		if !m.pinTouched {
-			m.pinIndex = m.defaultPinIndex()
-		} else if m.pinIndex >= len(m.nodes) {
-			m.pinIndex = -1
-		}
+		m.rebuildPinSelection()
+		m.followSelectionChange(prevMode, prevPin)
 		return
 	}
 	m.present = r.Present
@@ -665,21 +708,44 @@ func (m *routingModal) SetSnapshot(snap viewmodel.Snapshot) {
 	if r.Generation > 0 {
 		m.latestGeneration = r.Generation
 	}
+	prevMode, prevPin := m.modeIndex, m.pinIndex
 	if !m.modeTouched {
 		m.modeIndex = routeModeIndex(r.ConfiguredMode)
 	}
 	m.nodes = routingNodeChoices(snap)
-	if !m.pinTouched {
-		m.pinIndex = m.defaultPinIndex()
-	} else if m.pinIndex >= len(m.nodes) {
-		m.pinIndex = -1
+	m.rebuildPinSelection()
+	m.followSelectionChange(prevMode, prevPin)
+}
+
+// followSelectionChange only repositions the viewport when the selection cursor
+// actually moved during a rebuild. An unchanged tick preserves the current
+// viewport so a visible apply result is not scrolled away (notably at 40x12).
+// When a result message is showing, keep that result in view instead.
+func (m *routingModal) followSelectionChange(prevMode, prevPin int) {
+	if m.modeIndex == prevMode && m.pinIndex == prevPin {
+		return
+	}
+	if m.draftPinMissing() || strings.TrimSpace(m.resultMessage) != "" {
+		m.scrollToStatus()
+		return
 	}
 	m.scrollToSelection()
+}
+
+// draftPinMissing reports an explicit draft pin whose node is no longer in the
+// eligible pool. Such a draft must be re-chosen; it is never auto-retargeted.
+func (m *routingModal) draftPinMissing() bool {
+	return m.pinTouched && m.draftPinID != "" && m.nodeIndexByID(m.draftPinID) < 0
 }
 
 func (m *routingModal) SetTheme(th theme.Theme) { m.th = th }
 
 func (m *routingModal) Resize(width, height int) {
+	if width == m.width && height == m.height {
+		// Root re-resizes the modal on every render. Only reposition when the
+		// geometry actually changes so an apply result stays in view.
+		return
+	}
 	m.width, m.height = width, height
 	m.scrollToSelection()
 }
@@ -852,6 +918,8 @@ func (m *routingModal) bodyLines() ([]string, []int, []int) {
 	}
 	if text := strings.TrimSpace(m.resultMessage); text != "" {
 		add(m.th.StatusStyle(m.displayStateStatus()).Render(text))
+	} else if m.draftPinMissing() {
+		add(m.th.Styles.Warning.Render("Draft pin " + components.SanitizeLine(m.draftPinID) + " is no longer available — choose another node."))
 	} else if m.reason.Message != "" && (m.state == viewmodel.RouteApplyStateRejected || m.state == viewmodel.RouteApplyStateUnavailable) {
 		add(m.th.StatusStyle(routingStateStatus(m.state)).Render(routingReasonText(m.reason, "Routing policy")))
 	}
@@ -879,7 +947,9 @@ func (m *routingModal) bodyLines() ([]string, []int, []int) {
 		if m.pinnedID != "" && !m.hasNode(m.pinnedID) {
 			addWrapped("", "Current pin "+components.SanitizeLine(m.pinnedID)+" is not in the eligible pool; choose another node.", m.th.Styles.Warning.Render)
 		}
-		if m.pinIndex < 0 && len(m.nodes) > 0 {
+		if m.pinTouched && m.draftPinID != "" && !m.hasNode(m.draftPinID) {
+			addWrapped("", "Draft pin "+components.SanitizeLine(m.draftPinID)+" is no longer available — choose another node.", m.th.Styles.Warning.Render)
+		} else if m.pinIndex < 0 && len(m.nodes) > 0 {
 			addWrapped("", "A pin choice is required before applying single mode.", m.th.Styles.Warning.Render)
 		}
 	}

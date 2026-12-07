@@ -9,7 +9,7 @@ Overview                                                         x Disconnect   
 │ Routing sticky→sticky · APPLIED · active n-fi-3-main                   │ │ Healthy          14 Degraded          1 │  
 │ SOCKS5 127.0.0.1:1080                                                  │ │ Failed            1 Untested          2 │  
 │ up 7m 00s · mihomo 1.19.34                                             │ │ Incompat          1 Disabled          1 │  
-│ VLESS/XHTTP · TLS                                                      │ │ Sources   1 subscriptions · sticky      │  
+│ VLESS/XHTTP · TLS                                                      │ │ Sources   1 subscriptions               │  
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯  
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮  
 │ Live traffic                                                           │ │ Active node checks                      │  

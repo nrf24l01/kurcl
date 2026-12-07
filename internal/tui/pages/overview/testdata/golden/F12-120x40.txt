@@ -6,7 +6,7 @@ Overview                                                                        
 │ Auto-connect will not run until you connect explicitly.                │ │ Healthy           4 Degraded          1 │
 │ [ c Connect ]  [ m Routing mode ]                                      │ │ Failed            0 Untested          1 │
 │                                                                        │ │ Incompat          1 Disabled          0 │
-│                                                                        │ │ Sources   1 subscriptions · sticky · IN │
+│                                                                        │ │ Sources   1 subscriptions               │
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ Live traffic                                                           │ │ Active node checks                      │

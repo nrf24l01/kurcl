@@ -82,6 +82,8 @@ func (m *Model) headerLine() string {
 	right := "Read-only"
 	if m.snap.rpcOffline {
 		right = "RPC OFFLINE"
+	} else if m.selectedCategory().name == CategorySelection {
+		right = "Config read-only · live routing"
 	}
 	return components.SectionHeader(m.theme, components.SectionHeaderSpec{
 		Width:  m.headerRect.W,
@@ -110,6 +112,7 @@ func (m *Model) detailPanel() string {
 	}
 	footer := "Read-only · L reload · C restart"
 	raw := m.selectedCategory().name == CategoryRaw
+	selection := m.selectedCategory().name == CategorySelection
 	if m.snap.rpcOffline {
 		footer = "RPC offline — reload/restart disabled"
 		if raw {
@@ -117,6 +120,8 @@ func (m *Model) detailPanel() string {
 		}
 	} else if raw {
 		footer = "Read-only viewport · L reload · C restart"
+	} else if selection {
+		footer = "Config read-only · m live routing · L reload · C restart"
 	}
 	return components.BoundedPanel(m.theme, components.PanelSpec{
 		Rect:     m.detailRect,

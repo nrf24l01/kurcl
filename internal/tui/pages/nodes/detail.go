@@ -87,13 +87,10 @@ func (m *Model) detailText(d viewmodel.NodeDetailView, width int) string {
 	field("Security", format.SecurityLabel(n.Security), securityStatus(n.Security))
 	field("Admin", enabledLabel(n.Enabled), adminStatus(n.Enabled))
 	if n.BalancedMember {
-		field("Balanced member", "yes — round-robin member", theme.StatusSuccess)
+		field("Member", "round-robin member", theme.StatusSuccess)
 	}
 	if n.Pinned {
-		field("Pinned", "yes — persistent single-mode pin", theme.StatusSuccess)
-	}
-	if !n.BalancedMember && !n.Pinned {
-		field("Routing role", "not a member or pin", theme.StatusMuted)
+		field("Pinned", "persistent single-mode pin", theme.StatusSuccess)
 	}
 	elig := format.EligibilityLabel(n.Eligibility)
 	if r := format.ReasonText(n.EligibilityReason); r != "" {

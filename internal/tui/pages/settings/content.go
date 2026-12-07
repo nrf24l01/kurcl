@@ -471,7 +471,7 @@ func (m *Model) buildSelection(b *detailBuilder) {
 			}
 		}
 	}
-	b.note("Press m to edit this live policy through the typed routing API. L validates/reloads config and C restarts the core; neither is automatic, and a mode change never triggers them.", theme.StatusInfo)
+	b.note("Live routing is editable with m through the typed routing API. Config editing stays read-only; L validates/reloads config and C restarts the core, and neither is automatic or triggered by a mode change.", theme.StatusInfo)
 
 	b.section("Policy invariants")
 	b.field("No automatic failback", "Yes (policy)", theme.StatusSuccess)

@@ -6,7 +6,7 @@ Overview                                                                        
 │ [ 4 Logs ]                                                             │ │ Healthy           4 Degraded          0 │
 │                                                                        │ │ Failed            0 Untested          0 │
 │                                                                        │ │ Incompat          0 Disabled          0 │
-│                                                                        │ │ Sources   1 subscriptions · sticky      │
+│                                                                        │ │ Sources   1 subscriptions               │
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ Live traffic                                                           │ │ Active node checks                      │

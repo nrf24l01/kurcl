@@ -731,7 +731,7 @@ func (m *Model) poolPanel(r layout.Rect) string {
 			poolRow(m.th, innerW, "Healthy", fmtCount(p.Healthy), "Degraded", fmtCount(p.Degraded)),
 			poolRow(m.th, innerW, "Failed", fmtCount(p.Failed), "Untested", fmtCount(p.Untested)),
 			poolRow(m.th, innerW, "Incompat", fmtCount(p.Incompatible), "Disabled", fmtCount(p.Disabled)),
-			components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions · " + m.routingShort(), Width: innerW, LabelWidth: 9}),
+			components.DetailField(m.th, components.DetailFieldSpec{Label: "Sources", Value: fmtCount(uint32(len(m.snap.Subs))) + " subscriptions", Width: innerW, LabelWidth: 9}),
 		}
 	}
 	return components.BoundedPanel(m.th, components.PanelSpec{
@@ -1254,21 +1254,6 @@ func (m *Model) routingCompactLine() string {
 		status = theme.StatusMuted
 	}
 	return m.th.StatusStyle(status).Render(components.SanitizeLine(m.routingCompactText()))
-}
-
-func (m *Model) routingShort() string {
-	r := m.snap.Status.Routing
-	if !r.Present {
-		return "sticky (legacy)"
-	}
-	text := format.RouteModeLabel(r.ConfiguredMode)
-	if r.Balanced() {
-		text += " (" + format.Progress(uint32(len(r.Members)), 0) + " members)"
-	}
-	if r.State != viewmodel.RouteApplyStateApplied && r.State != viewmodel.RouteApplyStateUnspecified {
-		text += " · " + format.RouteApplyStateLabel(r.State)
-	}
-	return text
 }
 
 func (m *Model) routingIDRef(id string) string {

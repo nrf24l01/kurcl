@@ -6,7 +6,7 @@ Overview                                                                   2 Ins
 │ Installed  1.19.3  required 1.19.34                                    │ │ Healthy           0 Degraded          0 │
 │ Binary     /usr/bin/mihomo                                             │ │ Failed            0 Untested          4 │
 │ requires Mihomo v1.19.34; detected v1.19.3                             │ │ Incompat          0 Disabled          0 │
-│ [ 5 Core diagnostics ]  [ R Retry ]                                    │ │ Sources   1 subscriptions · sticky      │
+│ [ 5 Core diagnostics ]  [ R Retry ]                                    │ │ Sources   1 subscriptions               │
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮
 │ Live traffic                                                           │ │ Active node checks                      │

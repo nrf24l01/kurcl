@@ -474,7 +474,7 @@ func TestRouteModeNodesPinBadgeIndependentOfCursor(t *testing.T) {
 	}
 	pump(t, m, keyCode(tea.KeyEnter))
 	detail := ansi.Strip(m.View().Content)
-	if !strings.Contains(detail, "Pinned") || !strings.Contains(detail, "single-mode pin") {
+	if !strings.Contains(detail, "Pinned") || !strings.Contains(detail, "persistent") {
 		t.Fatalf("node detail does not explain the persistent pin:\n%s", detail)
 	}
 }
@@ -496,5 +496,222 @@ func TestRouteModeRemovedPinRawIDStaysVisible(t *testing.T) {
 	settings := ansi.Strip(m.View().Content)
 	if !strings.Contains(settings, "n-removed-pin") || !strings.Contains(settings, "not in pool") {
 		t.Fatalf("Settings hid the removed pin raw ID:\n%s", settings)
+	}
+}
+
+// pushFixtureSnapshot injects a fresh snapshot into the open model the same way
+// the root's snapshot handler does, so open modals receive SetSnapshot.
+func pushFixtureSnapshot(t *testing.T, m *Model, fake *fixtures.Client) {
+	t.Helper()
+	resp, err := fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: resp})
+}
+
+func topRoutingModal(t *testing.T, m *Model) *routingModal {
+	t.Helper()
+	if len(m.modals) == 0 {
+		t.Fatal("no open modal")
+	}
+	rm, ok := m.modals[len(m.modals)-1].(*routingModal)
+	if !ok {
+		t.Fatalf("top modal is %T, want *routingModal", m.modals[len(m.modals)-1])
+	}
+	return rm
+}
+
+// TestRouteModeDraftPinStableIDSurvivesNodeRemoval is the blocking regression:
+// F14 removes the node at index 0 while the user has explicitly drafted the alt
+// node at index 1. The draft must keep its stable ID (now index 0) instead of
+// silently retargeting to whatever node moved into the old index.
+func TestRouteModeDraftPinStableIDSurvivesNodeRemoval(t *testing.T) {
+	m, fake := newModelForTest(t, fixtures.F14, 120, 40)
+	m.setPage(keymap.PageOverview)
+	pump(t, m, keyRune('m'))
+	pump(t, m, keyCode(tea.KeyDown)) // single
+	pump(t, m, keyCode(tea.KeyTab))  // pin section (default index 0 = main)
+	pump(t, m, keyCode(tea.KeyDown)) // explicit draft: index 1 = alt
+	rm := topRoutingModal(t, m)
+	if rm.draftPinID != "n-fi-3-alt" {
+		t.Fatalf("draft pin = %q, want n-fi-3-alt", rm.draftPinID)
+	}
+	if rm.pinIndex != 1 {
+		t.Fatalf("pin index = %d, want 1 before removal", rm.pinIndex)
+	}
+
+	// Advance F14: the index-0 node (main) disappears, so alt is now index 0.
+	if !fake.AdvanceScenario() {
+		t.Fatal("fixture did not advance")
+	}
+	pushFixtureSnapshot(t, m, fake)
+
+	rm = topRoutingModal(t, m)
+	if rm.pinIndex != 0 || rm.pinIndex >= len(rm.nodes) || rm.nodes[rm.pinIndex].id != "n-fi-3-alt" {
+		t.Fatalf("draft retargeted after removal: index=%d nodes=%v", rm.pinIndex, nodeIDs(rm.nodes))
+	}
+
+	pump(t, m, keyCode(tea.KeyEnter))
+	calls := fake.RoutingCalls()
+	if len(calls) != 1 {
+		t.Fatalf("routing calls = %d, want 1", len(calls))
+	}
+	if calls[0].GetMode() != kurclv1.RouteMode_ROUTE_MODE_SINGLE || calls[0].GetPinnedNodeId() != "n-fi-3-alt" {
+		t.Fatalf("applied %v pin=%q, want SINGLE n-fi-3-alt", calls[0].GetMode(), calls[0].GetPinnedNodeId())
+	}
+}
+
+// TestRouteModeRemovedDraftPinBlocksApply proves an explicitly drafted node that
+// disappears is cleared to an unresolved cursor, shows a choose-another message,
+// and cannot be applied until the user chooses again. It never falls back to a
+// different node or the live current pin.
+func TestRouteModeRemovedDraftPinBlocksApply(t *testing.T) {
+	m, fake := newModelForTest(t, fixtures.F14, 120, 40)
+	m.setPage(keymap.PageOverview)
+	pump(t, m, keyRune('m'))
+	pump(t, m, keyCode(tea.KeyDown)) // single
+	pump(t, m, keyCode(tea.KeyTab))  // pin section
+	pump(t, m, keyCode(tea.KeyDown)) // index 1 alt
+	pump(t, m, keyCode(tea.KeyUp))   // index 0 main, explicitly touched
+	rm := topRoutingModal(t, m)
+	if rm.draftPinID != "n-fi-3-main" || rm.pinIndex != 0 {
+		t.Fatalf("draft = %q index=%d, want n-fi-3-main/0", rm.draftPinID, rm.pinIndex)
+	}
+
+	if !fake.AdvanceScenario() {
+		t.Fatal("fixture did not advance")
+	}
+	pushFixtureSnapshot(t, m, fake)
+
+	rm = topRoutingModal(t, m)
+	if rm.pinIndex != -1 {
+		t.Fatalf("removed draft pin index = %d, want -1", rm.pinIndex)
+	}
+	lines, _, _ := rm.bodyLines()
+	body := ansi.Strip(strings.Join(lines, "\n"))
+	if !strings.Contains(strings.ToLower(body), "draft pin n-fi-3-main") ||
+		!strings.Contains(strings.ToLower(body), "choose another") {
+		t.Fatalf("removed draft pin warning missing:\n%s", body)
+	}
+
+	before := len(fake.RoutingCalls())
+	pump(t, m, keyCode(tea.KeyEnter))
+	if len(fake.RoutingCalls()) != before {
+		t.Fatal("apply ran with a removed draft pin")
+	}
+	out := strings.ToLower(ansi.Strip(m.View().Content))
+	if !strings.Contains(out, "draft pin") || !strings.Contains(out, "choose another") {
+		t.Fatalf("refusal not visible after Enter:\n%s", ansi.Strip(m.View().Content))
+	}
+}
+
+func nodeIDs(nodes []routingNodeChoice) []string {
+	out := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, n.id)
+	}
+	return out
+}
+
+func routingSnapshotForTest(gen uint64, nodes ...viewmodel.NodeView) viewmodel.Snapshot {
+	return viewmodel.Snapshot{
+		Status: viewmodel.DaemonView{
+			Routing: viewmodel.RoutingView{
+				Present: true, Supported: true,
+				ConfiguredMode: viewmodel.RouteModeSticky, EffectiveMode: viewmodel.RouteModeSticky,
+				Generation: gen, State: viewmodel.RouteApplyStateApplied,
+				SupportedModes: []viewmodel.RouteMode{
+					viewmodel.RouteModeSticky, viewmodel.RouteModeSingle, viewmodel.RouteModeRoundRobin,
+				},
+			},
+		},
+		Nodes: nodes,
+	}
+}
+
+func routingNodeForTest(id string) viewmodel.NodeView {
+	return viewmodel.NodeView{ID: id, Name: id, Enabled: true, Eligibility: viewmodel.EligibilityEligible}
+}
+
+// TestRoutingDraftPinStableIDInStaleGenerationBranch proves the early-return
+// stale-generation branch of SetSnapshot also re-resolves the draft pin by
+// stable ID (and clears a removed one), not by index.
+func TestRoutingDraftPinStableIDInStaleGenerationBranch(t *testing.T) {
+	th := theme.DarkTheme()
+	keys := keymap.Default()
+
+	// Preserved draft: alt moves from index 1 to index 0.
+	modal := newRoutingModal(th, keys, 1, routingSnapshotForTest(1,
+		routingNodeForTest("n-main"), routingNodeForTest("n-alt"), routingNodeForTest("n-nl")), true)
+	modal.modeIndex = 1
+	modal.pinTouched = true
+	modal.draftPinID = "n-alt"
+	modal.pinIndex = modal.nodeIndexByID("n-alt")
+	modal.latestGeneration = 5
+	// Stale snapshot (gen 1) with n-main removed, so n-alt is now index 0.
+	modal.SetSnapshot(routingSnapshotForTest(1, routingNodeForTest("n-alt"), routingNodeForTest("n-nl")))
+	if modal.pinIndex != 0 || modal.nodes[modal.pinIndex].id != "n-alt" {
+		t.Fatalf("stale branch retargeted draft: index=%d nodes=%v", modal.pinIndex, nodeIDs(modal.nodes))
+	}
+
+	// Removed draft: main disappears from a stale snapshot.
+	removed := newRoutingModal(th, keys, 2, routingSnapshotForTest(1,
+		routingNodeForTest("n-main"), routingNodeForTest("n-alt")), true)
+	removed.modeIndex = 1
+	removed.pinTouched = true
+	removed.draftPinID = "n-main"
+	removed.pinIndex = removed.nodeIndexByID("n-main")
+	removed.latestGeneration = 5
+	removed.SetSnapshot(routingSnapshotForTest(1, routingNodeForTest("n-alt")))
+	if removed.pinIndex != -1 {
+		t.Fatalf("stale branch kept removed draft index %d, want -1", removed.pinIndex)
+	}
+}
+
+// TestRouteModeServerUnsupportedRefuses proves a server that reports routing but
+// not live support is refused visibly and never called.
+func TestRouteModeServerUnsupportedRefuses(t *testing.T) {
+	m, fake := newModelForTest(t, fixtures.F01, 120, 40)
+	m.snap.Status.Routing.Supported = false
+	m.snap.Status.Routing.CapabilityReason = "core is not prepared for live routing"
+	m.pushPages()
+	pump(t, m, keyRune('m'))
+	out := ansi.Strip(m.View().Content)
+	if !strings.Contains(out, "Backend: unavailable") || !strings.Contains(out, "not prepared") {
+		t.Fatalf("unsupported server not shown as unavailable:\n%s", out)
+	}
+	pump(t, m, keyCode(tea.KeyEnter))
+	out = ansi.Strip(m.View().Content)
+	if !strings.Contains(out, "UNAVAILABLE") {
+		t.Fatalf("unsupported refusal not visible:\n%s", out)
+	}
+	for _, call := range fake.Calls() {
+		if call == "SetRoutingPolicy" {
+			t.Fatal("unsupported server was called")
+		}
+	}
+}
+
+// TestRouteModeViewportPreservedOnUnchangedTick is the 40x12 regression: a
+// snapshot tick with no selection change must not scroll away a visible result.
+func TestRouteModeViewportPreservedOnUnchangedTick(t *testing.T) {
+	m, fake := newModelForTest(t, fixtures.F01, 40, 12)
+	pump(t, m, keyRune('m'))
+	pump(t, m, keyCode(tea.KeyDown)) // single
+	pump(t, m, keyCode(tea.KeyEnter))
+	rm := topRoutingModal(t, m)
+	if rm.resultMessage == "" {
+		t.Fatal("expected an apply result message")
+	}
+	before := rm.scroll
+	// An unchanged snapshot tick (same nodes/generation) must not reposition.
+	pushFixtureSnapshot(t, m, fake)
+	if rm.scroll != before {
+		t.Fatalf("unchanged tick scrolled viewport %d -> %d", before, rm.scroll)
+	}
+	out := ansi.Strip(m.View().Content)
+	if !strings.Contains(out, "APPLIED") {
+		t.Fatalf("result scrolled out of view at 40x12:\n%s", out)
 	}
 }

@@ -499,3 +499,24 @@ func TestReviewTruncateMiddleThemeExplicit(t *testing.T) {
 		t.Fatalf("theme-aware width = %d (%q)", CellWidth(got), got)
 	}
 }
+
+// TestTableRoleMarkerGeometry proves the optional routing-role marker cell is
+// rendered independently of focus/active and never overflows the table width.
+func TestTableRoleMarkerGeometry(t *testing.T) {
+	for _, th := range theme.AllVariants() {
+		rows := []TableRow{
+			{ID: "a", Role: "P", Active: true, Cells: []TableCell{{Text: "node a"}, {Text: "VLESS"}}},
+			{ID: "b", Role: "M", Cells: []TableCell{{Text: "node b"}, {Text: "VLESS"}}},
+			{ID: "c", Cells: []TableCell{{Text: "node c"}, {Text: "VLESS"}}},
+		}
+		out := NewDataTable([]layout.ColumnSpec{
+			{Key: "name", Title: "NAME", Min: 8, Preferred: 12, Max: 20, Flexible: true},
+			{Key: "proto", Title: "PROTOCOL", Min: 6, Preferred: 8, Max: 10},
+		}).WithRows(rows).WithRect(layout.Rect{W: 40, H: 5}).WithFocused(true).View(th)
+		assertBlock(t, "role marker/"+th.Profile.String(), out, 40, 5)
+		plain := ansi.Strip(out)
+		if !strings.Contains(plain, "P") || !strings.Contains(plain, "M") {
+			t.Fatalf("%s: role markers missing:\n%s", th.Profile, plain)
+		}
+	}
+}
