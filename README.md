@@ -21,6 +21,45 @@ You can also select a persistent single-node pin or round-robin balancing.
 
 Kurcl never requires root, TUN, firewall or routing changes.
 
+## Screenshots
+
+All screenshots come from the committed test-only fixture launcher, which renders
+synthetic data (`198.51.100.0/24` / `203.0.113.0/24`, `provider.example`) and shows
+a `TEST FIXTURE` banner. They illustrate the UI, not live connectivity.
+
+### Overview
+
+![Overview, 120x40, dark](docs/screenshots/readme/overview-120x40-dark/01-frame.png)
+
+<details>
+<summary>More screenshots (Nodes, Settings, compact and light/no-color)</summary>
+
+### Nodes
+
+![Nodes with detail pane](docs/screenshots/readme/nodes-120x40-dark/01-frame.png)
+
+### Settings
+
+![Settings](docs/screenshots/readme/settings-120x40-dark/01-frame.png)
+
+### Compact terminal (80x24)
+
+![Overview at 80x24](docs/screenshots/readme/overview-80x24-dark/01-frame.png)
+
+### Light theme
+
+![Overview, light](docs/screenshots/readme/overview-120x40-light/01-frame.png)
+
+### No color / ASCII
+
+![Overview, no color](docs/screenshots/readme/overview-120x40-none/01-frame.png)
+
+Regenerate with `scripts/readme-screenshots.sh`; provenance and per-frame text
+live beside each PNG.
+
+</details>
+
+
 > The client executable is **`kurctctl`** and the daemon is **`kurcld`**. No
 > client alias is shipped.
 
@@ -43,8 +82,20 @@ Kurcl never requires root, TUN, firewall or routing changes.
 
 ### 1. Install Mihomo (you choose the method)
 
-Kurcl does **not** download or execute anything by itself. Install a verified
-`mihomo` binary yourself, for example:
+Kurcl ships a pinned downloader for the exact Mihomo release it is tested with.
+The daemon still verifies the version at startup; the downloader verifies the
+archive SHA-256 and the binary's `-v` output before installing **only the
+binary**:
+
+```sh
+kurctctl core install-mihomo            # installs ~/.local/bin/mihomo
+kurctctl core install-mihomo --force    # replace a different existing build
+```
+
+In the TUI, press **`I` on Settings** to do the same interactively. It never
+edits `core.binary`, starts a core or restarts the daemon; it prints the path to
+set. If you prefer to manage Mihomo yourself, install a verified `mihomo`
+binary manually, for example:
 
 - **Distribution package**, if your distribution ships a current build. Verify
   `mihomo -v` reports `v1.19.34`.
@@ -369,6 +420,9 @@ kurctctl sub list | remove <id> | enable <id> | disable <id> | refresh <id>|--al
 kurctctl nodes list [--all] [--search] [--subscription] | show <id>
 kurctctl nodes add <uri> | test <id>|--all | select <id> | enable <id> | disable <id>
 kurctctl nodes diagnose <id> [--json]
+kurctctl core install-mihomo [--dir <path>] [--force] [--json]
+kurctctl config settings [--json]
+kurctctl config set key=value [key=value ...] [--expected-revision N] [--json]
 kurctctl routing show [--json]
 kurctctl routing set sticky|single|balancer [--node <id>] [--expected-generation N]
 kurctctl core status | version | restart [--no-restore]
@@ -405,6 +459,8 @@ verified proxy connectivity are displayed separately.
 | `a`, `e`, `d`, `Space` | Subscriptions | Add / edit / remove / enable or disable |
 | `r` / `R` | Subscriptions | Refresh focused / all |
 | `/`, `f`, `l`, `Space`, `End` | Logs | Search / source / level / pause / follow |
+| `e` | Settings | Edit any configuration setting (saved to disk) |
+| `I` | Settings | Install the pinned Mihomo binary |
 | `L` / `C` | Relevant Settings category | Validate config reload / restart core |
 | `?` | Normal mode | Contextual full help |
 | `q` / `Ctrl+C` | Normal / all modes | Quit the UI, not the daemon |
@@ -412,8 +468,12 @@ verified proxy connectivity are displayed separately.
 Focused fields and dialogs consume their own keys; typing page numbers or `q`
 in an input does not navigate or quit. Moving the node cursor never changes the
 production selection. Destructive or disruptive actions use confirmations.
-Read-only settings are labelled as such; reload is not a hot-apply operation.
-Use the contextual footer and `?` for the actions available in the current mode.
+Press `e` on Settings to edit every configuration value through the typed config
+API: each save is validated as a whole and written to the on-disk file, then the
+UI reports `RESTART_REQUIRED` when the change differs from the running daemon.
+The UI never claims a saved edit is live; `kurcld` applies configuration at
+startup. `L` validates/reloads the file and `C` restarts the core. Use the
+contextual footer and `?` for the actions available in the current mode.
 
 The UI uses Bubble Tea v2, Bubbles v2 and Lip Gloss v2, with embedded Huh v2
 subscription forms. A bounded Lip Gloss sparkline displays real traffic;
