@@ -550,6 +550,122 @@ func (x *ReconnectResponse) GetStatus() *DaemonStatus {
 	return nil
 }
 
+// SetRoutingPolicy applies a typed routing mode. The daemon derives balanced
+// members from verified health; callers cannot inject member lists or adapter
+// generations. expected_generation is a stale-client CAS guard, not the next
+// generation.
+type SetRoutingPolicyRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Mode               RouteMode              `protobuf:"varint,1,opt,name=mode,proto3,enum=kurcl.v1.RouteMode" json:"mode,omitempty"`
+	PinnedNodeId       *string                `protobuf:"bytes,2,opt,name=pinned_node_id,json=pinnedNodeId,proto3,oneof" json:"pinned_node_id,omitempty"`
+	ExpectedGeneration *uint64                `protobuf:"varint,3,opt,name=expected_generation,json=expectedGeneration,proto3,oneof" json:"expected_generation,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SetRoutingPolicyRequest) Reset() {
+	*x = SetRoutingPolicyRequest{}
+	mi := &file_kurcl_v1_daemon_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoutingPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoutingPolicyRequest) ProtoMessage() {}
+
+func (x *SetRoutingPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_daemon_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoutingPolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetRoutingPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_daemon_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SetRoutingPolicyRequest) GetMode() RouteMode {
+	if x != nil {
+		return x.Mode
+	}
+	return RouteMode_ROUTE_MODE_UNSPECIFIED
+}
+
+func (x *SetRoutingPolicyRequest) GetPinnedNodeId() string {
+	if x != nil && x.PinnedNodeId != nil {
+		return *x.PinnedNodeId
+	}
+	return ""
+}
+
+func (x *SetRoutingPolicyRequest) GetExpectedGeneration() uint64 {
+	if x != nil && x.ExpectedGeneration != nil {
+		return *x.ExpectedGeneration
+	}
+	return 0
+}
+
+type SetRoutingPolicyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        *DaemonStatus          `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Routing       *RoutingStatus         `protobuf:"bytes,2,opt,name=routing,proto3" json:"routing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoutingPolicyResponse) Reset() {
+	*x = SetRoutingPolicyResponse{}
+	mi := &file_kurcl_v1_daemon_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoutingPolicyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoutingPolicyResponse) ProtoMessage() {}
+
+func (x *SetRoutingPolicyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_daemon_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoutingPolicyResponse.ProtoReflect.Descriptor instead.
+func (*SetRoutingPolicyResponse) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_daemon_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetRoutingPolicyResponse) GetStatus() *DaemonStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
+func (x *SetRoutingPolicyResponse) GetRouting() *RoutingStatus {
+	if x != nil {
+		return x.Routing
+	}
+	return nil
+}
+
 var File_kurcl_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_daemon_proto_rawDesc = "" +
@@ -591,14 +707,24 @@ const file_kurcl_v1_daemon_proto_rawDesc = "" +
 	"\x10ReconnectRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"C\n" +
 	"\x11ReconnectResponse\x12.\n" +
-	"\x06status\x18\x01 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status2\xf0\x02\n" +
+	"\x06status\x18\x01 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status\"\xce\x01\n" +
+	"\x17SetRoutingPolicyRequest\x12'\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x13.kurcl.v1.RouteModeR\x04mode\x12)\n" +
+	"\x0epinned_node_id\x18\x02 \x01(\tH\x00R\fpinnedNodeId\x88\x01\x01\x124\n" +
+	"\x13expected_generation\x18\x03 \x01(\x04H\x01R\x12expectedGeneration\x88\x01\x01B\x11\n" +
+	"\x0f_pinned_node_idB\x16\n" +
+	"\x14_expected_generation\"}\n" +
+	"\x18SetRoutingPolicyResponse\x12.\n" +
+	"\x06status\x18\x01 \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status\x121\n" +
+	"\arouting\x18\x02 \x01(\v2\x17.kurcl.v1.RoutingStatusR\arouting2\xcb\x03\n" +
 	"\rDaemonService\x12D\n" +
 	"\tGetStatus\x12\x1a.kurcl.v1.GetStatusRequest\x1a\x1b.kurcl.v1.GetStatusResponse\x12J\n" +
 	"\vGetSnapshot\x12\x1c.kurcl.v1.GetSnapshotRequest\x1a\x1d.kurcl.v1.GetSnapshotResponse\x12>\n" +
 	"\aConnect\x12\x18.kurcl.v1.ConnectRequest\x1a\x19.kurcl.v1.ConnectResponse\x12G\n" +
 	"\n" +
 	"Disconnect\x12\x1b.kurcl.v1.DisconnectRequest\x1a\x1c.kurcl.v1.DisconnectResponse\x12D\n" +
-	"\tReconnect\x12\x1a.kurcl.v1.ReconnectRequest\x1a\x1b.kurcl.v1.ReconnectResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\tReconnect\x12\x1a.kurcl.v1.ReconnectRequest\x1a\x1b.kurcl.v1.ReconnectResponse\x12Y\n" +
+	"\x10SetRoutingPolicy\x12!.kurcl.v1.SetRoutingPolicyRequest\x1a\".kurcl.v1.SetRoutingPolicyResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_daemon_proto_rawDescOnce sync.Once
@@ -612,67 +738,76 @@ func file_kurcl_v1_daemon_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_daemon_proto_rawDescData
 }
 
-var file_kurcl_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_kurcl_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_kurcl_v1_daemon_proto_goTypes = []any{
-	(*GetStatusRequest)(nil),    // 0: kurcl.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),   // 1: kurcl.v1.GetStatusResponse
-	(*GetSnapshotRequest)(nil),  // 2: kurcl.v1.GetSnapshotRequest
-	(*GetSnapshotResponse)(nil), // 3: kurcl.v1.GetSnapshotResponse
-	(*ConnectRequest)(nil),      // 4: kurcl.v1.ConnectRequest
-	(*ConnectResponse)(nil),     // 5: kurcl.v1.ConnectResponse
-	(*DisconnectRequest)(nil),   // 6: kurcl.v1.DisconnectRequest
-	(*DisconnectResponse)(nil),  // 7: kurcl.v1.DisconnectResponse
-	(*ReconnectRequest)(nil),    // 8: kurcl.v1.ReconnectRequest
-	(*ReconnectResponse)(nil),   // 9: kurcl.v1.ReconnectResponse
-	(*DaemonStatus)(nil),        // 10: kurcl.v1.DaemonStatus
-	(*NodeSummary)(nil),         // 11: kurcl.v1.NodeSummary
-	(*Subscription)(nil),        // 12: kurcl.v1.Subscription
-	(*CoreCapabilities)(nil),    // 13: kurcl.v1.CoreCapabilities
-	(*EventCursor)(nil),         // 14: kurcl.v1.EventCursor
-	(*PoolSummary)(nil),         // 15: kurcl.v1.PoolSummary
-	(*Socks5Status)(nil),        // 16: kurcl.v1.Socks5Status
-	(*Operation)(nil),           // 17: kurcl.v1.Operation
-	(*CoreDiagnostics)(nil),     // 18: kurcl.v1.CoreDiagnostics
-	(*CapabilityStatus)(nil),    // 19: kurcl.v1.CapabilityStatus
-	(*LogHistory)(nil),          // 20: kurcl.v1.LogHistory
-	(*LogSourceStatus)(nil),     // 21: kurcl.v1.LogSourceStatus
-	(DesiredConnectivity)(0),    // 22: kurcl.v1.DesiredConnectivity
+	(*GetStatusRequest)(nil),         // 0: kurcl.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),        // 1: kurcl.v1.GetStatusResponse
+	(*GetSnapshotRequest)(nil),       // 2: kurcl.v1.GetSnapshotRequest
+	(*GetSnapshotResponse)(nil),      // 3: kurcl.v1.GetSnapshotResponse
+	(*ConnectRequest)(nil),           // 4: kurcl.v1.ConnectRequest
+	(*ConnectResponse)(nil),          // 5: kurcl.v1.ConnectResponse
+	(*DisconnectRequest)(nil),        // 6: kurcl.v1.DisconnectRequest
+	(*DisconnectResponse)(nil),       // 7: kurcl.v1.DisconnectResponse
+	(*ReconnectRequest)(nil),         // 8: kurcl.v1.ReconnectRequest
+	(*ReconnectResponse)(nil),        // 9: kurcl.v1.ReconnectResponse
+	(*SetRoutingPolicyRequest)(nil),  // 10: kurcl.v1.SetRoutingPolicyRequest
+	(*SetRoutingPolicyResponse)(nil), // 11: kurcl.v1.SetRoutingPolicyResponse
+	(*DaemonStatus)(nil),             // 12: kurcl.v1.DaemonStatus
+	(*NodeSummary)(nil),              // 13: kurcl.v1.NodeSummary
+	(*Subscription)(nil),             // 14: kurcl.v1.Subscription
+	(*CoreCapabilities)(nil),         // 15: kurcl.v1.CoreCapabilities
+	(*EventCursor)(nil),              // 16: kurcl.v1.EventCursor
+	(*PoolSummary)(nil),              // 17: kurcl.v1.PoolSummary
+	(*Socks5Status)(nil),             // 18: kurcl.v1.Socks5Status
+	(*Operation)(nil),                // 19: kurcl.v1.Operation
+	(*CoreDiagnostics)(nil),          // 20: kurcl.v1.CoreDiagnostics
+	(*CapabilityStatus)(nil),         // 21: kurcl.v1.CapabilityStatus
+	(*LogHistory)(nil),               // 22: kurcl.v1.LogHistory
+	(*LogSourceStatus)(nil),          // 23: kurcl.v1.LogSourceStatus
+	(DesiredConnectivity)(0),         // 24: kurcl.v1.DesiredConnectivity
+	(RouteMode)(0),                   // 25: kurcl.v1.RouteMode
+	(*RoutingStatus)(nil),            // 26: kurcl.v1.RoutingStatus
 }
 var file_kurcl_v1_daemon_proto_depIdxs = []int32{
-	10, // 0: kurcl.v1.GetStatusResponse.status:type_name -> kurcl.v1.DaemonStatus
-	10, // 1: kurcl.v1.GetSnapshotResponse.status:type_name -> kurcl.v1.DaemonStatus
-	11, // 2: kurcl.v1.GetSnapshotResponse.nodes:type_name -> kurcl.v1.NodeSummary
-	12, // 3: kurcl.v1.GetSnapshotResponse.subscriptions:type_name -> kurcl.v1.Subscription
-	13, // 4: kurcl.v1.GetSnapshotResponse.core_capabilities:type_name -> kurcl.v1.CoreCapabilities
-	14, // 5: kurcl.v1.GetSnapshotResponse.cursor:type_name -> kurcl.v1.EventCursor
-	15, // 6: kurcl.v1.GetSnapshotResponse.pool:type_name -> kurcl.v1.PoolSummary
-	16, // 7: kurcl.v1.GetSnapshotResponse.socks5:type_name -> kurcl.v1.Socks5Status
-	17, // 8: kurcl.v1.GetSnapshotResponse.operations:type_name -> kurcl.v1.Operation
-	18, // 9: kurcl.v1.GetSnapshotResponse.core_diagnostics:type_name -> kurcl.v1.CoreDiagnostics
-	19, // 10: kurcl.v1.GetSnapshotResponse.traffic_stream:type_name -> kurcl.v1.CapabilityStatus
-	19, // 11: kurcl.v1.GetSnapshotResponse.log_stream:type_name -> kurcl.v1.CapabilityStatus
-	20, // 12: kurcl.v1.GetSnapshotResponse.log_history:type_name -> kurcl.v1.LogHistory
-	21, // 13: kurcl.v1.GetSnapshotResponse.log_sources:type_name -> kurcl.v1.LogSourceStatus
-	22, // 14: kurcl.v1.ConnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	10, // 15: kurcl.v1.ConnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	22, // 16: kurcl.v1.DisconnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
-	10, // 17: kurcl.v1.DisconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	10, // 18: kurcl.v1.ReconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
-	0,  // 19: kurcl.v1.DaemonService.GetStatus:input_type -> kurcl.v1.GetStatusRequest
-	2,  // 20: kurcl.v1.DaemonService.GetSnapshot:input_type -> kurcl.v1.GetSnapshotRequest
-	4,  // 21: kurcl.v1.DaemonService.Connect:input_type -> kurcl.v1.ConnectRequest
-	6,  // 22: kurcl.v1.DaemonService.Disconnect:input_type -> kurcl.v1.DisconnectRequest
-	8,  // 23: kurcl.v1.DaemonService.Reconnect:input_type -> kurcl.v1.ReconnectRequest
-	1,  // 24: kurcl.v1.DaemonService.GetStatus:output_type -> kurcl.v1.GetStatusResponse
-	3,  // 25: kurcl.v1.DaemonService.GetSnapshot:output_type -> kurcl.v1.GetSnapshotResponse
-	5,  // 26: kurcl.v1.DaemonService.Connect:output_type -> kurcl.v1.ConnectResponse
-	7,  // 27: kurcl.v1.DaemonService.Disconnect:output_type -> kurcl.v1.DisconnectResponse
-	9,  // 28: kurcl.v1.DaemonService.Reconnect:output_type -> kurcl.v1.ReconnectResponse
-	24, // [24:29] is the sub-list for method output_type
-	19, // [19:24] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	12, // 0: kurcl.v1.GetStatusResponse.status:type_name -> kurcl.v1.DaemonStatus
+	12, // 1: kurcl.v1.GetSnapshotResponse.status:type_name -> kurcl.v1.DaemonStatus
+	13, // 2: kurcl.v1.GetSnapshotResponse.nodes:type_name -> kurcl.v1.NodeSummary
+	14, // 3: kurcl.v1.GetSnapshotResponse.subscriptions:type_name -> kurcl.v1.Subscription
+	15, // 4: kurcl.v1.GetSnapshotResponse.core_capabilities:type_name -> kurcl.v1.CoreCapabilities
+	16, // 5: kurcl.v1.GetSnapshotResponse.cursor:type_name -> kurcl.v1.EventCursor
+	17, // 6: kurcl.v1.GetSnapshotResponse.pool:type_name -> kurcl.v1.PoolSummary
+	18, // 7: kurcl.v1.GetSnapshotResponse.socks5:type_name -> kurcl.v1.Socks5Status
+	19, // 8: kurcl.v1.GetSnapshotResponse.operations:type_name -> kurcl.v1.Operation
+	20, // 9: kurcl.v1.GetSnapshotResponse.core_diagnostics:type_name -> kurcl.v1.CoreDiagnostics
+	21, // 10: kurcl.v1.GetSnapshotResponse.traffic_stream:type_name -> kurcl.v1.CapabilityStatus
+	21, // 11: kurcl.v1.GetSnapshotResponse.log_stream:type_name -> kurcl.v1.CapabilityStatus
+	22, // 12: kurcl.v1.GetSnapshotResponse.log_history:type_name -> kurcl.v1.LogHistory
+	23, // 13: kurcl.v1.GetSnapshotResponse.log_sources:type_name -> kurcl.v1.LogSourceStatus
+	24, // 14: kurcl.v1.ConnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	12, // 15: kurcl.v1.ConnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	24, // 16: kurcl.v1.DisconnectResponse.desired_connectivity:type_name -> kurcl.v1.DesiredConnectivity
+	12, // 17: kurcl.v1.DisconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	12, // 18: kurcl.v1.ReconnectResponse.status:type_name -> kurcl.v1.DaemonStatus
+	25, // 19: kurcl.v1.SetRoutingPolicyRequest.mode:type_name -> kurcl.v1.RouteMode
+	12, // 20: kurcl.v1.SetRoutingPolicyResponse.status:type_name -> kurcl.v1.DaemonStatus
+	26, // 21: kurcl.v1.SetRoutingPolicyResponse.routing:type_name -> kurcl.v1.RoutingStatus
+	0,  // 22: kurcl.v1.DaemonService.GetStatus:input_type -> kurcl.v1.GetStatusRequest
+	2,  // 23: kurcl.v1.DaemonService.GetSnapshot:input_type -> kurcl.v1.GetSnapshotRequest
+	4,  // 24: kurcl.v1.DaemonService.Connect:input_type -> kurcl.v1.ConnectRequest
+	6,  // 25: kurcl.v1.DaemonService.Disconnect:input_type -> kurcl.v1.DisconnectRequest
+	8,  // 26: kurcl.v1.DaemonService.Reconnect:input_type -> kurcl.v1.ReconnectRequest
+	10, // 27: kurcl.v1.DaemonService.SetRoutingPolicy:input_type -> kurcl.v1.SetRoutingPolicyRequest
+	1,  // 28: kurcl.v1.DaemonService.GetStatus:output_type -> kurcl.v1.GetStatusResponse
+	3,  // 29: kurcl.v1.DaemonService.GetSnapshot:output_type -> kurcl.v1.GetSnapshotResponse
+	5,  // 30: kurcl.v1.DaemonService.Connect:output_type -> kurcl.v1.ConnectResponse
+	7,  // 31: kurcl.v1.DaemonService.Disconnect:output_type -> kurcl.v1.DisconnectResponse
+	9,  // 32: kurcl.v1.DaemonService.Reconnect:output_type -> kurcl.v1.ReconnectResponse
+	11, // 33: kurcl.v1.DaemonService.SetRoutingPolicy:output_type -> kurcl.v1.SetRoutingPolicyResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_daemon_proto_init() }
@@ -682,13 +817,14 @@ func file_kurcl_v1_daemon_proto_init() {
 	}
 	file_kurcl_v1_common_proto_init()
 	file_kurcl_v1_core_proto_init()
+	file_kurcl_v1_daemon_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_daemon_proto_rawDesc), len(file_kurcl_v1_daemon_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -221,6 +221,43 @@ enum ConfigApplyState {
   CONFIG_APPLY_STATE_UNKNOWN = 5;
 }
 
+// RouteMode is the daemon-owned production routing strategy. The zero value
+// means unspecified for requests; persisted/status zero projects as sticky for
+// legacy compatibility.
+enum RouteMode {
+  ROUTE_MODE_UNSPECIFIED = 0;
+  ROUTE_MODE_STICKY = 1;
+  ROUTE_MODE_SINGLE = 2;
+  ROUTE_MODE_ROUND_ROBIN = 3;
+}
+
+// RouteApplyState reports whether the configured route is active. A balanced
+// route never fabricates a single active node; members are listed separately.
+enum RouteApplyState {
+  ROUTE_APPLY_STATE_UNSPECIFIED = 0;
+  ROUTE_APPLY_STATE_APPLIED = 1;
+  ROUTE_APPLY_STATE_INACTIVE = 2;
+  ROUTE_APPLY_STATE_PENDING = 3;
+  ROUTE_APPLY_STATE_REJECTED = 4;
+  ROUTE_APPLY_STATE_UNAVAILABLE = 5;
+}
+
+message RoutingStatus {
+  RouteMode configured_mode = 1;
+  RouteMode effective_mode = 2;
+  uint64 generation = 3;
+  uint64 effective_generation = 4;
+  RouteApplyState state = 5;
+  Reason reason = 6;
+  string pinned_node_id = 7;
+  string active_node_id = 8;
+  repeated string balanced_member_ids = 9;
+  repeated RouteMode supported_modes = 10;
+  bool live_membership = 11;
+  bool supported = 12;
+  string capability_reason = 13;
+}
+
 // ErrorCode is stable and machine-readable. RPC methods return gRPC status
 // codes; an ErrorDetail may be attached in the status details. Clients must not
 // parse human-readable messages for behavior.
@@ -428,6 +465,10 @@ message NodeSummary {
   bool loaded = 22;
   bool in_pool = 23;
   google.protobuf.Timestamp cooldown_until = 24;
+  // Balanced membership and the persistent single-mode pin are distinct from
+  // the current production selection/cursor.
+  bool balanced_member = 25;
+  bool pinned = 26;
 }
 
 // Header and KeyValue are redacted display metadata. Servers must omit or
@@ -522,6 +563,7 @@ message DaemonStatus {
   CapabilityStatus log_stream = 19;
   LogHistory log_history = 20;
   repeated LogSourceStatus log_sources = 21;
+  RoutingStatus routing = 22;
 }
 
 // TrafficSample is one non-blocking observation of recent traffic.

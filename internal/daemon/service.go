@@ -78,10 +78,19 @@ type Service struct {
 	snapshot string
 
 	// mu guards all fields below. It is never held during I/O.
-	mu                sync.Mutex
-	state             State
-	desired           storage.DesiredConnectivity
-	selection         *Selection
+	mu              sync.Mutex
+	state           State
+	desired         storage.DesiredConnectivity
+	selection       *Selection
+	routeConfigured core.RoutePolicy
+	routeEffective  core.RoutePolicy
+	routeMembers    []node.ID
+	routeState      RouteApplyState
+	routeReason     core.Reason
+	routeGen        uint64
+	// routeMu serializes live policy apply+commit across the control loop and
+	// cancellation-racing selection rounds. It is never held during persistence.
+	routeMu           sync.Mutex
 	lastError         string
 	eligible          []node.Node
 	loaded            map[node.ID]bool
@@ -282,9 +291,17 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("daemon: initialize desired connectivity: %w", err)
 	}
+	if err := s.loadRoutingState(ctx); err != nil {
+		return fmt.Errorf("daemon: load routing state: %w", err)
+	}
 
 	s.mu.Lock()
 	s.desired = desired
+	if desired == storage.DesiredConnected {
+		s.routeState = RouteApplyPending
+	} else {
+		s.routeState = RouteApplyInactive
+	}
 	s.startedAt = s.clock.Now()
 	s.runCtx, s.runCancel = context.WithCancel(context.Background())
 	s.started = true

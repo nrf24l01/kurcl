@@ -46,6 +46,7 @@ type Fake struct {
 	TestFunc                func(context.Context, contract.TestRequest, func(contract.TestEvent) error) error
 	RefreshFunc             func(context.Context, contract.RefreshRequest, func(contract.RefreshEvent) error) error
 	EndpointDiagnosticsFunc func(context.Context, string, func(contract.EndpointDiagnosticEvent) error) error
+	RoutingFunc             func(context.Context, contract.SetRoutingPolicyRequest) (contract.Status, error)
 	WatchEventsFunc         func(context.Context, contract.EventCursor, uint32) (<-chan contract.Event, error)
 	WatchTrafficFunc        func(context.Context, time.Duration) (<-chan core.TrafficSample, error)
 	WatchLogsFunc           func(context.Context, contract.EventCursor, core.LogLevel, string, bool, uint32) (<-chan contract.LogRecord, error)
@@ -92,6 +93,7 @@ func (f *Fake) Dependencies() contract.Dependencies {
 		Config:              f,
 		Monitor:             f,
 		EndpointDiagnostics: f,
+		Routing:             f,
 	}
 }
 
@@ -352,6 +354,25 @@ func (f *Fake) DiagnoseEndpoint(ctx context.Context, nodeID string, emit func(co
 		}
 	}
 	return nil
+}
+
+func (f *Fake) SetRoutingPolicy(ctx context.Context, req contract.SetRoutingPolicyRequest) (contract.Status, error) {
+	if err := f.record("SetRoutingPolicy"); err != nil {
+		return contract.Status{}, err
+	}
+	if f.RoutingFunc != nil {
+		return f.RoutingFunc(ctx, req)
+	}
+	f.mu.Lock()
+	status := f.StatusValue
+	f.mu.Unlock()
+	status.Routing.ConfiguredMode = req.Mode
+	if req.PinnedID != nil {
+		status.Routing.PinnedID = *req.PinnedID
+	}
+	status.Routing.Generation++
+	status.Routing.State = contract.RouteApplyApplied
+	return status, nil
 }
 
 func (f *Fake) ListSubscriptions(context.Context) ([]subscription.SubscriptionView, error) {

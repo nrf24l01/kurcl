@@ -108,6 +108,7 @@ var (
 	_ contract.Config              = (*Runtime)(nil)
 	_ contract.Monitor             = (*Runtime)(nil)
 	_ contract.EndpointDiagnostics = (*Runtime)(nil)
+	_ contract.Routing             = (*Runtime)(nil)
 	_ daemon.ConfigController      = (*Runtime)(nil)
 )
 
@@ -276,6 +277,7 @@ func (r *Runtime) dependencies() contract.Dependencies {
 		Config:              r,
 		Monitor:             r,
 		EndpointDiagnostics: r,
+		Routing:             r,
 	}
 }
 

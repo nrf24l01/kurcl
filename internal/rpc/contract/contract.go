@@ -44,6 +44,7 @@ type Status struct {
 	Desired       storage.DesiredConnectivity
 	Core          CoreStatus
 	Selection     *Selection
+	Routing       RoutingStatus
 	SOCKS5Address string
 	SOCKS5        Socks5Status
 	Uptime        time.Duration
@@ -59,6 +60,44 @@ type Status struct {
 	LogStream     core.CapabilityStatus
 	LogHistory    LogHistory
 	LogSources    []LogSourceStatus
+}
+
+// RouteApplyState reports whether the configured routing mode is active.
+type RouteApplyState string
+
+const (
+	RouteApplyApplied     RouteApplyState = "APPLIED"
+	RouteApplyInactive    RouteApplyState = "INACTIVE"
+	RouteApplyPending     RouteApplyState = "PENDING"
+	RouteApplyRejected    RouteApplyState = "REJECTED"
+	RouteApplyUnavailable RouteApplyState = "UNAVAILABLE"
+)
+
+// RoutingStatus is the daemon-owned routing projection. Configured intent is
+// distinct from the effective adapter policy; balanced mode lists members and
+// never fabricates a single active node.
+type RoutingStatus struct {
+	ConfiguredMode      core.RouteMode
+	EffectiveMode       core.RouteMode
+	Generation          uint64
+	EffectiveGeneration uint64
+	State               RouteApplyState
+	Reason              core.Reason
+	PinnedID            string
+	ActiveID            string
+	Members             []string
+	SupportedModes      []core.RouteMode
+	LiveMembership      bool
+	Supported           bool
+	CapabilityReason    string
+}
+
+// SetRoutingPolicyRequest is the typed mode/pin/CAS request. Callers cannot
+// inject adapter generations or balanced member lists.
+type SetRoutingPolicyRequest struct {
+	Mode               core.RouteMode
+	PinnedID           *string
+	ExpectedGeneration *uint64
 }
 
 // CoreStatus is the daemon's view of the running core.
@@ -154,6 +193,8 @@ type Node struct {
 	Manual            bool
 	SourceIDs         []string
 	Active            bool
+	BalancedMember    bool
+	Pinned            bool
 	Health            Health
 	Warnings          []string
 	Eligibility       string
@@ -539,6 +580,12 @@ type EndpointDiagnostics interface {
 	DiagnoseEndpoint(ctx context.Context, nodeID string, emit func(EndpointDiagnosticEvent) error) error
 }
 
+// Routing is the optional typed routing-mode control surface. Implementations
+// must reject unsupported live machinery rather than reload/restart the core.
+type Routing interface {
+	SetRoutingPolicy(ctx context.Context, req SetRoutingPolicyRequest) (Status, error)
+}
+
 // Dependencies is the complete daemon surface required by the RPC server.
 type Dependencies struct {
 	Daemon        Daemon
@@ -550,6 +597,9 @@ type Dependencies struct {
 	// EndpointDiagnostics is optional. When nil, NodeService.Diagnose returns a
 	// typed Unimplemented error instead of pretending diagnostics succeeded.
 	EndpointDiagnostics EndpointDiagnostics
+	// Routing is optional. When nil, DaemonService.SetRoutingPolicy returns a
+	// typed Unimplemented error instead of pretending the mode was applied.
+	Routing Routing
 }
 
 // Validate checks that every required dependency is present.

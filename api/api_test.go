@@ -17,7 +17,7 @@ func TestKurclV1ServicesAreComplete(t *testing.T) {
 		{
 			file:    kurclv1.File_kurcl_v1_daemon_proto,
 			service: "DaemonService",
-			methods: []string{"GetStatus", "GetSnapshot", "Connect", "Disconnect", "Reconnect"},
+			methods: []string{"GetStatus", "GetSnapshot", "Connect", "Disconnect", "Reconnect", "SetRoutingPolicy"},
 		},
 		{
 			file:      kurclv1.File_kurcl_v1_node_proto,

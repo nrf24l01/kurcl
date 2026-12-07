@@ -67,6 +67,7 @@ type Status struct {
 	Desired       storage.DesiredConnectivity
 	Core          CoreStatus
 	Selection     *Selection
+	Routing       RoutingStatus
 	SOCKS5Address string
 	SOCKS5        Socks5Status
 	Uptime        time.Duration
@@ -82,6 +83,36 @@ type Status struct {
 	LogStream     core.CapabilityStatus
 	LogHistory    LogHistory
 	LogSources    []LogSourceStatus
+}
+
+// RouteApplyState reports whether the configured routing mode is active.
+type RouteApplyState string
+
+const (
+	RouteApplyApplied     RouteApplyState = "APPLIED"
+	RouteApplyInactive    RouteApplyState = "INACTIVE"
+	RouteApplyPending     RouteApplyState = "PENDING"
+	RouteApplyRejected    RouteApplyState = "REJECTED"
+	RouteApplyUnavailable RouteApplyState = "UNAVAILABLE"
+)
+
+// RoutingStatus is the daemon-owned routing projection. Configured intent is
+// distinct from the effective adapter policy; balanced mode lists members and
+// never fabricates a single active node.
+type RoutingStatus struct {
+	ConfiguredMode      core.RouteMode
+	EffectiveMode       core.RouteMode
+	Generation          uint64
+	EffectiveGeneration uint64
+	State               RouteApplyState
+	Reason              core.Reason
+	PinnedID            node.ID
+	ActiveID            node.ID
+	Members             []node.ID
+	SupportedModes      []core.RouteMode
+	LiveMembership      bool
+	Supported           bool
+	CapabilityReason    string
 }
 
 // CoreStatus is a redacted core view.
@@ -186,8 +217,12 @@ type NodeView struct {
 	Manual    bool
 	SourceIDs []string
 	Active    bool
-	Health    Health
-	Warnings  []string
+	// BalancedMember and Pinned are persistent routing projections, distinct
+	// from the current selection/cursor.
+	BalancedMember bool
+	Pinned         bool
+	Health         Health
+	Warnings       []string
 	// Eligibility/LoadState are explicit projections. Imported != eligible !=
 	// loaded != tested.
 	Eligibility       NodeEligibility

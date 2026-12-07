@@ -70,8 +70,15 @@ type EndpointDiagnosticAPI interface {
 	DiagnoseEndpoint(ctx context.Context, req *kurclv1.DiagnoseEndpointRequest) (Stream[*kurclv1.EndpointDiagnosticEvent], error)
 }
 
+// RoutingAPI is the optional typed routing-mode control surface. It is
+// deliberately separate from API/ExtendedAPI so legacy fakes still compile.
+type RoutingAPI interface {
+	SetRoutingPolicy(ctx context.Context, req *kurclv1.SetRoutingPolicyRequest) (*kurclv1.SetRoutingPolicyResponse, error)
+}
+
 var (
 	_ API                   = (*Client)(nil)
 	_ ExtendedAPI           = (*Client)(nil)
 	_ EndpointDiagnosticAPI = (*Client)(nil)
+	_ RoutingAPI            = (*Client)(nil)
 )

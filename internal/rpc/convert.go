@@ -356,6 +356,78 @@ func operationStateToProto(value string) kurclv1.OperationState {
 	}
 }
 
+func routeModeToProto(mode core.RouteMode) kurclv1.RouteMode {
+	switch mode {
+	case core.RouteModeSticky:
+		return kurclv1.RouteMode_ROUTE_MODE_STICKY
+	case core.RouteModeSingle:
+		return kurclv1.RouteMode_ROUTE_MODE_SINGLE
+	case core.RouteModeRoundRobin:
+		return kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN
+	default:
+		return kurclv1.RouteMode_ROUTE_MODE_UNSPECIFIED
+	}
+}
+
+func routeModeFromProto(mode kurclv1.RouteMode) (core.RouteMode, error) {
+	switch mode {
+	case kurclv1.RouteMode_ROUTE_MODE_STICKY:
+		return core.RouteModeSticky, nil
+	case kurclv1.RouteMode_ROUTE_MODE_SINGLE:
+		return core.RouteModeSingle, nil
+	case kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+		return core.RouteModeRoundRobin, nil
+	default:
+		return "", fmt.Errorf("routing mode must be sticky, single or round_robin")
+	}
+}
+
+func routeApplyStateToProto(state contract.RouteApplyState) kurclv1.RouteApplyState {
+	switch state {
+	case contract.RouteApplyApplied:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED
+	case contract.RouteApplyInactive:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_INACTIVE
+	case contract.RouteApplyPending:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_PENDING
+	case contract.RouteApplyRejected:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_REJECTED
+	case contract.RouteApplyUnavailable:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_UNAVAILABLE
+	default:
+		return kurclv1.RouteApplyState_ROUTE_APPLY_STATE_UNSPECIFIED
+	}
+}
+
+func routingStatusToProto(status contract.RoutingStatus) *kurclv1.RoutingStatus {
+	configured := status.ConfiguredMode
+	if configured == "" {
+		configured = core.RouteModeSticky
+	}
+	effective := status.EffectiveMode
+	if effective == "" {
+		effective = configured
+	}
+	out := &kurclv1.RoutingStatus{
+		ConfiguredMode:      routeModeToProto(configured),
+		EffectiveMode:       routeModeToProto(effective),
+		Generation:          status.Generation,
+		EffectiveGeneration: status.EffectiveGeneration,
+		State:               routeApplyStateToProto(status.State),
+		Reason:              reasonToProto(status.Reason),
+		PinnedNodeId:        status.PinnedID,
+		ActiveNodeId:        status.ActiveID,
+		BalancedMemberIds:   append([]string(nil), status.Members...),
+		LiveMembership:      status.LiveMembership,
+		Supported:           status.Supported,
+		CapabilityReason:    sanitizeMessage(status.CapabilityReason),
+	}
+	for _, mode := range status.SupportedModes {
+		out.SupportedModes = append(out.SupportedModes, routeModeToProto(mode))
+	}
+	return out
+}
+
 func configApplyStateToProto(value contract.ConfigApplyState) kurclv1.ConfigApplyState {
 	switch value {
 	case contract.ConfigApplied:
@@ -521,6 +593,7 @@ func statusToProto(status contract.Status) *kurclv1.DaemonStatus {
 		LogStream:           capabilityStatusToProto(status.LogStream),
 		LogHistory:          logHistoryToProto(status.LogHistory),
 		LogSources:          logSourcesToProto(status.LogSources),
+		Routing:             routingStatusToProto(status.Routing),
 	}
 	if status.Selection != nil {
 		message.Selection = selectionToProto(*status.Selection)
@@ -684,6 +757,8 @@ func nodeSummaryToProto(value contract.Node) *kurclv1.NodeSummary {
 		Loaded:               value.Loaded,
 		InPool:               value.InPool,
 		CooldownUntil:        timestamp(value.CooldownUntil),
+		BalancedMember:       value.BalancedMember,
+		Pinned:               value.Pinned,
 	}
 	if len(summary.SourceIds) == 0 {
 		summary.SourceIds = append([]string(nil), n.Metadata.SubscriptionIDs...)

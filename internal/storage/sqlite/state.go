@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/Technik12345/kurcl/internal/node"
@@ -14,6 +15,9 @@ import (
 const (
 	keyDesiredConnectivity = "desired_connectivity"
 	keyLastSelectedNode    = "last_selected_node"
+	keyRoutingMode         = "routing_mode"
+	keyRoutingPinnedNode   = "routing_pinned_node"
+	keyRoutingGeneration   = "routing_generation"
 )
 
 func (db *DB) InitDesiredConnectivity(ctx context.Context, autoConnect bool) (storage.DesiredConnectivity, bool, error) {
@@ -62,6 +66,100 @@ func (db *DB) SetDesiredConnectivity(ctx context.Context, desired storage.Desire
 		keyDesiredConnectivity, string(desired), formatTime(time.Now()))
 	if err != nil {
 		return fmt.Errorf("sqlite: set desired connectivity: %w", err)
+	}
+	return nil
+}
+
+func (db *DB) RoutingState(ctx context.Context) (storage.RoutingState, bool, error) {
+	state := storage.RoutingState{}
+	var mode, generation string
+	err := db.sql.QueryRowContext(ctx, `SELECT value FROM daemon_state WHERE key = ?`, keyRoutingMode).Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return state, false, nil
+	}
+	if err != nil {
+		return state, false, fmt.Errorf("sqlite: read routing mode: %w", err)
+	}
+	if err := db.sql.QueryRowContext(ctx, `SELECT value FROM daemon_state WHERE key = ?`, keyRoutingGeneration).Scan(&generation); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return state, false, fmt.Errorf("%w: persisted routing state has no generation", storage.ErrInvalid)
+		}
+		return state, false, fmt.Errorf("sqlite: read routing generation: %w", err)
+	}
+	parsed, err := strconv.ParseUint(generation, 10, 64)
+	if err != nil || parsed == 0 {
+		return state, false, fmt.Errorf("%w: persisted routing generation is invalid", storage.ErrInvalid)
+	}
+	state.Mode = mode
+	state.Generation = parsed
+	var pinned string
+	err = db.sql.QueryRowContext(ctx, `SELECT value FROM daemon_state WHERE key = ?`, keyRoutingPinnedNode).Scan(&pinned)
+	if err == nil {
+		state.PinnedID = node.ID(pinned)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return state, false, fmt.Errorf("sqlite: read routing pin: %w", err)
+	}
+	if err := validateRoutingState(state); err != nil {
+		return state, false, err
+	}
+	return state, true, nil
+}
+
+func (db *DB) SetRoutingState(ctx context.Context, state storage.RoutingState) error {
+	if err := validateRoutingState(state); err != nil {
+		return err
+	}
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: begin routing state write: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := formatTime(time.Now())
+	upsert := func(key, value string) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO daemon_state(key, value, updated_at) VALUES(?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+			key, value, now); err != nil {
+			return fmt.Errorf("sqlite: write routing state %s: %w", key, err)
+		}
+		return nil
+	}
+	if err := upsert(keyRoutingMode, state.Mode); err != nil {
+		return err
+	}
+	if err := upsert(keyRoutingGeneration, strconv.FormatUint(state.Generation, 10)); err != nil {
+		return err
+	}
+	if state.Mode == "single" && state.PinnedID != "" {
+		if err := upsert(keyRoutingPinnedNode, string(state.PinnedID)); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM daemon_state WHERE key = ?`, keyRoutingPinnedNode); err != nil {
+			return fmt.Errorf("sqlite: clear routing pin: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: commit routing state: %w", err)
+	}
+	return nil
+}
+
+func validateRoutingState(state storage.RoutingState) error {
+	if state.Generation == 0 {
+		return fmt.Errorf("%w: routing generation must be nonzero", storage.ErrInvalid)
+	}
+	switch state.Mode {
+	case "sticky", "round-robin":
+		if state.PinnedID != "" {
+			return fmt.Errorf("%w: routing mode %q must not carry a pin", storage.ErrInvalid, state.Mode)
+		}
+	case "single":
+		if state.PinnedID == "" {
+			return fmt.Errorf("%w: single routing requires a pinned node", storage.ErrInvalid)
+		}
+	default:
+		return fmt.Errorf("%w: unknown routing mode %q", storage.ErrInvalid, state.Mode)
 	}
 	return nil
 }

@@ -25,6 +25,7 @@ func TestCommandTreeContainsTaskCommands(t *testing.T) {
 		{"sub", "disable"}, {"sub", "refresh"},
 		{"nodes", "list"}, {"nodes", "show"}, {"nodes", "add"}, {"nodes", "test"},
 		{"nodes", "select"}, {"nodes", "enable"}, {"nodes", "disable"},
+		{"routing", "show"}, {"routing", "set"},
 		{"core", "status"}, {"core", "version"}, {"core", "restart"},
 		{"logs"}, {"traffic"}, {"config", "show"}, {"config", "reload"}, {"version"},
 	}
@@ -363,6 +364,10 @@ type fakeAPI struct {
 	refreshEvents []*kurclv1.RefreshEvent
 	logEvents     []*kurclv1.LogEntry
 	trafficEvents []*kurclv1.TrafficSample
+
+	routingRequest  *kurclv1.SetRoutingPolicyRequest
+	routingResponse *kurclv1.SetRoutingPolicyResponse
+	routingErr      error
 }
 
 func (f *fakeAPI) record(name string) {
@@ -409,6 +414,18 @@ func (f *fakeAPI) Reconnect(context.Context, string) (*kurclv1.ReconnectResponse
 		return &kurclv1.ReconnectResponse{Status: &kurclv1.DaemonStatus{}}, nil
 	}
 	return f.reconnect, nil
+}
+
+func (f *fakeAPI) SetRoutingPolicy(_ context.Context, req *kurclv1.SetRoutingPolicyRequest) (*kurclv1.SetRoutingPolicyResponse, error) {
+	f.record("SetRoutingPolicy")
+	f.routingRequest = req
+	if f.routingErr != nil {
+		return nil, f.routingErr
+	}
+	if f.routingResponse == nil {
+		return &kurclv1.SetRoutingPolicyResponse{Status: &kurclv1.DaemonStatus{}, Routing: &kurclv1.RoutingStatus{}}, nil
+	}
+	return f.routingResponse, nil
 }
 
 func (f *fakeAPI) ListNodes(context.Context, *kurclv1.ListNodesRequest) (*kurclv1.ListNodesResponse, error) {
@@ -545,6 +562,99 @@ func (f *fakeAPI) WatchLogs(context.Context, *kurclv1.WatchLogsRequest) (client.
 	}
 	return &sliceStream[*kurclv1.LogEntry]{values: f.logEvents}, nil
 }
+
+func TestRoutingShowHumanAndJSON(t *testing.T) {
+	fake := &fakeAPI{snapshot: &kurclv1.GetSnapshotResponse{Status: &kurclv1.DaemonStatus{
+		State: kurclv1.DaemonState_DAEMON_STATE_CONNECTED,
+		Routing: &kurclv1.RoutingStatus{
+			ConfiguredMode:    kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN,
+			EffectiveMode:     kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN,
+			State:             kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED,
+			Generation:        4,
+			BalancedMemberIds: []string{"node-a", "node-b"},
+			SupportedModes:    []kurclv1.RouteMode{kurclv1.RouteMode_ROUTE_MODE_STICKY, kurclv1.RouteMode_ROUTE_MODE_SINGLE, kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN},
+			LiveMembership:    true,
+			Supported:         true,
+		},
+	}}}
+	out, errOut, code := runCommand(t, fake, "routing", "show")
+	if code != 0 {
+		t.Fatalf("exit = %d stderr=%s", code, errOut)
+	}
+	for _, want := range []string{"Configured:", "ROUND_ROBIN", "APPLIED", "Members:", "node-a, node-b", "Live changes: true"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("routing show missing %q: %s", want, out)
+		}
+	}
+	out, errOut, code = runCommand(t, fake, "routing", "show", "--json")
+	if code != 0 {
+		t.Fatalf("json exit = %d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "ROUTE_MODE_ROUND_ROBIN") || !strings.Contains(out, "node-a") {
+		t.Fatalf("routing json = %s", out)
+	}
+}
+
+func TestRoutingSetModesAndValidation(t *testing.T) {
+	fake := &fakeAPI{routingResponse: &kurclv1.SetRoutingPolicyResponse{
+		Status: &kurclv1.DaemonStatus{State: kurclv1.DaemonState_DAEMON_STATE_CONNECTED},
+		Routing: &kurclv1.RoutingStatus{
+			ConfiguredMode: kurclv1.RouteMode_ROUTE_MODE_SINGLE,
+			EffectiveMode:  kurclv1.RouteMode_ROUTE_MODE_SINGLE,
+			State:          kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED,
+			PinnedNodeId:   "node-a",
+			ActiveNodeId:   "node-a",
+			Supported:      true,
+			LiveMembership: true,
+		},
+	}}
+	out, errOut, code := runCommand(t, fake, "routing", "set", "single", "--node", "node-a")
+	if code != 0 {
+		t.Fatalf("exit = %d stderr=%s", code, errOut)
+	}
+	if fake.routingRequest == nil || fake.routingRequest.GetMode() != kurclv1.RouteMode_ROUTE_MODE_SINGLE ||
+		fake.routingRequest.GetPinnedNodeId() != "node-a" {
+		t.Fatalf("request = %+v", fake.routingRequest)
+	}
+	if !strings.Contains(out, "SINGLE") || !strings.Contains(out, "Pinned:       node-a") {
+		t.Fatalf("human output = %s", out)
+	}
+
+	if _, _, code := runCommand(t, fake, "routing", "set", "single"); code != 2 {
+		t.Fatalf("missing --node exit = %d, want 2", code)
+	}
+	if _, _, code := runCommand(t, fake, "routing", "set", "sticky", "--node", "node-a"); code != 2 {
+		t.Fatalf("--node on sticky exit = %d, want 2", code)
+	}
+	if _, _, code := runCommand(t, fake, "routing", "set", "bogus"); code != 2 {
+		t.Fatalf("unknown mode exit = %d, want 2", code)
+	}
+
+	if _, _, code := runCommand(t, fake, "routing", "set", "balancer"); code != 0 {
+		t.Fatalf("balancer exit = %d stderr=%s", code, errOut)
+	}
+	if fake.routingRequest.GetMode() != kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN {
+		t.Fatalf("balancer request = %+v", fake.routingRequest)
+	}
+}
+
+func TestRoutingSetLegacyClientUnsupported(t *testing.T) {
+	fake := &fakeAPI{}
+	root := cli.New(cli.Options{Client: legacyRoutingClient{API: fake}})
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"routing", "set", "sticky"})
+	code := cli.Execute(context.Background(), root)
+	if code != 4 {
+		t.Fatalf("exit = %d, want 4; stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "does not support routing") {
+		t.Fatalf("stderr = %s", stderr.String())
+	}
+}
+
+type legacyRoutingClient struct{ client.API }
 
 type sliceStream[T any] struct {
 	values []T

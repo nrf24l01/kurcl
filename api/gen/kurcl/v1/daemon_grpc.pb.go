@@ -19,11 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	DaemonService_GetStatus_FullMethodName   = "/kurcl.v1.DaemonService/GetStatus"
-	DaemonService_GetSnapshot_FullMethodName = "/kurcl.v1.DaemonService/GetSnapshot"
-	DaemonService_Connect_FullMethodName     = "/kurcl.v1.DaemonService/Connect"
-	DaemonService_Disconnect_FullMethodName  = "/kurcl.v1.DaemonService/Disconnect"
-	DaemonService_Reconnect_FullMethodName   = "/kurcl.v1.DaemonService/Reconnect"
+	DaemonService_GetStatus_FullMethodName        = "/kurcl.v1.DaemonService/GetStatus"
+	DaemonService_GetSnapshot_FullMethodName      = "/kurcl.v1.DaemonService/GetSnapshot"
+	DaemonService_Connect_FullMethodName          = "/kurcl.v1.DaemonService/Connect"
+	DaemonService_Disconnect_FullMethodName       = "/kurcl.v1.DaemonService/Disconnect"
+	DaemonService_Reconnect_FullMethodName        = "/kurcl.v1.DaemonService/Reconnect"
+	DaemonService_SetRoutingPolicy_FullMethodName = "/kurcl.v1.DaemonService/SetRoutingPolicy"
 )
 
 // DaemonServiceClient is the client API for DaemonService service.
@@ -35,6 +36,7 @@ type DaemonServiceClient interface {
 	Connect(ctx context.Context, in *ConnectRequest, opts ...grpc.CallOption) (*ConnectResponse, error)
 	Disconnect(ctx context.Context, in *DisconnectRequest, opts ...grpc.CallOption) (*DisconnectResponse, error)
 	Reconnect(ctx context.Context, in *ReconnectRequest, opts ...grpc.CallOption) (*ReconnectResponse, error)
+	SetRoutingPolicy(ctx context.Context, in *SetRoutingPolicyRequest, opts ...grpc.CallOption) (*SetRoutingPolicyResponse, error)
 }
 
 type daemonServiceClient struct {
@@ -95,6 +97,16 @@ func (c *daemonServiceClient) Reconnect(ctx context.Context, in *ReconnectReques
 	return out, nil
 }
 
+func (c *daemonServiceClient) SetRoutingPolicy(ctx context.Context, in *SetRoutingPolicyRequest, opts ...grpc.CallOption) (*SetRoutingPolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetRoutingPolicyResponse)
+	err := c.cc.Invoke(ctx, DaemonService_SetRoutingPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DaemonServiceServer is the server API for DaemonService service.
 // All implementations must embed UnimplementedDaemonServiceServer
 // for forward compatibility.
@@ -104,6 +116,7 @@ type DaemonServiceServer interface {
 	Connect(context.Context, *ConnectRequest) (*ConnectResponse, error)
 	Disconnect(context.Context, *DisconnectRequest) (*DisconnectResponse, error)
 	Reconnect(context.Context, *ReconnectRequest) (*ReconnectResponse, error)
+	SetRoutingPolicy(context.Context, *SetRoutingPolicyRequest) (*SetRoutingPolicyResponse, error)
 	mustEmbedUnimplementedDaemonServiceServer()
 }
 
@@ -128,6 +141,9 @@ func (UnimplementedDaemonServiceServer) Disconnect(context.Context, *DisconnectR
 }
 func (UnimplementedDaemonServiceServer) Reconnect(context.Context, *ReconnectRequest) (*ReconnectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Reconnect not implemented")
+}
+func (UnimplementedDaemonServiceServer) SetRoutingPolicy(context.Context, *SetRoutingPolicyRequest) (*SetRoutingPolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetRoutingPolicy not implemented")
 }
 func (UnimplementedDaemonServiceServer) mustEmbedUnimplementedDaemonServiceServer() {}
 func (UnimplementedDaemonServiceServer) testEmbeddedByValue()                       {}
@@ -240,6 +256,24 @@ func _DaemonService_Reconnect_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DaemonService_SetRoutingPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetRoutingPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServiceServer).SetRoutingPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DaemonService_SetRoutingPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServiceServer).SetRoutingPolicy(ctx, req.(*SetRoutingPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DaemonService_ServiceDesc is the grpc.ServiceDesc for DaemonService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -266,6 +300,10 @@ var DaemonService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Reconnect",
 			Handler:    _DaemonService_Reconnect_Handler,
+		},
+		{
+			MethodName: "SetRoutingPolicy",
+			Handler:    _DaemonService_SetRoutingPolicy_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

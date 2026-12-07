@@ -117,6 +117,7 @@ func New(opts Options) *cobra.Command {
 		newTUICommand(&opts, &socketPath),
 		newSubscriptionCommand(&opts, &socketPath),
 		newNodesCommand(&opts, &socketPath),
+		newRoutingCommand(&opts, &socketPath),
 		newCoreCommand(&opts, &socketPath),
 		newLogsCommand(&opts, &socketPath),
 		newTrafficCommand(&opts, &socketPath),

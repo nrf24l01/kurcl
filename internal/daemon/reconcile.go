@@ -28,6 +28,13 @@ type roundResult struct {
 	state        State
 	errMsg       string
 	bumpRetry    bool
+
+	routeMode    core.RouteMode
+	routeApplied core.RoutePolicy
+	balanced     bool
+	routeReject  bool
+	routeReason  string
+	singlePin    node.ID
 }
 
 // startRound requests a selection round. If a round is already running it is
@@ -128,19 +135,130 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		return
 	}
 
-	candidates := eligible
-	if preferred != "" {
-		n, ok := findNode(eligible, preferred)
-		if !ok {
+	mode := s.configuredRouteMode()
+	switch mode {
+	case core.RouteModeSingle:
+		pin := s.configuredPin()
+		res.routeMode = core.RouteModeSingle
+		res.singlePin = pin
+		if _, ok := findNode(eligible, pin); !ok {
+			reason := "pinned node " + string(pin) + " is unavailable, disabled or incompatible"
 			res.state = StateNoAvailableNodes
-			res.errMsg = "requested node is not loadable by the configured core"
+			res.routeReject = true
+			res.routeReason = reason
+			res.errMsg = reason
 			res.bumpRetry = true
 			return
 		}
-		candidates = []node.Node{n}
+		outcome, policy, err := s.connectSingle(ctx, pin, eligible, func() bool {
+			return s.roundStillCurrent(revision) && ctx.Err() == nil
+		})
+		if errors.Is(err, errStaleRoutePolicy) {
+			res.canceled = true
+			return
+		}
+		if err == nil && outcome.State == selector.OutcomeConnected {
+			res.routeApplied = policy
+		}
+		s.classifySelectionOutcome(ctx, &res, outcome, err)
+		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
+			s.rejectLateRoute()
+			res.canceled = true
+			return
+		}
+		if res.connected {
+			res.routeApplied = policy
+		} else {
+			res.routeReject = true
+			res.routeReason = res.errMsg
+		}
+	case core.RouteModeRoundRobin:
+		res.routeMode = core.RouteModeRoundRobin
+		members, err := s.probeBalancedMembers(ctx, eligible)
+		if err != nil {
+			if ctx.Err() != nil {
+				res.canceled = true
+				return
+			}
+			res.state = StateCoreError
+			res.failClosed = true
+			res.routeReject = true
+			res.routeReason = err.Error()
+			res.errMsg = err.Error()
+			res.bumpRetry = true
+			return
+		}
+		policy := core.RoutePolicy{
+			Mode:       core.RouteModeRoundRobin,
+			Members:    members,
+			Generation: s.nextRouteGeneration(),
+		}
+		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
+			res.canceled = true
+			return
+		}
+		if err := s.applyLiveRoutePolicy(ctx, policy); err != nil {
+			if errors.Is(err, errStaleRoutePolicy) || ctx.Err() != nil {
+				res.canceled = true
+				return
+			}
+			res.state = StateCoreError
+			res.failClosed = true
+			res.routeReject = true
+			res.routeReason = err.Error()
+			res.errMsg = err.Error()
+			res.bumpRetry = true
+			return
+		}
+		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
+			s.rejectLateRoute()
+			res.canceled = true
+			return
+		}
+		res.routeApplied = policy
+		res.balanced = true
+		res.state = StateConnected
+		if len(members) == 0 {
+			res.state = StateNoAvailableNodes
+			res.routeReject = true
+			res.routeReason = "no verified balanced members"
+			res.errMsg = "no verified balanced members"
+			res.bumpRetry = true
+			break
+		}
+		if err := s.verifyProductionListener(ctx); err != nil {
+			res.state = StateCoreError
+			res.failClosed = true
+			res.routeReject = true
+			res.routeReason = err.Error()
+			res.errMsg = err.Error()
+			res.bumpRetry = true
+		}
+	default:
+		res.routeMode = core.RouteModeSticky
+		candidates := eligible
+		if preferred != "" {
+			n, ok := findNode(eligible, preferred)
+			if !ok {
+				res.state = StateNoAvailableNodes
+				res.errMsg = "requested node is not loadable by the configured core"
+				res.bumpRetry = true
+				return
+			}
+			candidates = []node.Node{n}
+		}
+		outcome, err := s.sel.Connect(ctx, candidates)
+		s.classifySelectionOutcome(ctx, &res, outcome, err)
+		if res.connected {
+			res.routeApplied = s.currentEffectiveRoute()
+		}
 	}
+}
 
-	outcome, err := s.sel.Connect(ctx, candidates)
+// classifySelectionOutcome maps a selector round to a round result. It is shared
+// by sticky and single paths so cancellation/backend classification stays
+// identical.
+func (s *Service) classifySelectionOutcome(ctx context.Context, res *roundResult, outcome selector.Outcome, err error) {
 	if err != nil {
 		if ctx.Err() != nil {
 			res.canceled = true
@@ -210,6 +328,24 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 	}
 }
 
+func (s *Service) roundStillCurrent(revision uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.roundRevision == revision && !s.closing && s.desired == storage.DesiredConnected
+}
+
+func (s *Service) rejectLateRoute() {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	defer cancel()
+	_ = s.core.Reject(ctx)
+}
+
+func (s *Service) currentEffectiveRoute() core.RoutePolicy {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.routeEffective.Clone()
+}
+
 func (s *Service) postRound(res roundResult) {
 	select {
 	case s.roundResults <- res:
@@ -231,32 +367,62 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 	s.mu.Unlock()
 
 	if !stale && !res.canceled {
-		if res.failClosed {
+		switch {
+		case res.failClosed:
 			// Any reconciliation pipeline failure must fail production closed:
 			// reject the route (or stop the core if reject fails) before reporting
 			// CORE_ERROR, so traffic never keeps using a disabled/removed node.
+			s.setRouteState(RouteApplyUnavailable, core.Reason{Code: core.ReasonProbeUnavailable, Message: res.errMsg})
 			s.failClosedReconcile(ctx, errors.New(res.errMsg))
-		} else if res.empty {
+		case res.empty:
 			// Empty/fully-incompatible pool: close production (unless the core is
 			// definitively stopped) and report NO_AVAILABLE, or CORE_ERROR if
 			// closure cannot be confirmed.
+			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: res.errMsg})
 			s.failClosedEmpty(ctx, res.errMsg)
-		} else if res.connected {
+		case res.balanced:
+			if !res.routeApplied.IsZero() {
+				s.commitEffectiveRoute(res.routeApplied)
+			}
+			if res.routeReject {
+				s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: res.routeReason})
+				s.updateSchedulerBalanced(nil)
+				s.failClosedEmpty(ctx, res.errMsg)
+				s.publishNodesChanged(nil, true)
+				break
+			}
+			s.updateSchedulerBalanced(res.routeApplied.Members)
+			s.markSocksVerified()
+			s.clearSelectionInMemory()
+			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+			s.setState(StateConnected, "")
+			s.resetRetry()
+			s.publishNodesChanged(nil, true)
+			s.publishStatus()
+		case res.connected:
+			if !res.routeApplied.IsZero() {
+				s.commitEffectiveRoute(res.routeApplied)
+			}
+			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
 			s.setSelection(ctx, res.nodeID, res.generation)
 			s.registerNodeLoaded(res.nodeID)
 			s.markSocksVerified()
 			s.setState(StateConnected, "")
 			s.resetRetry()
 			s.updateSchedulerActive(res.nodeID)
-		} else {
+			s.publishNodesChanged(nil, true)
+			s.publishStatus()
+		default:
 			if res.backendFault {
 				// A genuine backend fault is reconciled with a bounded core restart.
 				s.stopCoreQuietly()
 			}
+			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: res.errMsg})
 			s.clearSelection(ctx)
 			s.markSocksFailure(core.ReasonNoAvailableNodes, res.errMsg)
 			s.updateSchedulerActive("")
 			s.setError(res.state, res.errMsg)
+			s.publishNodesChanged(nil, true)
 			if res.bumpRetry {
 				s.bumpRetry()
 			}
@@ -306,9 +472,22 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 			// reload and preserve scheduler state.
 			return eligible, nil
 		}
+		// Serialize the reload with live policy applies and refresh the neutral
+		// predeclared generation if a concurrent mode change already advanced it.
+		s.routeMu.Lock()
+		s.mu.Lock()
+		currentRouteGen := s.routeEffective.Generation
+		s.mu.Unlock()
+		if cfg.Route.Generation <= currentRouteGen {
+			cfg.Route.Generation = s.nextRouteGeneration()
+		}
 		reloadCtx, cancelReload := context.WithTimeout(ctx, s.cfg.CoreReloadTimeout)
 		err := s.core.Reload(reloadCtx, cfg)
 		cancelReload()
+		if err == nil {
+			s.commitPredeclaredRoute(cfg.Route)
+		}
+		s.routeMu.Unlock()
 		if err != nil {
 			return nil, err
 		}
@@ -327,8 +506,13 @@ func (s *Service) ensureCore(ctx context.Context, pool []node.Node) ([]node.Node
 		cancel()
 	}
 	startCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreStartTimeout)
+	s.routeMu.Lock()
 	err = s.core.Start(startCtx, cfg)
 	cancel()
+	if err == nil {
+		s.commitPredeclaredRoute(cfg.Route)
+	}
+	s.routeMu.Unlock()
 	if err != nil {
 		s.clearLoaded()
 		return nil, err
@@ -435,10 +619,15 @@ func (s *Service) nextRuntimeConfig(nodes []node.Node) core.RuntimeConfig {
 	s.coreGen++
 	generation := s.coreGen
 	s.mu.Unlock()
+	// Every new daemon-owned core process is prepared with a nonzero neutral
+	// sticky policy. Live mode changes later reuse this machinery; an old
+	// process is never reloaded just to enable routing.
+	route := s.predeclaredRoutePolicy()
 	return core.RuntimeConfig{
 		Generation: generation,
 		Nodes:      cloneNodes(nodes),
 		Listener:   core.ListenerConfig{Socks5Address: s.cfg.SOCKS5Address},
+		Route:      route,
 	}
 }
 
@@ -503,38 +692,97 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 		return
 	}
 
-	active, ok := s.sel.Active()
-	if ok && containsNodeID(eligible, active) {
-		// Sticky: additions and removals elsewhere never preempt a healthy
-		// active node. The core was reloaded with the new membership above.
-		//
-		// A cancelled in-flight round may already have cleared the daemon
-		// selection (startRound clears it so status never names an unconfirmed
-		// node). The selector still confirms this active node, so restore the
-		// projection before reporting CONNECTED; otherwise status would claim
-		// CONNECTED with no active node and no retry would repair it.
-		if s.currentSelection() == nil {
-			generation, _ := s.sel.ActiveGeneration()
-			s.setSelection(ctx, active, generation)
+	mode := s.configuredRouteMode()
+	switch mode {
+	case core.RouteModeSingle:
+		pin := s.configuredPin()
+		if !containsNodeID(eligible, pin) {
+			reason := "pinned node " + string(pin) + " is unavailable, disabled or incompatible"
+			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: reason})
+			if err := s.closeProduction(ctx, nil); err != nil {
+				return
+			}
+			s.updateSchedulerActive("")
+			s.setError(StateNoAvailableNodes, reason)
+			s.bumpRetry()
+			return
 		}
-		s.updateSchedulerActive(active)
-		if s.currentState() != StateConnected {
-			s.setState(StateConnected, "")
-		}
-		s.resetRetry()
-		return
-	}
-	if ok {
-		// The active node left the pool or became disabled/incompatible. Fail
-		// production closed via the shared primitive and publish FAILOVER before
-		// starting the replacement round so status never reports CONNECTED with no
-		// selection while a route may still exist.
+		s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
+		s.setState(StateConnecting, "")
+		s.startRound("")
+	case core.RouteModeRoundRobin:
+		// A membership change may have removed a current member. Fail production
+		// closed before revalidating members so a removed node never keeps
+		// receiving traffic while isolated probes run.
+		s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
 		if err := s.closeProduction(ctx, nil); err != nil {
 			return
 		}
-		s.setState(StateFailover, "active node left the pool; selecting a replacement")
+		s.setState(StateConnecting, "")
+		s.startRound("")
+	default:
+		active, ok := s.sel.Active()
+		if ok && containsNodeID(eligible, active) {
+			// Sticky: additions and removals elsewhere never preempt a healthy
+			// active node. The core was reloaded with the new membership above,
+			// which prepares a neutral sticky policy; restore the same verified
+			// active node without a full reselection.
+			if s.currentSelection() == nil {
+				generation, _ := s.sel.ActiveGeneration()
+				s.setSelection(ctx, active, generation)
+			}
+			if err := s.restoreStickyActive(ctx, active); err != nil {
+				s.failClosedReconcile(ctx, err)
+				return
+			}
+			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
+			s.updateSchedulerActive(active)
+			if s.currentState() != StateConnected {
+				s.setState(StateConnected, "")
+			}
+			s.resetRetry()
+			s.publishNodesChanged(nil, true)
+			s.publishStatus()
+			return
+		}
+		if ok {
+			// The active node left the pool or became disabled/incompatible. Fail
+			// production closed via the shared primitive and publish FAILOVER before
+			// starting the replacement round so status never reports CONNECTED with no
+			// selection while a route may still exist.
+			if err := s.closeProduction(ctx, nil); err != nil {
+				return
+			}
+			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: "active node left the pool"})
+			s.setState(StateFailover, "active node left the pool; selecting a replacement")
+		}
+		s.startRound("")
 	}
-	s.startRound("")
+}
+
+// restoreStickyActive restores the confirmed sticky selection after a membership
+// reload prepared a neutral sticky policy. It is a live Select, never a reload or
+// restart.
+func (s *Service) restoreStickyActive(ctx context.Context, active node.ID) error {
+	if s.effectiveRouteMode() != core.RouteModeSticky {
+		sticky := core.RoutePolicy{Mode: core.RouteModeSticky, Generation: s.nextRouteGeneration()}
+		if err := s.applyLiveRoutePolicy(ctx, sticky); err != nil {
+			return err
+		}
+		s.commitEffectiveRoute(sticky)
+	}
+	if err := s.core.Select(ctx, active); err != nil {
+		return err
+	}
+	selected, err := s.core.Selected(ctx)
+	if err != nil {
+		return err
+	}
+	if selected.NodeID != active {
+		return core.NewError(core.ErrorKindUnavailable, "daemon.restoreStickyActive", nil,
+			"sticky selection confirmation mismatch")
+	}
+	return nil
 }
 
 // handleFault reconciles a local production-path/selection/core fault. A fault is
@@ -563,6 +811,7 @@ func (s *Service) handleFault(ctx context.Context, fault *healthcheck.Fault) {
 		return
 	}
 	s.setError(StateFailover, "local production path fault; reconnecting")
+	s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonProbeUnavailable, Message: fault.Error()})
 	s.bumpRetry()
 	s.startRound("")
 }
@@ -580,6 +829,12 @@ func (s *Service) handleHealthObservation(ctx context.Context, result healthchec
 		s.persistHealth(ctx, result)
 	}
 	if s.isClosing() || !s.desiredConnected() {
+		return
+	}
+	if s.configuredRouteMode() == core.RouteModeRoundRobin {
+		if result.Completed {
+			s.reconcileBalancedHealth(ctx, result.NodeID)
+		}
 		return
 	}
 	active, ok := s.sel.Active()
@@ -620,6 +875,7 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.cancelRound()
 		s.clearSelection(ctx)
 		s.clearLoaded()
+		s.setRouteState(RouteApplyUnavailable, core.Reason{Code: core.ReasonCoreError, Message: "core process exited"})
 		s.setError(StateCoreError, "core process exited; awaiting supervised restart")
 		s.bumpRetry()
 	case core.LifecycleDegraded:
@@ -631,12 +887,14 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.cancelRound()
 		s.clearSelection(ctx)
 		s.clearLoaded()
+		s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonCoreError, Message: "core degraded; production is fail-closed"})
 		s.setError(StateFailover, "core degraded; production is fail-closed")
 		s.bumpRetry()
 	case core.LifecycleError:
 		s.cancelRound()
 		s.clearSelection(ctx)
 		s.clearLoaded()
+		s.setRouteState(RouteApplyUnavailable, core.Reason{Code: core.ReasonCoreError, Message: event.Message})
 		s.setError(StateCoreError, event.Message)
 		s.bumpRetry()
 	case core.LifecycleStopped:
@@ -651,6 +909,7 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		// previous core instance (older generation) is ignored. Crashes use
 		// LifecycleExited and are never filtered here.
 		if s.consumeManagedStop(event.Generation) {
+			s.setRouteState(RouteApplyInactive, core.Reason{Code: core.ReasonCoreStopped})
 			return
 		}
 		if s.isStaleLifecycleGeneration(event.Generation) {
@@ -659,6 +918,7 @@ func (s *Service) handleCoreLifecycle(ctx context.Context, event core.LifecycleE
 		s.cancelRound()
 		s.clearSelection(ctx)
 		s.clearLoaded()
+		s.setRouteState(RouteApplyUnavailable, core.Reason{Code: core.ReasonCoreError, Message: "core stopped unexpectedly"})
 		s.setError(StateCoreError, "core stopped unexpectedly")
 		s.bumpRetry()
 	}

@@ -147,6 +147,25 @@ func (r *Runtime) DiagnoseEndpoint(ctx context.Context, nodeID string, emit func
 	})
 }
 
+// SetRoutingPolicy applies a typed routing mode through the neutral daemon. The
+// daemon owns balanced member derivation and generation allocation.
+func (r *Runtime) SetRoutingPolicy(ctx context.Context, req contract.SetRoutingPolicyRequest) (contract.Status, error) {
+	var pin *node.ID
+	if req.PinnedID != nil {
+		value := node.ID(*req.PinnedID)
+		pin = &value
+	}
+	status, err := r.service.SetRoutingPolicy(ctx, daemon.RoutingPolicyRequest{
+		Mode:               req.Mode,
+		PinnedID:           pin,
+		ExpectedGeneration: req.ExpectedGeneration,
+	})
+	if err != nil {
+		return contract.Status{}, err
+	}
+	return statusFromDaemon(status), nil
+}
+
 // GetCoreStatus returns the neutral core status and truthful capabilities.
 func (r *Runtime) GetCoreStatus(ctx context.Context) (core.Status, core.Capabilities, error) {
 	return r.service.GetCoreStatus(ctx)

@@ -61,6 +61,7 @@ func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Stat
 		Desired:       desired,
 		Core:          coreStatus,
 		Selection:     selection,
+		Routing:       s.routingStatus(ctx),
 		SOCKS5Address: s.cfg.SOCKS5Address,
 		SOCKS5:        s.socksStatus(coreStatus, socksVerifiedAt, socksLastResult, socksLastReason),
 		EventSequence: sequence,
@@ -77,6 +78,64 @@ func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Stat
 		out.Uptime = s.clock.Now().Sub(startedAt)
 	}
 	return out, nil
+}
+
+func (s *Service) routingStatus(ctx context.Context) RoutingStatus {
+	s.mu.Lock()
+	configured := s.routeConfigured.Clone()
+	effective := s.routeEffective.Clone()
+	members := append([]node.ID(nil), s.routeMembers...)
+	state := s.routeState
+	reason := s.routeReason
+	selection := cloneSelection(s.selection)
+	desired := s.desired
+	s.mu.Unlock()
+
+	if configured.Mode == "" {
+		configured.Mode = core.RouteModeSticky
+	}
+	if effective.Mode == "" {
+		effective.Mode = configured.Mode
+	}
+	if state == "" {
+		if desired == storage.DesiredDisconnected {
+			state = RouteApplyInactive
+		} else {
+			state = RouteApplyPending
+		}
+	}
+	capability, capErr := s.routeCapability(ctx)
+	supported := capability.Supported
+	live := capability.LiveMembership
+	capabilityReason := capability.Reason
+	if capErr != nil {
+		supported = false
+		live = false
+		capabilityReason = capErr.Error()
+	}
+	activeID := node.ID("")
+	if selection != nil {
+		activeID = selection.NodeID
+	}
+	modes := append([]core.RouteMode(nil), capability.Modes...)
+	if len(modes) == 0 && supported {
+		modes = []core.RouteMode{core.RouteModeSticky, core.RouteModeSingle, core.RouteModeRoundRobin}
+	}
+	return RoutingStatus{
+		ConfiguredMode:      configured.Mode,
+		EffectiveMode:       effective.Mode,
+		Generation:          configured.Generation,
+		EffectiveGeneration: effective.Generation,
+		State:               state,
+		Reason:              reason,
+		PinnedID:            configured.PinnedID,
+		ActiveID:            activeID,
+		Members:             members,
+		SupportedModes:      modes,
+		LiveMembership:      live,
+		Supported:           supported,
+		CapabilityReason:    capabilityReason,
+	}
 }
 
 func (s *Service) socksStatus(coreStatus CoreStatus, verifiedAt time.Time, lastResult core.CheckOutcome, reason core.Reason) Socks5Status {
@@ -209,6 +268,9 @@ func (s *Service) buildNodeWithSelection(ctx context.Context, record storage.Nod
 		InPool:    record.InPool,
 		Loaded:    loaded,
 	}
+	routeMode, routePin, routeMembers := s.routeProjection()
+	view.BalancedMember = routeMode == core.RouteModeRoundRobin && containsID(routeMembers, record.Node.ID)
+	view.Pinned = routeMode == core.RouteModeSingle && routePin == record.Node.ID
 	switch {
 	case !record.Node.Enabled:
 		view.Eligibility = EligibilityDisabled

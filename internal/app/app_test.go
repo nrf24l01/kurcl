@@ -84,6 +84,50 @@ func TestStatusConversionPreservesDistinctFields(t *testing.T) {
 	}
 }
 
+func TestStatusRoutingConversion(t *testing.T) {
+	status := daemon.Status{
+		State: daemon.StateConnected,
+		Routing: daemon.RoutingStatus{
+			ConfiguredMode:      core.RouteModeRoundRobin,
+			EffectiveMode:       core.RouteModeRoundRobin,
+			Generation:          11,
+			EffectiveGeneration: 12,
+			State:               daemon.RouteApplyApplied,
+			Reason:              core.Reason{Code: core.ReasonNone},
+			PinnedID:            "pin-a",
+			ActiveID:            "",
+			Members:             []node.ID{"a", "b"},
+			SupportedModes:      []core.RouteMode{core.RouteModeSticky, core.RouteModeSingle, core.RouteModeRoundRobin},
+			LiveMembership:      true,
+			Supported:           true,
+		},
+	}
+	got := statusFromDaemon(status)
+	if got.Routing.ConfiguredMode != core.RouteModeRoundRobin || got.Routing.Generation != 11 ||
+		got.Routing.EffectiveGeneration != 12 || got.Routing.State != contract.RouteApplyApplied {
+		t.Fatalf("routing = %+v", got.Routing)
+	}
+	if len(got.Routing.Members) != 2 || got.Routing.Members[0] != "a" || got.Routing.Members[1] != "b" {
+		t.Fatalf("routing members = %v", got.Routing.Members)
+	}
+	if got.Routing.PinnedID != "pin-a" || got.Routing.ActiveID != "" {
+		t.Fatalf("routing ids = %+v", got.Routing)
+	}
+}
+
+func TestNodeRoutingProjectionConversion(t *testing.T) {
+	view := daemon.NodeView{
+		Node:           node.Node{ID: "n1", Name: "A"},
+		BalancedMember: true,
+		Pinned:         true,
+		Active:         false,
+	}
+	got := nodeFromDaemon(view)
+	if !got.BalancedMember || !got.Pinned || got.Active {
+		t.Fatalf("node routing projection = balanced:%v pinned:%v active:%v", got.BalancedMember, got.Pinned, got.Active)
+	}
+}
+
 func TestNodeAndHealthConversion(t *testing.T) {
 	latency := 12 * time.Millisecond
 	view := daemon.NodeView{

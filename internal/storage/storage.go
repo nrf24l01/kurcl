@@ -132,6 +132,28 @@ type DeleteSubscriptionResult struct {
 	RemovedNodes int
 }
 
+// RoutingState is the persisted logical routing intent. Members are not
+// persisted: balanced membership is derived from fresh health and applied live.
+// Generation is the daemon-owned logical generation and is nonzero for any
+// explicitly persisted state.
+type RoutingState struct {
+	// Mode is "sticky", "single" or "round-robin". It is a string so this
+	// low-level package does not import internal/core.
+	Mode       string
+	PinnedID   node.ID
+	Generation uint64
+}
+
+// RoutingStateStore is the optional persistence surface for routing intent.
+// Stores that do not implement it keep legacy sticky behavior but must refuse
+// mode changes rather than silently claim persistence.
+type RoutingStateStore interface {
+	// RoutingState returns the persisted state and whether one exists.
+	RoutingState(ctx context.Context) (RoutingState, bool, error)
+	// SetRoutingState atomically replaces mode, pin and generation.
+	SetRoutingState(ctx context.Context, state RoutingState) error
+}
+
 // HealthRecord is one persisted health observation. A completed result and the
 // latest in-progress marker for the same check type are stored separately;
 // ListHealth may return both, distinguished by InProgress. Consumers must not

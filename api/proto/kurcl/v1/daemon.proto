@@ -13,6 +13,7 @@ service DaemonService {
   rpc Connect(ConnectRequest) returns (ConnectResponse);
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
   rpc Reconnect(ReconnectRequest) returns (ReconnectResponse);
+  rpc SetRoutingPolicy(SetRoutingPolicyRequest) returns (SetRoutingPolicyResponse);
 }
 
 message GetStatusRequest {}
@@ -56,4 +57,18 @@ message ReconnectRequest {
 }
 message ReconnectResponse {
   DaemonStatus status = 1;
+}
+
+// SetRoutingPolicy applies a typed routing mode. The daemon derives balanced
+// members from verified health; callers cannot inject member lists or adapter
+// generations. expected_generation is a stale-client CAS guard, not the next
+// generation.
+message SetRoutingPolicyRequest {
+  RouteMode mode = 1;
+  optional string pinned_node_id = 2;
+  optional uint64 expected_generation = 3;
+}
+message SetRoutingPolicyResponse {
+  DaemonStatus status = 1;
+  RoutingStatus routing = 2;
 }

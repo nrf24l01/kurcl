@@ -74,6 +74,7 @@ func (s *Service) Disconnect(ctx context.Context) (Status, error) {
 		}
 
 		s.sched.Update(healthcheck.Update{})
+		s.setRouteState(RouteApplyInactive, core.Reason{Code: core.ReasonNone})
 		s.publishNodesChanged(nil, true)
 		s.setState(StateIdle, "")
 	})
@@ -92,6 +93,18 @@ func (s *Service) Reconnect(ctx context.Context, nodeID string) (Status, error) 
 	err := s.submit(ctx, func(opCtx context.Context) {
 		if s.isClosing() {
 			return
+		}
+		if guardErr := s.reconnectRouteGuard(nodeID); guardErr != nil {
+			opErr = guardErr
+			return
+		}
+		if s.configuredRouteMode() != core.RouteModeSticky {
+			// Single/balanced revalidation must not leave the previous production
+			// route live while the pin or members are re-verified.
+			if closeErr := s.closeProduction(opCtx, nil); closeErr != nil {
+				opErr = closeErr
+				return
+			}
 		}
 		var preferred node.ID
 		if nodeID != "" {
@@ -164,6 +177,7 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 		s.sched.Update(healthcheck.Update{})
 		if restore && s.desiredConnected() {
 			s.setRestartSuppressed(false)
+			s.setRouteState(RouteApplyPending, core.Reason{Code: core.ReasonNone})
 			s.setState(StateConnecting, "")
 			s.startRound("")
 			return
@@ -172,6 +186,7 @@ func (s *Service) RestartCore(ctx context.Context, restore bool) (core.Status, S
 		// and suppress implicit reselection until an explicit Connect/Reconnect.
 		s.clearLoaded()
 		s.setRestartSuppressed(true)
+		s.setRouteState(RouteApplyInactive, core.Reason{Code: core.ReasonCoreStopped})
 		s.setState(StateIdle, "")
 	})
 	if err == nil && opErr != nil {

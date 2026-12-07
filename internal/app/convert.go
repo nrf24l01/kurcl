@@ -121,6 +121,30 @@ func statusFromDaemon(status daemon.Status) contract.Status {
 		LogStream:     copyCapabilityStatus(status.LogStream),
 		LogHistory:    logHistoryFromDaemon(status.LogHistory),
 		LogSources:    logSourcesFromDaemon(status.LogSources),
+		Routing:       routingStatusFromDaemon(status.Routing),
+	}
+}
+
+func routingStatusFromDaemon(status daemon.RoutingStatus) contract.RoutingStatus {
+	members := make([]string, 0, len(status.Members))
+	for _, id := range status.Members {
+		members = append(members, string(id))
+	}
+	modes := append([]core.RouteMode(nil), status.SupportedModes...)
+	return contract.RoutingStatus{
+		ConfiguredMode:      status.ConfiguredMode,
+		EffectiveMode:       status.EffectiveMode,
+		Generation:          status.Generation,
+		EffectiveGeneration: status.EffectiveGeneration,
+		State:               contract.RouteApplyState(status.State),
+		Reason:              status.Reason,
+		PinnedID:            string(status.PinnedID),
+		ActiveID:            string(status.ActiveID),
+		Members:             members,
+		SupportedModes:      modes,
+		LiveMembership:      status.LiveMembership,
+		Supported:           status.Supported,
+		CapabilityReason:    status.CapabilityReason,
 	}
 }
 
@@ -246,6 +270,8 @@ func nodeFromDaemon(view daemon.NodeView) contract.Node {
 		Manual:            view.Manual,
 		SourceIDs:         append([]string(nil), view.SourceIDs...),
 		Active:            view.Active,
+		BalancedMember:    view.BalancedMember,
+		Pinned:            view.Pinned,
 		Health:            healthFromDaemon(view.Health),
 		Warnings:          append([]string(nil), view.Warnings...),
 		Eligibility:       string(view.Eligibility),

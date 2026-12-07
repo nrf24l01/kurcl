@@ -187,6 +187,16 @@ func (c *Client) Reconnect(ctx context.Context, nodeID string) (*kurclv1.Reconne
 	return response, nil
 }
 
+func (c *Client) SetRoutingPolicy(ctx context.Context, req *kurclv1.SetRoutingPolicyRequest) (*kurclv1.SetRoutingPolicyResponse, error) {
+	callCtx, cancel := c.callContext(ctx)
+	defer cancel()
+	response, err := c.daemon.SetRoutingPolicy(callCtx, req)
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	return response, nil
+}
+
 func (c *Client) ListNodes(ctx context.Context, req *kurclv1.ListNodesRequest) (*kurclv1.ListNodesResponse, error) {
 	callCtx, cancel := c.callContext(ctx)
 	defer cancel()

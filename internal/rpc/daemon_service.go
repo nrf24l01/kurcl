@@ -57,3 +57,30 @@ func (s *daemonServer) Reconnect(ctx context.Context, req *kurclv1.ReconnectRequ
 	}
 	return &kurclv1.ReconnectResponse{Status: statusToProto(status)}, nil
 }
+
+func (s *daemonServer) SetRoutingPolicy(ctx context.Context, req *kurclv1.SetRoutingPolicyRequest) (*kurclv1.SetRoutingPolicyResponse, error) {
+	if s.deps.Routing == nil {
+		return nil, unsupportedError(ctx, "DaemonService.SetRoutingPolicy", "routing policy control")
+	}
+	mode, err := routeModeFromProto(req.GetMode())
+	if err != nil {
+		return nil, invalidArgument(ctx, "DaemonService.SetRoutingPolicy", err.Error())
+	}
+	contractReq := contract.SetRoutingPolicyRequest{Mode: mode}
+	if req.PinnedNodeId != nil {
+		value := req.GetPinnedNodeId()
+		contractReq.PinnedID = &value
+	}
+	if req.ExpectedGeneration != nil {
+		value := req.GetExpectedGeneration()
+		contractReq.ExpectedGeneration = &value
+	}
+	status, err := s.deps.Routing.SetRoutingPolicy(ctx, contractReq)
+	if err != nil {
+		return nil, statusError(ctx, "DaemonService.SetRoutingPolicy", err)
+	}
+	return &kurclv1.SetRoutingPolicyResponse{
+		Status:  statusToProto(status),
+		Routing: routingStatusToProto(status.Routing),
+	}, nil
+}
