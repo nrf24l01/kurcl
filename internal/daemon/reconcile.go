@@ -162,7 +162,9 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		}
 		s.classifySelectionOutcome(ctx, &res, outcome, err)
 		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
-			s.rejectLateRoute()
+			if policy.Generation != 0 {
+				s.rejectLateRouteIfCurrent(policy)
+			}
 			res.canceled = true
 			return
 		}
@@ -211,7 +213,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 			return
 		}
 		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
-			s.rejectLateRoute()
+			s.rejectLateRouteIfCurrent(policy)
 			res.canceled = true
 			return
 		}
@@ -338,6 +340,21 @@ func (s *Service) rejectLateRoute() {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
 	defer cancel()
 	_ = s.core.Reject(ctx)
+}
+
+// rejectLateRouteIfCurrent rejects a late round's route only when no newer
+// effective policy has superseded it. A newer mode change must not be undone by
+// an older round finishing late.
+func (s *Service) rejectLateRouteIfCurrent(policy core.RoutePolicy) {
+	if policy.Generation != 0 {
+		s.mu.Lock()
+		effectiveGeneration := s.routeEffective.Generation
+		s.mu.Unlock()
+		if effectiveGeneration > policy.Generation {
+			return
+		}
+	}
+	s.rejectLateRoute()
 }
 
 func (s *Service) currentEffectiveRoute() core.RoutePolicy {
