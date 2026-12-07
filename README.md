@@ -571,3 +571,5 @@ checksummed `linux/amd64` and `linux/arm64` archives on a `v*` tag.
 - SQLite migrations are forward-only; there is no downgrade tool.
 - Linux/systemd is the supported deployment target. No Windows/macOS service
   integration is provided.
+
+<!-- temporary PR to verify the pull_request CI trigger -->
