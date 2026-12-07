@@ -219,8 +219,8 @@ func buildStyles(p Palette, noColor bool) Styles {
 
 		Title:     foreground(lipgloss.NewStyle().Bold(true), p.Accent),
 		Subtitle:  foreground(lipgloss.NewStyle(), p.Muted),
-		Section:   foreground(lipgloss.NewStyle().Bold(true), p.Text),
-		Label:     foreground(lipgloss.NewStyle(), p.Muted),
+		Section:   foreground(lipgloss.NewStyle().Bold(true), p.Info),
+		Label:     foreground(lipgloss.NewStyle(), p.Info),
 		Value:     foreground(lipgloss.NewStyle(), p.Text),
 		Muted:     foreground(lipgloss.NewStyle(), p.Muted),
 		Accent:    foreground(lipgloss.NewStyle(), p.Accent),
@@ -239,7 +239,7 @@ func buildStyles(p Palette, noColor bool) Styles {
 		TabActive:   tabActive,
 		TabInactive: tabInactive,
 
-		TableHeader: foreground(lipgloss.NewStyle().Bold(true), p.Muted),
+		TableHeader: foreground(lipgloss.NewStyle().Bold(true), p.Accent),
 		TableRow:    foreground(lipgloss.NewStyle(), p.Text),
 		RowFocused:  rowFocused,
 		RowActive:   foreground(lipgloss.NewStyle().Bold(true), p.Success),
@@ -248,7 +248,7 @@ func buildStyles(p Palette, noColor bool) Styles {
 
 		Footer:             foreground(lipgloss.NewStyle(), p.Muted),
 		FooterNotification: foreground(lipgloss.NewStyle(), p.Text),
-		FooterKey:          foreground(lipgloss.NewStyle().Bold(true), p.Text),
+		FooterKey:          foreground(lipgloss.NewStyle().Bold(true), p.Accent),
 		FooterDesc:         foreground(lipgloss.NewStyle(), p.Muted),
 
 		Dialog:        dialog,
@@ -266,7 +266,7 @@ func buildStyles(p Palette, noColor bool) Styles {
 		Toast:       foreground(background(lipgloss.NewStyle().Padding(0, 1), p.SurfaceRaised), p.Text),
 		ErrorBanner: borderForeground(lipgloss.NewStyle().Border(border).Padding(0, 1), p.Danger),
 
-		FieldLabel: foreground(lipgloss.NewStyle(), p.Muted),
+		FieldLabel: foreground(lipgloss.NewStyle(), p.Info),
 		FieldValue: foreground(lipgloss.NewStyle(), p.Text),
 
 		Spinner:       foreground(lipgloss.NewStyle(), p.Accent),

@@ -1,8 +1,8 @@
 # Endpoint diagnostics, visible routing modes and richer terminal colors
 
 Date: 2026-12-07
-Status: requirements agreed; user explicitly rejected automatic balancer reloads.
-Implementation plan requires review before execution.
+Status: design and implementation plan approved by the user (“Yes, do it”).
+Automatic balancer reloads explicitly forbidden.
 Baseline: `8fa227a`. User-owned `TUI_SPEC.md` and local `fixture` stay untouched.
 
 ## Intent and agreed distinction
