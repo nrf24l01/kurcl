@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Technik12345/kurcl/internal/node"
 )
@@ -388,10 +389,8 @@ func truncateUTF8(s string, max int) string {
 		return s
 	}
 	s = s[:max]
-	for len(s) > 0 && !utf8Start(s[len(s)-1]) {
+	for !utf8.ValidString(s) {
 		s = s[:len(s)-1]
 	}
 	return s
 }
-
-func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
