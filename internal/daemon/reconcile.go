@@ -105,21 +105,19 @@ func (s *Service) startRoundOrigin(preferred node.ID, origin roundOrigin) {
 	go s.runRound(ctx, revision, preferred, origin)
 }
 
-// retryOrigin preserves a deferred request's lifecycle budget across retries so
-// it can never become an ordinary reload-enabled round. A ready core is never
-// reloaded for a policy-driven retry; only an explicit-connect origin keeps the
-// permission to start a stopped core. A successful sticky round resumes the
-// ordinary baseline.
+// retryOrigin never transfers an explicit connect's lifecycle permission to an
+// automatic policy retry. Only ordinary sticky recovery without deferred manual
+// reconfiguration retains its existing baseline behavior.
 func (s *Service) retryOrigin() roundOrigin {
 	s.mu.Lock()
 	origin := s.roundOrigin
 	state := s.state
 	deferred := s.deferredReconfig
 	s.mu.Unlock()
-	if s.configuredRouteMode() != core.RouteModeSticky {
-		return roundOrigin{startStopped: origin.startStopped}
+	if deferred || s.configuredRouteMode() != core.RouteModeSticky {
+		return originLoadedOnly
 	}
-	if deferred || (origin == originLoadedOnly && state != StateConnected) {
+	if origin == originLoadedOnly && state != StateConnected {
 		return originLoadedOnly
 	}
 	return originBaseline
@@ -901,7 +899,7 @@ func (s *Service) handleMembershipChanged(ctx context.Context) {
 		s.failClosedReconcile(ctx, err)
 		return
 	}
-	if len(pool) == 0 {
+	if len(pool) == 0 && s.configuredRouteMode() == core.RouteModeSticky {
 		s.failClosedEmpty(ctx, "no enabled nodes")
 		return
 	}
@@ -1099,7 +1097,7 @@ func (s *Service) handleHealthObservation(ctx context.Context, result healthchec
 // failoverOrigin keeps ordinary sticky failover on the baseline lifecycle budget
 // but refuses a reload while a policy-driven manual reconfiguration is pending.
 func (s *Service) failoverOrigin() roundOrigin {
-	if s.deferredReconfigPending() {
+	if s.deferredReconfigPending() || s.configuredRouteMode() != core.RouteModeSticky {
 		return originLoadedOnly
 	}
 	return originBaseline

@@ -26,11 +26,12 @@ type spyCore struct {
 	reloads  int
 	routeSet int
 
-	blockRoute   <-chan struct{}
-	failMode     core.RouteMode
-	readbackMode *core.RouteMode
-	rejectHook   func()
-	rejects      int
+	blockRoute    <-chan struct{}
+	failMode      core.RouteMode
+	failNextRoute bool
+	readbackMode  *core.RouteMode
+	rejectHook    func()
+	rejects       int
 }
 
 func (s *spyCore) Start(ctx context.Context, cfg core.RuntimeConfig) error {
@@ -59,11 +60,13 @@ func (s *spyCore) SetRoutePolicy(ctx context.Context, policy core.RoutePolicy) e
 	s.routeSet++
 	block := s.blockRoute
 	failMode := s.failMode
+	failNext := s.failNextRoute
+	s.failNextRoute = false
 	s.mu.Unlock()
 	if block != nil {
 		<-block
 	}
-	if failMode != "" && policy.Normalized().Mode == failMode {
+	if failNext || (failMode != "" && policy.Normalized().Mode == failMode) {
 		return core.NewError(core.ErrorKindUnavailable, "spy.SetRoutePolicy", nil, "injected route apply failure")
 	}
 	return s.Core.SetRoutePolicy(ctx, policy)

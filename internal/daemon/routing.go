@@ -549,6 +549,15 @@ func (s *Service) applyBalancedLive(ctx context.Context, members, current []node
 }
 
 func (s *Service) applyBalancedLiveWithUnloaded(ctx context.Context, members, current []node.ID, effective core.RoutePolicy, unloaded []node.Node) {
+	if removesAnyMember(current, members) {
+		// Once a member is no longer usable, even adapter rollback must not
+		// resume new connections through the previous member set.
+		if err := s.closeProduction(ctx, nil); err != nil {
+			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonValidationFailed, Message: err.Error()})
+			s.publishStatus()
+			return
+		}
+	}
 	policy := core.RoutePolicy{
 		Mode:       core.RouteModeRoundRobin,
 		Members:    members,
@@ -556,7 +565,8 @@ func (s *Service) applyBalancedLiveWithUnloaded(ctx context.Context, members, cu
 	}
 	if err := s.applyLiveRoutePolicy(ctx, policy); err != nil {
 		s.appendLog(core.LogWarn, "daemon", "balanced membership update failed", map[string]string{"error": err.Error()})
-		_ = s.restoreEffectiveRoute(ctx, effective, err)
+		s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonValidationFailed, Message: err.Error()})
+		s.failClosedReconcile(ctx, err)
 		s.publishStatus()
 		return
 	}
