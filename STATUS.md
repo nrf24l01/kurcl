@@ -2,10 +2,39 @@
 
 **As of:** 2026-12-07
 
-**Reviewed product-source revision:** `3060193`
+**Accepted product-source revision:** `f682086` (endpoint diagnostics and routing).
+Independent component reviews cover the implementation through `b3fb8a6` and
+`be627b9`; `f682086` is the architect's tested mode-footer wording correction.
 
 **Overall status:** implemented, independently code-reviewed and architect-accepted.
-Final evidence: `b0ca091`; acceptance: `docs/redesign/ACCEPTANCE.md`.
+Latest feature evidence: `e61b548`; acceptance:
+`docs/reports/endpoint-routing-acceptance.md`.
+Previous redesign evidence remains `b0ca091`, with its separate acceptance at
+`docs/redesign/ACCEPTANCE.md`.
+
+## Endpoint diagnostics and routing — accepted 2026-12-07
+
+- Actual daemon-side curl tests the SNI/Host website against endpoint IPs on
+  HTTPS 443 and HTTP 80; `D` in Nodes and `nodes diagnose` expose stages,
+  timings and sanitized output. DIRECT website responses never change tunnel
+  health. Strict website system-CA checks do not replace tunnel security.
+- Sticky, persistent single pin and verified-member round-robin are visible
+  and editable through `m` and `routing show/set`; policy intent persists.
+- Policy and balanced membership updates never implicitly reload/restart the
+  core. Deferred/unloaded members need explicit core reconfiguration; stopped
+  single/balancer cores require explicit connect/restart. Disconnected policy
+  edits remain inactive. Pin drafts use stable IDs and never silently retarget.
+- Independent security/lifecycle/UI reviews approved their scoped revisions.
+  At final product source `f682086`, the architect ran build, full normal/race
+  tests, vet, module verification, pinned Mihomo v1.19.34 race integration,
+  isolated proto regeneration, staged install and 117 visual-tool tests: PASS.
+- Final evidence: 18 real fixture-PTY runs, 65 frames, manifest/file validation
+  PASS; architect inspected representative diagnostic, routing, compact,
+  no-color/light, Settings and F14 pin-transition PNGs. These are explicitly
+  synthetic fixtures, not proof of a remote live tunnel. No deployment.
+
+The older sections below describe the independently accepted redesign baseline,
+including its revision-specific verification and wider capture matrix.
 
 This document is the current status summary. It supersedes the earlier
 "ACCEPT at `4cc3367`" wording in `docs/implementation-progress.md` for the

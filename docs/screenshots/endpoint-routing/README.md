@@ -1,7 +1,8 @@
 # Endpoint routing UI evidence — fixture PTY captures
 
-Status: **evidence regenerated at source `f682086` and validated; parent-owned
-visual inspection and acceptance are still required.** These images are real PTY
+Status: **evidence regenerated at source `f682086`, validated and architect
+accepted.** See [acceptance](../../reports/endpoint-routing-acceptance.md).
+These images are real PTY
 captures of the test-only fixture launcher, not live network sessions and not a
 mockup.
 

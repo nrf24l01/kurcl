@@ -12,9 +12,10 @@ Kurcl is a Linux-first SOCKS5 proxy client made of two Go executables:
 The managed core (Mihomo by default) owns the SOCKS5 listener. The daemon is a
 control plane, not a traffic forwarder. Applications point at a stable endpoint,
 by default `127.0.0.1:1080`. Nodes from all enabled subscriptions form one
-shared pool. Selection is **sticky lowest-latency**: the fastest healthy node is
+shared pool. The default is **sticky lowest-latency**: the fastest healthy node is
 chosen at connect/failover time and kept until it fails, leaves the pool or the
 user explicitly reconnects. Faster standbys never preempt a healthy active node.
+You can also select a persistent single-node pin or round-robin balancing.
 
 Kurcl never requires root, TUN, firewall or routing changes.
 
@@ -209,9 +210,9 @@ logging:
 `auto_connect` is applied **only when the database is first initialized**. After
 that, explicit `kurctctl connect` / `kurctctl disconnect` always wins and
 persists across daemon restarts. A restarted daemon with persisted "connected"
-runs a fresh selection round (the old connection no longer exists); it does not
-blindly restore a stale node. A persisted disconnect stays disconnected until an
-explicit connect.
+runs fresh verification for its saved routing mode (the old connection no longer
+exists); single mode revalidates only its saved pin, never a replacement.
+A persisted disconnect stays disconnected until an explicit connect.
 
 ### Node capacity (default 128)
 
@@ -268,12 +269,64 @@ rejects them rather than half-applying them.
 
 - A fallback-only success means `DEGRADED` and the node stays usable; it does
   not trigger failover.
-- Two consecutive **dual-target** failures (configurable) trigger failover.
+- Two consecutive **dual-target** failures (configurable) trigger sticky failover,
+  balanced-member removal, or fail-closed rejection of a single pinned node.
 - Ping uses a cold SOCKS5 + TLS + HTTPS response-header measurement. It never
   uses ICMP or raw TCP RTT, and timings from different targets are never
   compared. Missing ping does not make a connectivity-healthy node unusable.
 - Standby probes use isolated node-bound loopback listeners and never change
   production selection.
+
+### Endpoint/SNI diagnostics (separate from proxy health)
+
+Press **`D` on Nodes** or run `kurctctl nodes diagnose <id> [--json]`.
+The daemon runs actual verbose curl against the node endpoint's IP, retaining
+the link's SNI/Host website name, independently on HTTPS **443** and HTTP **80**.
+You see resolution, TCP/TLS/request/response stages, timings and the failure
+stage. Any HTTP response, including 403/404/500, counts as a website response.
+
+This is explicitly **DIRECT, not proxy health**. It works with a stopped core
+or a disabled stored node and never changes health, latency ranking or routing.
+Website TLS uses system CAs; tunnel REALITY, credentials, ALPN and certificate
+pins are not tested or weakened. The existing proxied `fallback_connect` above
+remains a separate tunnel-health check.
+
+Curl is required only for this feature, at `/usr/bin/curl` or `/bin/curl` with
+JSON write-out support (tested with curl 8.23). Missing curl is shown as
+unavailable, not an unhealthy node. Curl config/proxy environment, credentials,
+redirects and response bodies are disabled. Runs are bounded to two endpoint
+addresses, 5 seconds/attempt, 20 seconds total and 32 KiB of sanitized transcript.
+`Esc` closes/cancels the dialog; `Ctrl+C` quits the UI and cancels owned work.
+
+### Live routing modes
+
+Press **`m` on Overview or Settings → Selection**:
+
+| Mode | Behavior |
+|---|---|
+| Sticky lowest ping | Default: choose the fastest usable node at connect/failover and keep it until failure. |
+| Single node | Persist a chosen node ID; reject traffic if it fails or disappears. No automatic replacement. |
+| Round-robin | Distribute new connections across verified usable members; no single globally active node. |
+
+```sh
+kurctctl routing show
+kurctctl routing set sticky
+kurctctl routing set single --node <id>
+kurctctl routing set balancer
+```
+
+Mode/pin intent persists. Saving while disconnected does not connect; it stays
+`INACTIVE` until explicit connect. The UI shows configured/effective mode and
+apply state; `P`/`M` mark pins/balanced members independently of cursor and health.
+
+**No automatic core reload/restart for mode or balanced membership changes.**
+Already-loaded members update live. Newly imported nodes without prepared core
+entries stay not loaded with an explicit reconfiguration-required reason;
+unsupported or unprepared cores refuse the change rather than reload.
+Use an explicit core restart/reconfiguration when you want to load that pool.
+In single/balancer mode, a stopped/crashed core likewise requires explicit
+connect/restart: an automatic policy retry cannot inherit permission to start it.
+Ordinary sticky supervision/membership behavior remains the baseline behavior.
 
 ---
 
@@ -289,6 +342,9 @@ kurctctl sub add <url> [--name <name>] [--refresh-interval 6h]
 kurctctl sub list | remove <id> | enable <id> | disable <id> | refresh <id>|--all
 kurctctl nodes list [--all] [--search] [--subscription] | show <id>
 kurctctl nodes add <uri> | test <id>|--all | select <id> | enable <id> | disable <id>
+kurctctl nodes diagnose <id> [--json]
+kurctctl routing show [--json]
+kurctctl routing set sticky|single|balancer [--node <id>] [--expected-generation N]
 kurctctl core status | version | restart [--no-restore]
 kurctctl logs [-f] [--level] [--source]
 kurctctl traffic
@@ -317,6 +373,8 @@ verified proxy connectivity are displayed separately.
 | `Enter` / `Esc` | Table, detail or dialog | Inspect / close or cancel |
 | `c` / `x` / `R` | Overview | Connect / disconnect / reconnect |
 | `s`, `t`, `T` | Nodes | Select explicitly / test focused / test eligible |
+| `D` | Nodes | Direct endpoint/SNI diagnostic |
+| `m` | Overview / Settings Selection | Choose live routing mode and pin |
 | `/`, `f`, `o` | Nodes | Search / filter / sort |
 | `a`, `e`, `d`, `Space` | Subscriptions | Add / edit / remove / enable or disable |
 | `r` / `R` | Subscriptions | Refresh focused / all |
