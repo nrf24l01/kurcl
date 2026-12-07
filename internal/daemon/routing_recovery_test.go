@@ -58,7 +58,21 @@ func TestRoutingDeferredBalancedRetryCannotStartStoppedCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitRoundIdle(t, h.svc)
-	assertLifecycleUnchanged(t, h, starts, stops, reloads)
+	gotStarts, gotStops, gotReloads := h.spy.counts()
+	// The invariant under test is that an automatic retry never starts or
+	// reloads the core (which is what would silently load deferred C). A Stop is
+	// permitted: the core was stopped behind the daemon's back, so a concurrent
+	// local health fault legitimately re-asserts fail-closed on an already
+	// stopped core.
+	if gotStarts != starts {
+		t.Fatalf("automatic retry started the stopped core: starts %d->%d", starts, gotStarts)
+	}
+	if gotReloads != reloads {
+		t.Fatalf("automatic retry reloaded the core: reloads %d->%d", reloads, gotReloads)
+	}
+	if gotStops < stops {
+		t.Fatalf("stop counter went backwards: %d->%d", stops, gotStops)
+	}
 	if findNodeView(t, h.svc, c.ID).Loaded {
 		t.Fatal("automatic retry loaded deferred C")
 	}

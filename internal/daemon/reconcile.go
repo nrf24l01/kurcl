@@ -733,7 +733,20 @@ func splitLoadedNodes(eligible, loaded []node.Node) ([]node.Node, []node.Node) {
 func (s *Service) setEligible(nodes []node.Node) {
 	s.mu.Lock()
 	s.eligible = cloneNodes(nodes)
+	s.poolResolved = true
 	s.mu.Unlock()
+}
+
+// eligibleContainsLocked reports whether id is in the current eligible pool.
+// Callers must hold s.mu. It is used to discard late observations for nodes
+// that were removed while a health cycle was already in flight.
+func (s *Service) eligibleContainsLocked(id node.ID) bool {
+	for _, n := range s.eligible {
+		if n.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) setDeferredReconfig(deferred bool) {
@@ -1246,7 +1259,10 @@ func (s *Service) refreshDueSubscriptions() bool {
 func (s *Service) observeCycle(_ context.Context, result healthcheck.CycleResult) {
 	s.mu.Lock()
 	health, ok := s.lastHealth[result.NodeID]
-	if result.Completed && (!ok || result.At.After(health.ConnectivityAt)) {
+	// Ignore a cycle that finished after the node left the eligible pool; it must
+	// not re-create pruned history. Local faults are still forwarded below.
+	inPool := !s.poolResolved || s.eligibleContainsLocked(result.NodeID)
+	if inPool && result.Completed && (!ok || result.At.After(health.ConnectivityAt)) {
 		health.NodeID = result.NodeID
 		health.Status = result.Status
 		health.PrimaryOK = result.PrimaryOK

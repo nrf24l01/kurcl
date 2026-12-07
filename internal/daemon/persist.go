@@ -182,10 +182,14 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 
 	checks := []HealthResult{primary, fallback, ping}
 	s.mu.Lock()
-	if s.lastChecks == nil {
-		s.lastChecks = make(map[node.ID][]HealthResult)
+	// A probe that was in flight when the node left the pool must not resurrect
+	// per-node state after pruneNodeState removed it.
+	if !s.poolResolved || s.eligibleContainsLocked(result.NodeID) {
+		if s.lastChecks == nil {
+			s.lastChecks = make(map[node.ID][]HealthResult)
+		}
+		s.lastChecks[result.NodeID] = checks
 	}
-	s.lastChecks[result.NodeID] = checks
 	s.mu.Unlock()
 }
 

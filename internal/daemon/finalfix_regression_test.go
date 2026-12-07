@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,6 +20,9 @@ import (
 // until arm() is called.
 type pipelineFaultCore struct {
 	*fake.Core
+	// mu guards the injected errors: the daemon goroutine reads them while the
+	// test goroutine may still be arming new failures.
+	mu        sync.RWMutex
 	capsErr   error
 	reloadErr error
 	stopErr   error
@@ -30,35 +34,64 @@ type pipelineFaultCore struct {
 	rejectCalls atomic.Int32
 }
 
+func (c *pipelineFaultCore) setCapsErr(err error)   { c.mu.Lock(); c.capsErr = err; c.mu.Unlock() }
+func (c *pipelineFaultCore) setReloadErr(err error) { c.mu.Lock(); c.reloadErr = err; c.mu.Unlock() }
+func (c *pipelineFaultCore) setStopErr(err error)   { c.mu.Lock(); c.stopErr = err; c.mu.Unlock() }
+func (c *pipelineFaultCore) setRejectErr(err error) { c.mu.Lock(); c.rejectErr = err; c.mu.Unlock() }
+
+func (c *pipelineFaultCore) injected(which string) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	switch which {
+	case "caps":
+		return c.capsErr
+	case "reload":
+		return c.reloadErr
+	case "stop":
+		return c.stopErr
+	case "reject":
+		return c.rejectErr
+	}
+	return nil
+}
+
 func (c *pipelineFaultCore) arm() { c.armed.Store(true) }
 
 func (c *pipelineFaultCore) Capabilities(ctx context.Context) (core.Capabilities, error) {
-	if c.armed.Load() && c.capsErr != nil {
-		return core.Capabilities{}, c.capsErr
+	if c.armed.Load() {
+		if err := c.injected("caps"); err != nil {
+			return core.Capabilities{}, err
+		}
 	}
 	return c.Core.Capabilities(ctx)
 }
 
 func (c *pipelineFaultCore) Reject(ctx context.Context) error {
 	c.rejectCalls.Add(1)
-	if c.armed.Load() && c.rejectErr != nil {
-		return c.rejectErr
+	if c.armed.Load() {
+		if err := c.injected("reject"); err != nil {
+			return err
+		}
 	}
 	return c.Core.Reject(ctx)
 }
 
 func (c *pipelineFaultCore) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.reloadCalls.Add(1)
-	if c.armed.Load() && c.reloadErr != nil {
-		return c.reloadErr
+	if c.armed.Load() {
+		if err := c.injected("reload"); err != nil {
+			return err
+		}
 	}
 	return c.Core.Reload(ctx, cfg)
 }
 
 func (c *pipelineFaultCore) Stop(ctx context.Context) error {
 	c.stopCalls.Add(1)
-	if c.armed.Load() && c.stopErr != nil {
-		return c.stopErr
+	if c.armed.Load() {
+		if err := c.injected("stop"); err != nil {
+			return err
+		}
 	}
 	return c.Core.Stop(ctx)
 }
@@ -109,19 +142,19 @@ func TestMembershipReconcileFailureFailsClosed(t *testing.T) {
 		{
 			name: "capabilities_error",
 			inject: func(h *harness, fc *pipelineFaultCore) {
-				fc.capsErr = core.NewError(core.ErrorKindUnavailable, "caps", nil, "caps unavailable")
+				fc.setCapsErr(core.NewError(core.ErrorKindUnavailable, "caps", nil, "caps unavailable"))
 			},
 		},
 		{
 			name: "reload_unavailable",
 			inject: func(h *harness, fc *pipelineFaultCore) {
-				fc.reloadErr = core.NewError(core.ErrorKindUnavailable, "reload", nil, "reload unavailable")
+				fc.setReloadErr(core.NewError(core.ErrorKindUnavailable, "reload", nil, "reload unavailable"))
 			},
 		},
 		{
 			name: "reload_validation_error",
 			inject: func(h *harness, fc *pipelineFaultCore) {
-				fc.reloadErr = core.NewError(core.ErrorKindInvalidConfig, "reload", nil, "invalid runtime")
+				fc.setReloadErr(core.NewError(core.ErrorKindInvalidConfig, "reload", nil, "invalid runtime"))
 			},
 		},
 		{
@@ -183,9 +216,9 @@ func TestMembershipReconcileFailureWithRejectFailureStopsCore(t *testing.T) {
 	h.waitState(t, StateConnected)
 	active, _ := h.svc.sel.Active()
 	fc.arm()
-	fc.capsErr = core.NewError(core.ErrorKindUnavailable, "caps", nil, "caps unavailable")
+	fc.setCapsErr(core.NewError(core.ErrorKindUnavailable, "caps", nil, "caps unavailable"))
 	// Genuinely fail Reject; Stop must still succeed and be attempted.
-	fc.rejectErr = core.NewError(core.ErrorKindUnavailable, "reject", nil, "reject unavailable")
+	fc.setRejectErr(core.NewError(core.ErrorKindUnavailable, "reject", nil, "reject unavailable"))
 	if err := h.store.SetNodeEnabled(context.Background(), active, false); err != nil {
 		t.Fatalf("SetNodeEnabled() error = %v", err)
 	}
@@ -310,7 +343,7 @@ func TestFailedManagedStopDoesNotMaskUnexpectedStop(t *testing.T) {
 	h.waitState(t, StateConnected)
 
 	fc.arm()
-	fc.stopErr = core.NewError(core.ErrorKindUnavailable, "stop", nil, "stop failed")
+	fc.setStopErr(core.NewError(core.ErrorKindUnavailable, "stop", nil, "stop failed"))
 	if _, _, err := h.svc.RestartCore(context.Background(), false); err == nil {
 		t.Fatal("RestartCore(false) with failing Stop returned nil error")
 	}

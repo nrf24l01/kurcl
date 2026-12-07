@@ -107,9 +107,13 @@ type Service struct {
 	deferredReconfig bool
 	// routeMu serializes live policy apply+commit across the control loop and
 	// cancellation-racing selection rounds. It is never held during persistence.
-	routeMu           sync.Mutex
-	lastError         string
-	eligible          []node.Node
+	routeMu   sync.Mutex
+	lastError string
+	eligible  []node.Node
+	// poolResolved is set once a reconcile has resolved the eligible pool, so
+	// late health observations for removed nodes can be discarded. It stays
+	// false for services that never reconcile (unit tests of helpers).
+	poolResolved      bool
 	loaded            map[node.ID]bool
 	excluded          map[node.ID]string
 	excludedState     map[node.ID]core.SupportState
