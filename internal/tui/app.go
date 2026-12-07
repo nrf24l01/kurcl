@@ -200,6 +200,7 @@ func (m *Model) Init() tea.Cmd {
 	m.snapshotPending = m.snapshotRequestID
 	cmds := []tea.Cmd{
 		loadSnapshotCmd(m.ctx, m.client, m.snapshotPending, m.snapshotEpoch),
+		getConfigCmd(m.ctx, m.client),
 		tea.RequestBackgroundColor,
 	}
 	if !m.opts.DisableLiveTicks {
@@ -850,7 +851,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.setPage(keymap.PageLogs)
 	}
 	if m.keys.Matches(msg, keymap.ActionPageSettings) {
-		return m, m.setPage(keymap.PageSettings)
+		cmd := m.setPage(keymap.PageSettings)
+		if !m.snap.Config.Loaded {
+			cmd = tea.Batch(cmd, getConfigCmd(m.ctx, m.client))
+		}
+		return m, cmd
 	}
 	if m.keys.Matches(msg, keymap.ActionHelp) {
 		m.pushHelp()

@@ -1,0 +1,40 @@
+KURCL  TEST FIXTURE                                                                            RPC ● online   PROXY ● ok
+1 Overview  2 Nodes  3 Subscriptions  4 Logs  [ 5 Settings ]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Settings  General                                                                                         Editable · e
+╭───────────────────────────╮ ╭──────────────────────────────────────────────────────────────────────────────────────╮
+│ Categories                │ │ General                                                                              │
+│ › General                 │ │ Daemon                                                                               │
+│   SOCKS5                  │ │ State                      CONNECTED                                                 │
+│   Core                    │ │ Desired connectivity       AUTO                                                      │
+│   Selection               │ │ RPC                        Online                                                    │
+│   Health checks           │ │ Uptime                     18m                                                       │
+│   Subscriptions    ╭────────────────────────────────────────────────────────────────────────────╮                  │
+│   Logging          │ Install Mihomo                                                             │                  │
+│   Diagnostics      │ Download the pinned Mihomo v1.19.34 binary from the official release,      │                  │
+│   Raw config       │ verify its SHA-256 and version, and install only the binary.               │                  │
+│                    │                                                                            │                  │
+│                    │ Destination: ~/.local/bin                                                  │                  │
+│                    │                                                                            │                  │
+│                    │ This does not change core.binary or restart the daemon. Afterwards set     │                  │
+│                    │ core.binary to the installed path and restart kurcld.                      │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │                                                                            │                  │
+│                    │  [ Cancel ]    [ Install ]                                                 │                  │
+│                    ╰────────────────────────────────────────────────────────────────────────────╯                  │
+│                           │ │ Loaded                     16                                                        │
+│                           │ │ Tested                     16                                                        │
+│                           │ │                                                                                      │
+│                           │ │ Press e to edit settings; saved values apply when kurcld restarts.                   │
+│                           │ │                                                                                      │
+│                           │ │                                                                                      │
+│                           │ │ e edit · I install mihomo · L reload · C restart                                     │
+╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Connected · automatic failover enabled
+esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

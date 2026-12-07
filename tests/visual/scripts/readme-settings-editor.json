@@ -1,0 +1,28 @@
+{
+  "schema": "tui-capture/script/v1",
+  "version": 1,
+  "steps": [
+    {"action": "wait_stable", "timeout_ms": 20000},
+    {"action": "key", "key": "5"},
+    {"action": "wait_for_text", "text": "Categories"},
+    {"action": "key", "key": "e"},
+    {"action": "wait_for_text", "text": "daemon.auto_connect"},
+    {"action": "screenshot", "name": "settings-editor-list", "require_text": ["Settings", "daemon.auto_connect", "socks5.port", "config.path"]},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "down"},
+    {"action": "key", "key": "enter"},
+    {"action": "wait_for_text", "text": "Edit: Port"},
+    {"action": "screenshot", "name": "settings-editor-value", "require_text": ["Edit: Port", "1080", "Enter save"]},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 300},
+    {"action": "key", "key": "esc"},
+    {"action": "wait", "ms": 300},
+    {"action": "key", "key": "I"},
+    {"action": "wait_for_text", "text": "Install Mihomo"},
+    {"action": "screenshot", "name": "install-mihomo", "require_text": ["Install Mihomo", "v1.19.34", ".local/bin", "does not change core.binary"]},
+    {"action": "key", "key": "esc"},
+    {"action": "quit"},
+    {"action": "wait_exit", "timeout_ms": 10000}
+  ]
+}

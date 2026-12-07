@@ -1305,21 +1305,65 @@ func coreDiagMissing(now time.Time) *kurclv1.CoreDiagnostics {
 }
 
 func buildConfig() *kurclv1.GetConfigResponse {
+	field := func(key, label, value, kind string, options ...string) *kurclv1.ConfigField {
+		return &kurclv1.ConfigField{Key: key, Label: label, Value: value, Kind: kind, Options: options}
+	}
 	return &kurclv1.GetConfigResponse{
-		Path: "/home/user/.config/kurcl/config.yaml", ReadOnly: true, Revision: 3,
+		Path: "/home/user/.config/kurcl/config.yaml", Revision: 3,
 		Status: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_APPLIED,
 		Categories: []*kurclv1.ConfigCategory{
 			{Name: "general", Label: "General", Fields: []*kurclv1.ConfigField{
-				{Key: "auto_connect", Label: "Auto connect", Value: "true", ReadOnly: true},
-				{Key: "app_version", Label: "App version", Value: "v0.1.0-fixture", ReadOnly: true},
+				field("daemon.auto_connect", "Auto-connect (first initialization)", "true", "bool"),
+				{Key: "config.path", Label: "Configuration path", Value: "/home/user/.config/kurcl/config.yaml", ReadOnly: true, Kind: "path"},
 			}},
 			{Name: "socks5", Label: "SOCKS5 listener", Fields: []*kurclv1.ConfigField{
-				{Key: "listen", Label: "Listen address", Value: "127.0.0.1", ReadOnly: true},
-				{Key: "port", Label: "Port", Value: "1080", ReadOnly: true},
+				field("socks5.listen", "Listen address", "127.0.0.1", "listen"),
+				field("socks5.port", "Port", "1080", "int"),
 			}},
 			{Name: "core", Label: "Core", Fields: []*kurclv1.ConfigField{
-				{Key: "type", Label: "Adapter", Value: "mihomo", ReadOnly: true},
-				{Key: "binary", Label: "Executable", Value: "/usr/bin/mihomo", ReadOnly: true},
+				field("core.type", "Adapter", "mihomo", "enum", "mihomo"),
+				field("core.binary", "Executable", "/usr/bin/mihomo", "path"),
+				field("core.max_nodes", "Max loaded nodes", "128", "int"),
+			}},
+			{Name: "selection", Label: "Selection", Fields: []*kurclv1.ConfigField{
+				field("selector.strategy", "Strategy", "sticky-lowest-latency", "enum", "sticky-lowest-latency"),
+				field("selector.failback", "Automatic failback", "false", "bool"),
+				field("selector.selection_timeout", "Selection timeout", "1m0s", "duration"),
+				field("selector.cooldown.initial", "Cooldown initial", "30s", "duration"),
+				field("selector.cooldown.maximum", "Cooldown maximum", "5m0s", "duration"),
+			}},
+			{Name: "healthcheck", Label: "Health checks", Fields: []*kurclv1.ConfigField{
+				field("healthcheck.active_interval", "Active interval", "10s", "duration"),
+				field("healthcheck.standby_interval", "Standby interval", "2m0s", "duration"),
+				field("healthcheck.concurrency", "Concurrency", "8", "int"),
+				field("healthcheck.failure_threshold", "Failure threshold", "2", "int"),
+				field("healthcheck.max_result_age", "Max result age", "2m0s", "duration"),
+				field("healthcheck.vpn_connect.url", "VPN connect URL", "https://www.gstatic.com/generate_204", "url"),
+				field("healthcheck.vpn_connect.expected_status", "VPN expected status", "204", "int"),
+				field("healthcheck.vpn_connect.timeout", "VPN timeout", "5s", "duration"),
+				field("healthcheck.fallback_connect.url", "Fallback URL", "https://cp.cloudflare.com/generate_204", "url"),
+				field("healthcheck.fallback_connect.expected_status", "Fallback expected status", "204", "int"),
+				field("healthcheck.fallback_connect.timeout", "Fallback timeout", "5s", "duration"),
+				field("healthcheck.ping.url", "Ping URL", "https://www.gstatic.com/generate_204", "url"),
+				field("healthcheck.ping.expected_status", "Ping expected status", "204", "int"),
+				field("healthcheck.ping.samples", "Ping samples", "3", "int"),
+				field("healthcheck.ping.timeout", "Ping timeout", "5s", "duration"),
+				field("healthcheck.ping.aggregation", "Ping aggregation", "median", "enum", "median"),
+			}},
+			{Name: "subscriptions", Label: "Subscriptions", Fields: []*kurclv1.ConfigField{
+				field("subscriptions.refresh_interval", "Default refresh interval", "6h0m0s", "duration"),
+				field("subscriptions.fetch_mode", "Default fetch mode", "direct", "enum", "direct", "proxy"),
+				{Key: "subscriptions.proxy_url", Label: "Fetch proxy", Value: "", Secret: true, Kind: "url"},
+				field("subscriptions.fetch_timeout", "Fetch timeout", "30s", "duration"),
+				field("subscriptions.max_concurrent_fetches", "Max concurrent fetches", "4", "int"),
+				field("subscriptions.max_response_bytes", "Max response bytes", "8388608", "int"),
+				field("subscriptions.max_nodes", "Max nodes", "5000", "int"),
+				field("subscriptions.max_line_bytes", "Max line bytes", "65536", "int"),
+				field("subscriptions.max_attempts", "Max attempts", "3", "int"),
+			}},
+			{Name: "logging", Label: "Logging", Fields: []*kurclv1.ConfigField{
+				field("logging.level", "Level", "info", "enum", "debug", "info", "warn", "error"),
+				field("logging.format", "Format", "text", "enum", "text", "json"),
 			}},
 		},
 	}

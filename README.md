@@ -42,6 +42,14 @@ a `TEST FIXTURE` banner. They illustrate the UI, not live connectivity.
 
 ![Settings](docs/screenshots/readme/settings-120x40-dark/01-frame.png)
 
+### Edit any setting
+
+![Settings editor](docs/screenshots/readme/settings-editor-120x40-dark/01-settings-editor-list.png)
+
+### Install Mihomo from the TUI
+
+![Install Mihomo](docs/screenshots/readme/settings-editor-120x40-dark/03-install-mihomo.png)
+
 ### Compact terminal (80x24)
 
 ![Overview at 80x24](docs/screenshots/readme/overview-80x24-dark/01-frame.png)

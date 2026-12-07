@@ -71,7 +71,7 @@ func (m *installCoreModal) Update(msg tea.Msg) (pages.Modal, tea.Cmd) {
 func (m *installCoreModal) View(width, height int) string {
 	body := "Download the pinned Mihomo " + mihomoinstall.Version +
 		" binary from the official release, verify its SHA-256 and version, and install only the binary.\n\n" +
-		"Destination: " + m.dir + "\n\n" +
+		"Destination: " + displayHome(m.dir) + "\n\n" +
 		"This does not change core.binary or restart the daemon. Afterwards set core.binary to the installed path and restart kurcld."
 	buttons := m.button("Cancel", m.focus == 0, false) + "  " + m.button("Install", m.focus == 1, true)
 	return components.BoundedPanel(m.th, components.PanelSpec{
@@ -84,6 +84,23 @@ func (m *installCoreModal) View(width, height int) string {
 		WrapBody:  true,
 		FooterRaw: true,
 	})
+}
+
+// displayHome abbreviates the user's home directory so screenshots and shared
+// terminals do not expose the account name. The install itself still uses the
+// absolute path.
+func displayHome(path string) string {
+	home, err := userHomeDir()
+	if err != nil || home == "" || home == "/" {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	if strings.HasPrefix(path, home+string(filepath.Separator)) {
+		return "~" + path[len(home):]
+	}
+	return path
 }
 
 func (m *installCoreModal) button(label string, focused, primary bool) string {
