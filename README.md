@@ -77,8 +77,8 @@ from <https://github.com/nrf24l01/kurcl/releases>, verify it against
 `kurcl_<version>_checksums.txt` and install it:
 
 ```sh
-sha256sum -c kurcl_0.1.0_linux_amd64.tar.gz.sha256
-tar -xzf kurcl_0.1.0_linux_amd64.tar.gz
+sha256sum -c kurcl_0.1.1_linux_amd64.tar.gz.sha256
+tar -xzf kurcl_0.1.1_linux_amd64.tar.gz
 install -m 0755 kurcld kurctctl ~/.local/bin/
 install -m 0644 kurcld.service ~/.config/systemd/user/
 ```
@@ -89,8 +89,8 @@ not bundle Mihomo. Published checksums are `kurcl_<version>_checksums.txt`.
 If you prefer Go tooling, the module path is `github.com/nrf24l01/kurcl`:
 
 ```sh
-go install github.com/nrf24l01/kurcl/cmd/kurcld@v0.1.0
-go install github.com/nrf24l01/kurcl/cmd/kurctctl@v0.1.0
+go install github.com/nrf24l01/kurcl/cmd/kurcld@v0.1.1
+go install github.com/nrf24l01/kurcl/cmd/kurctctl@v0.1.1
 ```
 
 ### 3. Build and install Kurcl from source

@@ -2,10 +2,11 @@
 
 **As of:** 2026-12-07
 
-**Released:** `v0.1.0` — <https://github.com/nrf24l01/kurcl/releases/tag/v0.1.0>
-(linux/amd64 and linux/arm64 archives with SHA-256 checksums, built by GitHub
-Actions after the full test, race and pinned-Mihomo gates). Repository and module
-path: `github.com/nrf24l01/kurcl`.
+**Released:** `v0.1.1` — <https://github.com/nrf24l01/kurcl/releases/tag/v0.1.1>
+(initial `v0.1.0`; linux/amd64 and linux/arm64 archives with SHA-256 checksums,
+built by GitHub Actions after the full test, race and pinned-Mihomo gates).
+`v0.1.1` adds the late-health-observation fix for removed nodes. Repository and
+module path: `github.com/nrf24l01/kurcl`.
 
 **Accepted product-source revision:** `f682086` (endpoint diagnostics and routing).
 Independent component reviews cover the implementation through `b3fb8a6` and
