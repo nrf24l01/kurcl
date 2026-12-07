@@ -82,7 +82,25 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err != nil {
 		return c.failStart(nil, nil, err)
 	}
-	data, err := renderRuntime(cfg, c.renderOptions(listeners))
+	routing := !cfg.Route.IsZero()
+	balanceFile := ""
+	providerCommitted := false
+	if routing {
+		balanceFile = c.nextBalanceProviderPath(cfg.Generation)
+		members, memberErr := routeMemberNodes(cfg.Route, cfg.Nodes)
+		if memberErr != nil {
+			return c.failStart(nil, nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.Start", memberErr, "prepare balance provider"))
+		}
+		if writeErr := writeBalanceProvider(balanceFile, members); writeErr != nil {
+			return c.failStart(nil, nil, core.NewError(core.ErrorKindUnavailable, "mihomo.Start", writeErr, "write balance provider"))
+		}
+	}
+	defer func() {
+		if balanceFile != "" && !providerCommitted {
+			_ = removeIfExists(balanceFile)
+		}
+	}()
+	data, err := renderRuntime(cfg, c.renderOptions(listeners, balanceFile))
 	if err != nil {
 		return c.failStart(nil, nil, core.NewError(core.ErrorKindInvalidConfig, "mihomo.Start", err, "render runtime config"))
 	}
@@ -164,6 +182,11 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.current = cfg.Clone()
 	c.listeners = listeners
 	c.selected = ""
+	c.routingPrepared = routing
+	c.route = core.RoutePolicy{}
+	c.routeApplied = false
+	c.balanceMembers = nil
+	c.balanceFile = balanceFile
 	c.version = version
 	c.since = now
 	c.watchFrom = now
@@ -176,6 +199,15 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	lockHeld = false
 
 	go c.consumeSupervisor(watchCtx, sup.Events())
+	if routing {
+		if err := c.applyRoutePolicyLocked(startCtx, api, cfg.Route); err != nil {
+			stopErr := c.failClosedAndStop("initial routing policy apply failed")
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Start",
+				errors.Join(err, stopErr),
+				"initial routing policy could not be applied; core stopped to guarantee fail-closed behavior")
+		}
+	}
+	providerCommitted = true
 	c.emit(core.LifecycleEvent{At: now, Type: core.LifecycleReady, Generation: cfg.Generation})
 	c.log.Info("mihomo core ready", "version", version, "pid", sup.PID())
 	return nil
@@ -203,6 +235,10 @@ func (c *Core) finishFailedStart(sup *supervisor.Supervisor, api *apiClient, sto
 	c.api = nil
 	c.listeners = nil
 	c.current = core.RuntimeConfig{}
+	c.routingPrepared = false
+	c.route = core.RoutePolicy{}
+	c.routeApplied = false
+	c.balanceMembers = nil
 	c.version = ""
 	c.started = false
 	c.state = core.StateError
@@ -284,10 +320,17 @@ func (c *Core) Stop(ctx context.Context) error {
 		c.lastError = ""
 		c.current = core.RuntimeConfig{}
 		c.listeners = nil
+		c.routingPrepared = false
+		c.route = core.RoutePolicy{}
+		c.routeApplied = false
+		c.balanceMembers = nil
+		balanceFile := c.balanceFile
+		c.balanceFile = ""
 		c.version = ""
 		c.since = time.Now()
 		watchers := c.takeWatchersLocked()
 		c.mu.Unlock()
+		_ = removeIfExists(balanceFile)
 		for channel := range watchers {
 			close(channel)
 		}
@@ -336,11 +379,18 @@ func (c *Core) Stop(ctx context.Context) error {
 	c.lockFile = nil
 	c.current = core.RuntimeConfig{}
 	c.listeners = nil
+	c.routingPrepared = false
+	c.route = core.RoutePolicy{}
+	c.routeApplied = false
+	c.balanceMembers = nil
+	balanceFile := c.balanceFile
+	c.balanceFile = ""
 	c.version = ""
 	c.since = time.Now()
 	c.lastError = ""
 	watchers := c.takeWatchersLocked()
 	c.mu.Unlock()
+	_ = removeIfExists(balanceFile)
 	for ch := range watchers {
 		close(ch)
 	}
@@ -368,11 +418,29 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	prevListeners := cloneListeners(c.listeners)
 	prevSelected := c.selected
 	currentGeneration := c.generation
+	prevBalanceFile := c.balanceFile
+	prevRoute := c.route.Clone()
+	prevRouteApplied := c.routeApplied
+	prevPrepared := c.routingPrepared
+	prevMembers := append([]node.ID(nil), c.balanceMembers...)
 	c.mu.Unlock()
 
 	if cfg.Generation < currentGeneration {
 		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", nil,
 			fmt.Sprintf("stale generation %d is older than active generation %d", cfg.Generation, currentGeneration))
+	}
+	if !cfg.Route.IsZero() && prevRouteApplied && prevRoute.Generation != 0 && cfg.Route.Generation != 0 {
+		next := cfg.Route.Normalized()
+		prevPolicy := prevRoute.Normalized()
+		if next.Generation < prevPolicy.Generation {
+			return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", nil,
+				fmt.Sprintf("stale routing policy generation %d is older than applied generation %d",
+					next.Generation, prevPolicy.Generation))
+		}
+		if next.Generation == prevPolicy.Generation && !sameRoutePolicy(next, prevPolicy) {
+			return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", nil,
+				fmt.Sprintf("conflicting routing policy for generation %d", next.Generation))
+		}
 	}
 	// Keep both the active and candidate credentials redacted through
 	// validation, apply and any rollback.
@@ -386,7 +454,25 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err != nil {
 		return err
 	}
-	data, err := renderRuntime(cfg, c.renderOptions(listeners))
+	routing := !cfg.Route.IsZero()
+	balanceFile := ""
+	keepBalanceFile := false
+	if routing {
+		balanceFile = c.nextBalanceProviderPath(cfg.Generation)
+		members, memberErr := routeMemberNodes(cfg.Route, cfg.Nodes)
+		if memberErr != nil {
+			return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", memberErr, "prepare balance provider")
+		}
+		if writeErr := writeBalanceProvider(balanceFile, members); writeErr != nil {
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload", writeErr, "write balance provider")
+		}
+	}
+	defer func() {
+		if balanceFile != "" && balanceFile != prevBalanceFile && !keepBalanceFile {
+			_ = removeIfExists(balanceFile)
+		}
+	}()
+	data, err := renderRuntime(cfg, c.renderOptions(listeners, balanceFile))
 	if err != nil {
 		return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Reload", err, "render candidate config")
 	}
@@ -397,7 +483,7 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 		return err
 	}
 
-	selectedValid := prevSelected != "" && containsNode(cfg.Nodes, prevSelected)
+	selectedValid := !routing && prevSelected != "" && containsNode(cfg.Nodes, prevSelected)
 	if !selectedValid {
 		if err := confirmReject(ctx, api); err != nil {
 			stopErr := c.failClosedAndStop("reload pre-apply reject failed")
@@ -408,12 +494,19 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	}
 	force := cfg.Listener.Socks5Address != prev.Listener.Socks5Address
 	if err := api.reloadConfig(ctx, c.nextPath(), force); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
+	// The reloaded process now references the candidate provider file (if any).
+	// Keep it even if later verification forces a best-effort rollback; the
+	// previous file was never overwritten because each generation uses a new
+	// private path.
+	keepBalanceFile = balanceFile != ""
 
 	version, err := api.version(ctx)
 	if err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 	if err := c.verifyVersion(version); err != nil {
 		stopErr := c.failClosedAndStop("reload detected an unsupported Mihomo version")
@@ -422,37 +515,45 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 			"reload detected an unsupported Mihomo version; core stopped")
 	}
 	if err := verifySOCKSListenerHandshake(ctx, cfg.Listener.Socks5Address); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 	if err := verifyProbeListeners(ctx, listeners); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 	info, err := api.group(ctx, SelectGroup)
 	if err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 	if info.Now != RejectProxy && !containsProxyName(cfg.Nodes, info.Now) {
 		if err := confirmReject(ctx, api); err != nil {
-			return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+			return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+				prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 		}
 	}
 	if selectedValid {
 		want := proxyName(prevSelected)
 		if info.Now != want {
 			if err := api.selectProxy(ctx, SelectGroup, want); err != nil {
-				return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+				return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+					prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 			}
 			confirmed, confirmErr := api.group(ctx, SelectGroup)
 			if confirmErr != nil || confirmed.Now != want {
-				return c.rollback(ctx, api, prev, prevListeners, prevSelected, confirmErr)
+				return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+					prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, confirmErr)
 			}
 		}
 	} else if err := confirmReject(ctx, api); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 
 	if err := os.Rename(c.nextPath(), c.runtimePath()); err != nil {
-		return c.rollback(ctx, api, prev, prevListeners, prevSelected, err)
+		return c.rollback(ctx, api, prev, prevListeners, prevSelected,
+			prevBalanceFile, prevRoute, prevRouteApplied, prevPrepared, prevMembers, err)
 	}
 
 	now := time.Now()
@@ -460,6 +561,11 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.current = cfg.Clone()
 	c.listeners = listeners
 	c.generation = cfg.Generation
+	c.routingPrepared = routing
+	c.route = core.RoutePolicy{}
+	c.routeApplied = false
+	c.balanceMembers = nil
+	c.balanceFile = balanceFile
 	if selectedValid {
 		c.selected = prevSelected
 	} else {
@@ -472,12 +578,32 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.socksVerifiedAt = now
 	c.mu.Unlock()
 	c.setRedactorFor(cfg.Nodes)
+	if routing {
+		if err := c.applyRoutePolicyLocked(ctx, api, cfg.Route); err != nil {
+			return core.NewError(core.ErrorKindUnavailable, "mihomo.Reload", err,
+				"config reloaded but routing policy could not be applied; production rejected")
+		}
+	}
+	if prevBalanceFile != "" && prevBalanceFile != balanceFile {
+		_ = removeIfExists(prevBalanceFile)
+	}
 	c.emit(core.LifecycleEvent{At: now, Type: core.LifecycleReloaded, Generation: cfg.Generation})
 	c.log.Info("mihomo config reloaded", "generation", cfg.Generation)
 	return nil
 }
 
-func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeConfig, prevListeners map[node.ID]probeListener, prevSelected node.ID, cause error) error {
+func (c *Core) rollback(
+	ctx context.Context,
+	api *apiClient,
+	prev core.RuntimeConfig,
+	prevListeners map[node.ID]probeListener,
+	prevSelected node.ID,
+	prevBalanceFile string,
+	prevRoute core.RoutePolicy,
+	prevRouteApplied, prevPrepared bool,
+	prevMembers []node.ID,
+	cause error,
+) error {
 	rollbackCtx, cancel := context.WithTimeout(context.Background(), c.cfg.StartTimeout)
 	defer cancel()
 	_ = ctx
@@ -491,24 +617,28 @@ func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeCo
 			}
 		}
 	}
-	if restored && prevSelected != "" {
-		want := proxyName(prevSelected)
-		if err := api.selectProxy(rollbackCtx, SelectGroup, want); err != nil {
-			restored = false
-		} else if info, err := api.group(rollbackCtx, SelectGroup); err != nil || info.Now != want {
-			restored = false
-		}
-	}
-	if restored && prevSelected == "" {
-		if err := confirmReject(rollbackCtx, api); err != nil {
-			restored = false
-		}
+	if restored {
+		restored = restorePreviousRoute(rollbackCtx, api, prevSelected, prevRoute, prevRouteApplied, prevMembers)
 	}
 	if restored {
+		selected := prevSelected
+		if prevRouteApplied {
+			switch prevRoute.Mode {
+			case core.RouteModeSingle:
+				selected = prevRoute.PinnedID
+			default:
+				selected = ""
+			}
+		}
 		c.mu.Lock()
 		c.current = prev
 		c.listeners = prevListeners
-		c.selected = prevSelected
+		c.selected = selected
+		c.routingPrepared = prevPrepared
+		c.route = prevRoute.Clone()
+		c.routeApplied = prevRouteApplied
+		c.balanceMembers = append([]node.ID(nil), prevMembers...)
+		c.balanceFile = prevBalanceFile
 		c.state = core.StateReady
 		c.lastError = c.redactLocked("reload failed and was rolled back: " + cause.Error())
 		c.since = time.Now()
@@ -526,6 +656,9 @@ func (c *Core) rollback(ctx context.Context, api *apiClient, prev core.RuntimeCo
 	}
 	c.mu.Lock()
 	c.selected = ""
+	c.route = core.RoutePolicy{}
+	c.routeApplied = false
+	c.balanceMembers = nil
 	c.state = core.StateError
 	c.lastError = c.redactLocked("reload failed and rollback failed: " + cause.Error())
 	c.since = time.Now()
@@ -563,6 +696,7 @@ func (c *Core) failClosedAndStop(reason string) error {
 	c.state = core.StateError
 	c.selected = ""
 	c.lastError = c.redactLocked("fail-closed stop: " + reason)
+	balanceFile := ""
 	if stopErr == nil {
 		c.started = false
 		c.sup = nil
@@ -571,9 +705,16 @@ func (c *Core) failClosedAndStop(reason string) error {
 		c.version = ""
 		c.current = core.RuntimeConfig{}
 		c.listeners = nil
+		c.routingPrepared = false
+		c.route = core.RoutePolicy{}
+		c.routeApplied = false
+		c.balanceMembers = nil
+		balanceFile = c.balanceFile
+		c.balanceFile = ""
 	}
 	watchers := c.takeWatchersLocked()
 	c.mu.Unlock()
+	_ = removeIfExists(balanceFile)
 	for channel := range watchers {
 		close(channel)
 	}
@@ -605,12 +746,13 @@ func (c *Core) checkStaleControllerSocket() error {
 		"controller socket state is unknown; refusing to unlink it")
 }
 
-func (c *Core) renderOptions(listeners map[node.ID]probeListener) renderOptions {
+func (c *Core) renderOptions(listeners map[node.ID]probeListener, balanceProviderPath string) renderOptions {
 	return renderOptions{
-		ControllerSocket: c.socketPath(),
-		Secret:           c.cfg.ControllerSecret,
-		ProbeListeners:   listeners,
-		LogLevel:         c.cfg.LogLevel,
+		ControllerSocket:    c.socketPath(),
+		Secret:              c.cfg.ControllerSecret,
+		ProbeListeners:      listeners,
+		BalanceProviderPath: balanceProviderPath,
+		LogLevel:            c.cfg.LogLevel,
 	}
 }
 

@@ -121,10 +121,15 @@ func supportedCapabilities(maxNodes int) core.Capabilities {
 			DisruptsSessions: true,
 			Reason:           "Mihomo ApplyConfig is not transactional; Kurcl validates, verifies and rolls back best-effort",
 		},
-		Streams:      core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
-		Probe:        core.ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
-		Select:       true,
-		Reject:       core.RejectCapability{Supported: true, StopsListener: false},
+		Streams: core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
+		Probe:   core.ProbeCapabilities{Supported: true, ExactHTTPStatus: true, Latency: true},
+		Select:  true,
+		Reject:  core.RejectCapability{Supported: true, StopsListener: false},
+		Routing: core.RoutingCapability{
+			Supported:      true,
+			LiveMembership: true,
+			Modes:          []core.RouteMode{core.RouteModeSticky, core.RouteModeSingle, core.RouteModeRoundRobin},
+		},
 		UDPAssociate: false,
 		MaxNodes:     maxNodes,
 	}
@@ -145,6 +150,7 @@ func unsupportedCapabilities(maxNodes int, reason string) core.Capabilities {
 		Probe:        core.ProbeCapabilities{Supported: false, Reason: reason},
 		Select:       false,
 		Reject:       core.RejectCapability{Supported: false, Reason: reason},
+		Routing:      core.RoutingCapability{Supported: false, Reason: reason},
 		UDPAssociate: false,
 		MaxNodes:     maxNodes,
 	}

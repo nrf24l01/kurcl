@@ -125,6 +125,45 @@ type groupInfo struct {
 	All  []string `json:"all"`
 }
 
+type providerInfo struct {
+	Name        string `json:"name"`
+	VehicleType string `json:"vehicleType"`
+	Proxies     []struct {
+		Name string `json:"name"`
+	} `json:"proxies"`
+}
+
+func (a *apiClient) provider(ctx context.Context, name string) (providerInfo, error) {
+	resp, err := a.do(ctx, http.MethodGet, "/providers/proxies/"+url.PathEscape(name), nil, nil)
+	if err != nil {
+		return providerInfo{}, err
+	}
+	defer drainClose(resp)
+	if resp.StatusCode == http.StatusNotFound {
+		return providerInfo{}, core.NewError(core.ErrorKindNotFound, "mihomo.provider", nil, "proxy provider not found")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return providerInfo{}, apiStatusError("provider", resp)
+	}
+	var info providerInfo
+	if err := decodeLimited(resp.Body, &info); err != nil {
+		return providerInfo{}, core.NewError(core.ErrorKindUnavailable, "mihomo.provider", err, "decode response")
+	}
+	return info, nil
+}
+
+func (a *apiClient) updateProvider(ctx context.Context, name string) error {
+	resp, err := a.do(ctx, http.MethodPut, "/providers/proxies/"+url.PathEscape(name), nil, nil)
+	if err != nil {
+		return err
+	}
+	defer drainClose(resp)
+	if resp.StatusCode != http.StatusNoContent {
+		return apiStatusError("provider-update", resp)
+	}
+	return nil
+}
+
 func (a *apiClient) group(ctx context.Context, name string) (groupInfo, error) {
 	resp, err := a.do(ctx, http.MethodGet, "/proxies/"+url.PathEscape(name), nil, nil)
 	if err != nil {

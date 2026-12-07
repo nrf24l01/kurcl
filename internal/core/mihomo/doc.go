@@ -17,4 +17,10 @@ const (
 	SelectGroup = "KURCL"
 	// RejectProxy is Mihomo's built-in fail-closed proxy.
 	RejectProxy = "REJECT"
+	// BalanceGroup is the adapter-owned load-balance group used only for
+	// round-robin routing. It is never shown in the UI.
+	BalanceGroup = "KURCL-BALANCE"
+	// BalanceProvider is the private application-generated file provider that
+	// carries round-robin membership. Its contents are never downloaded.
+	BalanceProvider = "kurcl_balance"
 )

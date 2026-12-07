@@ -29,6 +29,12 @@ type Core struct {
 	current         core.RuntimeConfig
 	listeners       map[node.ID]probeListener
 	selected        node.ID
+	routingPrepared bool
+	route           core.RoutePolicy
+	routeApplied    bool
+	balanceMembers  []node.ID
+	balanceFile     string
+	balanceSeq      uint64
 	version         string
 	binaryVersion   string
 	versionChecked  bool
@@ -105,7 +111,9 @@ func (c *Core) Capabilities(ctx context.Context) (core.Capabilities, error) {
 		}
 		return core.Capabilities{}, err
 	}
-	return supportedCapabilities(c.cfg.MaxNodes), nil
+	caps := supportedCapabilities(c.cfg.MaxNodes)
+	caps.Routing = c.routingCapability()
+	return caps, nil
 }
 
 // Supports implements core.Core. Capability claims are version-gated: before
@@ -176,12 +184,27 @@ func (c *Core) Select(ctx context.Context, id node.ID) error {
 	ready := c.started && c.state.Ready()
 	api := c.api
 	known := containsNode(c.current.Nodes, id)
+	routeApplied := c.routeApplied
+	routeMode := c.route.Mode
+	pinned := c.route.PinnedID
 	c.mu.Unlock()
 	if !ready || api == nil {
 		return core.NewError(core.ErrorKindNotReady, "mihomo.Select", nil, "core is not ready")
 	}
 	if !known {
 		return core.NewError(core.ErrorKindNotFound, "mihomo.Select", nil, "node is not loaded")
+	}
+	if routeApplied {
+		switch routeMode {
+		case core.RouteModeRoundRobin:
+			return core.NewError(core.ErrorKindUnsupported, "mihomo.Select", nil,
+				"production routing is balanced; use SetRoutePolicy to change the mode")
+		case core.RouteModeSingle:
+			if id != pinned {
+				return core.NewError(core.ErrorKindUnsupported, "mihomo.Select", nil,
+					"production routing is pinned; use SetRoutePolicy to change the pinned node")
+			}
+		}
 	}
 	name := proxyName(id)
 	if err := api.selectProxy(ctx, SelectGroup, name); err != nil {
@@ -233,6 +256,10 @@ func (c *Core) Selected(ctx context.Context) (core.Selection, error) {
 	}
 	if info.Now == "" || info.Now == RejectProxy {
 		return core.Selection{}, core.NewError(core.ErrorKindNoSelection, "mihomo.Selected", nil, "production route is rejected")
+	}
+	if info.Now == BalanceGroup {
+		return core.Selection{}, core.NewError(core.ErrorKindNoSelection, "mihomo.Selected", nil,
+			"production route is balanced; no single active node")
 	}
 	var selected node.ID
 	c.mu.Lock()

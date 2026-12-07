@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -21,8 +22,11 @@ type Config struct {
 	ID           string
 	Version      string
 	Capabilities core.Capabilities
-	Probe        ProbeFunc
-	Supports     map[node.ID]core.SupportResult
+	// Routing overrides the fake's default routing capability. A nil value keeps
+	// the default (supported, live membership, all modes).
+	Routing  *core.RoutingCapability
+	Probe    ProbeFunc
+	Supports map[node.ID]core.SupportResult
 }
 
 type watcher struct {
@@ -69,17 +73,22 @@ type Core struct {
 	state       core.State
 	runtime     core.RuntimeConfig
 	selected    node.ID
+	route       core.RoutePolicy
+	routeSet    bool
 	since       time.Time
 	lastError   string
 	rejectCount int
 	selectCalls []node.ID
 	probeCalls  []core.ProbeRequest
+	routeCalls  int
 
 	validateErr      error
 	startErr         error
 	reloadErr        error
 	selectErr        map[node.ID]error
 	selectedOverride node.ID
+	routePolicyErr   error
+	routeReadErr     error
 
 	watchers    map[uint64]*watcher
 	nextWatcher uint64
@@ -103,6 +112,9 @@ func New(cfg Config) *Core {
 	caps := cfg.Capabilities
 	if caps.Protocols == nil {
 		caps = defaultCapabilities(cfg.Probe != nil)
+	}
+	if cfg.Routing != nil {
+		caps.Routing = *cfg.Routing
 	}
 	supports := make(map[node.ID]core.SupportResult, len(cfg.Supports))
 	for id, result := range cfg.Supports {
@@ -141,11 +153,16 @@ func defaultCapabilities(probeConfigured bool) core.Capabilities {
 			node.ProtocolShadowsocks: {Supported: true},
 			node.ProtocolTUIC:        {Supported: true},
 		},
-		Reload:       core.ReloadCapability{Supported: true, Atomic: true},
-		Streams:      core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
-		Probe:        probe,
-		Select:       true,
-		Reject:       core.RejectCapability{Supported: true},
+		Reload:  core.ReloadCapability{Supported: true, Atomic: true},
+		Streams: core.StreamCapabilities{Traffic: true, Logs: true, Lifecycle: true},
+		Probe:   probe,
+		Select:  true,
+		Reject:  core.RejectCapability{Supported: true},
+		Routing: core.RoutingCapability{
+			Supported:      true,
+			LiveMembership: true,
+			Modes:          []core.RouteMode{core.RouteModeSticky, core.RouteModeSingle, core.RouteModeRoundRobin},
+		},
 		UDPAssociate: false,
 		MaxNodes:     1000,
 	}
@@ -218,9 +235,19 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	c.runtime = cfg.Clone()
 	c.state = core.StateStarting
 	c.selected = ""
+	c.route = core.RoutePolicy{}
+	c.routeSet = false
 	c.closed = false
 	c.since = time.Now()
 	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleStarting, Generation: cfg.Generation})
+	if !cfg.Route.IsZero() {
+		if err := c.applyRouteLocked(cfg.Route); err != nil {
+			c.state = core.StateError
+			c.lastError = err.Error()
+			c.mu.Unlock()
+			return err
+		}
+	}
 	c.state = core.StateReady
 	c.lastError = ""
 	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleReady, Generation: cfg.Generation})
@@ -244,6 +271,8 @@ func (c *Core) Stop(ctx context.Context) error {
 	}
 	c.state = core.StateStopping
 	c.selected = ""
+	c.route = core.RoutePolicy{}
+	c.routeSet = false
 	c.state = core.StateStopped
 	c.emitLocked(core.LifecycleEvent{At: time.Now(), Type: core.LifecycleStopped, Generation: c.runtime.Generation})
 	c.closeWatchersLocked()
@@ -264,6 +293,14 @@ func (c *Core) Reload(ctx context.Context, cfg core.RuntimeConfig) error {
 		return c.reloadErr
 	}
 	c.runtime = cfg.Clone()
+	if !cfg.Route.IsZero() {
+		if err := c.applyRouteLocked(cfg.Route); err != nil {
+			return err
+		}
+	} else {
+		c.route = core.RoutePolicy{}
+		c.routeSet = false
+	}
 	c.since = time.Now()
 	c.emitLocked(core.LifecycleEvent{At: c.since, Type: core.LifecycleReloaded, Generation: cfg.Generation})
 	return nil
@@ -305,6 +342,18 @@ func (c *Core) Select(ctx context.Context, nodeID node.ID) error {
 	defer c.mu.Unlock()
 	if c.state != core.StateReady && c.state != core.StateDegraded {
 		return core.NewError(core.ErrorKindNotReady, "Select", nil, "core is not ready")
+	}
+	if c.routeSet {
+		switch c.route.Mode {
+		case core.RouteModeRoundRobin:
+			return core.NewError(core.ErrorKindUnsupported, "Select", nil,
+				"routing is balanced; use SetRoutePolicy to change the mode")
+		case core.RouteModeSingle:
+			if nodeID != c.route.PinnedID {
+				return core.NewError(core.ErrorKindUnsupported, "Select", nil,
+					"routing is pinned; use SetRoutePolicy to change the pinned node")
+			}
+		}
 	}
 	n, ok := findNode(c.runtime.Nodes, nodeID)
 	if !ok {
@@ -352,6 +401,131 @@ func (c *Core) Reject(ctx context.Context) error {
 	c.rejectCount++
 	c.selected = ""
 	return nil
+}
+
+var _ core.RoutingController = (*Core)(nil)
+
+// SetRoutePolicy implements core.RoutingController with in-memory, immediate
+// membership and selection changes. Balanced mode never reports a fake active
+// node.
+func (c *Core) SetRoutePolicy(ctx context.Context, policy core.RoutePolicy) error {
+	if err := ctx.Err(); err != nil {
+		return core.NewError(core.ErrorKindCanceled, "SetRoutePolicy", err, "")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.routePolicyErr != nil {
+		return c.routePolicyErr
+	}
+	if !c.caps.Routing.Supported {
+		reason := c.caps.Routing.Reason
+		if reason == "" {
+			reason = "routing policy is not supported by fake core"
+		}
+		return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil, reason)
+	}
+	if c.state != core.StateReady && c.state != core.StateDegraded {
+		return core.NewError(core.ErrorKindNotReady, "SetRoutePolicy", nil, "core is not ready")
+	}
+	normalized := policy.Normalized()
+	if !c.caps.Routing.ModeSupported(normalized.Mode) {
+		return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil,
+			"routing mode "+string(normalized.Mode)+" is not supported by fake core")
+	}
+	if c.routeSet && normalized.Generation != 0 && c.route.Generation != 0 {
+		if normalized.Generation < c.route.Generation {
+			return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
+				fmt.Sprintf("stale routing policy generation %d is older than applied generation %d",
+					normalized.Generation, c.route.Generation))
+		}
+		if normalized.Generation == c.route.Generation && !sameRoutePolicy(normalized, c.route) {
+			return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
+				fmt.Sprintf("conflicting routing policy for generation %d", normalized.Generation))
+		}
+	}
+	c.routeCalls++
+	return c.applyRouteLocked(normalized)
+}
+
+// RoutePolicy implements core.RoutingController and returns the last applied
+// policy as a deep copy.
+func (c *Core) RoutePolicy(ctx context.Context) (core.RoutePolicy, error) {
+	if err := ctx.Err(); err != nil {
+		return core.RoutePolicy{}, core.NewError(core.ErrorKindCanceled, "RoutePolicy", err, "")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.routeReadErr != nil {
+		return core.RoutePolicy{}, c.routeReadErr
+	}
+	if !c.caps.Routing.Supported {
+		reason := c.caps.Routing.Reason
+		if reason == "" {
+			reason = "routing policy is not supported by fake core"
+		}
+		return core.RoutePolicy{}, core.NewError(core.ErrorKindUnsupported, "RoutePolicy", nil, reason)
+	}
+	if !c.routeSet {
+		return core.RoutePolicy{}, nil
+	}
+	return c.route.Clone(), nil
+}
+
+func (c *Core) applyRouteLocked(policy core.RoutePolicy) error {
+	policy = policy.Normalized()
+	if err := policy.Validate(); err != nil {
+		return err
+	}
+	switch policy.Mode {
+	case core.RouteModeSticky:
+		c.selected = ""
+	case core.RouteModeSingle:
+		n, ok := findNode(c.runtime.Nodes, policy.PinnedID)
+		if !ok {
+			return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
+				"pinned node is not loaded")
+		}
+		if support := c.supportsLocked(n); !support.Supported {
+			reason := support.Reason
+			if reason == "" {
+				reason = "pinned node is incompatible with fake core"
+			}
+			return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil, reason)
+		}
+		c.selected = policy.PinnedID
+	case core.RouteModeRoundRobin:
+		for _, id := range policy.Members {
+			n, ok := findNode(c.runtime.Nodes, id)
+			if !ok {
+				return core.NewError(core.ErrorKindInvalidConfig, "SetRoutePolicy", nil,
+					"round-robin member "+string(id)+" is not loaded")
+			}
+			if support := c.supportsLocked(n); !support.Supported {
+				reason := support.Reason
+				if reason == "" {
+					reason = "round-robin member " + string(id) + " is incompatible with fake core"
+				}
+				return core.NewError(core.ErrorKindUnsupported, "SetRoutePolicy", nil, reason)
+			}
+		}
+		// A balanced route has no single active node.
+		c.selected = ""
+	}
+	c.route = policy.Clone()
+	c.routeSet = true
+	return nil
+}
+
+func sameRoutePolicy(a, b core.RoutePolicy) bool {
+	if a.Mode != b.Mode || a.PinnedID != b.PinnedID || len(a.Members) != len(b.Members) {
+		return false
+	}
+	for i := range a.Members {
+		if a.Members[i] != b.Members[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Probe implements core.Core using the configured callback.
@@ -480,6 +654,27 @@ func (c *Core) SetReloadError(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.reloadErr = err
+}
+
+// SetRoutePolicyError makes the next and subsequent routing-policy applies fail.
+func (c *Core) SetRoutePolicyError(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.routePolicyErr = err
+}
+
+// SetRoutePolicyReadError makes routing-policy readback fail.
+func (c *Core) SetRoutePolicyReadError(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.routeReadErr = err
+}
+
+// RoutePolicyCalls returns the number of accepted routing-policy apply attempts.
+func (c *Core) RoutePolicyCalls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.routeCalls
 }
 
 // SetStartError makes Start fail.

@@ -20,10 +20,11 @@ type probeListener struct {
 }
 
 type renderOptions struct {
-	ControllerSocket string
-	Secret           string
-	ProbeListeners   map[node.ID]probeListener
-	LogLevel         string
+	ControllerSocket    string
+	Secret              string
+	ProbeListeners      map[node.ID]probeListener
+	BalanceProviderPath string
+	LogLevel            string
 }
 
 // renderRuntime renders a strict, fail-closed Mihomo configuration. It never
@@ -48,6 +49,15 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("mihomo: unsupported log level %q", logLevel)
 	}
+	routing := !cfg.Route.IsZero()
+	if routing {
+		if opts.BalanceProviderPath == "" || !filepath.IsAbs(opts.BalanceProviderPath) {
+			return nil, fmt.Errorf("mihomo: routing requires an absolute balance provider path")
+		}
+		if filepath.Dir(opts.BalanceProviderPath) != filepath.Dir(opts.ControllerSocket) {
+			return nil, fmt.Errorf("mihomo: balance provider must live in the private runtime directory")
+		}
+	}
 
 	proxies := make([]map[string]any, 0, len(cfg.Nodes))
 	members := make([]any, 0, len(cfg.Nodes)+1)
@@ -69,7 +79,6 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 		}
 		proxies = append(proxies, proxy)
 		members = append(members, proxyName(n.ID))
-
 		probe, ok := opts.ProbeListeners[n.ID]
 		if !ok {
 			return nil, fmt.Errorf("mihomo: node %s has no probe listener", n.ID)
@@ -102,6 +111,29 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 		})
 	}
 
+	groups := make([]map[string]any, 0, 2)
+	if routing {
+		// The balance group is a strict function of the adapter-owned member
+		// file. It must never fall back to DIRECT or COMPATIBLE when empty, and
+		// interval 0 disables autonomous group health checks.
+		groups = append(groups, map[string]any{
+			"name":           BalanceGroup,
+			"type":           "load-balance",
+			"strategy":       "round-robin",
+			"use":            []string{BalanceProvider},
+			"interval":       0,
+			"empty-fallback": RejectProxy,
+			"disable-udp":    true,
+		})
+		members = append([]any{RejectProxy, BalanceGroup}, members[1:]...)
+	}
+	groups = append(groups, map[string]any{
+		"name":             SelectGroup,
+		"type":             "select",
+		"default-selected": RejectProxy,
+		"proxies":          members,
+	})
+
 	doc := map[string]any{
 		"mode":                     "rule",
 		"log-level":                logLevel,
@@ -130,17 +162,24 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 			"store-selected": false,
 			"store-fake-ip":  false,
 		},
-		"dns":     map[string]any{"enable": false},
-		"tun":     map[string]any{"enable": false},
-		"proxies": proxies,
-		"proxy-groups": []map[string]any{{
-			"name":             SelectGroup,
-			"type":             "select",
-			"default-selected": RejectProxy,
-			"proxies":          members,
-		}},
-		"rules":     []string{"MATCH," + SelectGroup},
-		"listeners": listeners,
+		"dns":          map[string]any{"enable": false},
+		"tun":          map[string]any{"enable": false},
+		"proxies":      proxies,
+		"proxy-groups": groups,
+		"rules":        []string{"MATCH," + SelectGroup},
+		"listeners":    listeners,
+	}
+	if routing {
+		doc["proxy-providers"] = map[string]any{
+			BalanceProvider: map[string]any{
+				"type": "file",
+				"path": opts.BalanceProviderPath,
+				"health-check": map[string]any{
+					"enable": false,
+				},
+				"interval": 0,
+			},
+		}
 	}
 	data, err := yaml.Marshal(doc)
 	if err != nil {
@@ -195,6 +234,25 @@ func validateRuntime(cfg core.RuntimeConfig, maxNodes int) error {
 		if result := supportNode(n); !result.Supported {
 			return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Validate", nil,
 				"node "+string(n.ID)+": "+result.Reason)
+		}
+	}
+	if err := cfg.Route.Validate(); err != nil {
+		return err
+	}
+	if !cfg.Route.IsZero() {
+		switch cfg.Route.Mode {
+		case core.RouteModeSingle:
+			if !seen[cfg.Route.PinnedID] {
+				return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Validate", nil,
+					"pinned node "+string(cfg.Route.PinnedID)+" is not loaded")
+			}
+		case core.RouteModeRoundRobin:
+			for _, id := range cfg.Route.Members {
+				if !seen[id] {
+					return core.NewError(core.ErrorKindInvalidConfig, "mihomo.Validate", nil,
+						"round-robin member "+string(id)+" is not loaded")
+				}
+			}
 		}
 	}
 	return nil

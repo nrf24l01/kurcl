@@ -82,6 +82,7 @@ type Capabilities struct {
 	Probe        ProbeCapabilities
 	Select       bool
 	Reject       RejectCapability
+	Routing      RoutingCapability
 	UDPAssociate bool
 	MaxNodes     int
 }
@@ -98,6 +99,11 @@ type RuntimeConfig struct {
 	Generation uint64
 	Nodes      []node.Node
 	Listener   ListenerConfig
+	// Route carries the desired neutral routing policy for initial start and
+	// recovery. A zero Route preserves the pre-routing sticky-selection
+	// contract. Backends that can only apply a policy with a new configuration
+	// must leave it unapplied rather than reload automatically.
+	Route RoutePolicy
 }
 
 // Clone returns a deep copy.
@@ -107,6 +113,7 @@ func (c RuntimeConfig) Clone() RuntimeConfig {
 	for i, n := range original {
 		c.Nodes[i] = n.Clone()
 	}
+	c.Route = c.Route.Clone()
 	return c
 }
 
