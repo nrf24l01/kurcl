@@ -18,6 +18,7 @@ func newCoreCommand(opts *Options, socketPath *string) *cobra.Command {
 		newCoreStatusCommand(opts, socketPath),
 		newCoreVersionCommand(opts, socketPath),
 		newCoreRestartCommand(opts, socketPath),
+		newCoreInstallMihomoCommand(),
 	)
 	return cmd
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/nrf24l01/kurcl/internal/daemon"
 )
 
-func TestConfigViewIsTypedAndExplicitlyReadOnly(t *testing.T) {
+func TestConfigViewIsTypedAndEditable(t *testing.T) {
 	cfg := config.Default()
 	rt := &Runtime{
 		cfgNow:           cfg,
@@ -24,7 +24,7 @@ func TestConfigViewIsTypedAndExplicitlyReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("View() error = %v", err)
 	}
-	if !view.ReadOnly || view.Revision != 7 || view.Status != daemon.ConfigApplied {
+	if view.ReadOnly || view.Revision != 7 || view.Status != daemon.ConfigApplied {
 		t.Fatalf("view metadata = %+v", view)
 	}
 	if len(view.Categories) == 0 {
@@ -33,8 +33,11 @@ func TestConfigViewIsTypedAndExplicitlyReadOnly(t *testing.T) {
 	haveCore := false
 	for _, category := range view.Categories {
 		for _, field := range category.Fields {
-			if !field.ReadOnly {
-				t.Fatalf("field %s/%s is not read-only", category.Name, field.Key)
+			if field.Key == "config.path" && !field.ReadOnly {
+				t.Fatalf("field %s/%s must stay read-only", category.Name, field.Key)
+			}
+			if field.Key != "config.path" && field.ReadOnly {
+				t.Fatalf("field %s/%s should be editable", category.Name, field.Key)
 			}
 			if category.Name == "core" && field.Key == "core.binary" {
 				haveCore = true

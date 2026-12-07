@@ -278,6 +278,20 @@ func (r *Runtime) GetConfig(ctx context.Context) (contract.ConfigView, error) {
 	return configViewFromDaemon(view), nil
 }
 
+// UpdateConfig validates and persists edited settings, converting daemon DTOs
+// to the neutral contract.
+func (r *Runtime) UpdateConfig(ctx context.Context, expectedRevision uint64, updates []contract.ConfigUpdate) (contract.ConfigUpdateResult, error) {
+	daemonUpdates := make([]daemon.ConfigUpdate, 0, len(updates))
+	for _, update := range updates {
+		daemonUpdates = append(daemonUpdates, daemon.ConfigUpdate{Key: update.Key, Value: update.Value})
+	}
+	result, err := r.service.UpdateConfig(ctx, expectedRevision, daemonUpdates)
+	if err != nil {
+		return contract.ConfigUpdateResult{}, err
+	}
+	return configUpdateResultFromDaemon(result), nil
+}
+
 // ReloadConfig validates and applies a configuration reload via the controller.
 func (r *Runtime) ReloadConfig(ctx context.Context, yaml string) (contract.ReloadResult, error) {
 	result, err := r.service.ReloadConfig(ctx, yaml)

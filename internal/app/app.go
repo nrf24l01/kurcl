@@ -80,7 +80,10 @@ type Runtime struct {
 	service  *daemon.Service
 	rpc      *rpc.Server
 
-	mu                    sync.Mutex
+	mu sync.Mutex
+	// cfgMu serializes configuration edits so two concurrent saves cannot
+	// interleave read-modify-write on the file.
+	cfgMu                 sync.Mutex
 	cfgNow                config.Config
 	configRevision        uint64
 	configApplyState      daemon.ConfigApplyState

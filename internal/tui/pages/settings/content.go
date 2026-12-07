@@ -192,13 +192,12 @@ func (m *Model) configPath() string {
 // readOnlyHint is deliberately short: the architecture explanation belongs at
 // the bottom of General/Raw config, not above the runtime facts of a category.
 func (m *Model) readOnlyHint() string {
-	return "Read-only in the TUI — edit " + m.configPath() + ", then run \"kurctctl config reload\"."
+	return "Press e to edit settings; saved values apply when kurcld restarts."
 }
 
 func (m *Model) readOnlyReason() string {
-	return "Read-only: this release has no typed config write RPC. Edit " +
-		m.configPath() + " with an external editor, then run \"kurctctl config reload\". " +
-		"`kurctctl config show` inspects the redacted result."
+	return "Press e to edit. Values are written to " + m.configPath() +
+		" and applied when kurcld restarts; external edits can be made with an editor followed by \"kurctctl config reload\"."
 }
 
 func (m *Model) rebuildDetail(resetScroll bool) {
@@ -471,7 +470,7 @@ func (m *Model) buildSelection(b *detailBuilder) {
 			}
 		}
 	}
-	b.note("Live routing is editable with m through the typed routing API. Config editing stays read-only; L validates/reloads config and C restarts the core, and neither is automatic or triggered by a mode change.", theme.StatusInfo)
+	b.note("Live routing is editable with m through the typed routing API. Press e to edit settings; saved values are written to disk and applied when kurcld restarts. L validates/reloads config and C restarts the core; neither is automatic or triggered by a mode change.", theme.StatusInfo)
 
 	b.section("Policy invariants")
 	b.field("No automatic failback", "Yes (policy)", theme.StatusSuccess)
@@ -483,7 +482,7 @@ func (m *Model) buildSelection(b *detailBuilder) {
 		b.field("Single pin failure", "Reject traffic; no automatic fallback", theme.StatusWarning)
 	}
 
-	b.section("Bootstrap config (read-only)")
+	b.section("Bootstrap config (applied on restart)")
 	b.fieldFrom("Bootstrap strategy (YAML)", []string{"selector", "selection"}, "strategy", "policy")
 	b.fieldFrom("Selection timeout", []string{"selector", "selection"}, "selection_timeout", "timeout")
 	b.fieldFrom("Cooldown initial", []string{"selector", "selection"}, "cooldown.initial", "cooldown_initial", "initial")

@@ -61,6 +61,7 @@ const (
 	ActionConnect      Action = "connect"
 	ActionDisconnect   Action = "disconnect"
 	ActionReconnect    Action = "reconnect"
+	ActionInstallCore  Action = "core.install"
 	ActionRouteMode    Action = "route.mode"
 	ActionRestartCore  Action = "core.restart"
 	ActionReloadConfig Action = "config.reload"
@@ -150,6 +151,7 @@ func Default() KeyMap {
 		{Action: ActionDisconnect, Keys: []string{"x"}, KeyLabel: "x", Desc: "disconnect", Scope: ScopePage},
 		{Action: ActionReconnect, Keys: []string{"R"}, KeyLabel: "R", Desc: "reconnect", Scope: ScopePage},
 		{Action: ActionRouteMode, Keys: []string{"m"}, KeyLabel: "m", Desc: "routing mode", Scope: ScopePage},
+		{Action: ActionInstallCore, Keys: []string{"I"}, KeyLabel: "I", Desc: "install mihomo", Scope: ScopePage},
 		{Action: ActionRestartCore, Keys: []string{"C"}, KeyLabel: "C", Desc: "restart core", Scope: ScopePage},
 		{Action: ActionReloadConfig, Keys: []string{"L"}, KeyLabel: "L", Desc: "reload config", Scope: ScopePage},
 		{Action: ActionCopy, Keys: []string{"y"}, KeyLabel: "y", Desc: "copy SOCKS", Scope: ScopePage},
@@ -512,10 +514,11 @@ var pageActions = map[Page][]Action{
 		ActionInspect, ActionBack,
 	},
 	PageSettings: {
-		// Settings are deliberately read-only in this release (DESIGN §8.2);
-		// do not advertise an edit action without a typed patch RPC. Live
-		// routing mode is a separate typed API action, not config editing.
-		ActionInspect, ActionReloadConfig, ActionRestartCore, ActionRouteMode, ActionBack,
+		// `e` opens the typed settings editor (config.Update); it saves to disk
+		// and reports restart_required. Live routing mode is a separate typed
+		// API action, not config editing. `I` installs the pinned core binary.
+		ActionInspect, ActionEdit, ActionReloadConfig, ActionRestartCore, ActionRouteMode,
+		ActionInstallCore, ActionBack,
 	},
 }
 

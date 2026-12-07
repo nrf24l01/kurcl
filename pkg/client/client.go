@@ -428,6 +428,21 @@ func (c *Client) ReloadConfig(ctx context.Context, yaml string) (*kurclv1.Reload
 	return response, nil
 }
 
+// UpdateConfig validates and persists edited settings. expectedRevision is the
+// revision the editor read; the daemon rejects a mismatch.
+func (c *Client) UpdateConfig(ctx context.Context, expectedRevision uint64, updates []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error) {
+	callCtx, cancel := c.callContext(ctx)
+	defer cancel()
+	response, err := c.config.Update(callCtx, &kurclv1.UpdateConfigRequest{
+		ExpectedRevision: expectedRevision,
+		Updates:          updates,
+	})
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	return response, nil
+}
+
 func (c *Client) WatchEvents(ctx context.Context, req *kurclv1.WatchEventsRequest) (Stream[*kurclv1.Event], error) {
 	if ctx == nil {
 		ctx = context.Background()

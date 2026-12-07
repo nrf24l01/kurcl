@@ -70,6 +70,19 @@ type SelectNode struct{ NodeID string }
 // lifecycle; root owns the cancellable diagnostic stream.
 type DiagnoseEndpoint struct{ NodeID string }
 
+// OpenSettingsEditor opens the root-owned editor for every editable
+// configuration setting. It never parses YAML; edits go through the typed
+// config.Update RPC and are saved to disk (applied on restart).
+type OpenSettingsEditor struct{}
+
+// OpenInstallCore opens the root-owned confirmation that downloads the pinned
+// core binary into the user's local bin directory.
+type OpenInstallCore struct{}
+
+// InstallMihomo downloads and installs the pinned core binary to Dir (default
+// ~/.local/bin). It changes no configuration and does not restart the daemon.
+type InstallMihomo struct{ Dir string }
+
 // OpenRoutingMode opens the root-owned live routing mode/pin dialog. It is a
 // typed action, not a hidden key handler; root captures the snapshot generation
 // and performs any apply asynchronously through the optional RoutingAPI.

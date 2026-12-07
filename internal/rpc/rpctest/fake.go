@@ -31,7 +31,12 @@ type Fake struct {
 	// minimal ready diagnostics value is derived from CoreStatusValue.
 	DiagnosticsValue *core.Diagnostics
 	ConfigValue      contract.ConfigView
-	MonitorCapsValue contract.MonitorCapabilities
+	// ConfigUpdateValue, when set, is returned by UpdateConfig. An error set in
+	// ConfigUpdateErr takes precedence, so tests can exercise rejection.
+	ConfigUpdateValue contract.ConfigUpdateResult
+	ConfigUpdateErr   error
+	ConfigUpdates     []contract.ConfigUpdate
+	MonitorCapsValue  contract.MonitorCapabilities
 
 	Errors map[string]error
 	Calls  []string
@@ -573,6 +578,23 @@ func (f *Fake) ReloadConfig(context.Context, string) (contract.ReloadResult, err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return contract.ReloadResult{Applied: true, Status: f.StatusValue}, nil
+}
+
+func (f *Fake) UpdateConfig(_ context.Context, expectedRevision uint64, updates []contract.ConfigUpdate) (contract.ConfigUpdateResult, error) {
+	if err := f.record("UpdateConfig"); err != nil {
+		return contract.ConfigUpdateResult{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ConfigUpdateErr != nil {
+		return contract.ConfigUpdateResult{}, f.ConfigUpdateErr
+	}
+	f.ConfigUpdates = append([]contract.ConfigUpdate(nil), updates...)
+	result := f.ConfigUpdateValue
+	if result.Revision == 0 {
+		result.Revision = expectedRevision
+	}
+	return result, nil
 }
 
 func (f *Fake) MonitorCapabilities(context.Context) (contract.MonitorCapabilities, error) {

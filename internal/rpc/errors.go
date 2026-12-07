@@ -140,8 +140,10 @@ func classifyError(err error) (codes.Code, kurclv1.ErrorCode, bool) {
 		return codes.DeadlineExceeded, kurclv1.ErrorCode_ERROR_CODE_TIMEOUT, true
 	case errors.Is(err, contract.ErrUnsupported), errors.Is(err, core.ErrUnsupported):
 		return codes.Unimplemented, kurclv1.ErrorCode_ERROR_CODE_UNSUPPORTED, false
-	case errors.Is(err, storage.ErrRevisionConflict):
+	case errors.Is(err, storage.ErrRevisionConflict), errors.Is(err, contract.ErrConfigConflict):
 		return codes.Aborted, kurclv1.ErrorCode_ERROR_CODE_REVISION_CONFLICT, false
+	case errors.Is(err, contract.ErrConfigValidation):
+		return codes.InvalidArgument, kurclv1.ErrorCode_ERROR_CODE_VALIDATION_FAILED, false
 	case errors.Is(err, events.ErrResyncRequired):
 		return codes.FailedPrecondition, kurclv1.ErrorCode_ERROR_CODE_RESYNC_REQUIRED, false
 	case errors.Is(err, storage.ErrNotFound), errors.Is(err, core.ErrNotFound):

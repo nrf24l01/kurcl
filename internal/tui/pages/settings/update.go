@@ -101,6 +101,11 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 			return m, notifyCmd("Daemon unreachable", "Config reload needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
 		}
 		return m, openModalCmd(newConfirmReload(m.theme, m.configPath(), m.originFocus()))
+	case keymap.ActionInstallCore:
+		if m.snap.rpcOffline {
+			return m, notifyCmd("Daemon unreachable", "The installer runs locally in the TUI and does not need the daemon; press I again when online to refresh afterwards.", theme.StatusWarning)
+		}
+		return m, func() tea.Msg { return pages.OpenInstallCore{} }
 	case keymap.ActionRouteMode:
 		// Live routing policy is distinct from read-only config editing. `m`
 		// opens the typed routing dialog; it never reloads or restarts.
@@ -114,7 +119,10 @@ func (m *Model) handle(act keymap.Action) (pages.Page, tea.Cmd) {
 		}
 		return m, openModalCmd(newConfirmRestart(m.theme, m.originFocus()))
 	case keymap.ActionEdit:
-		return m, notifyCmd("Configuration is read-only", m.readOnlyReason(), theme.StatusWarning)
+		if m.snap.rpcOffline {
+			return m, notifyCmd("Daemon unreachable", "Editing settings needs a live RPC connection. Reconnect is automatic.", theme.StatusDanger)
+		}
+		return m, func() tea.Msg { return pages.OpenSettingsEditor{} }
 	case keymap.ActionNavUp:
 		if m.focus == keymap.FocusPrimary {
 			var cmd tea.Cmd

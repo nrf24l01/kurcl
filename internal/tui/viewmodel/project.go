@@ -632,6 +632,8 @@ func ProjectConfig(r *kurclv1.GetConfigResponse) ConfigView {
 				Value:    f.GetValue(),
 				ReadOnly: f.GetReadOnly(),
 				Secret:   f.GetSecret(),
+				Kind:     f.GetKind(),
+				Options:  append([]string(nil), f.GetOptions()...),
 			})
 		}
 		out.Categories = append(out.Categories, cat)

@@ -26,7 +26,7 @@ func TestCommandTreeContainsTaskCommands(t *testing.T) {
 		{"nodes", "list"}, {"nodes", "show"}, {"nodes", "add"}, {"nodes", "test"},
 		{"nodes", "select"}, {"nodes", "enable"}, {"nodes", "disable"},
 		{"routing", "show"}, {"routing", "set"},
-		{"core", "status"}, {"core", "version"}, {"core", "restart"},
+		{"core", "status"}, {"core", "version"}, {"core", "restart"}, {"core", "install-mihomo"},
 		{"logs"}, {"traffic"}, {"config", "show"}, {"config", "reload"}, {"version"},
 	}
 	for _, path := range paths {
@@ -368,6 +368,10 @@ type fakeAPI struct {
 	routingRequest  *kurclv1.SetRoutingPolicyRequest
 	routingResponse *kurclv1.SetRoutingPolicyResponse
 	routingErr      error
+
+	updateConfig   func(uint64, []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error)
+	updateRevision uint64
+	updateFields   []*kurclv1.ConfigFieldUpdate
 }
 
 func (f *fakeAPI) record(name string) {
@@ -535,6 +539,16 @@ func (f *fakeAPI) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error)
 		return &kurclv1.GetConfigResponse{}, nil
 	}
 	return f.config, nil
+}
+
+func (f *fakeAPI) UpdateConfig(_ context.Context, revision uint64, updates []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error) {
+	f.record("UpdateConfig")
+	f.updateRevision = revision
+	f.updateFields = append([]*kurclv1.ConfigFieldUpdate(nil), updates...)
+	if f.updateConfig != nil {
+		return f.updateConfig(revision, updates)
+	}
+	return &kurclv1.UpdateConfigResponse{Saved: true, Revision: revision + 1, ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
 }
 
 func (f *fakeAPI) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {

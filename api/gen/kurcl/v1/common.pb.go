@@ -2458,12 +2458,16 @@ func (x *LogHistory) GetDropped() uint64 {
 }
 
 type ConfigField struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	ReadOnly      bool                   `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
-	Secret        bool                   `protobuf:"varint,5,opt,name=secret,proto3" json:"secret,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Key      string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Label    string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Value    string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	ReadOnly bool                   `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	Secret   bool                   `protobuf:"varint,5,opt,name=secret,proto3" json:"secret,omitempty"`
+	// kind is a UI hint: bool, int, duration, string, url, path, enum, listen.
+	Kind string `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
+	// options lists accepted values for enum fields.
+	Options       []string `protobuf:"bytes,7,rep,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2531,6 +2535,20 @@ func (x *ConfigField) GetSecret() bool {
 		return x.Secret
 	}
 	return false
+}
+
+func (x *ConfigField) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ConfigField) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
 }
 
 type ConfigCategory struct {
@@ -4905,13 +4923,15 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\bretained\x18\x02 \x01(\rR\bretained\x12%\n" +
 	"\x0efirst_sequence\x18\x03 \x01(\x04R\rfirstSequence\x12#\n" +
 	"\rlast_sequence\x18\x04 \x01(\x04R\flastSequence\x12\x18\n" +
-	"\adropped\x18\x05 \x01(\x04R\adropped\"\x80\x01\n" +
+	"\adropped\x18\x05 \x01(\x04R\adropped\"\xae\x01\n" +
 	"\vConfigField\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12\x1b\n" +
 	"\tread_only\x18\x04 \x01(\bR\breadOnly\x12\x16\n" +
-	"\x06secret\x18\x05 \x01(\bR\x06secret\"i\n" +
+	"\x06secret\x18\x05 \x01(\bR\x06secret\x12\x12\n" +
+	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x18\n" +
+	"\aoptions\x18\a \x03(\tR\aoptions\"i\n" +
 	"\x0eConfigCategory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12-\n" +

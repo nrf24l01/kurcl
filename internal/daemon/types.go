@@ -367,13 +367,34 @@ type ConfigCategory struct {
 	Fields []ConfigField
 }
 
-// ConfigField is one redacted setting value.
+// ConfigField is one redacted setting value. Kind/Options are editor hints.
 type ConfigField struct {
 	Key      string
 	Label    string
 	Value    string
 	ReadOnly bool
 	Secret   bool
+	Kind     string
+	Options  []string
+}
+
+// ConfigUpdate is one typed setting change from an editor.
+type ConfigUpdate struct {
+	Key   string
+	Value string
+}
+
+// ConfigUpdateResult is the outcome of saving edited settings. Saved is false
+// when the candidate matched the on-disk file. Edits never affect the running
+// runtime: differring settings are reported through RestartRequired.
+type ConfigUpdateResult struct {
+	Saved           bool
+	Revision        uint64
+	Warnings        []string
+	ApplyState      ConfigApplyState
+	RestartRequired []string
+	View            ConfigView
+	Status          Status
 }
 
 // ConfigApplyState reports whether a configuration is active/applied.

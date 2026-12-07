@@ -338,21 +338,8 @@ func TestRestartAndEditControls(t *testing.T) {
 
 	next, cmd = m.Update(keyMsg('e'))
 	m = next.(*Model)
-	notify, ok := cmdMsg(t, cmd).(pages.Notify)
-	if !ok {
-		t.Fatal("e must explain the read-only policy, not open a fake editor")
-	}
-	if !strings.Contains(strings.ToLower(notify.Message), "read-only") {
-		t.Fatalf("notify = %#v", notify)
-	}
-	if strings.Contains(notify.Detail, "config edit") {
-		t.Fatalf("suggested a nonexistent command: %q", notify.Detail)
-	}
-	if !strings.Contains(notify.Detail, "kurctctl config reload") {
-		t.Fatalf("real reload workflow missing: %q", notify.Detail)
-	}
-	if !strings.Contains(notify.Detail, m.snap.config.Path) {
-		t.Fatalf("real config path missing: %q", notify.Detail)
+	if _, ok := cmdMsg(t, cmd).(pages.OpenSettingsEditor); !ok {
+		t.Fatal("e must open the typed settings editor")
 	}
 }
 
@@ -387,11 +374,11 @@ func TestDraftRevisionGuard(t *testing.T) {
 	if err := m.ValidateDraft(Draft{Revision: 99}); !errors.Is(err, ErrRevisionConflict) {
 		t.Fatalf("mismatched revision err = %v, want ErrRevisionConflict", err)
 	}
-	if err := m.ValidateDraft(Draft{Revision: 12}); !errors.Is(err, ErrReadOnlyConfig) {
-		t.Fatalf("read-only err = %v, want ErrReadOnlyConfig", err)
+	if err := m.ValidateDraft(Draft{Revision: 12}); err != nil {
+		t.Fatalf("matching-revision draft err = %v, want nil", err)
 	}
-	if m.WriteSupported() {
-		t.Fatal("write path advertised without a typed RPC")
+	if !m.WriteSupported() {
+		t.Fatal("typed config write RPC exists but is not advertised")
 	}
 	if !reflect.DeepEqual(m.snap.config, before) {
 		t.Fatal("draft validation mutated applied config")
@@ -450,8 +437,8 @@ func TestReadOnlyAndSecretFields(t *testing.T) {
 	rect := resizeSettings(m, 100, 30)
 	m.OpenCategory(CategorySubscriptions)
 	out := m.View(rect)
-	if !strings.Contains(out, "Read-only") {
-		t.Fatalf("read-only explanation missing:\n%s", out)
+	if !strings.Contains(out, "e edit") {
+		t.Fatalf("editable affordance missing:\n%s", out)
 	}
 	if strings.Contains(out, "super-secret-value") {
 		t.Fatalf("secret value rendered:\n%s", out)

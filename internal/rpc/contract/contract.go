@@ -401,13 +401,32 @@ type ConfigCategory struct {
 	Fields []ConfigField
 }
 
-// ConfigField is one redacted setting value.
+// ConfigField is one redacted setting value. Kind/Options are editor hints.
 type ConfigField struct {
 	Key      string
 	Label    string
 	Value    string
 	ReadOnly bool
 	Secret   bool
+	Kind     string
+	Options  []string
+}
+
+// ConfigUpdate is one typed setting change from an editor.
+type ConfigUpdate struct {
+	Key   string
+	Value string
+}
+
+// ConfigUpdateResult is the outcome of saving edited settings.
+type ConfigUpdateResult struct {
+	Saved           bool
+	Revision        uint64
+	Warnings        []string
+	ApplyState      ConfigApplyState
+	RestartRequired []string
+	View            ConfigView
+	Status          Status
 }
 
 // ConfigApplyState reports whether a configuration is active/applied.
@@ -558,10 +577,11 @@ type Core interface {
 	RestartCore(ctx context.Context, restoreConnectivity bool) (core.Status, Status, error)
 }
 
-// Config provides redacted configuration and safe reload.
+// Config provides redacted configuration, safe reload and typed editing.
 type Config interface {
 	GetConfig(ctx context.Context) (ConfigView, error)
 	ReloadConfig(ctx context.Context, yaml string) (ReloadResult, error)
+	UpdateConfig(ctx context.Context, expectedRevision uint64, updates []ConfigUpdate) (ConfigUpdateResult, error)
 }
 
 // Monitor provides sequenced events and optional traffic/log streams.
@@ -603,6 +623,12 @@ type Dependencies struct {
 }
 
 // Validate checks that every required dependency is present.
+// Config edit errors are typed so the RPC layer can return precise codes.
+var (
+	ErrConfigConflict   = errors.New("configuration revision conflict")
+	ErrConfigValidation = errors.New("configuration is invalid")
+)
+
 func (d Dependencies) Validate() error {
 	switch {
 	case d.Daemon == nil:

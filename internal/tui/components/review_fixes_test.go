@@ -242,11 +242,16 @@ func TestReviewEmptyStateReservesActions(t *testing.T) {
 func TestReviewKeymapFocusAwareAndReadOnly(t *testing.T) {
 	km := keymap.Default()
 
-	// Settings are deliberately read-only; no edit action may be advertised.
+	// Settings advertise the typed editor; it must map to the real settings
+	// editor action and never to an unimplemented fake.
+	editHint := false
 	for _, b := range km.HintsFor(keymap.Context{Page: keymap.PageSettings}, nil) {
 		if b.Help().Desc == "edit" || b.Help().Key == "e" {
-			t.Fatalf("settings advertises edit: %+v", b.Help())
+			editHint = true
 		}
+	}
+	if !editHint {
+		t.Fatal("settings must advertise the typed settings editor")
 	}
 
 	// Nodes contract: no add/toggle/refresh actions.

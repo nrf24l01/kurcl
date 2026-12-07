@@ -461,6 +461,7 @@ func configViewFromDaemon(view daemon.ConfigView) contract.ConfigView {
 			fields = append(fields, contract.ConfigField{
 				Key: field.Key, Label: field.Label, Value: field.Value,
 				ReadOnly: field.ReadOnly, Secret: field.Secret,
+				Kind: field.Kind, Options: append([]string(nil), field.Options...),
 			})
 		}
 		categories = append(categories, contract.ConfigCategory{Name: category.Name, Label: category.Label, Fields: fields})
@@ -512,4 +513,16 @@ func cloneFields(fields map[string]string) map[string]string {
 		out[key] = value
 	}
 	return out
+}
+
+func configUpdateResultFromDaemon(result daemon.ConfigUpdateResult) contract.ConfigUpdateResult {
+	return contract.ConfigUpdateResult{
+		Saved:           result.Saved,
+		Revision:        result.Revision,
+		Warnings:        append([]string(nil), result.Warnings...),
+		ApplyState:      contract.ConfigApplyState(result.ApplyState),
+		RestartRequired: append([]string(nil), result.RestartRequired...),
+		View:            configViewFromDaemon(result.View),
+		Status:          statusFromDaemon(result.Status),
+	}
 }

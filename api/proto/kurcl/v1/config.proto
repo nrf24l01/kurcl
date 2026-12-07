@@ -9,6 +9,7 @@ import "kurcl/v1/common.proto";
 service ConfigService {
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
   rpc Reload(ReloadConfigRequest) returns (ReloadConfigResponse);
+  rpc Update(UpdateConfigRequest) returns (UpdateConfigResponse);
 }
 
 message GetConfigRequest {}
@@ -37,4 +38,27 @@ message ReloadConfigResponse {
   uint64 revision = 4;
   ConfigApplyState apply_state = 5;
   repeated string restart_required = 6;
+}
+
+message ConfigFieldUpdate {
+  string key = 1;
+  string value = 2;
+}
+
+message UpdateConfigRequest {
+  // Revision the editor read. A mismatch is rejected so concurrent edits do
+  // not silently overwrite each other.
+  uint64 expected_revision = 1;
+  repeated ConfigFieldUpdate updates = 2;
+}
+
+message UpdateConfigResponse {
+  bool saved = 1;
+  uint64 revision = 2;
+  repeated string warnings = 3;
+  ConfigApplyState apply_state = 4;
+  repeated string restart_required = 5;
+  string yaml = 6;
+  repeated ConfigCategory categories = 7;
+  DaemonStatus status = 8;
 }

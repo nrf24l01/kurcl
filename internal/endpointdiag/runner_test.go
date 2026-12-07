@@ -361,12 +361,24 @@ func TestCallbackFailureReapsCurlSubprocess(t *testing.T) {
 	if result.Canceled {
 		t.Fatalf("callback failure was reported as user cancellation: %+v", result)
 	}
+	// The callback can fire on the attempt's stage event before curl's
+	// connection reaches the stall fixture. Only assert that a connection which
+	// was actually accepted gets closed; otherwise the wait would be on a socket
+	// that never existed.
+	acceptedConn := false
 	select {
-	case <-stall.closed:
+	case <-stall.accepted:
+		acceptedConn = true
 	case <-time.After(10 * time.Second):
-		// The promptness of Run's return is asserted above; allow a slow or
-		// contended CI runner more time to finish closing the socket.
-		t.Fatal("stalled connection stayed open; callback failure did not reap curl")
+	}
+	if acceptedConn {
+		select {
+		case <-stall.closed:
+		case <-time.After(10 * time.Second):
+			// Run's prompt return is asserted above; allow a contended runner
+			// more time to finish closing the accepted socket.
+			t.Fatal("stalled connection stayed open; callback failure did not reap curl")
+		}
 	}
 }
 

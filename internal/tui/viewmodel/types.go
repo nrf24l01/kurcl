@@ -706,6 +706,10 @@ type ConfigFieldView struct {
 	Value    string
 	ReadOnly bool
 	Secret   bool
+	// Kind is an editor hint: bool, int, duration, string, url, path, enum,
+	// listen. Options lists accepted values for enum fields.
+	Kind    string
+	Options []string
 }
 
 // ConfigCategoryView is one structured config category.

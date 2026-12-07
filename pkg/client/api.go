@@ -49,6 +49,7 @@ type API interface {
 
 	GetConfig(ctx context.Context) (*kurclv1.GetConfigResponse, error)
 	ReloadConfig(ctx context.Context, yaml string) (*kurclv1.ReloadConfigResponse, error)
+	UpdateConfig(ctx context.Context, expectedRevision uint64, updates []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error)
 
 	WatchEvents(ctx context.Context, req *kurclv1.WatchEventsRequest) (Stream[*kurclv1.Event], error)
 	WatchTraffic(ctx context.Context, req *kurclv1.WatchTrafficRequest) (Stream[*kurclv1.TrafficSample], error)

@@ -132,6 +132,8 @@ type Model struct {
 
 	toast    toastState
 	toastSeq uint64
+	// settingsSeq identifies one settings editor modal instance.
+	settingsSeq uint64
 
 	clockStarted bool
 	quitting     bool
@@ -283,6 +285,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleSimpleResult("Core restart requested", msg.err)
 	case reloadConfigResultMsg:
 		return m.handleReloadConfigResult(msg)
+	case settingsSaveRequest:
+		return m, saveSettingCmd(m.ctx, m.client, msg)
+	case installMihomoResultMsg:
+		return m.handleInstallCoreResult(msg)
+	case settingsSavedMsg:
+		// Deliver the typed result to the editor so it can show restart-required.
+		for i := len(m.modals) - 1; i >= 0; i-- {
+			if _, ok := m.modals[i].(*settingsEditorModal); ok {
+				next, cmd := m.modals[i].Update(msg)
+				m.modals[i] = next
+				return m, cmd
+			}
+		}
+		return m, nil
 	case selectNodeResultMsg:
 		if msg.err != nil {
 			return m, m.notifyCmd("Select failed", rpcErrorText(msg.err), theme.StatusDanger)
@@ -1004,6 +1020,16 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, selectNodeCmd(m.ctx, m.client, a.NodeID)
 	case pages.DiagnoseEndpoint:
 		return true, m.startDiagnostic(a.NodeID)
+	case pages.OpenSettingsEditor:
+		return true, m.openSettingsEditor()
+	case pages.OpenInstallCore:
+		if len(m.modals) > 0 {
+			return true, m.notify("Close the current dialog first", "the installer opens in its own dialog", theme.StatusWarning)
+		}
+		m.pushModal(newInstallCoreModal(m.theme))
+		return true, nil
+	case pages.InstallMihomo:
+		return true, m.startInstallCore(a.Dir)
 	case pages.OpenRoutingMode:
 		return true, m.startRoutingMode()
 	case pages.TestNodes:

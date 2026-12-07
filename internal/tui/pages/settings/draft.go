@@ -2,14 +2,15 @@ package settings
 
 import "errors"
 
-// configWriteSupported documents the current daemon contract: there is no typed
-// config patch/write RPC in this release. Keeping this explicit prevents the UI
-// from growing a fake Apply/Save path.
-const configWriteSupported = false
+// configWriteSupported documents the daemon contract: config.Update accepts
+// typed key/value edits and persists them to disk. Edits are applied by the
+// daemon only at startup, so the page reports restart_required rather than
+// claiming a live change.
+const configWriteSupported = true
 
-// ErrReadOnlyConfig is returned by the draft revision guard while no typed
-// write RPC exists.
-var ErrReadOnlyConfig = errors.New("kurcl: configuration is read-only in this release")
+// ErrReadOnlyConfig is returned for a field the daemon marks read-only (for
+// example the informational config path).
+var ErrReadOnlyConfig = errors.New("kurcl: this setting is read-only")
 
 // ErrRevisionConflict is returned when a future typed patch targets a stale
 // configuration revision. It is checked before read-only status so callers get
@@ -23,13 +24,12 @@ type Draft struct {
 	Values   map[string]string
 }
 
-// WriteSupported reports whether a typed config write path exists. It is false
-// today and the UI renders an explicit read-only explanation instead.
+// WriteSupported reports whether a typed config write path exists.
 func (m *Model) WriteSupported() bool { return configWriteSupported }
 
-// ValidateDraft is the revision guard for a future typed edit. It never mutates
-// the applied configuration. A mismatched revision is an error even before the
-// read-only check, so stale drafts cannot be silently discarded.
+// ValidateDraft checks a draft against the current revision. It never mutates
+// the applied configuration. A mismatched revision is an error so stale drafts
+// cannot overwrite newer server values.
 func (m *Model) ValidateDraft(d Draft) error {
 	if d.Revision != m.snap.config.Revision {
 		return ErrRevisionConflict

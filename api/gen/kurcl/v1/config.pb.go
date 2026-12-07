@@ -289,6 +289,212 @@ func (x *ReloadConfigResponse) GetRestartRequired() []string {
 	return nil
 }
 
+type ConfigFieldUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigFieldUpdate) Reset() {
+	*x = ConfigFieldUpdate{}
+	mi := &file_kurcl_v1_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigFieldUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigFieldUpdate) ProtoMessage() {}
+
+func (x *ConfigFieldUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigFieldUpdate.ProtoReflect.Descriptor instead.
+func (*ConfigFieldUpdate) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_config_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ConfigFieldUpdate) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ConfigFieldUpdate) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type UpdateConfigRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Revision the editor read. A mismatch is rejected so concurrent edits do
+	// not silently overwrite each other.
+	ExpectedRevision uint64               `protobuf:"varint,1,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Updates          []*ConfigFieldUpdate `protobuf:"bytes,2,rep,name=updates,proto3" json:"updates,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateConfigRequest) Reset() {
+	*x = UpdateConfigRequest{}
+	mi := &file_kurcl_v1_config_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateConfigRequest) ProtoMessage() {}
+
+func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_config_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateConfigRequest.ProtoReflect.Descriptor instead.
+func (*UpdateConfigRequest) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_config_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *UpdateConfigRequest) GetExpectedRevision() uint64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *UpdateConfigRequest) GetUpdates() []*ConfigFieldUpdate {
+	if x != nil {
+		return x.Updates
+	}
+	return nil
+}
+
+type UpdateConfigResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Saved           bool                   `protobuf:"varint,1,opt,name=saved,proto3" json:"saved,omitempty"`
+	Revision        uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Warnings        []string               `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	ApplyState      ConfigApplyState       `protobuf:"varint,4,opt,name=apply_state,json=applyState,proto3,enum=kurcl.v1.ConfigApplyState" json:"apply_state,omitempty"`
+	RestartRequired []string               `protobuf:"bytes,5,rep,name=restart_required,json=restartRequired,proto3" json:"restart_required,omitempty"`
+	Yaml            string                 `protobuf:"bytes,6,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	Categories      []*ConfigCategory      `protobuf:"bytes,7,rep,name=categories,proto3" json:"categories,omitempty"`
+	Status          *DaemonStatus          `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *UpdateConfigResponse) Reset() {
+	*x = UpdateConfigResponse{}
+	mi := &file_kurcl_v1_config_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateConfigResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateConfigResponse) ProtoMessage() {}
+
+func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kurcl_v1_config_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateConfigResponse.ProtoReflect.Descriptor instead.
+func (*UpdateConfigResponse) Descriptor() ([]byte, []int) {
+	return file_kurcl_v1_config_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *UpdateConfigResponse) GetSaved() bool {
+	if x != nil {
+		return x.Saved
+	}
+	return false
+}
+
+func (x *UpdateConfigResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *UpdateConfigResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+func (x *UpdateConfigResponse) GetApplyState() ConfigApplyState {
+	if x != nil {
+		return x.ApplyState
+	}
+	return ConfigApplyState_CONFIG_APPLY_STATE_UNSPECIFIED
+}
+
+func (x *UpdateConfigResponse) GetRestartRequired() []string {
+	if x != nil {
+		return x.RestartRequired
+	}
+	return nil
+}
+
+func (x *UpdateConfigResponse) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
+func (x *UpdateConfigResponse) GetCategories() []*ConfigCategory {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *UpdateConfigResponse) GetStatus() *DaemonStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 var File_kurcl_v1_config_proto protoreflect.FileDescriptor
 
 const file_kurcl_v1_config_proto_rawDesc = "" +
@@ -315,10 +521,29 @@ const file_kurcl_v1_config_proto_rawDesc = "" +
 	"\brevision\x18\x04 \x01(\x04R\brevision\x12;\n" +
 	"\vapply_state\x18\x05 \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\n" +
 	"applyState\x12)\n" +
-	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired2\x9e\x01\n" +
+	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired\";\n" +
+	"\x11ConfigFieldUpdate\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"y\n" +
+	"\x13UpdateConfigRequest\x12+\n" +
+	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x125\n" +
+	"\aupdates\x18\x02 \x03(\v2\x1b.kurcl.v1.ConfigFieldUpdateR\aupdates\"\xca\x02\n" +
+	"\x14UpdateConfigResponse\x12\x14\n" +
+	"\x05saved\x18\x01 \x01(\bR\x05saved\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1a\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\x12;\n" +
+	"\vapply_state\x18\x04 \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\n" +
+	"applyState\x12)\n" +
+	"\x10restart_required\x18\x05 \x03(\tR\x0frestartRequired\x12\x12\n" +
+	"\x04yaml\x18\x06 \x01(\tR\x04yaml\x128\n" +
+	"\n" +
+	"categories\x18\a \x03(\v2\x18.kurcl.v1.ConfigCategoryR\n" +
+	"categories\x12.\n" +
+	"\x06status\x18\b \x01(\v2\x16.kurcl.v1.DaemonStatusR\x06status2\xe7\x01\n" +
 	"\rConfigService\x12D\n" +
 	"\tGetConfig\x12\x1a.kurcl.v1.GetConfigRequest\x1a\x1b.kurcl.v1.GetConfigResponse\x12G\n" +
-	"\x06Reload\x12\x1d.kurcl.v1.ReloadConfigRequest\x1a\x1e.kurcl.v1.ReloadConfigResponseB4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x06Reload\x12\x1d.kurcl.v1.ReloadConfigRequest\x1a\x1e.kurcl.v1.ReloadConfigResponse\x12G\n" +
+	"\x06Update\x12\x1d.kurcl.v1.UpdateConfigRequest\x1a\x1e.kurcl.v1.UpdateConfigResponseB4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_config_proto_rawDescOnce sync.Once
@@ -332,30 +557,39 @@ func file_kurcl_v1_config_proto_rawDescGZIP() []byte {
 	return file_kurcl_v1_config_proto_rawDescData
 }
 
-var file_kurcl_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_kurcl_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_kurcl_v1_config_proto_goTypes = []any{
 	(*GetConfigRequest)(nil),     // 0: kurcl.v1.GetConfigRequest
 	(*GetConfigResponse)(nil),    // 1: kurcl.v1.GetConfigResponse
 	(*ReloadConfigRequest)(nil),  // 2: kurcl.v1.ReloadConfigRequest
 	(*ReloadConfigResponse)(nil), // 3: kurcl.v1.ReloadConfigResponse
-	(*ConfigCategory)(nil),       // 4: kurcl.v1.ConfigCategory
-	(ConfigApplyState)(0),        // 5: kurcl.v1.ConfigApplyState
-	(*DaemonStatus)(nil),         // 6: kurcl.v1.DaemonStatus
+	(*ConfigFieldUpdate)(nil),    // 4: kurcl.v1.ConfigFieldUpdate
+	(*UpdateConfigRequest)(nil),  // 5: kurcl.v1.UpdateConfigRequest
+	(*UpdateConfigResponse)(nil), // 6: kurcl.v1.UpdateConfigResponse
+	(*ConfigCategory)(nil),       // 7: kurcl.v1.ConfigCategory
+	(ConfigApplyState)(0),        // 8: kurcl.v1.ConfigApplyState
+	(*DaemonStatus)(nil),         // 9: kurcl.v1.DaemonStatus
 }
 var file_kurcl_v1_config_proto_depIdxs = []int32{
-	4, // 0: kurcl.v1.GetConfigResponse.categories:type_name -> kurcl.v1.ConfigCategory
-	5, // 1: kurcl.v1.GetConfigResponse.status:type_name -> kurcl.v1.ConfigApplyState
-	6, // 2: kurcl.v1.ReloadConfigResponse.status:type_name -> kurcl.v1.DaemonStatus
-	5, // 3: kurcl.v1.ReloadConfigResponse.apply_state:type_name -> kurcl.v1.ConfigApplyState
-	0, // 4: kurcl.v1.ConfigService.GetConfig:input_type -> kurcl.v1.GetConfigRequest
-	2, // 5: kurcl.v1.ConfigService.Reload:input_type -> kurcl.v1.ReloadConfigRequest
-	1, // 6: kurcl.v1.ConfigService.GetConfig:output_type -> kurcl.v1.GetConfigResponse
-	3, // 7: kurcl.v1.ConfigService.Reload:output_type -> kurcl.v1.ReloadConfigResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	7,  // 0: kurcl.v1.GetConfigResponse.categories:type_name -> kurcl.v1.ConfigCategory
+	8,  // 1: kurcl.v1.GetConfigResponse.status:type_name -> kurcl.v1.ConfigApplyState
+	9,  // 2: kurcl.v1.ReloadConfigResponse.status:type_name -> kurcl.v1.DaemonStatus
+	8,  // 3: kurcl.v1.ReloadConfigResponse.apply_state:type_name -> kurcl.v1.ConfigApplyState
+	4,  // 4: kurcl.v1.UpdateConfigRequest.updates:type_name -> kurcl.v1.ConfigFieldUpdate
+	8,  // 5: kurcl.v1.UpdateConfigResponse.apply_state:type_name -> kurcl.v1.ConfigApplyState
+	7,  // 6: kurcl.v1.UpdateConfigResponse.categories:type_name -> kurcl.v1.ConfigCategory
+	9,  // 7: kurcl.v1.UpdateConfigResponse.status:type_name -> kurcl.v1.DaemonStatus
+	0,  // 8: kurcl.v1.ConfigService.GetConfig:input_type -> kurcl.v1.GetConfigRequest
+	2,  // 9: kurcl.v1.ConfigService.Reload:input_type -> kurcl.v1.ReloadConfigRequest
+	5,  // 10: kurcl.v1.ConfigService.Update:input_type -> kurcl.v1.UpdateConfigRequest
+	1,  // 11: kurcl.v1.ConfigService.GetConfig:output_type -> kurcl.v1.GetConfigResponse
+	3,  // 12: kurcl.v1.ConfigService.Reload:output_type -> kurcl.v1.ReloadConfigResponse
+	6,  // 13: kurcl.v1.ConfigService.Update:output_type -> kurcl.v1.UpdateConfigResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_kurcl_v1_config_proto_init() }
@@ -370,7 +604,7 @@ func file_kurcl_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kurcl_v1_config_proto_rawDesc), len(file_kurcl_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

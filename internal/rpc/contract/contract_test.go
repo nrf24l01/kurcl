@@ -125,6 +125,10 @@ func (d *minimalDaemon) GetConfig(context.Context) (contract.ConfigView, error) 
 	return contract.ConfigView{}, nil
 }
 
+func (d *minimalDaemon) UpdateConfig(context.Context, uint64, []contract.ConfigUpdate) (contract.ConfigUpdateResult, error) {
+	return contract.ConfigUpdateResult{}, nil
+}
+
 func (d *minimalDaemon) ReloadConfig(context.Context, string) (contract.ReloadResult, error) {
 	return contract.ReloadResult{Applied: true}, nil
 }

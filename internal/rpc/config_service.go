@@ -64,9 +64,39 @@ func configCategoriesToProto(categories []contract.ConfigCategory) []*kurclv1.Co
 				Value:    sanitizeMessage(field.Value),
 				ReadOnly: field.ReadOnly,
 				Secret:   field.Secret,
+				Kind:     field.Kind,
+				Options:  append([]string(nil), field.Options...),
 			})
 		}
 		out = append(out, &kurclv1.ConfigCategory{Name: category.Name, Label: category.Label, Fields: fields})
 	}
 	return out
+}
+
+func (s *configServer) Update(ctx context.Context, req *kurclv1.UpdateConfigRequest) (*kurclv1.UpdateConfigResponse, error) {
+	updates := make([]contract.ConfigUpdate, 0, len(req.GetUpdates()))
+	for _, update := range req.GetUpdates() {
+		updates = append(updates, contract.ConfigUpdate{Key: update.GetKey(), Value: update.GetValue()})
+	}
+	result, err := s.deps.Config.UpdateConfig(ctx, req.GetExpectedRevision(), updates)
+	if err != nil {
+		return nil, statusError(ctx, "ConfigService.Update", err)
+	}
+	warnings := make([]string, 0, len(result.Warnings)+len(result.RestartRequired))
+	for _, item := range result.RestartRequired {
+		warnings = append(warnings, "restart required: "+item)
+	}
+	for _, warning := range result.Warnings {
+		warnings = append(warnings, sanitizeMessage(warning))
+	}
+	return &kurclv1.UpdateConfigResponse{
+		Saved:           result.Saved,
+		Revision:        result.Revision,
+		Warnings:        warnings,
+		ApplyState:      configApplyStateToProto(result.ApplyState),
+		RestartRequired: append([]string(nil), result.RestartRequired...),
+		Yaml:            result.View.YAML,
+		Categories:      configCategoriesToProto(result.View.Categories),
+		Status:          statusToProto(result.Status),
+	}, nil
 }

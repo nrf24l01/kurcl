@@ -18,6 +18,8 @@ func newConfigCommand(opts *Options, socketPath *string) *cobra.Command {
 	cmd.AddCommand(
 		newConfigShowCommand(opts, socketPath),
 		newConfigReloadCommand(opts, socketPath),
+		newConfigSettingsCommand(opts, socketPath),
+		newConfigSetCommand(opts, socketPath),
 	)
 	return cmd
 }

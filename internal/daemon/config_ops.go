@@ -15,6 +15,9 @@ type ConfigController interface {
 	// Reload validates and applies a replacement (empty reloads from disk).
 	// Invalid input must leave the working runtime intact.
 	Reload(ctx context.Context, yaml string) (ReloadResult, error)
+	// Update validates and persists edited settings. It never changes the
+	// running runtime; differences are reported as restart-required.
+	Update(ctx context.Context, expectedRevision uint64, updates []ConfigUpdate) (ConfigUpdateResult, error)
 }
 
 // SetConfigController installs the configuration controller after construction.
@@ -60,4 +63,17 @@ func (s *Service) ReloadConfig(ctx context.Context, yaml string) (ReloadResult, 
 		s.signal(signal{kind: signalMembershipChanged})
 	}
 	return result, nil
+}
+
+// UpdateConfig validates and persists edited settings through the injected
+// controller. A saved edit is a file change, not a live reconfiguration, so it
+// never triggers membership reconciliation.
+func (s *Service) UpdateConfig(ctx context.Context, expectedRevision uint64, updates []ConfigUpdate) (ConfigUpdateResult, error) {
+	s.mu.Lock()
+	controller := s.configCtl
+	s.mu.Unlock()
+	if controller == nil {
+		return ConfigUpdateResult{}, errors.New("daemon: configuration controller is not configured")
+	}
+	return controller.Update(ctx, expectedRevision, updates)
 }

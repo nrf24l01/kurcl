@@ -8,6 +8,7 @@ import (
 
 	"github.com/nrf24l01/kurcl/internal/config"
 	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
 )
 
 // Config I/O is a composition concern, so the runtime implements the daemon's
@@ -23,9 +24,11 @@ import (
 // matches the active runtime is a valid no-op and is also reported as not
 // applied, so no spurious core reload or membership event is triggered.
 
-// View returns the active configuration (already redacted) and warnings. It
-// intentionally shows the running configuration, not a diverged on-disk file:
-// GetConfig is a truthful view of what the daemon is actually using.
+// View returns the active configuration (already redacted) plus typed,
+// editable settings. It intentionally shows the running configuration plus the
+// on-disk values an editor would change: GetConfig is a truthful view of what
+// the daemon is actually using, and Category fields reflect the on-disk file so
+// an edit round-trips. The YAML field is the running (redacted) configuration.
 func (r *Runtime) View(ctx context.Context) (daemon.ConfigView, error) {
 	if err := ctx.Err(); err != nil {
 		return daemon.ConfigView{}, err
@@ -41,9 +44,16 @@ func (r *Runtime) View(ctx context.Context) (daemon.ConfigView, error) {
 	if err != nil {
 		return daemon.ConfigView{}, err
 	}
+	// Fields reflect what an editor would change: the on-disk file when it is
+	// present and valid, otherwise the active configuration. The YAML above is
+	// always the running configuration.
+	fields := active
+	if onDisk, loadErr := config.Load(r.paths.ConfigFile); loadErr == nil {
+		fields = onDisk
+	}
 	warnings := []string{
-		"this is the active configuration; changes to core, socks5, selector, healthcheck, subscriptions or logging require a daemon restart",
-		"structured settings are read-only in this release; use the external config file and restart kurcld",
+		"this is the active configuration",
+		"settings can be saved from the UI or `kurctctl config set key=value`; kurcld applies them at startup, so a restart is required",
 	}
 	if warning := r.diskDriftWarning(active); warning != "" {
 		warnings = append(warnings, warning)
@@ -53,8 +63,8 @@ func (r *Runtime) View(ctx context.Context) (daemon.ConfigView, error) {
 		Path:            r.paths.ConfigFile,
 		Warnings:        warnings,
 		Revision:        revision,
-		ReadOnly:        true,
-		Categories:      configCategories(active, r.paths.ConfigFile),
+		ReadOnly:        false,
+		Categories:      configCategories(fields, r.paths.ConfigFile),
 		Status:          applyState,
 		RestartRequired: restartRequired,
 	}, nil
@@ -191,74 +201,45 @@ func restartRequiredReasons(previous, next config.Config) []string {
 	return reasons
 }
 
-// configCategories builds the typed read-only settings projection. Every field
-// is explicitly read-only; this release has no writable policy RPC.
+// configCategories builds the typed settings projection from the single source
+// of truth in config.Settings(). Values are redacted; Kind/Options drive the
+// editor widget so the TUI never guesses a field type.
 func configCategories(cfg config.Config, configPath string) []daemon.ConfigCategory {
-	field := func(key, label, value string) daemon.ConfigField {
-		return daemon.ConfigField{Key: key, Label: label, Value: value, ReadOnly: true}
+	groups := config.SettingGroups()
+	out := make([]daemon.ConfigCategory, 0, len(groups)+1)
+	for _, group := range groups {
+		out = append(out, daemon.ConfigCategory{Name: group.Name, Label: group.Label})
 	}
-	secretField := func(key, label, value string) daemon.ConfigField {
-		return daemon.ConfigField{Key: key, Label: label, Value: value, ReadOnly: true, Secret: true}
+	index := make(map[string]int, len(out))
+	for i := range out {
+		index[out[i].Name] = i
 	}
-	proxyValue := cfg.Subscriptions.ProxyURL
-	if proxyValue != "" {
-		proxyValue = "<configured; redacted>"
+	for _, setting := range config.Settings() {
+		value, err := cfg.SettingValue(setting.Key)
+		if err != nil {
+			value = ""
+		}
+		field := daemon.ConfigField{
+			Key:      setting.Key,
+			Label:    setting.Label,
+			Value:    value,
+			ReadOnly: setting.ReadOnly,
+			Secret:   setting.Secret,
+			Kind:     string(setting.Kind),
+			Options:  append([]string(nil), setting.Options...),
+		}
+		i, ok := index[setting.Group]
+		if !ok {
+			continue
+		}
+		out[i].Fields = append(out[i].Fields, field)
 	}
-	return []daemon.ConfigCategory{
-		{Name: "general", Label: "General", Fields: []daemon.ConfigField{
-			field("daemon.auto_connect", "Auto-connect (first initialization)", fmt.Sprintf("%t", cfg.Daemon.AutoConnect)),
-			field("config.path", "Configuration path", configPath),
-		}},
-		{Name: "socks5", Label: "SOCKS5 listener", Fields: []daemon.ConfigField{
-			field("socks5.listen", "Listen address", cfg.SOCKS5.Listen),
-			field("socks5.port", "Port", fmt.Sprintf("%d", cfg.SOCKS5.Port)),
-			field("socks5.direct_fallback", "Direct fallback", "Disabled (required)"),
-		}},
-		{Name: "core", Label: "Core", Fields: []daemon.ConfigField{
-			field("core.type", "Adapter", cfg.Core.Type),
-			field("core.binary", "Executable", cfg.Core.Binary),
-			field("core.max_nodes", "Max loaded nodes", fmt.Sprintf("%d", cfg.Core.MaxNodes)),
-		}},
-		{Name: "selection", Label: "Selection", Fields: []daemon.ConfigField{
-			field("selector.strategy", "Strategy", cfg.Selector.Strategy),
-			field("selector.failback", "Automatic failback", fmt.Sprintf("%t", cfg.Selector.Failback)),
-			field("selector.selection_timeout", "Selection timeout", cfg.Selector.SelectionTimeout.String()),
-			field("selector.cooldown.initial", "Cooldown initial", cfg.Selector.Cooldown.Initial.String()),
-			field("selector.cooldown.maximum", "Cooldown maximum", cfg.Selector.Cooldown.Maximum.String()),
-		}},
-		{Name: "healthcheck", Label: "Health checks", Fields: []daemon.ConfigField{
-			field("healthcheck.active_interval", "Active interval", cfg.Healthcheck.ActiveInterval.String()),
-			field("healthcheck.standby_interval", "Standby interval", cfg.Healthcheck.StandbyInterval.String()),
-			field("healthcheck.concurrency", "Concurrency", fmt.Sprintf("%d", cfg.Healthcheck.Concurrency)),
-			field("healthcheck.failure_threshold", "Failure threshold", fmt.Sprintf("%d", cfg.Healthcheck.FailureThreshold)),
-			field("healthcheck.max_result_age", "Max result age", cfg.Healthcheck.MaxResultAge.String()),
-			field("healthcheck.vpn_connect.url", "VPN connect URL", cfg.Healthcheck.VPNConnect.URL),
-			field("healthcheck.vpn_connect.expected_status", "VPN expected status", fmt.Sprintf("%d", cfg.Healthcheck.VPNConnect.ExpectedStatus)),
-			field("healthcheck.vpn_connect.timeout", "VPN timeout", cfg.Healthcheck.VPNConnect.Timeout.String()),
-			field("healthcheck.fallback_connect.url", "Fallback URL", cfg.Healthcheck.FallbackConnect.URL),
-			field("healthcheck.fallback_connect.expected_status", "Fallback expected status", fmt.Sprintf("%d", cfg.Healthcheck.FallbackConnect.ExpectedStatus)),
-			field("healthcheck.fallback_connect.timeout", "Fallback timeout", cfg.Healthcheck.FallbackConnect.Timeout.String()),
-			field("healthcheck.ping.url", "Ping URL", cfg.Healthcheck.Ping.URL),
-			field("healthcheck.ping.expected_status", "Ping expected status", fmt.Sprintf("%d", cfg.Healthcheck.Ping.ExpectedStatus)),
-			field("healthcheck.ping.samples", "Ping samples", fmt.Sprintf("%d", cfg.Healthcheck.Ping.Samples)),
-			field("healthcheck.ping.timeout", "Ping timeout", cfg.Healthcheck.Ping.Timeout.String()),
-			field("healthcheck.ping.aggregation", "Ping aggregation", cfg.Healthcheck.Ping.Aggregation),
-		}},
-		{Name: "subscriptions", Label: "Subscriptions", Fields: []daemon.ConfigField{
-			field("subscriptions.refresh_interval", "Default refresh interval", cfg.Subscriptions.RefreshInterval.String()),
-			field("subscriptions.fetch_mode", "Default fetch mode", cfg.Subscriptions.FetchMode),
-			secretField("subscriptions.proxy_url", "Fetch proxy", proxyValue),
-			field("subscriptions.fetch_timeout", "Fetch timeout", cfg.Subscriptions.FetchTimeout.String()),
-			field("subscriptions.max_concurrent_fetches", "Max concurrent fetches", fmt.Sprintf("%d", cfg.Subscriptions.MaxConcurrentFetches)),
-			field("subscriptions.max_response_bytes", "Max response bytes", fmt.Sprintf("%d", cfg.Subscriptions.MaxResponseBytes)),
-			field("subscriptions.max_nodes", "Max nodes", fmt.Sprintf("%d", cfg.Subscriptions.MaxNodes)),
-			field("subscriptions.max_attempts", "Max attempts", fmt.Sprintf("%d", cfg.Subscriptions.MaxAttempts)),
-		}},
-		{Name: "logging", Label: "Logging", Fields: []daemon.ConfigField{
-			field("logging.level", "Level", cfg.Logging.Level),
-			field("logging.format", "Format", cfg.Logging.Format),
-		}},
-	}
+	// Informational rows that are not writable settings.
+	general := index["general"]
+	out[general].Fields = append(out[general].Fields, daemon.ConfigField{
+		Key: "config.path", Label: "Configuration path", Value: configPath, ReadOnly: true, Kind: "path",
+	})
+	return out
 }
 
 // WriteSampleConfig writes documented defaults when the config file is absent.
@@ -269,4 +250,124 @@ func WriteSampleConfig(path string) error {
 		return fmt.Errorf("inspect config file: %w", err)
 	}
 	return config.WriteFile(path, config.Default())
+}
+
+// Update validates and atomically persists edited settings to the on-disk
+// configuration. It never mutates the running runtime: the daemon's policy is
+// fixed at construction, so saved differences are reported as restart-required.
+// The candidate is parsed from the current file (to preserve keys this build
+// does not model), each update is applied, then the whole candidate is
+// validated before anything is written.
+func (r *Runtime) Update(ctx context.Context, expectedRevision uint64, updates []daemon.ConfigUpdate) (daemon.ConfigUpdateResult, error) {
+	if err := ctx.Err(); err != nil {
+		return daemon.ConfigUpdateResult{}, err
+	}
+	if len(updates) == 0 {
+		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: no settings supplied", contract.ErrConfigValidation)
+	}
+	for _, update := range updates {
+		if _, ok := config.LookupSetting(update.Key); !ok {
+			return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: unknown setting %q", contract.ErrConfigValidation, update.Key)
+		}
+	}
+
+	r.cfgMu.Lock()
+	defer r.cfgMu.Unlock()
+
+	r.mu.Lock()
+	active := r.cfgNow
+	revision := r.configRevision
+	r.mu.Unlock()
+	if expectedRevision != 0 && expectedRevision != revision {
+		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: expected revision %d, current revision %d",
+			contract.ErrConfigConflict, expectedRevision, revision)
+	}
+
+	candidate, found, err := loadDiskCandidate(r.paths.ConfigFile)
+	if err != nil {
+		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: %v", contract.ErrConfigValidation, err)
+	}
+	if !found {
+		candidate = active
+	}
+	for _, update := range updates {
+		if setting, ok := config.LookupSetting(update.Key); ok && setting.Secret &&
+			update.Value == config.SecretPlaceholder {
+			// Never persist the redacted display placeholder as a real secret.
+			return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: %s is a redacted secret; enter a new value or leave it unchanged",
+				contract.ErrConfigValidation, update.Key)
+		}
+		if err := candidate.ApplySetting(update.Key, update.Value); err != nil {
+			return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: %v", contract.ErrConfigValidation, err)
+		}
+	}
+	if err := candidate.Validate(); err != nil {
+		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: %v", contract.ErrConfigValidation, err)
+	}
+
+	saved := true
+	if candidate == active && sameAsDisk(candidate, r.paths.ConfigFile) {
+		saved = false
+	}
+	if err := config.WriteFile(r.paths.ConfigFile, candidate); err != nil {
+		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: write configuration: %v", contract.ErrConfigValidation, err)
+	}
+
+	restart := restartRequiredReasons(active, candidate)
+	applyState := daemon.ConfigRestartRequired
+	warnings := []string{"saved to " + r.paths.ConfigFile + "; restart kurcld to apply it"}
+	if len(restart) == 0 {
+		applyState = daemon.ConfigApplied
+		warnings = []string{"saved to " + r.paths.ConfigFile + "; matches the running daemon"}
+	} else if saved && candidate == active {
+		warnings = []string{"saved to " + r.paths.ConfigFile + "; running daemon already matches it"}
+	}
+	r.setConfigApplyState(applyState, restart)
+
+	// Bump the revision on every successful save so a stale editor can detect
+	// that someone else wrote the file.
+	r.mu.Lock()
+	r.configRevision++
+	newRevision := r.configRevision
+	r.mu.Unlock()
+
+	view, viewErr := r.View(ctx)
+	var status daemon.Status
+	var statusErr error
+	if r.service != nil {
+		status, statusErr = r.service.Status(ctx)
+	}
+	result := daemon.ConfigUpdateResult{
+		Saved:           saved,
+		Revision:        newRevision,
+		Warnings:        warnings,
+		ApplyState:      applyState,
+		RestartRequired: restart,
+		View:            view,
+		Status:          status,
+	}
+	if viewErr != nil {
+		return result, viewErr
+	}
+	return result, statusErr
+}
+
+// loadDiskCandidate loads the on-disk config when it exists. A missing file is
+// reported with found=false; any other error (including invalid YAML) is
+// returned so an edit cannot silently overwrite a broken file with defaults.
+func loadDiskCandidate(path string) (config.Config, bool, error) {
+	candidate, err := config.Load(path)
+	if err == nil {
+		return candidate, true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return config.Config{}, false, nil
+	}
+	return config.Config{}, false, err
+}
+
+// sameAsDisk reports whether cfg already matches the on-disk file.
+func sameAsDisk(cfg config.Config, path string) bool {
+	onDisk, err := config.Load(path)
+	return err == nil && onDisk == cfg
 }

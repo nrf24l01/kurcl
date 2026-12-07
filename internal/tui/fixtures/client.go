@@ -20,21 +20,22 @@ import (
 // pages.ExtendedAPI. It records calls for assertions and never touches the
 // network, disk, SQLite or a real daemon.
 type Client struct {
-	mu       sync.Mutex
-	id       ID
-	phases   []Phase
-	phase    int
-	snaps    []*kurclv1.GetSnapshotResponse
-	details  map[string]*kurclv1.NodeDetail
-	config   *kurclv1.GetConfigResponse
-	calls    []string
-	routing  []*kurclv1.SetRoutingPolicyRequest
-	clock    pages.Clock
-	logs     []*kurclv1.LogEntry
-	traffic  []*kurclv1.TrafficSample
-	eventSeq uint64
-	history  []*kurclv1.Event
-	streams  []*eventStream
+	mu            sync.Mutex
+	id            ID
+	phases        []Phase
+	phase         int
+	snaps         []*kurclv1.GetSnapshotResponse
+	details       map[string]*kurclv1.NodeDetail
+	config        *kurclv1.GetConfigResponse
+	calls         []string
+	routing       []*kurclv1.SetRoutingPolicyRequest
+	configUpdates []*kurclv1.UpdateConfigRequest
+	clock         pages.Clock
+	logs          []*kurclv1.LogEntry
+	traffic       []*kurclv1.TrafficSample
+	eventSeq      uint64
+	history       []*kurclv1.Event
+	streams       []*eventStream
 }
 
 var (
@@ -332,6 +333,31 @@ func (c *Client) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error) 
 func (c *Client) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
 	c.record("ReloadConfig")
 	return &kurclv1.ReloadConfigResponse{ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
+}
+
+// UpdateConfig records an edited-settings save. The fixture pretends the file
+// was written and reports the restart-required state without touching disk.
+func (c *Client) UpdateConfig(_ context.Context, expectedRevision uint64, updates []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error) {
+	c.mu.Lock()
+	c.calls = append(c.calls, "UpdateConfig")
+	c.configUpdates = append(c.configUpdates, proto.Clone(&kurclv1.UpdateConfigRequest{
+		ExpectedRevision: expectedRevision,
+		Updates:          updates,
+	}).(*kurclv1.UpdateConfigRequest))
+	c.mu.Unlock()
+	response := &kurclv1.UpdateConfigResponse{
+		Saved:      true,
+		Revision:   expectedRevision + 1,
+		ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED,
+	}
+	if len(c.snaps) > 0 {
+		response.Status = proto.Clone(c.snaps[0].GetStatus()).(*kurclv1.DaemonStatus)
+	}
+	if c.config != nil {
+		response.Yaml = c.config.GetYaml()
+		response.Categories = append([]*kurclv1.ConfigCategory(nil), c.config.GetCategories()...)
+	}
+	return response, nil
 }
 
 // SetRoutingPolicy is the deterministic fixture implementation of the optional

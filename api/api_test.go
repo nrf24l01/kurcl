@@ -39,7 +39,7 @@ func TestKurclV1ServicesAreComplete(t *testing.T) {
 		{
 			file:    kurclv1.File_kurcl_v1_config_proto,
 			service: "ConfigService",
-			methods: []string{"GetConfig", "Reload"},
+			methods: []string{"GetConfig", "Reload", "Update"},
 		},
 		{
 			file:      kurclv1.File_kurcl_v1_monitor_proto,

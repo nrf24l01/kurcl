@@ -86,6 +86,10 @@ func (f *fakeAPI) RestartCore(context.Context, bool) (*kurclv1.RestartCoreRespon
 func (f *fakeAPI) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error) {
 	return &kurclv1.GetConfigResponse{}, nil
 }
+func (f *fakeAPI) UpdateConfig(context.Context, uint64, []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error) {
+	return &kurclv1.UpdateConfigResponse{}, nil
+}
+
 func (f *fakeAPI) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
 	return &kurclv1.ReloadConfigResponse{}, nil
 }

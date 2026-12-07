@@ -381,6 +381,10 @@ message ConfigField {
   string value = 3;
   bool read_only = 4;
   bool secret = 5;
+  // kind is a UI hint: bool, int, duration, string, url, path, enum, listen.
+  string kind = 6;
+  // options lists accepted values for enum fields.
+  repeated string options = 7;
 }
 
 message ConfigCategory {

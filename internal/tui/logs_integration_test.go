@@ -115,7 +115,7 @@ func TestModalResultNotDuplicatedAcrossPages(t *testing.T) {
 	}
 }
 
-func TestSettingsHasNoNoOpEditableButtons(t *testing.T) {
+func TestSettingsHasRealEditableControls(t *testing.T) {
 	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
 	m.setPage(keymap.PageSettings)
 	out := ansi.Strip(m.View().Content)
@@ -124,8 +124,8 @@ func TestSettingsHasNoNoOpEditableButtons(t *testing.T) {
 			t.Fatalf("settings shows a no-op editable control %q:\n%s", banned, out)
 		}
 	}
-	if !strings.Contains(strings.ToLower(out), "read-only") && !strings.Contains(strings.ToLower(out), "read only") {
-		t.Fatalf("settings does not label read-only state:\n%s", out)
+	if !strings.Contains(out, "e edit") {
+		t.Fatalf("settings does not advertise the typed editor:\n%s", out)
 	}
 }
 

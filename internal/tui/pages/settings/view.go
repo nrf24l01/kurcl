@@ -79,11 +79,11 @@ func (m *Model) layout() {
 }
 
 func (m *Model) headerLine() string {
-	right := "Read-only"
+	right := "Editable · e"
 	if m.snap.rpcOffline {
 		right = "RPC OFFLINE"
 	} else if m.selectedCategory().name == CategorySelection {
-		right = "Config read-only · live routing"
+		right = "Editable · m live routing"
 	}
 	return components.SectionHeader(m.theme, components.SectionHeaderSpec{
 		Width:  m.headerRect.W,
@@ -110,7 +110,7 @@ func (m *Model) detailPanel() string {
 	if m.detailRect.Empty() {
 		return ""
 	}
-	footer := "Read-only · L reload · C restart"
+	footer := "e edit · I install mihomo · L reload · C restart"
 	raw := m.selectedCategory().name == CategoryRaw
 	selection := m.selectedCategory().name == CategorySelection
 	if m.snap.rpcOffline {
@@ -119,9 +119,9 @@ func (m *Model) detailPanel() string {
 			footer = "Read-only viewport · RPC offline — reload/restart disabled"
 		}
 	} else if raw {
-		footer = "Read-only viewport · L reload · C restart"
+		footer = "Read-only YAML view · L reload · C restart"
 	} else if selection {
-		footer = "Config read-only · m live routing · L reload · C restart"
+		footer = "e edit · m live routing · L reload · C restart"
 	}
 	return components.BoundedPanel(m.theme, components.PanelSpec{
 		Rect:     m.detailRect,

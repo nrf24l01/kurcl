@@ -361,3 +361,15 @@ func rpcErrorText(err error) string {
 	}
 	return err.Error()
 }
+
+// openSettingsEditorCmd is unused; root pushes the modal directly.
+
+// saveSettingCmd calls the typed config.Update RPC with a single field update.
+func saveSettingCmd(ctx context.Context, c Client, req settingsSaveRequest) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := c.UpdateConfig(ctx, req.revision, []*kurclv1.ConfigFieldUpdate{
+			{Key: req.key, Value: req.value},
+		})
+		return settingsSavedMsg{id: req.id, resp: resp, err: err}
+	}
+}
