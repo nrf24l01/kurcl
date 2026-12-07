@@ -47,3 +47,9 @@ The daemon creates `~/.config/kurcl`, `~/.local/share/kurcl` and
 
 `sha256sums` are the published release values. When bumping `pkgver`, run
 `updpkgsums` and re-check the source URLs.
+
+## Note on the source tarball
+
+PKGBUILDs and screenshots are excluded from tag archives (`.gitattributes`), so
+the `kurcl` source tarball only contains build inputs. The copy in this directory
+is authoritative; a tag snapshot may predate a checksum bump.

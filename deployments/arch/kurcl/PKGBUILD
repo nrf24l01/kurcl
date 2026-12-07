@@ -13,7 +13,7 @@ optdepends=(
 )
 conflicts=("$pkgname-bin" "$pkgname-git")
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('c2d857a50d73637feae4bff75eccd8c44ffb1e49495646389dbfdbd47e33fb95')
 
 build() {
   cd "$pkgname-$pkgver"

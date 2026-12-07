@@ -145,6 +145,21 @@ install -m 0644 kurcld.service ~/.config/systemd/user/
 The release archive contains `kurcld`, `kurctctl` and `kurcld.service`; it does
 not bundle Mihomo. Published checksums are `kurcl_<version>_checksums.txt`.
 
+### Arch Linux
+
+PKGBUILDs live in [`deployments/arch`](deployments/arch):
+
+```sh
+git clone https://github.com/nrf24l01/kurcl
+cd kurcl/deployments/arch/kurcl-bin   # or kurcl/ for a source build
+makepkg -si
+```
+
+`kurcl-bin` installs the prebuilt `x86_64`/`aarch64` release; `kurcl` builds from
+the `v0.2.0` source tarball with Go. Both install to `/usr/bin` with a user unit
+at `/usr/lib/systemd/user/kurcld.service`. The package installs no core binary;
+run `kurctctl core install-mihomo` or install `mihomo` yourself.
+
 If you prefer Go tooling, the module path is `github.com/nrf24l01/kurcl`:
 
 ```sh

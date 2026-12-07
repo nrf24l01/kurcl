@@ -1,0 +1,4 @@
+# Keep release/source tarballs lean: screenshots and packaging metadata are not
+# part of the build and would otherwise add ~95 MB to every tag archive.
+docs/screenshots export-ignore
+deployments/arch export-ignore

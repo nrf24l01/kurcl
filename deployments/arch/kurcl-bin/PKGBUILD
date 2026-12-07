@@ -14,8 +14,8 @@ provides=("kurcl=$pkgver")
 conflicts=('kurcl' 'kurcl-git')
 source_x86_64=("kurcl_${pkgver}_linux_amd64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("kurcl_${pkgver}_linux_arm64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('2d4ae5da0fec35066943bc6a67f16d9c2a921f04aa6f831c425d893e31214b79')
+sha256sums_aarch64=('b8b1a5c2bd87ee7cbf1423fe273504600000c7940e39823faf7b5e7eab294eb4')
 
 package() {
   install -Dm755 kurcld "$pkgdir/usr/bin/kurcld"
@@ -27,4 +27,4 @@ package() {
 }
 
 source+=("LICENSE::$url/raw/v$pkgver/LICENSE")
-sha256sums+=('SKIP')
+sha256sums+=('a10f3e6a7d90f84988ab9886735f836e767dc6302b4e280f212311f3ffcc138f')
