@@ -1,4 +1,4 @@
-# E4R report — visible/editable routing modes in the TUI
+# Routing mode UI — implementation and fix evidence
 
 Status: **IMPLEMENTED** (ready for parent-owned independent integrated review)
 
@@ -212,3 +212,74 @@ returns to Nodes) in the real terminal program.
   daemon's typed status only.
 - The known backend B1 issue remains owned by the E3R fix; this report does not
   claim its acceptance. E4R did not edit or reimplement any backend logic.
+
+## Round 1 review fixes (local report; not re-committed)
+
+Base for this round: `5e1868f` (`fix(routing): enforce loaded-only policy
+reconcile without auto reload`, backend B2). Fix commit: this round's TUI-only
+commit (see handoff). The accidental `.wf/E4R-report.md` commit `a083354` is
+left in history for the parent to untrack; this report is updated locally only.
+
+**Blocking finding — draft pin silently retargeted by index.** The dialog kept
+the explicit draft pin as `pinIndex` into a rebuilt node list. F14 removes the
+node at index 0 while the user had drafted alt at index 1; after the rebuild the
+same index pointed at a different node, so Enter applied the wrong pin.
+
+Fix: the draft is now bound to a stable ID (`draftPinID`), not an index.
+`rebuildPinSelection` re-resolves the cursor from that ID in **both** the normal
+and the stale-generation early-return branches of `SetSnapshot`. If the drafted
+node disappeared, the cursor becomes unresolved (`-1`), a visible
+`Draft pin <id> is no longer available — choose another node` message is shown
+(inline and in the status block, with the status block scrolled into view), and
+`requestApply` refuses until the user explicitly chooses another node. It never
+falls back to another node at the same index or to the live current pin. The
+captured `expectedGeneration` CAS and explicit-only retry behavior are unchanged.
+
+New red→green tests:
+
+- `TestRouteModeDraftPinStableIDSurvivesNodeRemoval` (F14: draft alt stays alt
+  after index-0 removal; Enter applies `n-fi-3-alt`, not `n-nl-1`).
+- `TestRouteModeRemovedDraftPinBlocksApply` (F14: drafted main disappears →
+  cursor `-1`, warning visible, Enter makes no RPC).
+- `TestRoutingDraftPinStableIDInStaleGenerationBranch` (same re-resolution and
+  removal clearing through the stale-generation early return).
+
+**Nonblocking UI clarity fixes (minimal):**
+
+- Nodes detail uses short `Member` / `Pinned` labels and no longer renders a
+  `Routing role` row when a node has no role (removes the 11-cell label cut and
+  the extra row). Table role badge geometry covered by
+  `TestTableRoleMarkerGeometry` (M/P marker, no width overflow, all themes).
+- Overview `Sources` no longer appends `routingShort` (which truncated
+  `INACTIVE` to `IN`); the routing mode/state is already shown in the hero.
+- Settings Selection header/footer now read `Config read-only · live routing`
+  (and the footer adds `m live routing`) instead of a bare `Read-only`, while
+  other categories keep their read-only wording.
+- `Resize` is a no-op when the geometry is unchanged, and `SetSnapshot` only
+  repositions the viewport when the selection cursor actually changes. This
+  fixes the 40x12 regression where every tick/render scrolled an apply result
+  out of view; regression test `TestRouteModeViewportPreservedOnUnchangedTick`.
+- Added `TestRouteModeServerUnsupportedRefuses` for a server that reports
+  routing but not live support (visible refusal, no RPC).
+
+Re-verified after the fixes:
+
+```text
+TMPDIR=/tmp/opencode/k go test ./internal/tui/... -count=1       PASS
+TMPDIR=/tmp/opencode/k go test -race ./internal/tui/... -count=1 PASS
+TMPDIR=/tmp/opencode/k go vet ./internal/tui/...                 PASS
+gofmt -l internal/tui                                            empty
+TMPDIR=/tmp/opencode/k go test ./... -count=1                    PASS
+```
+
+PTY smoke (committed fixture binary, real PTY, F14 overview dark 100x30,
+`KURCL_FIXTURE=1 KURCL_FIXTURE_ID=F14`):
+
+- `m` → `↓` → `Tab` → `↓` selects draft `n-fi-3-alt`; `fixture_advance`
+  (SIGUSR1 removes node index 0) → selected row still `Finland 3 · alt
+  (n-fi-3-alt)`; `Enter` → `Pinned: Finland 3 · alt (n-fi-3-alt)` (applied alt,
+  not Netherlands). `Esc` then `q` → `code=0 timed_out=False
+  termios_restored=True alt_exit_seen=True`.
+- `m` → `↓` → `Tab` → `↓` → `↑` selects draft `n-fi-3-main`; `fixture_advance`
+  removes it → `no longer available` warning visible and no pin row selected;
+  `Enter` → still `no longer available`, no `APPLIED`; `Esc` `q` → clean exit.
