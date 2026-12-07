@@ -45,6 +45,7 @@ const (
 
 	ActionInspect    Action = "inspect"
 	ActionSelectNode Action = "node.select"
+	ActionDiagnose   Action = "node.diagnose"
 	ActionTest       Action = "node.test"
 	ActionTestAll    Action = "node.test-all"
 	ActionRefresh    Action = "refresh"
@@ -131,6 +132,7 @@ func Default() KeyMap {
 
 		{Action: ActionInspect, Keys: []string{"enter"}, KeyLabel: "enter", Desc: "inspect", Scope: ScopePage},
 		{Action: ActionSelectNode, Keys: []string{"s"}, KeyLabel: "s", Desc: "select node", Scope: ScopePage},
+		{Action: ActionDiagnose, Keys: []string{"D"}, KeyLabel: "D", Desc: "DIRECT diagnostic", Scope: ScopePage},
 		{Action: ActionTest, Keys: []string{"t"}, KeyLabel: "t", Desc: "test", Scope: ScopePage},
 		{Action: ActionTestAll, Keys: []string{"T"}, KeyLabel: "T", Desc: "test all", Scope: ScopePage},
 		{Action: ActionRefresh, Keys: []string{"r"}, KeyLabel: "r", Desc: "refresh", Scope: ScopePage},
@@ -472,6 +474,7 @@ const (
 	ModalHelp
 	ModalTextDetail
 	ModalFullScreenDialog
+	ModalDiagnostic
 )
 
 // Modal is a compatibility alias for ModalKind.
@@ -493,7 +496,7 @@ var pageActions = map[Page][]Action{
 		ActionConnect, ActionDisconnect, ActionReconnect, ActionAdd, ActionCopy,
 	},
 	PageNodes: {
-		ActionInspect, ActionSelectNode, ActionTest, ActionTestAll,
+		ActionInspect, ActionSelectNode, ActionDiagnose, ActionTest, ActionTestAll,
 		ActionFilter, ActionSort, ActionSearch,
 	},
 	PageSubscriptions: {
@@ -549,6 +552,9 @@ func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 	switch ctx.Focus {
 	case FocusDetail:
 		actions = append(actions, nav...)
+		if ctx.Page == PageNodes {
+			actions = append(actions, ActionDiagnose)
+		}
 		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusActions:
 		actions = append(actions, pageActions[ctx.Page]...)
@@ -609,7 +615,11 @@ func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Bind
 	var groups [][]Action
 	switch ctx.Focus {
 	case FocusDetail:
-		groups = [][]Action{nav, {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
+		detail := append([]Action(nil), nav...)
+		if ctx.Page == PageNodes {
+			detail = append(detail, ActionDiagnose)
+		}
+		groups = [][]Action{detail, {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusActions:
 		groups = [][]Action{pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusPrimary, FocusNav:

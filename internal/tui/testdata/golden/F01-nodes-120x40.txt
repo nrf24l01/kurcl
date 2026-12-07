@@ -33,8 +33,8 @@ Nodes (18)  Filter: all · Sort: latency ↑ · / Search
 │                                                                              │ │ Server name example.net           │  
 │                                                                              │ │ ALPN        h2, http/1.1          │  
 │                                                                              │ │ Mode        auto                  │  
-│ 18 matching / 18 total                                                       │ │ gRPC servic —                     │  
+│ 18 matching / 18 total                                                       │ │ D DIRECT diagnostic               │  
 ╰──────────────────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────╯  
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Connected · automatic failover enabled                                                                                  
-? help  q quit UI  enter inspect  s select node  t test  T test all  / search  f filter  o s… CONNECTED · v0.1.0-fixture
+? help  q quit UI  enter inspect  s select node  D DIRECT diagnostic  t test  T test all  / … CONNECTED · v0.1.0-fixture

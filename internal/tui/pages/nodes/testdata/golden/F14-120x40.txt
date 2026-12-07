@@ -36,5 +36,5 @@ Nodes (18)  Filter: all · Sort: latency ↑ · / Search
 │                                                                               │ │ Fingerprint —                      │
 │                                                                               │ │                                    │
 │                                                                               │ │                                    │
-│ 18 matching / 18 total                                                        │ │                                    │
+│ 18 matching / 18 total                                                        │ │ D DIRECT diagnostic                │
 ╰───────────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯

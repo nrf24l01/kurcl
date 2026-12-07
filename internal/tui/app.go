@@ -124,6 +124,9 @@ type Model struct {
 	pending      map[string]pendingOp
 	nextOp       uint64
 
+	diag    diagnosticRun
+	diagSeq uint64
+
 	toast    toastState
 	toastSeq uint64
 
@@ -304,6 +307,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleRefreshStreamReady(msg)
 	case refreshEventMsg:
 		return m.handleRefreshEvent(msg)
+
+	case diagnosticOpenMsg:
+		return m, m.handleDiagnosticOpen(msg)
+	case diagnosticEventMsg:
+		return m, m.handleDiagnosticEvent(msg)
 
 	case reconnectTickMsg:
 		return m.handleReconnectTick(msg)
@@ -758,6 +766,7 @@ func (m *Model) forwardPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.keys.Matches(msg, keymap.ActionForceQuit) {
 		m.quitting = true
+		m.cancelActiveDiagnostic()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -803,6 +812,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.keys.Matches(msg, keymap.ActionQuit) {
 		m.quitting = true
+		m.cancelActiveDiagnostic()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -843,6 +853,9 @@ func (m *Model) closeTopModal() tea.Cmd {
 		return nil
 	}
 	top, origin := m.popModal()
+	if dm, ok := top.(*diagnosticModal); ok {
+		m.cancelDiagnostic(dm.id)
+	}
 	top.Reset()
 	if p := m.pages[origin]; p != nil {
 		p.SetFocus(top.ReturnFocus())
@@ -902,7 +915,7 @@ func (m *Model) pushHelp() {
 func liveAction(msg tea.Msg) bool {
 	switch msg.(type) {
 	case pages.Connect, pages.Disconnect, pages.Reconnect, pages.SelectNode,
-		pages.TestNodes, pages.SetNodeEnabled, pages.AddNode,
+		pages.DiagnoseEndpoint, pages.TestNodes, pages.SetNodeEnabled, pages.AddNode,
 		pages.AddSubscription, pages.EditSubscription, pages.RemoveSubscription,
 		pages.SetSubscriptionEnabled, pages.RefreshSubscriptions,
 		pages.RestartCore, pages.ReloadConfig:
@@ -932,6 +945,7 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, m.closeTopModal()
 	case pages.Quit:
 		m.quitting = true
+		m.cancelActiveDiagnostic()
 		if m.cancel != nil {
 			m.cancel()
 		}
@@ -953,6 +967,8 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, reconnectCmd(m.ctx, m.client, a.NodeID)
 	case pages.SelectNode:
 		return true, selectNodeCmd(m.ctx, m.client, a.NodeID)
+	case pages.DiagnoseEndpoint:
+		return true, m.startDiagnostic(a.NodeID)
 	case pages.TestNodes:
 		return true, m.startTest(a)
 	case pages.SetNodeEnabled:

@@ -180,10 +180,10 @@ func (m *Model) AfterSnapshot() tea.Cmd {
 
 func (m *Model) Hints() []keymap.Action {
 	out := []keymap.Action{
-		keymap.ActionInspect, keymap.ActionSelectNode, keymap.ActionTest,
-		keymap.ActionTestAll, keymap.ActionSearch, keymap.ActionFilter,
-		keymap.ActionSort, keymap.ActionToggle, keymap.ActionAdd,
-		keymap.ActionRefresh,
+		keymap.ActionInspect, keymap.ActionSelectNode, keymap.ActionDiagnose,
+		keymap.ActionTest, keymap.ActionTestAll, keymap.ActionSearch,
+		keymap.ActionFilter, keymap.ActionSort, keymap.ActionToggle,
+		keymap.ActionAdd, keymap.ActionRefresh,
 	}
 	return out
 }
@@ -337,6 +337,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.deps.Keys.Matches(msg, keymap.ActionDiagnose) {
+			return m.diagnoseFocused()
+		}
 		var cmd tea.Cmd
 		m.detail, cmd = m.detail.Update(msg)
 		return m, cmd
@@ -371,6 +374,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 			}
 		case keymap.ActionInspect:
 			return m.inspect()
+		case keymap.ActionDiagnose:
+			return m.diagnoseFocused()
 		case keymap.ActionSelectNode:
 			return m.selectFocused()
 		case keymap.ActionTest:
@@ -476,6 +481,18 @@ func (m *Model) testFocused() (pages.Page, tea.Cmd) {
 		}
 	}
 	return m, func() tea.Msg { return pages.TestNodes{NodeIDs: []string{n.ID}} }
+}
+
+// diagnoseFocused starts a DIRECT endpoint/SNI diagnostic for the focused node.
+// It deliberately ignores blockedReason: a disabled or incompatible node, or a
+// stopped core, must still be diagnosable while RPC is available. It never
+// selects the node or starts a probe.
+func (m *Model) diagnoseFocused() (pages.Page, tea.Cmd) {
+	n, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	return m, func() tea.Msg { return pages.DiagnoseEndpoint{NodeID: n.ID} }
 }
 
 func (m *Model) toggleFocused() (pages.Page, tea.Cmd) {

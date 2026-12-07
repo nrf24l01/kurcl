@@ -133,6 +133,22 @@ type refreshEventMsg struct {
 	err    error
 }
 
+// diagnosticOpenMsg and diagnosticEventMsg carry the root-assigned diagnostic
+// request identity. A late open/event whose id is no longer active is closed
+// and ignored; it can never reopen a dialog or attach to another node.
+type diagnosticOpenMsg struct {
+	id     uint64
+	nodeID string
+	stream DiagnosticStream
+	err    error
+}
+type diagnosticEventMsg struct {
+	id     uint64
+	stream DiagnosticStream
+	event  *kurclv1.EndpointDiagnosticEvent
+	err    error
+}
+
 // reconnectTickMsg retries the snapshot/event loop with bounded backoff.
 type reconnectTickMsg struct{ attempt int }
 

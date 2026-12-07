@@ -32,6 +32,8 @@ type (
 	TrafficStream = Stream[*kurclv1.TrafficSample]
 	TestStream    = Stream[*kurclv1.TestEvent]
 	RefreshStream = Stream[*kurclv1.RefreshEvent]
+	// DiagnosticStream is the root-owned DIRECT endpoint diagnostic stream.
+	DiagnosticStream = Stream[*kurclv1.EndpointDiagnosticEvent]
 )
 
 // Compile-time integration check: the Stage 5 shared client satisfies the TUI

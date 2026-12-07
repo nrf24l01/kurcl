@@ -39,6 +39,7 @@ type Client struct {
 var (
 	_ pages.Client                  = (*Client)(nil)
 	_ pages.ExtendedAPI             = (*Client)(nil)
+	_ client.EndpointDiagnosticAPI  = (*Client)(nil)
 	_ client.Stream[*kurclv1.Event] = nil
 )
 
@@ -402,6 +403,56 @@ func (c *Client) CoreDiagnostics(context.Context) (*kurclv1.GetCoreDiagnosticsRe
 	c.record("CoreDiagnostics")
 	diag := c.snaps[0].GetCoreDiagnostics()
 	return &kurclv1.GetCoreDiagnosticsResponse{Diagnostics: diag}, nil
+}
+
+// DiagnoseEndpoint returns a deterministic, clearly fixture-labelled DIRECT
+// endpoint trace for one stored node. It is not live network proof: HTTPS fails
+// at TLS and HTTP receives a 403 endpoint response. A disabled node or a
+// stopped core does not change the trace because diagnostics are independent of
+// proxy health and selection.
+func (c *Client) DiagnoseEndpoint(ctx context.Context, req *kurclv1.DiagnoseEndpointRequest) (client.Stream[*kurclv1.EndpointDiagnosticEvent], error) {
+	id := req.GetNodeId()
+	c.record("DiagnoseEndpoint:" + id)
+	d, ok := c.details[id]
+	if !ok {
+		return nil, fmt.Errorf("fixtures: node %q not found", id)
+	}
+	name := d.GetSummary().GetName()
+	address := d.GetSummary().GetServer()
+	if address == "" {
+		address = "198.51.100.10"
+	}
+	ms := func(v int64) *durationpb.Duration { return durationpb.New(time.Duration(v) * time.Millisecond) }
+	status := int32(403)
+	events := []*kurclv1.EndpointDiagnosticEvent{
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE,
+			Address: address, Port: 443, Elapsed: ms(2), Text: "TEST FIXTURE synthetic trace — not live network output. Trying " + address + ":443..."},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TCP,
+			Address: address, Port: 443, Elapsed: ms(8), Text: "Connected to " + address + " port 443"},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TLS,
+			Address: address, Port: 443, Elapsed: ms(21), Text: "TLS handshake failed: certificate verify failed"},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESOLVE,
+			Address: address, Port: 80, Elapsed: ms(2), Text: "Trying " + address + ":80..."},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TCP,
+			Address: address, Port: 80, Elapsed: ms(7), Text: "Connected to " + address + " port 80"},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_REQUEST,
+			Address: address, Port: 80, Elapsed: ms(9), Text: "GET / HTTP/1.1"},
+		{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP, Stage: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_RESPONSE,
+			Address: address, Port: 80, Elapsed: ms(12), Text: "HTTP/1.1 403 Forbidden", HttpStatus: &status},
+		{Final: &kurclv1.EndpointDiagnosticResult{
+			NodeId: id, Name: name, Addresses: []string{address},
+			Attempts: []*kurclv1.EndpointDiagnosticAttempt{
+				{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS, Address: address, Port: 443,
+					Outcome: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TLS, ExitCode: 60,
+					Error: "certificate verify failed", Elapsed: ms(21), NameLookup: ms(2), Connect: ms(6), TlsHandshake: ms(13)},
+				{Scheme: kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTP, Address: address, Port: 80,
+					Outcome: kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_COMPLETE, HttpStatus: &status,
+					Elapsed: ms(12), NameLookup: ms(2), Connect: ms(5), FirstByte: ms(4)},
+			},
+			Elapsed: ms(33),
+		}},
+	}
+	return newStream(ctx, events, nil), nil
 }
 
 // --- deterministic stream ---------------------------------------------------

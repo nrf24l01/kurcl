@@ -31,9 +31,9 @@ func (m *Model) detailPanel(rect layout.Rect) string {
 	if strings.TrimSpace(name) == "" {
 		name = components.TruncateMiddle(d.Summary.ID, 24)
 	}
-	footer := ""
+	footer := "D DIRECT diagnostic"
 	if !m.wide() {
-		footer = "Esc back"
+		footer = "Esc back · D DIRECT diagnostic"
 	}
 	return components.BoundedPanel(m.th, components.PanelSpec{
 		Rect:     rect,

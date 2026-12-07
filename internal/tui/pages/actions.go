@@ -65,6 +65,11 @@ type Reconnect struct{ NodeID string }
 // triggers this action.
 type SelectNode struct{ NodeID string }
 
+// DiagnoseEndpoint requests a DIRECT endpoint/SNI diagnostic for one stored
+// node. It is independent of production selection, proxy health and the core
+// lifecycle; root owns the cancellable diagnostic stream.
+type DiagnoseEndpoint struct{ NodeID string }
+
 // TestNodes starts a probe operation. All=true means every eligible node; the
 // operation never changes production selection.
 type TestNodes struct {
