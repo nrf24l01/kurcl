@@ -29,6 +29,11 @@ const (
 	maxDiagnosticTranscriptBytes = 32 * 1024
 	// maxDiagnosticTranscriptLines additionally bounds per-line overhead.
 	maxDiagnosticTranscriptLines = 1024
+	// maxDiagnosticAddressBytes bounds the sanitized address retained per
+	// transcript line so repeated oversized addresses cannot grow memory beyond
+	// the transcript cap plus fixed overhead. 255 bytes fits an IPv6 literal
+	// with a scope/zone or a maximum-length DNS name.
+	maxDiagnosticAddressBytes = 255
 )
 
 // errDiagnosticUnsupported is the explicit typed reason for a legacy client or
@@ -98,6 +103,11 @@ func (m *Model) handleDiagnosticOpen(msg diagnosticOpenMsg) tea.Cmd {
 	}
 	dm := m.diagnosticModal(msg.id)
 	if msg.err != nil {
+		// A production client returns either a stream or an error, but never
+		// rely on that: release any stream that arrived alongside the error.
+		if msg.stream != nil {
+			_ = msg.stream.Close()
+		}
 		if dm != nil {
 			dm.setUnavailable(msg.err)
 		}
@@ -222,6 +232,11 @@ func newDiagnosticModal(th theme.Theme, keys keymap.KeyMap, id uint64, nodeID, n
 	vp := viewport.New(viewport.WithWidth(1), viewport.WithHeight(1))
 	vp.SoftWrap = true
 	vp.KeyMap = keys.ViewportKeyMap()
+	// Node name/ID come from subscriptions and are untrusted. Sanitize once at
+	// assignment so every render path (summary, title, truncation) sees inert
+	// text; trusted Lip Gloss styling is applied afterwards.
+	name = components.SanitizeLine(name)
+	nodeID = components.SanitizeLine(nodeID)
 	if strings.TrimSpace(name) == "" {
 		name = nodeID
 	}
@@ -315,7 +330,7 @@ func (m *diagnosticModal) applyEvent(event *kurclv1.EndpointDiagnosticEvent) {
 		return
 	}
 	text := components.SanitizeMultiline(event.GetText())
-	address := components.SanitizeLine(event.GetAddress())
+	address := clipAddress(components.SanitizeLine(event.GetAddress()), maxDiagnosticAddressBytes)
 	elapsed := time.Duration(0)
 	if d := event.GetElapsed(); d != nil {
 		elapsed = d.AsDuration()
@@ -331,7 +346,9 @@ func (m *diagnosticModal) applyEvent(event *kurclv1.EndpointDiagnosticEvent) {
 			address: address, port: event.GetPort(), elapsed: elapsed,
 			text: line, status: status,
 		})
-		m.transcriptBytes += len(line)
+		// Count the retained address too so repeated oversized addresses stay
+		// within the transcript cap plus fixed overhead.
+		m.transcriptBytes += len(line) + len(address)
 	}
 	m.capTranscript()
 	m.rebuild()
@@ -352,7 +369,7 @@ func (m *diagnosticModal) finishStream(err error) {
 		m.timedOut = true
 		m.streamErr = "diagnostic stream deadline exceeded"
 	default:
-		m.streamErr = rpcErrorText(err)
+		m.streamErr = components.SanitizeLine(rpcErrorText(err))
 		if strings.TrimSpace(m.streamErr) == "" {
 			m.streamErr = "diagnostic stream failed"
 		}
@@ -371,27 +388,36 @@ func (m *diagnosticModal) setUnavailable(err error) {
 	if strings.TrimSpace(reason) == "" {
 		reason = "diagnostic API unavailable"
 	}
-	m.unavailableWhy = reason
+	m.unavailableWhy = components.SanitizeLine(reason)
 	m.rebuild()
 }
 
 func (m *diagnosticModal) capTranscript() {
-	for m.transcriptBytes > maxDiagnosticTranscriptBytes && len(m.lines) > 1 {
-		m.transcriptBytes -= len(m.lines[0].text)
-		m.lines = m.lines[1:]
-	}
-	for len(m.lines) > maxDiagnosticTranscriptLines {
-		m.transcriptBytes -= len(m.lines[0].text)
+	for (m.transcriptBytes > maxDiagnosticTranscriptBytes || len(m.lines) > maxDiagnosticTranscriptLines) && len(m.lines) > 1 {
+		m.transcriptBytes -= len(m.lines[0].text) + len(m.lines[0].address)
 		m.lines = m.lines[1:]
 	}
 	if len(m.lines) > 0 && m.transcriptBytes > maxDiagnosticTranscriptBytes {
 		last := &m.lines[len(m.lines)-1]
-		last.text = trimUTF8Front(last.text, maxDiagnosticTranscriptBytes)
-		m.transcriptBytes = len(last.text)
+		last.text = trimUTF8Front(last.text, max(0, maxDiagnosticTranscriptBytes-len(last.address)))
+		m.transcriptBytes = len(last.text) + len(last.address)
 	}
 	if m.transcriptBytes < 0 {
 		m.transcriptBytes = 0
 	}
+}
+
+// clipAddress keeps at most limit bytes of an already-sanitized address without
+// splitting a multi-byte rune.
+func clipAddress(s string, limit int) string {
+	if limit < 0 || len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // trimUTF8Front keeps the tail of s within limit bytes without splitting a

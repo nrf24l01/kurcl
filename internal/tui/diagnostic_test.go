@@ -678,6 +678,139 @@ func TestDiagnoseLowercaseDIsNotDiagnose(t *testing.T) {
 	}
 }
 
+func TestDiagnoseSummarySanitizesUntrustedNodeIdentity(t *testing.T) {
+	// Node names/IDs come from subscriptions and are untrusted: an embedded CSI
+	// clear-screen or OSC clipboard sequence must never reach the summary.
+	name := "evil\x1b[2Jname"
+	id := "id\x1b]52;c;ZWNobw==\x07x\x9b2J"
+	dm := newDiagnosticModal(theme.NoColorTheme(theme.ModeDark), keymap.Default(), 1, id, name)
+	dm.Resize(72, 24)
+	for _, line := range dm.summaryLines(72) {
+		assertNoTerminalControl(t, "summary", line)
+	}
+	view := dm.View(72, 24)
+	assertNoTerminalControl(t, "no-color view", view)
+	if !strings.Contains(view, "evil") || !strings.Contains(view, "name") {
+		t.Fatalf("sanitized identity lost readable text:\n%s", view)
+	}
+	if !strings.Contains(view, "Node:") {
+		t.Fatalf("node summary line missing:\n%s", view)
+	}
+}
+
+func TestDiagnoseSummarySanitizesUnavailableError(t *testing.T) {
+	dm := newDiagnosticModal(theme.NoColorTheme(theme.ModeDark), keymap.Default(), 1, "n-1", "Node one")
+	dm.Resize(72, 24)
+	dm.setUnavailable(errors.New("dial failed \x1b]52;c;ZWNobw==\x07\x1b[2Jsecret\nsecond"))
+	summary := strings.Join(dm.summaryLines(72), "\n")
+	assertNoTerminalControl(t, "unavailable summary", summary)
+	if !strings.Contains(summary, "UNAVAILABLE") {
+		t.Fatalf("unavailable state missing:\n%s", summary)
+	}
+	if !strings.Contains(summary, "dial failed") {
+		t.Fatalf("unavailable reason lost readable text:\n%s", summary)
+	}
+	if strings.Count(summary, "\n") != len(dm.summaryLines(72))-1 {
+		t.Fatalf("unavailable reason injected extra summary lines:\n%s", summary)
+	}
+}
+
+func TestDiagnoseSummarySanitizesStreamError(t *testing.T) {
+	dm := newDiagnosticModal(theme.NoColorTheme(theme.ModeDark), keymap.Default(), 1, "n-1", "Node one")
+	dm.Resize(72, 24)
+	dm.finishStream(errors.New("boom\x1b[31mred\x07\ninjected\x9b2J"))
+	summary := strings.Join(dm.summaryLines(72), "\n")
+	assertNoTerminalControl(t, "stream-error summary", summary)
+	if !strings.Contains(summary, "STREAM ERROR") {
+		t.Fatalf("stream error state missing:\n%s", summary)
+	}
+	if !strings.Contains(summary, "boom") {
+		t.Fatalf("stream error lost readable text:\n%s", summary)
+	}
+	if strings.Count(summary, "\n") != len(dm.summaryLines(72))-1 {
+		t.Fatalf("stream error injected extra summary lines:\n%s", summary)
+	}
+}
+
+func TestDiagnoseSummaryKeepsTrustedStyles(t *testing.T) {
+	dm := newDiagnosticModal(theme.DarkTheme(), keymap.Default(), 1, "n-fi-3-main", "Finland 3 · main")
+	dm.Resize(72, 24)
+	view := dm.View(72, 24)
+	if !strings.Contains(view, "\x1b[") {
+		t.Fatal("truecolor diagnostic lost trusted styling")
+	}
+	if !strings.Contains(ansi.Strip(view), "Finland 3 · main") {
+		t.Fatalf("normal identity missing:\n%s", ansi.Strip(view))
+	}
+}
+
+func TestDiagnoseAddressRetentionBounded(t *testing.T) {
+	dm := newDiagnosticModal(theme.DarkTheme(), keymap.Default(), 1, "n-1", "Node one")
+	dm.Resize(72, 24)
+	huge := strings.Repeat("a", 4*maxDiagnosticTranscriptBytes)
+	for i := 0; i < 50; i++ {
+		dm.applyEvent(&kurclv1.EndpointDiagnosticEvent{
+			Scheme:  kurclv1.EndpointDiagnosticScheme_ENDPOINT_DIAGNOSTIC_SCHEME_HTTPS,
+			Stage:   kurclv1.EndpointDiagnosticStage_ENDPOINT_DIAGNOSTIC_STAGE_TCP,
+			Address: huge,
+			Text:    "line",
+		})
+	}
+	if dm.transcriptBytes > maxDiagnosticTranscriptBytes {
+		t.Fatalf("retained bytes = %d, cap %d", dm.transcriptBytes, maxDiagnosticTranscriptBytes)
+	}
+	for _, line := range dm.lines {
+		if len(line.address) > maxDiagnosticAddressBytes {
+			t.Fatalf("retained address length = %d, cap %d", len(line.address), maxDiagnosticAddressBytes)
+		}
+	}
+}
+
+func TestDiagnoseOpenWithStreamAndErrorClosesStream(t *testing.T) {
+	clock := testClock()
+	fixture := fixtures.NewClient(fixtures.MustLookup(fixtures.F01), clock)
+	stream := newTestDiagStream(nil, nil)
+	fake := &diagFakeClient{Client: fixture, openFn: func(context.Context, *kurclv1.DiagnoseEndpointRequest) (Stream[*kurclv1.EndpointDiagnosticEvent], error) {
+		return stream, errors.New("partial failure")
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := NewWithOptions(ctx, cancel, fake, Options{
+		Theme:            theme.Options{Mode: theme.ModeDark, Profile: theme.ProfileTrueColor},
+		ThemeExplicit:    true,
+		InitialPage:      keymap.PageNodes,
+		Clock:            clock,
+		ReducedMotion:    true,
+		DisableLiveTicks: true,
+	})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	resp, _ := fixture.Snapshot(ctx)
+	m.Update(snapshotMsg{req: m.snapshotPending, epoch: m.snapshotEpoch, resp: resp})
+	_, openCmd := m.Update(pages.DiagnoseEndpoint{NodeID: "n-fi-3-main"})
+	m.Update(openCmd())
+	if !stream.isClosed() {
+		t.Fatal("open with both stream and error leaked the stream")
+	}
+}
+
+func assertNoTerminalControl(t *testing.T, what, s string) {
+	t.Helper()
+	if strings.ContainsRune(s, 0x1b) {
+		t.Fatalf("%s contains a raw ESC:\n%q", what, s)
+	}
+	for _, r := range s {
+		if r < 0x20 && r != '\n' {
+			t.Fatalf("%s contains a raw C0 control %U:\n%q", what, r, s)
+		}
+		if r >= 0x80 && r <= 0x9f {
+			t.Fatalf("%s contains a raw C1 control %U:\n%q", what, r, s)
+		}
+		if r == 0x7f {
+			t.Fatalf("%s contains DEL:\n%q", what, s)
+		}
+	}
+}
+
 func sizeString(w, h int) string {
 	return string(rune('0'+w/10)) + "x" + string(rune('0'+h/10))
 }
