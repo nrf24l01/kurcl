@@ -1,0 +1,30 @@
+# Maintainer: Kurcl contributors <https://github.com/nrf24l01/kurcl/issues>
+pkgname=kurcl-bin
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Linux-first SOCKS5 proxy client: user-level daemon plus TUI/CLI (prebuilt)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nrf24l01/kurcl"
+license=('MIT')
+depends=('glibc')
+optdepends=(
+  'mihomo: proxy core, or install the pinned build with "kurctctl core install-mihomo"'
+)
+provides=("kurcl=$pkgver")
+conflicts=('kurcl' 'kurcl-git')
+source_x86_64=("kurcl_${pkgver}_linux_amd64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_amd64.tar.gz")
+source_aarch64=("kurcl_${pkgver}_linux_arm64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_arm64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  install -Dm755 kurcld "$pkgdir/usr/bin/kurcld"
+  install -Dm755 kurctctl "$pkgdir/usr/bin/kurctctl"
+  install -Dm644 kurcld.service "$pkgdir/usr/lib/systemd/user/kurcld.service"
+  sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/kurcld|' \
+    "$pkgdir/usr/lib/systemd/user/kurcld.service"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+source+=("LICENSE::$url/raw/v$pkgver/LICENSE")
+sha256sums+=('SKIP')

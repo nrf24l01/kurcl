@@ -1,0 +1,43 @@
+# Maintainer: Kurcl contributors <https://github.com/nrf24l01/kurcl/issues>
+pkgname=kurcl
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Linux-first SOCKS5 proxy client: user-level daemon plus TUI/CLI"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nrf24l01/kurcl"
+license=('MIT')
+depends=('glibc')
+makedepends=('go')
+optdepends=(
+  'mihomo: proxy core, or install the pinned build with "kurctctl core install-mihomo"'
+)
+conflicts=("$pkgname-bin" "$pkgname-git")
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  # Pure-Go SQLite means no C toolchain and a static binary.
+  export CGO_ENABLED=0
+  export GOFLAGS="-mod=readonly -trimpath"
+  go build -buildvcs=false -ldflags "-s -w \
+    -X main.version=v$pkgver \
+    -X main.commit=unknown \
+    -X main.date=unknown" -o kurcld ./cmd/kurcld
+  go build -buildvcs=false -ldflags "-s -w \
+    -X main.version=v$pkgver \
+    -X main.commit=unknown \
+    -X main.date=unknown" -o kurctctl ./cmd/kurctctl
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 kurcld "$pkgdir/usr/bin/kurcld"
+  install -Dm755 kurctctl "$pkgdir/usr/bin/kurctctl"
+  install -Dm644 deployments/systemd/kurcld.service \
+    "$pkgdir/usr/lib/systemd/user/kurcld.service"
+  sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/kurcld|' \
+    "$pkgdir/usr/lib/systemd/user/kurcld.service"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
