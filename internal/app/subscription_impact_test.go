@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/storage/sqlite"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/storage/sqlite"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 type anyBodyFetcher struct{ body []byte }

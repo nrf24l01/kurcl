@@ -1430,7 +1430,7 @@ const file_kurcl_v1_node_proto_rawDesc = "" +
 	"\x06Enable\x12\x1b.kurcl.v1.EnableNodeRequest\x1a\x1c.kurcl.v1.EnableNodeResponse\x12F\n" +
 	"\aDisable\x12\x1c.kurcl.v1.DisableNodeRequest\x1a\x1d.kurcl.v1.DisableNodeResponse\x129\n" +
 	"\x04Test\x12\x1a.kurcl.v1.TestNodesRequest\x1a\x13.kurcl.v1.TestEvent0\x01\x12R\n" +
-	"\bDiagnose\x12!.kurcl.v1.DiagnoseEndpointRequest\x1a!.kurcl.v1.EndpointDiagnosticEvent0\x01B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\bDiagnose\x12!.kurcl.v1.DiagnoseEndpointRequest\x1a!.kurcl.v1.EndpointDiagnosticEvent0\x01B4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_node_proto_rawDescOnce sync.Once

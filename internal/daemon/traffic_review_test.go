@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
 )
 
 // scriptedTrafficCore lets a test control traffic stream lifetime explicitly:

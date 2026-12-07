@@ -6,10 +6,10 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 func assertBlock(t *testing.T, name, s string, w, h int) {

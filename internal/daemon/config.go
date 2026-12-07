@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/healthcheck"
-	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/selector"
 )
 
 // Config configures the daemon reconciliation service. The zero value is not

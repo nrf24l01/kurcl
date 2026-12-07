@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
 )
 
 // TestActiveDetailRefreshesWhenStaleByAge proves the age-stale refresh path is

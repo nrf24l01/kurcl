@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 func benchRows(n int) []TableRow {

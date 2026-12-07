@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/cli"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/cli"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // fakeAPI is a minimal pkg/client.API used only to prove command wiring. It is

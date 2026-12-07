@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // proxyName maps a stable node ID to a Mihomo-safe proxy name. Node IDs are

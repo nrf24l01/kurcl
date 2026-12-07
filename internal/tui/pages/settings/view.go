@@ -3,9 +3,9 @@ package settings
 import (
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/tui/components"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
 )
 
 func (m *Model) Resize(rect layout.Rect) {

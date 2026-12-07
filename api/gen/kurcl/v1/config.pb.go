@@ -318,7 +318,7 @@ const file_kurcl_v1_config_proto_rawDesc = "" +
 	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired2\x9e\x01\n" +
 	"\rConfigService\x12D\n" +
 	"\tGetConfig\x12\x1a.kurcl.v1.GetConfigRequest\x1a\x1b.kurcl.v1.GetConfigResponse\x12G\n" +
-	"\x06Reload\x12\x1d.kurcl.v1.ReloadConfigRequest\x1a\x1e.kurcl.v1.ReloadConfigResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x06Reload\x12\x1d.kurcl.v1.ReloadConfigRequest\x1a\x1e.kurcl.v1.ReloadConfigResponseB4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_config_proto_rawDescOnce sync.Once

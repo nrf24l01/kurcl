@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/healthcheck"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/selector"
-	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/storage"
 )
 
 // roundResult is produced by the cancellable selection worker and applied by the

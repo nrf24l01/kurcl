@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 func TestRoutingNotificationMatchesEffectiveMode(t *testing.T) {

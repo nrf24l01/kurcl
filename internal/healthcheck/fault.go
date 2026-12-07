@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/selector"
 )
 
 // Fault implements the selector's optional probe-fault marker so a real

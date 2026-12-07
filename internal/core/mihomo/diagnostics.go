@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 var _ core.DiagnosticsProvider = (*Core)(nil)

@@ -78,14 +78,14 @@ func TestRootImportsOnlyPublishedPageConstructors(t *testing.T) {
 // TestTUIHasNoBackendImports keeps the TUI a pure RPC client.
 func TestTUIHasNoBackendImports(t *testing.T) {
 	forbidden := []string{
-		"github.com/Technik12345/kurcl/internal/core",
-		"github.com/Technik12345/kurcl/internal/storage",
-		"github.com/Technik12345/kurcl/internal/daemon",
-		"github.com/Technik12345/kurcl/internal/selector",
-		"github.com/Technik12345/kurcl/internal/healthcheck",
-		"github.com/Technik12345/kurcl/internal/supervisor",
-		"github.com/Technik12345/kurcl/internal/subscription",
-		"github.com/Technik12345/kurcl/internal/rpc",
+		"github.com/nrf24l01/kurcl/internal/core",
+		"github.com/nrf24l01/kurcl/internal/storage",
+		"github.com/nrf24l01/kurcl/internal/daemon",
+		"github.com/nrf24l01/kurcl/internal/selector",
+		"github.com/nrf24l01/kurcl/internal/healthcheck",
+		"github.com/nrf24l01/kurcl/internal/supervisor",
+		"github.com/nrf24l01/kurcl/internal/subscription",
+		"github.com/nrf24l01/kurcl/internal/rpc",
 		"modernc.org/sqlite",
 	}
 	assertRootImports(t, ".", func(imported string) bool {

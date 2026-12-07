@@ -937,7 +937,7 @@ const file_kurcl_v1_subscription_proto_rawDesc = "" +
 	"\x06Remove\x12#.kurcl.v1.RemoveSubscriptionRequest\x1a$.kurcl.v1.RemoveSubscriptionResponse\x12S\n" +
 	"\x06Enable\x12#.kurcl.v1.EnableSubscriptionRequest\x1a$.kurcl.v1.EnableSubscriptionResponse\x12V\n" +
 	"\aDisable\x12$.kurcl.v1.DisableSubscriptionRequest\x1a%.kurcl.v1.DisableSubscriptionResponse\x12J\n" +
-	"\aRefresh\x12%.kurcl.v1.RefreshSubscriptionsRequest\x1a\x16.kurcl.v1.RefreshEvent0\x01B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\aRefresh\x12%.kurcl.v1.RefreshSubscriptionsRequest\x1a\x16.kurcl.v1.RefreshEvent0\x01B4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_subscription_proto_rawDescOnce sync.Once

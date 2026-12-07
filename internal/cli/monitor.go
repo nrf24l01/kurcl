@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 func newLogsCommand(opts *Options, socketPath *string) *cobra.Command {

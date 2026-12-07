@@ -3,13 +3,13 @@ package app
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/healthcheck"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/selector"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // daemonConfig maps the user configuration onto the neutral daemon service

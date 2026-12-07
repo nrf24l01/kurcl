@@ -4,8 +4,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 // Root actions are typed tea.Msg values pages return from Update. Root handles

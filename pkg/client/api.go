@@ -6,7 +6,7 @@ package client
 import (
 	"context"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
 )
 
 // Stream is a server-streaming RPC. Recv returns io.EOF after a clean close.

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
 )
 
 // recordingClient embeds the deterministic fixture client and captures the

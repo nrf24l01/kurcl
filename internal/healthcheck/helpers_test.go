@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 func testTime() time.Time { return time.Unix(1_700_000_000, 0) }

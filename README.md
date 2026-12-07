@@ -1,5 +1,7 @@
 # Kurcl
 
+[![CI](https://github.com/nrf24l01/kurcl/actions/workflows/ci.yml/badge.svg)](https://github.com/nrf24l01/kurcl/actions/workflows/ci.yml)
+
 Kurcl is a Linux-first SOCKS5 proxy client made of two Go executables:
 
 - `kurcld` — a single long-lived **user-level daemon**. It owns configuration,
@@ -67,7 +69,31 @@ silently running untested behavior.
 > Do not pipe an unverified download straight into a shell. If your platform's
 > package or release verification is unavailable, stop and verify manually.
 
-### 2. Build and install Kurcl
+### 2. Install a released binary (optional)
+
+Releases are built by GitHub Actions only after the full test, race and
+pinned-core integration gates pass. Download the archive for your architecture
+from <https://github.com/nrf24l01/kurcl/releases>, verify it against
+`kurcl_<version>_checksums.txt` and install it:
+
+```sh
+sha256sum -c kurcl_0.1.0_linux_amd64.tar.gz.sha256
+tar -xzf kurcl_0.1.0_linux_amd64.tar.gz
+install -m 0755 kurcld kurctctl ~/.local/bin/
+install -m 0644 kurcld.service ~/.config/systemd/user/
+```
+
+The release archive contains `kurcld`, `kurctctl` and `kurcld.service`; it does
+not bundle Mihomo. Published checksums are `kurcl_<version>_checksums.txt`.
+
+If you prefer Go tooling, the module path is `github.com/nrf24l01/kurcl`:
+
+```sh
+go install github.com/nrf24l01/kurcl/cmd/kurcld@v0.1.0
+go install github.com/nrf24l01/kurcl/cmd/kurctctl@v0.1.0
+```
+
+### 3. Build and install Kurcl from source
 
 ```sh
 make build-binaries          # produces ./kurcld and ./kurctctl
@@ -102,7 +128,7 @@ loginctl enable-linger "$USER"
 Lingering is **not** required for ordinary logged-in operation and may depend on
 local policy.
 
-### 3. First run
+### 4. First run
 
 `kurcld` creates the default configuration and private state on first start; the
 directories do not need to pre-exist:
@@ -508,6 +534,11 @@ including local Shadowsocks and Hysteria2 fixtures. The Hysteria2 test verifies
 that a correct certificate pin succeeds and a wrong pin fails even when chain
 verification was explicitly disabled. No paid subscription or remote credentials
 are required. Real remote endpoints are **not** part of the default suite.
+
+GitHub Actions runs the same gates: `.github/workflows/ci.yml` builds, vets and
+tests every push and pull request plus the race suite; `.github/workflows/release.yml`
+repeats them with the pinned Mihomo v1.19.34 integration and publishes
+checksummed `linux/amd64` and `linux/arm64` archives on a `v*` tag.
 
 ---
 

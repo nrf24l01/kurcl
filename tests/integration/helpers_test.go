@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/app"
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/subscription"
-	"github.com/Technik12345/kurcl/pkg/client"
+	"github.com/nrf24l01/kurcl/internal/app"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // countingCore wraps a neutral core and counts lifecycle calls. It lets tests

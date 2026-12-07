@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // pipelineFaultCore lets tests inject failures into the reconciliation pipeline

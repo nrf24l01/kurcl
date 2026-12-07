@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/storage"
 )
 
 func TestManagerEditRetainsURLAndRejectsUnavailableProxyMode(t *testing.T) {

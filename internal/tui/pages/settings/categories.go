@@ -7,9 +7,9 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"github.com/Technik12345/kurcl/internal/tui/components"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 type categoryItem struct{ cat category }

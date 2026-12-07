@@ -1,0 +1,73 @@
+# Continuous integration for Kurcl.
+#
+# Requirements: a public GitHub repository; no secrets. Uses the Go version
+# declared in go.mod and the module cache in go.sum.
+#
+# Triggers:
+#   - every push to the default branch (master)
+#   - every pull request
+#   - manual runs (workflow_dispatch)
+# The whole module is the build unit, so every repository path can trigger it;
+# this file itself is therefore covered automatically.
+#
+# It builds and tests both executables and the shared packages. The race job
+# runs the full suite with the Go race detector. Release-only checks (pinned
+# Mihomo integration, cross-compiled binaries) live in release.yml.
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Build all packages and executables
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 -timeout 300s ./...
+
+  race:
+    name: Race detector
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Race tests
+        run: go test -race -count=1 -timeout 600s ./...

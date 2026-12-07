@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Technik12345/kurcl/internal/tui/theme"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 func itoa(v int) string { return strconv.Itoa(v) }

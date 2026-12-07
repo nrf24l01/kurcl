@@ -6,9 +6,9 @@
 package tui
 
 import (
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // Client is the narrow, typed RPC surface used by the TUI. It is the frozen

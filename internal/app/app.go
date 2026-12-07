@@ -21,14 +21,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/rpc"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/storage/sqlite"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/rpc"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/storage/sqlite"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 const (

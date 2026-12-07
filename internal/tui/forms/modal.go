@@ -12,14 +12,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/tui/components"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // DefaultRefreshInterval is the TUI default used by the add form when the

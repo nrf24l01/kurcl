@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/pkg/client"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // The CLI passes a client.API value into a TUI callback. Interface-to-interface

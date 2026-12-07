@@ -5,8 +5,8 @@ import (
 	"io"
 	"sync"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // eventStreamBuffer bounds a fixture event subscriber. A real daemon disconnects

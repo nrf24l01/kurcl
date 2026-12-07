@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/storage"
 )
 
 func TestSubscriptionEditRetainsSecretUnlessExplicitlyReplaced(t *testing.T) {

@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/rpc/rpctest"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/rpc/rpctest"
 )
 
 // P1-2: GetDiagnostics, GetSnapshot.CoreCapabilities and CoreService.Capabilities

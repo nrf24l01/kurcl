@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 // Dash is the explicit "absent value" marker. Latency never renders 0 ms for a

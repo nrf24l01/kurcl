@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 // assertBalancedPanels verifies every bordered panel opens and closes. It

@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
 )
 
 // endpointDiagnosticEventFromDaemon converts the daemon-owned neutral event to

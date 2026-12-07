@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const modulePath = "github.com/Technik12345/kurcl"
+const modulePath = "github.com/nrf24l01/kurcl"
 
 // allowedNonTestImporters may import the concrete Mihomo adapter outside the
 // adapter package itself. Test files are always allowed so adapter tests and

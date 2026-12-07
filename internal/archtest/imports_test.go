@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const modulePath = "github.com/Technik12345/kurcl"
+const modulePath = "github.com/nrf24l01/kurcl"
 
 type violation struct {
 	file     string

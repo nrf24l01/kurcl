@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Technik12345/kurcl/pkg/client"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 func newConfigCommand(opts *Options, socketPath *string) *cobra.Command {

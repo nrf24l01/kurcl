@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui"
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 func main() { os.Exit(run()) }

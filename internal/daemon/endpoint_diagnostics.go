@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/endpointdiag"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/endpointdiag"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/storage"
 )
 
 // EndpointDiagnosticScheme is the website scheme tested by a direct diagnostic.

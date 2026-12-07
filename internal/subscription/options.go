@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // Options controls refresh, fetching and parser bounds. The zero value uses

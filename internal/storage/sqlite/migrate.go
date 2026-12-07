@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Technik12345/kurcl/migrations"
+	"github.com/nrf24l01/kurcl/migrations"
 )
 
 // LatestSchemaVersion is the schema version expected by this binary. It is a

@@ -1044,7 +1044,7 @@ const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\aVersion\x12\x1f.kurcl.v1.GetCoreVersionRequest\x1a .kurcl.v1.GetCoreVersionResponse\x12[\n" +
 	"\fCapabilities\x12$.kurcl.v1.GetCoreCapabilitiesRequest\x1a%.kurcl.v1.GetCoreCapabilitiesResponse\x12[\n" +
 	"\x0eGetDiagnostics\x12#.kurcl.v1.GetCoreDiagnosticsRequest\x1a$.kurcl.v1.GetCoreDiagnosticsResponse\x12F\n" +
-	"\aRestart\x12\x1c.kurcl.v1.RestartCoreRequest\x1a\x1d.kurcl.v1.RestartCoreResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\aRestart\x12\x1c.kurcl.v1.RestartCoreRequest\x1a\x1d.kurcl.v1.RestartCoreResponseB4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_core_proto_rawDescOnce sync.Once

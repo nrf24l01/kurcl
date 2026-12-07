@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/supervisor"
+	"github.com/nrf24l01/kurcl/internal/supervisor"
 )
 
 // TestSupervisorHelperProcess is re-executed as a child process by the tests.

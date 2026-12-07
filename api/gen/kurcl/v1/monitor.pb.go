@@ -214,7 +214,7 @@ const file_kurcl_v1_monitor_proto_rawDesc = "" +
 	"\x0eMonitorService\x12>\n" +
 	"\vWatchEvents\x12\x1c.kurcl.v1.WatchEventsRequest\x1a\x0f.kurcl.v1.Event0\x01\x12H\n" +
 	"\fWatchTraffic\x12\x1d.kurcl.v1.WatchTrafficRequest\x1a\x17.kurcl.v1.TrafficSample0\x01\x12=\n" +
-	"\tWatchLogs\x12\x1a.kurcl.v1.WatchLogsRequest\x1a\x12.kurcl.v1.LogEntry0\x01B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\tWatchLogs\x12\x1a.kurcl.v1.WatchLogsRequest\x1a\x12.kurcl.v1.LogEntry0\x01B4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_monitor_proto_rawDescOnce sync.Once

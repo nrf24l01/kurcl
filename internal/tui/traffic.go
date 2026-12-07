@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 // appendTraffic merges one real sample into the bounded ring and updates rates

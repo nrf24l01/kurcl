@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/supervisor"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/supervisor"
 )
 
 var urlPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)

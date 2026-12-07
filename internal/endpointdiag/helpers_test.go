@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 const (

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
 )
 
 const maxAppOperations = 32

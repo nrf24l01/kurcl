@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/selector"
 )
 
 // Runner performs one connectivity cycle and one ping measurement for a node.
@@ -46,17 +46,17 @@ func (f ObserverFunc) ObserveCycle(ctx context.Context, result CycleResult) { f(
 // the production route/core instead. Faults are still delivered so they are not
 // silently dropped forever.
 type CycleResult struct {
-	NodeID              node.ID
-	Generation          uint64
-	Status              selector.HealthStatus
-	PrimaryOK           bool
-	FallbackOK          bool
+	NodeID     node.ID
+	Generation uint64
+	Status     selector.HealthStatus
+	PrimaryOK  bool
+	FallbackOK bool
 	// Primary and Fallback are the adapter probe results for this cycle. They
 	// carry actual status codes, sample counts, target and timings. FallbackRan
 	// is false when the fallback was not needed; that is not a failure.
-	Primary     core.ProbeResult
-	Fallback    core.ProbeResult
-	FallbackRan bool
+	Primary             core.ProbeResult
+	Fallback            core.ProbeResult
+	FallbackRan         bool
 	At                  time.Time
 	Completed           bool
 	Fault               *Fault

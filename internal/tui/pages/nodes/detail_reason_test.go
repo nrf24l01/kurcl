@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 // TestCheckReasonStyleFollowsOutcome proves a reason attached to a check uses

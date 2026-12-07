@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 // detectThemeOptions resolves a conservative theme from the environment. The

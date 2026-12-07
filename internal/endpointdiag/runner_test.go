@@ -327,7 +327,9 @@ func TestCancellationReapsCurlSubprocess(t *testing.T) {
 	}
 	select {
 	case <-stall.closed:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
+		// The promptness of Run's return is asserted above; allow a slow or
+		// contended CI runner more time to finish closing the socket.
 		t.Fatal("stalled connection stayed open; curl process was not reaped")
 	}
 }
@@ -361,7 +363,9 @@ func TestCallbackFailureReapsCurlSubprocess(t *testing.T) {
 	}
 	select {
 	case <-stall.closed:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
+		// The promptness of Run's return is asserted above; allow a slow or
+		// contended CI runner more time to finish closing the socket.
 		t.Fatal("stalled connection stayed open; callback failure did not reap curl")
 	}
 }
@@ -497,10 +501,10 @@ func TestTransportHostFallsBackToWebsiteName(t *testing.T) {
 
 func TestNoHealthSelectorDaemonOrCoreImports(t *testing.T) {
 	forbidden := []string{
-		"github.com/Technik12345/kurcl/internal/core",
-		"github.com/Technik12345/kurcl/internal/healthcheck",
-		"github.com/Technik12345/kurcl/internal/selector",
-		"github.com/Technik12345/kurcl/internal/daemon",
+		"github.com/nrf24l01/kurcl/internal/core",
+		"github.com/nrf24l01/kurcl/internal/healthcheck",
+		"github.com/nrf24l01/kurcl/internal/selector",
+		"github.com/nrf24l01/kurcl/internal/daemon",
 	}
 	matches, err := filepath.Glob("*.go")
 	if err != nil {

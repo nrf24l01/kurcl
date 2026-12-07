@@ -9,7 +9,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
 )
 
 func enumLabel(value fmt.Stringer, prefix string) string {

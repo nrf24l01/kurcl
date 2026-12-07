@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
 )
 
 // TestOverview72and80ShowPoolChecks proves the real shell body at 72x24 and

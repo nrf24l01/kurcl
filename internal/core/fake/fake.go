@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // ProbeFunc lets tests control target-level probe outcomes.

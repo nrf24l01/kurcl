@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/daemon"
 )
 
 // Config I/O is a composition concern, so the runtime implements the daemon's

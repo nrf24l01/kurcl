@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
 )
 
 type configServer struct {

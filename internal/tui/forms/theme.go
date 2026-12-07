@@ -3,7 +3,7 @@ package forms
 import (
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 // huhTheme maps the Kurcl semantic theme onto Huh's field/title/error styles.

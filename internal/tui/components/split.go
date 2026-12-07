@@ -3,7 +3,7 @@ package components
 import (
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
 )
 
 // SplitPaneSpec composes two pre-rendered pane blocks into the exact Rect.

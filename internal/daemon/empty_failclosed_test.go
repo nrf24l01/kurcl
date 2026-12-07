@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
 )
 
 // R-7b: failClosedEmpty (the empty-pool / all-incompatible path) must fail

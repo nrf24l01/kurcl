@@ -21,10 +21,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Technik12345/kurcl/internal/app"
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/mihomo"
+	"github.com/nrf24l01/kurcl/internal/app"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/mihomo"
 )
 
 var (

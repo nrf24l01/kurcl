@@ -17,8 +17,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	kurclconfig "github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclconfig "github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // TUI is the optional Stage 6 integration point. The CLI never imports

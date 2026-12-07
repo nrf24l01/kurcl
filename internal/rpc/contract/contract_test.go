@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // minimalDaemon is a compile-time template for the Stage 4 composition root.

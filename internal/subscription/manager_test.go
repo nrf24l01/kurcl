@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/storage/sqlite"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/storage/sqlite"
 )
 
 type fakeFetcher struct {

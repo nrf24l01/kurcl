@@ -12,7 +12,7 @@ package endpointdiag
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // Stage is a structured diagnostic stage. A failed attempt reports the stage

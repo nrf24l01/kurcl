@@ -6,13 +6,13 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/Technik12345/kurcl/internal/tui/components"
-	"github.com/Technik12345/kurcl/internal/tui/format"
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
-	"github.com/Technik12345/kurcl/internal/tui/pages"
-	"github.com/Technik12345/kurcl/internal/tui/theme"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
+	"github.com/nrf24l01/kurcl/internal/tui/format"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/pages"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 func (m *Model) detailPanel(rect layout.Rect) string {

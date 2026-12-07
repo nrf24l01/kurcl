@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Technik12345/kurcl/internal/tui/components"
-	"github.com/Technik12345/kurcl/internal/tui/viewmodel"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
+	"github.com/nrf24l01/kurcl/internal/tui/viewmodel"
 )
 
 const (

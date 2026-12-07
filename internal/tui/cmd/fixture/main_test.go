@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/components"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nrf24l01/kurcl/internal/tui/components"
 )
 
 func buildFixture(t *testing.T) string {

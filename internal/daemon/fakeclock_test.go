@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
 )
 
 // fakeClock is a deterministic clock whose timers fire only when Advance is

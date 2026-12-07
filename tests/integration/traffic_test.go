@@ -7,11 +7,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/config"
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 func recvTraffic(t *testing.T, stream client.Stream[*kurclv1.TrafficSample], timeout time.Duration) *kurclv1.TrafficSample {

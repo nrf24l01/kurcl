@@ -3,7 +3,7 @@ package daemon
 import (
 	"context"
 
-	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core"
 )
 
 // managed-stop credits distinguish a deliberate core.Stop() from an unexpected

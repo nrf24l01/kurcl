@@ -5,12 +5,12 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/daemon"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/daemon"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // Subscriptions are owned by the composition root, not the neutral daemon. The

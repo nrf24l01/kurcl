@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // State is the lifecycle state of a core instance.

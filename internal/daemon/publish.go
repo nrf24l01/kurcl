@@ -3,9 +3,9 @@ package daemon
 import (
 	"context"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/storage"
 )
 
 // setState updates the daemon state and publishes a status event when the state

@@ -6,7 +6,7 @@ package fixtures
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/tui/keymap"
+	"github.com/nrf24l01/kurcl/internal/tui/keymap"
 )
 
 // ID identifies a required fixture scenario.

@@ -3,7 +3,7 @@ package daemon
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
 )
 
 // Timer is a one-shot timer compatible with healthcheck.Timer. It exists so the

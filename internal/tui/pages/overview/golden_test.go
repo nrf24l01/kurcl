@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Technik12345/kurcl/internal/tui/fixtures"
+	"github.com/nrf24l01/kurcl/internal/tui/fixtures"
 )
 
 var update = flag.Bool("update", false, "update golden files")

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/internal/rpc"
-	"github.com/Technik12345/kurcl/internal/rpc/contract"
-	"github.com/Technik12345/kurcl/internal/rpc/rpctest"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/internal/rpc"
+	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/rpc/rpctest"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 func startServer(t *testing.T, socketPath string, fake *rpctest.Fake) *rpc.Server {

@@ -3,7 +3,7 @@ package daemon
 import (
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core"
 )
 
 // coreLifecycleLoop re-subscribes to core lifecycle events and forwards them to

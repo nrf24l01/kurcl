@@ -3,7 +3,7 @@ package components
 import (
 	"strings"
 
-	"github.com/Technik12345/kurcl/internal/tui/theme"
+	"github.com/nrf24l01/kurcl/internal/tui/theme"
 )
 
 // SparklineSpec is a pure sparkline over real samples. Samples are displayed

@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
 )
 
 // ErrDaemonUnavailable means the Unix socket could not be reached. It is

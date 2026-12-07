@@ -2,7 +2,7 @@ package components
 
 import (
 	"charm.land/lipgloss/v2"
-	"github.com/Technik12345/kurcl/internal/tui/layout"
+	"github.com/nrf24l01/kurcl/internal/tui/layout"
 )
 
 // Overlay is a rendered modal layer and its terminal-cell rectangle. Content is

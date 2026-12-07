@@ -1,6 +1,6 @@
 [Unit]
 Description=Kurcl proxy daemon (control plane)
-Documentation=https://github.com/Technik12345/kurcl
+Documentation=https://github.com/nrf24l01/kurcl
 After=network-online.target
 Wants=network-online.target
 

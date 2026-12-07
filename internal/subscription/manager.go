@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/subscription/parser"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/subscription/parser"
 )
 
 // Manager coordinates bounded fetching, parsing and transactional persistence.

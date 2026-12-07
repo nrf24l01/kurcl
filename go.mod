@@ -1,4 +1,4 @@
-module github.com/Technik12345/kurcl
+module github.com/nrf24l01/kurcl
 
 go 1.26.0
 

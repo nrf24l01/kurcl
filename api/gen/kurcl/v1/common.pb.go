@@ -5362,7 +5362,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x12ERROR_CODE_TIMEOUT\x10\r\x12\x17\n" +
 	"\x13ERROR_CODE_INTERNAL\x10\x0e\x12\x1e\n" +
 	"\x1aERROR_CODE_RESYNC_REQUIRED\x10\x0f\x12 \n" +
-	"\x1cERROR_CODE_REVISION_CONFLICT\x10\x10B8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x1cERROR_CODE_REVISION_CONFLICT\x10\x10B4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_common_proto_rawDescOnce sync.Once

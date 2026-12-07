@@ -3,9 +3,9 @@ package daemon
 import (
 	"context"
 
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // SubscriptionManager is the narrow neutral surface the daemon needs from the

@@ -724,7 +724,7 @@ const file_kurcl_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"Disconnect\x12\x1b.kurcl.v1.DisconnectRequest\x1a\x1c.kurcl.v1.DisconnectResponse\x12D\n" +
 	"\tReconnect\x12\x1a.kurcl.v1.ReconnectRequest\x1a\x1b.kurcl.v1.ReconnectResponse\x12Y\n" +
-	"\x10SetRoutingPolicy\x12!.kurcl.v1.SetRoutingPolicyRequest\x1a\".kurcl.v1.SetRoutingPolicyResponseB8Z6github.com/Technik12345/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
+	"\x10SetRoutingPolicy\x12!.kurcl.v1.SetRoutingPolicyRequest\x1a\".kurcl.v1.SetRoutingPolicyResponseB4Z2github.com/nrf24l01/kurcl/api/gen/kurcl/v1;kurclv1b\x06proto3"
 
 var (
 	file_kurcl_v1_daemon_proto_rawDescOnce sync.Once

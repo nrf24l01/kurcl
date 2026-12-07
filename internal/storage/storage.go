@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/node"
 )
 
 // Sentinel errors are safe to wrap and map to RPC status codes.

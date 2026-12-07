@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	kurclconfig "github.com/Technik12345/kurcl/internal/config"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	kurclconfig "github.com/nrf24l01/kurcl/internal/config"
 )
 
 // Config configures the shared RPC client.

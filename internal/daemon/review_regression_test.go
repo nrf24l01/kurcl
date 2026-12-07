@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
-	"github.com/Technik12345/kurcl/internal/core/fake"
-	"github.com/Technik12345/kurcl/internal/events"
-	"github.com/Technik12345/kurcl/internal/healthcheck"
-	"github.com/Technik12345/kurcl/internal/node"
-	"github.com/Technik12345/kurcl/internal/selector"
-	"github.com/Technik12345/kurcl/internal/storage"
-	"github.com/Technik12345/kurcl/internal/subscription"
+	"github.com/nrf24l01/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core/fake"
+	"github.com/nrf24l01/kurcl/internal/events"
+	"github.com/nrf24l01/kurcl/internal/healthcheck"
+	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/selector"
+	"github.com/nrf24l01/kurcl/internal/storage"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // P0-1: the retry timer must never cancel the selection round it is retrying.

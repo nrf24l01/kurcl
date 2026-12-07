@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core"
 )
 
 // ClassifyProbeError classifies a Prober error using the neutral fault contract.

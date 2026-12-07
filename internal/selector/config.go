@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Technik12345/kurcl/internal/core"
+	"github.com/nrf24l01/kurcl/internal/core"
 )
 
 // Strategy identifies the only selection policy in the MVP.

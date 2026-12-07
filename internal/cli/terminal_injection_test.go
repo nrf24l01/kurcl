@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	kurclv1 "github.com/Technik12345/kurcl/api/gen/kurcl/v1"
-	"github.com/Technik12345/kurcl/pkg/client"
+	kurclv1 "github.com/nrf24l01/kurcl/api/gen/kurcl/v1"
+	"github.com/nrf24l01/kurcl/pkg/client"
 )
 
 // Terminal-injection payloads seeded into untrusted daemon/subscription fields.
