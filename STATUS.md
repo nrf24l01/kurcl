@@ -13,10 +13,34 @@ Independent component reviews cover the implementation through `b3fb8a6` and
 `be627b9`; `f682086` is the architect's tested mode-footer wording correction.
 
 **Overall status:** implemented, independently code-reviewed and architect-accepted.
+`v0.1.1` predates the in-app Mihomo installer and full settings editor; both are
+on `master` and will ship in the next release.
 Latest feature evidence: `e61b548`; acceptance:
 `docs/reports/endpoint-routing-acceptance.md`.
 Previous redesign evidence remains `b0ca091`, with its separate acceptance at
 `docs/redesign/ACCEPTANCE.md`.
+
+## In-app Mihomo install and editable settings — 2026-12-07
+
+- `kurctctl core install-mihomo` (and **`I`** on Settings) downloads the pinned
+  Mihomo v1.19.34 archive, verifies its SHA-256 and `-v` output, and installs
+  only the binary, by default to `~/.local/bin/mihomo`. It never edits
+  `core.binary`, starts a core or restarts the daemon. An existing matching
+  binary short-circuits without network; a different one is refused unless
+  `--force`.
+- **`e` on Settings** lists every configuration key (daemon, core, SOCKS5,
+  selector, health checks, subscriptions, logging) with its type, and edits one
+  value at a time through the typed `ConfigService.Update` RPC. The candidate is
+  validated as a whole, saved atomically with 0600 permissions, and reported as
+  `RESTART_REQUIRED` when it differs from the running daemon; the UI never
+  claims a saved edit is live. `kurctctl config settings` lists keys and values;
+  `kurctctl config set key=value` saves them with optional revision CAS.
+- Secrets stay redacted in every view and the redaction placeholder is rejected
+  as an edit, so it can never be persisted as a real secret.
+- Verified end-to-end against a real daemon: list, multi-key save, on-disk
+  values, revision-conflict rejection, invalid-value rejection, on-disk
+  projection after save, and a real pinned download + re-install short-circuit.
+  Full normal and race suites, `go vet` and `go mod verify` pass.
 
 ## Endpoint diagnostics and routing — accepted 2026-12-07
 
