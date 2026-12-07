@@ -163,6 +163,15 @@ func (s *Service) routeCapability(ctx context.Context) (core.RoutingCapability, 
 var errStaleRoutePolicy = errors.New("daemon: stale routing policy generation")
 
 func (s *Service) applyLiveRoutePolicy(ctx context.Context, policy core.RoutePolicy) error {
+	s.routeMu.Lock()
+	defer s.routeMu.Unlock()
+	return s.applyLiveRoutePolicyLocked(ctx, policy)
+}
+
+// applyLiveRoutePolicyLocked performs the live apply+readback+commit with
+// routeMu already held. Callers that must keep a stale-snapshot guard atomic
+// with generation allocation use this variant.
+func (s *Service) applyLiveRoutePolicyLocked(ctx context.Context, policy core.RoutePolicy) error {
 	policy = policy.Normalized()
 	if err := policy.Validate(); err != nil {
 		return err
@@ -191,8 +200,6 @@ func (s *Service) applyLiveRoutePolicy(ctx context.Context, policy core.RoutePol
 		return core.NewError(core.ErrorKindUnsupported, "daemon.SetRoutingPolicy", nil, reason)
 	}
 
-	s.routeMu.Lock()
-	defer s.routeMu.Unlock()
 	s.mu.Lock()
 	current := s.routeEffective.Clone()
 	s.mu.Unlock()
@@ -215,6 +222,27 @@ func (s *Service) applyLiveRoutePolicy(ctx context.Context, policy core.RoutePol
 	}
 	s.commitEffectiveRoute(policy)
 	return nil
+}
+
+func (s *Service) balancedEpochSnapshot() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.balancedEpoch
+}
+
+// invalidateBalancedRounds marks any in-flight or queued balanced round stale
+// and cancels its probe work before a health-driven membership reconcile. It
+// preserves a pending round so the newest request still runs once the stale
+// result is discarded.
+func (s *Service) invalidateBalancedRounds() {
+	s.mu.Lock()
+	s.balancedEpoch++
+	s.roundRevision++
+	cancel := s.roundCancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 func (s *Service) verifyProductionListener(ctx context.Context) error {
@@ -336,7 +364,19 @@ func (s *Service) deriveBalancedMembers(eligible []node.Node) []node.ID {
 		}
 		_, existing := current[n.ID]
 		health, ok := s.checker.Snapshot(n.ID)
-		if !ok || !health.Fresh || health.InProgress {
+		if !ok {
+			if existing {
+				members = append(members, n.ID)
+			}
+			continue
+		}
+		// A completed UNHEALTHY result past the existing failure threshold always
+		// removes the member, even while another probe for it is in progress: a
+		// concurrent balanced round must not keep routing through a failed node.
+		if health.Status == selector.HealthUnhealthy && health.ThresholdReached {
+			continue
+		}
+		if !health.Fresh || health.InProgress {
 			// Stale/missing/in-progress data must not remove a previously
 			// verified member; it also cannot add a new one.
 			if existing {
@@ -348,7 +388,7 @@ func (s *Service) deriveBalancedMembers(eligible []node.Node) []node.ID {
 		case selector.HealthHealthy, selector.HealthDegraded:
 			members = append(members, n.ID)
 		case selector.HealthUnhealthy:
-			if existing && !health.ThresholdReached {
+			if existing {
 				members = append(members, n.ID)
 			}
 		}
@@ -453,6 +493,7 @@ func (s *Service) reconcileBalancedHealth(ctx context.Context, changed node.ID) 
 	eligible := cloneNodes(s.eligible)
 	current := append([]node.ID(nil), s.routeMembers...)
 	effective := s.routeEffective.Clone()
+	roundInFlight := s.roundActive || s.pendingRound
 	s.mu.Unlock()
 	if len(eligible) == 0 {
 		return
@@ -463,6 +504,19 @@ func (s *Service) reconcileBalancedHealth(ctx context.Context, changed node.ID) 
 	members := s.deriveBalancedMembers(eligible)
 	if sameIDs(members, current) {
 		return
+	}
+	// A balanced round already establishes fresh membership from its own probes.
+	// Only a health-driven removal of a current member must preempt it; a pure
+	// addition (for example the initial empty -> member transition) is left to
+	// the in-flight round so the two cannot cancel each other.
+	if roundInFlight && !removesAnyMember(current, members) {
+		return
+	}
+	if roundInFlight {
+		// Invalidate any in-flight or already-queued balanced round before
+		// applying the new membership so an outdated result cannot re-add a
+		// removed member or publish stale CONNECTED state.
+		s.invalidateBalancedRounds()
 	}
 	policy := core.RoutePolicy{
 		Mode:       core.RouteModeRoundRobin,
@@ -554,6 +608,18 @@ func sameIDs(a, b []node.ID) bool {
 func containsID(ids []node.ID, id node.ID) bool {
 	for _, candidate := range ids {
 		if candidate == id {
+			return true
+		}
+	}
+	return false
+}
+
+// removesAnyMember reports whether any currently applied member is absent from
+// next. A health-driven removal must preempt an in-flight balanced round; a pure
+// addition must not.
+func removesAnyMember(current, next []node.ID) bool {
+	for _, id := range current {
+		if !containsID(next, id) {
 			return true
 		}
 	}

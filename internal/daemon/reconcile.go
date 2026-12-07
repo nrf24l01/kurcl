@@ -176,6 +176,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 		}
 	case core.RouteModeRoundRobin:
 		res.routeMode = core.RouteModeRoundRobin
+		epoch := s.balancedEpochSnapshot()
 		members, err := s.probeBalancedMembers(ctx, eligible)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -190,16 +191,25 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 			res.bumpRetry = true
 			return
 		}
+		// Serialize the stale-snapshot guard, generation allocation and live
+		// apply with health-driven membership reconciles. A reconcile that
+		// started while this round was probing bumps the epoch, so the round
+		// aborts instead of applying outdated membership under a newer
+		// generation.
+		s.routeMu.Lock()
+		if !s.roundStillCurrent(revision) || ctx.Err() != nil || s.balancedEpochSnapshot() != epoch {
+			s.routeMu.Unlock()
+			res.canceled = true
+			return
+		}
 		policy := core.RoutePolicy{
 			Mode:       core.RouteModeRoundRobin,
 			Members:    members,
 			Generation: s.nextRouteGeneration(),
 		}
-		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
-			res.canceled = true
-			return
-		}
-		if err := s.applyLiveRoutePolicy(ctx, policy); err != nil {
+		err = s.applyLiveRoutePolicyLocked(ctx, policy)
+		s.routeMu.Unlock()
+		if err != nil {
 			if errors.Is(err, errStaleRoutePolicy) || ctx.Err() != nil {
 				res.canceled = true
 				return
@@ -212,7 +222,7 @@ func (s *Service) runRound(ctx context.Context, revision uint64, preferred node.
 			res.bumpRetry = true
 			return
 		}
-		if !s.roundStillCurrent(revision) || ctx.Err() != nil {
+		if !s.roundStillCurrent(revision) || ctx.Err() != nil || s.balancedEpochSnapshot() != epoch {
 			s.rejectLateRouteIfCurrent(policy)
 			res.canceled = true
 			return
@@ -398,8 +408,12 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: res.errMsg})
 			s.failClosedEmpty(ctx, res.errMsg)
 		case res.balanced:
-			if !res.routeApplied.IsZero() {
-				s.commitEffectiveRoute(res.routeApplied)
+			// A newer membership reconcile may have superseded this round after
+			// it was queued. commitEffectiveRoute refuses an older generation; in
+			// that case this result is stale and must not publish state, scheduler
+			// membership or retry.
+			if !res.routeApplied.IsZero() && !s.commitEffectiveRoute(res.routeApplied) {
+				break
 			}
 			if res.routeReject {
 				s.setRouteState(RouteApplyRejected, core.Reason{Code: core.ReasonNoAvailableNodes, Message: res.routeReason})
@@ -417,8 +431,10 @@ func (s *Service) applyRound(ctx context.Context, res roundResult) {
 			s.publishNodesChanged(nil, true)
 			s.publishStatus()
 		case res.connected:
-			if !res.routeApplied.IsZero() {
-				s.commitEffectiveRoute(res.routeApplied)
+			// Same stale guard as balanced: never publish CONNECTED/selection for
+			// a result superseded by a newer verified policy.
+			if !res.routeApplied.IsZero() && !s.commitEffectiveRoute(res.routeApplied) {
+				break
 			}
 			s.setRouteState(RouteApplyApplied, core.Reason{Code: core.ReasonNone})
 			s.setSelection(ctx, res.nodeID, res.generation)

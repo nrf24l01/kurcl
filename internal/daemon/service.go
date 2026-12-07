@@ -88,6 +88,10 @@ type Service struct {
 	routeState      RouteApplyState
 	routeReason     core.Reason
 	routeGen        uint64
+	// balancedEpoch marks membership reconciliations. A balanced round captures
+	// it before probing and refuses to apply its (now outdated) health snapshot
+	// if a reconcile occurred, even when it could allocate a newer generation.
+	balancedEpoch uint64
 	// routeMu serializes live policy apply+commit across the control loop and
 	// cancellation-racing selection rounds. It is never held during persistence.
 	routeMu           sync.Mutex

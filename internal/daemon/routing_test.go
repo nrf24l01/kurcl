@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -228,6 +229,29 @@ func (h *routingHarness) waitState(t *testing.T, want State) Status {
 	return waitForState(t, h.svc, want, 3*time.Second)
 }
 
+func (h *routingHarness) retryAttempt() int {
+	h.svc.mu.Lock()
+	defer h.svc.mu.Unlock()
+	return h.svc.retryAttempt
+}
+
+func (h *routingHarness) currentRoundRevision() uint64 {
+	h.svc.mu.Lock()
+	defer h.svc.mu.Unlock()
+	return h.svc.roundRevision
+}
+
+// markRoundInFlight simulates a balanced round whose result is already queued
+// but not yet applied by the control loop.
+func (h *routingHarness) markRoundInFlight() uint64 {
+	h.svc.mu.Lock()
+	h.svc.roundRevision++
+	revision := h.svc.roundRevision
+	h.svc.roundActive = true
+	h.svc.mu.Unlock()
+	return revision
+}
+
 func waitRouting(t *testing.T, svc *Service, pred func(RoutingStatus) bool) Status {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -239,7 +263,8 @@ func waitRouting(t *testing.T, svc *Service, pred func(RoutingStatus) bool) Stat
 		if time.Now().After(deadline) {
 			got := "?"
 			if err == nil {
-				got = string(status.State) + " route=" + string(status.Routing.State) + " reason=" + status.Routing.Reason.Message
+				got = fmt.Sprintf("%s route=%s reason=%s lasterr=%s",
+					status.State, status.Routing.State, status.Routing.Reason.Message, status.LastError)
 			}
 			t.Fatalf("timed out waiting for routing state (%s)", got)
 		}
@@ -990,4 +1015,216 @@ func TestRoutingInvalidRequestsChangeNothing(t *testing.T) {
 
 func idPtr(id node.ID) *node.ID {
 	return &id
+}
+
+// driveUnhealthy performs the configured number of failing connectivity checks
+// for one node and forwards each completed observation to the control loop so
+// balanced membership is reconciled deterministically.
+func driveUnhealthy(t *testing.T, h *routingHarness, n node.Node, count int) {
+	t.Helper()
+	ctx := context.Background()
+	for i := 0; i < count; i++ {
+		if _, err := h.svc.checker.CheckConnectivity(ctx, n, 0); err != nil {
+			t.Fatalf("CheckConnectivity(%s) error = %v", n.ID, err)
+		}
+		h.svc.handleHealthObservation(ctx, healthcheck.CycleResult{
+			NodeID: n.ID, Status: selector.HealthUnhealthy, At: h.clock.Now(), Completed: true,
+		})
+	}
+}
+
+// Ordering A: a balanced round has already applied RR{A,B} and its result is
+// queued when health removes every member. The queued result must not publish
+// stale CONNECTED state, restore the old scheduler membership or change retry.
+func TestRoutingStaleQueuedBalancedResultAfterEmptyReconcile(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := newRoutingHarness(t, []node.Node{a, b}, true, true, nil)
+	healthyScript(h.script)
+	h.start(t)
+	h.waitState(t, StateConnected)
+	ctx := context.Background()
+	if _, err := h.svc.SetRoutingPolicy(ctx, RoutingPolicyRequest{Mode: core.RouteModeRoundRobin}); err != nil {
+		t.Fatalf("SetRoutingPolicy(balancer) error = %v", err)
+	}
+	waitRouting(t, h.svc, func(r RoutingStatus) bool { return r.State == RouteApplyApplied && len(r.Members) == 2 })
+
+	h.svc.sched.Stop()
+	time.Sleep(20 * time.Millisecond)
+	healthyScript(h.script)
+	if _, err := h.svc.checker.CheckConnectivity(ctx, a, 0); err != nil {
+		t.Fatalf("reset A error = %v", err)
+	}
+	if _, err := h.svc.checker.CheckConnectivity(ctx, b, 0); err != nil {
+		t.Fatalf("reset B error = %v", err)
+	}
+
+	applied := h.svc.currentEffectiveRoute()
+	revision := h.markRoundInFlight()
+	queued := roundResult{revision: revision, balanced: true, routeApplied: applied, state: StateConnected}
+
+	h.script.set(func(req core.ProbeRequest) core.ProbeResult {
+		return probeFailure(req, core.ProbeFailureNetwork)
+	})
+	driveUnhealthy(t, h, a, 2)
+	driveUnhealthy(t, h, b, 2)
+
+	status, _ := h.svc.Status(ctx)
+	if len(status.Routing.Members) != 0 || status.Routing.State != RouteApplyRejected {
+		t.Fatalf("after empty reconcile routing = %+v, want rejected no members", status.Routing)
+	}
+	if status.State != StateNoAvailableNodes {
+		t.Fatalf("state = %s, want NO_AVAILABLE_NODES", status.State)
+	}
+	retryBefore := h.retryAttempt()
+
+	h.svc.applyRound(ctx, queued)
+
+	status, _ = h.svc.Status(ctx)
+	if len(status.Routing.Members) != 0 {
+		t.Fatalf("stale queued result restored members: %v", status.Routing.Members)
+	}
+	if status.State != StateNoAvailableNodes || status.Routing.State != RouteApplyRejected {
+		t.Fatalf("stale queued result published state: %s / %s", status.State, status.Routing.State)
+	}
+	if got := h.retryAttempt(); got != retryBefore {
+		t.Fatalf("stale queued result changed retry attempt: %d -> %d", retryBefore, got)
+	}
+}
+
+// Mirror: an old empty balanced result must not override a newer verified
+// nonempty membership even when it is not revision-stale.
+func TestRoutingOldEmptyBalancedResultCannotOverrideNewerMembers(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := newRoutingHarness(t, []node.Node{a, b}, true, true, nil)
+	healthyScript(h.script)
+	h.start(t)
+	h.waitState(t, StateConnected)
+	ctx := context.Background()
+	if _, err := h.svc.SetRoutingPolicy(ctx, RoutingPolicyRequest{Mode: core.RouteModeRoundRobin}); err != nil {
+		t.Fatalf("SetRoutingPolicy(balancer) error = %v", err)
+	}
+	waitRouting(t, h.svc, func(r RoutingStatus) bool { return r.State == RouteApplyApplied && len(r.Members) == 2 })
+
+	applied := h.svc.currentEffectiveRoute()
+	revision := h.currentRoundRevision()
+	old := core.RoutePolicy{Mode: core.RouteModeRoundRobin, Generation: applied.Generation - 1}
+	queued := roundResult{
+		revision:     revision,
+		balanced:     true,
+		routeReject:  true,
+		routeApplied: old,
+		state:        StateNoAvailableNodes,
+		errMsg:       "no verified balanced members",
+		bumpRetry:    true,
+	}
+	retryBefore := h.retryAttempt()
+
+	h.svc.applyRound(ctx, queued)
+
+	status, _ := h.svc.Status(ctx)
+	if len(status.Routing.Members) != 2 {
+		t.Fatalf("old empty result overrode members: %v", status.Routing.Members)
+	}
+	if status.State != StateConnected || status.Routing.State != RouteApplyApplied {
+		t.Fatalf("old empty result published state: %s / %s", status.State, status.Routing.State)
+	}
+	if got := h.retryAttempt(); got != retryBefore {
+		t.Fatalf("old empty result changed retry attempt: %d -> %d", retryBefore, got)
+	}
+}
+
+// Ordering B: a balanced round is blocked in its health probe while a real
+// health-driven removal reconciles membership. When the probe resumes it must
+// not re-add the removed member under a newer generation.
+func TestRoutingBlockedBalancedProbeRemovalNotReadded(t *testing.T) {
+	a := testNode(t, "A")
+	b := testNode(t, "B")
+	h := newRoutingHarness(t, []node.Node{a, b}, true, true, nil)
+	healthyScript(h.script)
+	h.start(t)
+	h.waitState(t, StateConnected)
+	ctx := context.Background()
+	if _, err := h.svc.SetRoutingPolicy(ctx, RoutingPolicyRequest{Mode: core.RouteModeRoundRobin}); err != nil {
+		t.Fatalf("SetRoutingPolicy(balancer) error = %v", err)
+	}
+	waitRouting(t, h.svc, func(r RoutingStatus) bool { return r.State == RouteApplyApplied && len(r.Members) == 2 })
+
+	h.svc.sched.Stop()
+	time.Sleep(20 * time.Millisecond)
+	healthyScript(h.script)
+	if _, err := h.svc.checker.CheckConnectivity(ctx, a, 0); err != nil {
+		t.Fatalf("reset A error = %v", err)
+	}
+	if _, err := h.svc.checker.CheckConnectivity(ctx, b, 0); err != nil {
+		t.Fatalf("reset B error = %v", err)
+	}
+
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var mu sync.Mutex
+	aCalls := 0
+	h.script.setCtx(func(probeCtx context.Context, req core.ProbeRequest) (core.ProbeResult, error) {
+		if req.NodeID == a.ID {
+			mu.Lock()
+			aCalls++
+			call := aCalls
+			mu.Unlock()
+			if call == 1 {
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				select {
+				case <-release:
+					return probeSuccess(req, 10*time.Millisecond), nil
+				case <-probeCtx.Done():
+					return core.ProbeResult{}, probeCtx.Err()
+				}
+			}
+			return probeFailure(req, core.ProbeFailureNetwork), nil
+		}
+		return probeSuccess(req, 10*time.Millisecond), nil
+	})
+
+	h.svc.startRound("")
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("balanced round did not enter the blocked A probe")
+	}
+
+	driveUnhealthy(t, h, a, 2)
+	close(release)
+
+	status := waitRouting(t, h.svc, func(r RoutingStatus) bool { return len(r.Members) == 1 })
+	if status.Routing.Members[0] != b.ID {
+		t.Fatalf("members = %v, want only B", status.Routing.Members)
+	}
+	// Let the aborted round finish and confirm it never re-added A.
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		h.svc.mu.Lock()
+		active := h.svc.roundActive
+		h.svc.mu.Unlock()
+		if !active {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("aborted balanced round did not finish")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	status, _ = h.svc.Status(ctx)
+	if len(status.Routing.Members) != 1 || status.Routing.Members[0] != b.ID {
+		t.Fatalf("aborted round re-added member: %v", status.Routing.Members)
+	}
+	policy, err := h.spy.RoutePolicy(ctx)
+	if err != nil {
+		t.Fatalf("RoutePolicy() error = %v", err)
+	}
+	if policy.Mode != core.RouteModeRoundRobin || len(policy.Members) != 1 || policy.Members[0] != b.ID {
+		t.Fatalf("core route = %+v, want only B", policy)
+	}
 }
