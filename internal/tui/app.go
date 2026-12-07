@@ -695,12 +695,34 @@ func (m *Model) notificationLine() string {
 	if m.snap.Stale {
 		return "State may be stale — resynchronising"
 	}
+	mode := m.snap.Status.Routing.EffectiveMode
+	if mode == "" || mode == viewmodel.RouteModeUnspecified {
+		mode = m.snap.Status.Routing.ConfiguredMode
+	}
 	switch m.snap.Status.State {
 	case viewmodel.StateConnected:
+		if mode == viewmodel.RouteModeSingle {
+			return "Connected · pinned node — no automatic fallback"
+		}
+		if mode == viewmodel.RouteModeRoundRobin {
+			return "Connected · round-robin across verified members"
+		}
 		return "Connected · automatic failover enabled"
 	case viewmodel.StateFailover:
+		if mode == viewmodel.RouteModeSingle {
+			return "Checking pinned route — no automatic fallback"
+		}
+		if mode == viewmodel.RouteModeRoundRobin {
+			return "Updating balanced members — no core reload"
+		}
 		return "Failover in progress — sticky lowest latency"
 	case viewmodel.StateConnecting:
+		if mode == viewmodel.RouteModeSingle {
+			return "Connecting — verifying pinned node"
+		}
+		if mode == viewmodel.RouteModeRoundRobin {
+			return "Connecting — verifying balanced members"
+		}
 		return "Connecting — testing candidates"
 	case viewmodel.StateNoAvailable:
 		return "No usable nodes — proxy fail-closed"
