@@ -316,11 +316,7 @@ func routingTestCore(t *testing.T, dir, providerPath string, api *apiClient, pre
 func TestSetRoutePolicyLiveRoundRobinAndEmptyRejection(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
 	b := baseVLESS(t, "B", "203.0.113.11", "/b")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -392,11 +388,7 @@ func TestSetRoutePolicyLiveRoundRobinAndEmptyRejection(t *testing.T) {
 
 func TestSetRoutePolicySingleAndSticky(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -440,11 +432,7 @@ func TestSetRoutePolicySingleAndSticky(t *testing.T) {
 
 func TestSetRoutePolicyStaleGenerationDoesNotMutate(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -476,11 +464,7 @@ func TestSetRoutePolicyStaleGenerationDoesNotMutate(t *testing.T) {
 
 func TestSetRoutePolicyReadbackMismatchRollsBack(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -490,7 +474,7 @@ func TestSetRoutePolicyReadbackMismatchRollsBack(t *testing.T) {
 	state.overrideReadback = true
 	state.providerReadback = []string{"kb_wrong"}
 	ctx := context.Background()
-	err = coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
+	err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
 	if err == nil {
 		t.Fatalf("SetRoutePolicy() = nil, want readback mismatch error")
 	}
@@ -509,11 +493,7 @@ func TestSetRoutePolicyReadbackMismatchRollsBack(t *testing.T) {
 
 func TestSetRoutePolicySelectorMismatchRollsBack(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -522,7 +502,7 @@ func TestSetRoutePolicySelectorMismatchRollsBack(t *testing.T) {
 	coreImpl := routingTestCore(t, dir, providerPath, api, true, []node.Node{a})
 	state.selectorMismatchOn = true
 	ctx := context.Background()
-	err = coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
+	err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
 	if err == nil {
 		t.Fatalf("SetRoutePolicy() = nil, want selector mismatch error")
 	}
@@ -535,11 +515,7 @@ func TestSetRoutePolicySelectorMismatchRollsBack(t *testing.T) {
 
 func TestSetRoutePolicyRollbackFailureLeavesProductionRejected(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -561,7 +537,7 @@ func TestSetRoutePolicyRollbackFailureLeavesProductionRejected(t *testing.T) {
 	state.providerReadback = []string{"kb_wrong"}
 	state.selectErr = map[string]error{proxyName(a.ID): errors.New("injected restore failure")}
 	state.mu.Unlock()
-	err = coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{
+	err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{
 		Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}, Generation: 2,
 	})
 	if err == nil {
@@ -595,11 +571,7 @@ func TestSetRoutePolicyRollbackFailureLeavesProductionRejected(t *testing.T) {
 
 func TestSetRoutePolicyProviderUpdateFailureRollsBack(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	providerPath := filepath.Join(dir, "balance.yaml")
 	if err := writeBalanceProvider(providerPath, nil); err != nil {
 		t.Fatalf("writeBalanceProvider() error = %v", err)
@@ -608,7 +580,7 @@ func TestSetRoutePolicyProviderUpdateFailureRollsBack(t *testing.T) {
 	state.providerUpdateErr = errors.New("injected update failure")
 	coreImpl := routingTestCore(t, dir, providerPath, api, true, []node.Node{a})
 	ctx := context.Background()
-	err = coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
+	err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeRoundRobin, Members: []node.ID{a.ID}})
 	if err == nil {
 		t.Fatalf("SetRoutePolicy() = nil, want provider update error")
 	}
@@ -624,11 +596,7 @@ func TestSetRoutePolicyProviderUpdateFailureRollsBack(t *testing.T) {
 
 func TestSetRoutePolicyWriteFailureLeavesProductionRejected(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	notDir := filepath.Join(dir, "not-a-dir")
 	if err := os.WriteFile(notDir, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
@@ -652,15 +620,11 @@ func TestSetRoutePolicyWriteFailureLeavesProductionRejected(t *testing.T) {
 
 func TestSetRoutePolicyWithoutPredeclaredMachineryIsExplicit(t *testing.T) {
 	a := baseVLESS(t, "A", "203.0.113.10", "/a")
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	state, api := startRoutingAPI(t, dir, filepath.Join(dir, "unused.yaml"))
 	coreImpl := routingTestCore(t, dir, filepath.Join(dir, "unused.yaml"), api, false, []node.Node{a})
 	ctx := context.Background()
-	err = coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeSingle, PinnedID: a.ID})
+	err := coreImpl.SetRoutePolicy(ctx, core.RoutePolicy{Mode: core.RouteModeSingle, PinnedID: a.ID})
 	if !errors.Is(err, core.ErrUnsupported) {
 		t.Fatalf("SetRoutePolicy() error = %v, want ErrUnsupported", err)
 	}
@@ -675,11 +639,7 @@ func TestSetRoutePolicyWithoutPredeclaredMachineryIsExplicit(t *testing.T) {
 }
 
 func TestRoutingCapabilityReportsProcessLimitation(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-unit-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	coreImpl := routingTestCore(t, dir, filepath.Join(dir, "unused.yaml"), nil, false, nil)
 	caps := coreImpl.routingCapability()
 	if !caps.Supported || caps.LiveMembership {

@@ -36,11 +36,7 @@ func TestMihomoLiveRoutingPolicy(t *testing.T) {
 	echoAddr, echoAccepts := startRoutingEchoTarget(t)
 	target := newCountingHTTPS(t)
 
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "routing-int-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	coreImpl, err := New(Config{
 		BinaryPath:     binary,
 		RuntimeDir:     dir,
@@ -416,11 +412,7 @@ func TestMihomoReloadAppliesRoutingPolicy(t *testing.T) {
 	nodeB := realShadowsocksNode(t, "reload-b", ssB.Addr(), passwordB)
 	echoAddr, echoAccepts := startRoutingEchoTarget(t)
 
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "reload-routing-int-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 	coreImpl, err := New(Config{
 		BinaryPath:     binary,
 		RuntimeDir:     dir,

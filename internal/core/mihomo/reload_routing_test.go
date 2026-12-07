@@ -249,11 +249,7 @@ type reloadHarness struct {
 
 func newReloadHarness(t *testing.T) *reloadHarness {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp/opencode/k", "reload-routing-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t)
 
 	h := &reloadHarness{
 		dir:          dir,
