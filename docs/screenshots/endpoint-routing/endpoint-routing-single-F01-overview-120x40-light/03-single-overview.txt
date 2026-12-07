@@ -36,5 +36,5 @@ Overview                                                         x Disconnect   
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 ? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  m routing mode  1… CONNECTED · v0.1.0-fixture

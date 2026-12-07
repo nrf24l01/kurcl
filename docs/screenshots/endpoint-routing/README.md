@@ -1,26 +1,27 @@
 # Endpoint routing UI evidence — fixture PTY captures
 
-Status: **evidence generated and validated; parent-owned visual inspection and
-acceptance are still required.** These images are real PTY captures of the
-test-only fixture launcher, not live network sessions and not a mockup.
+Status: **evidence regenerated at source `f682086` and validated; parent-owned
+visual inspection and acceptance are still required.** These images are real PTY
+captures of the test-only fixture launcher, not live network sessions and not a
+mockup.
 
-Task: E5 bounded feature evidence. Source revision:
-`adea7c29d3e28e903ddbca868448d102bc36af4e` (tree
-`05167a250110eb7aae969ab70a08d14af1e323a9`, the doc-relocation commit after
-product `b3fb8a6`).
+Task: E5 bounded feature evidence (re-captured after the mode-footer fix). Source
+revision: `f68208645492e51a33a104f7dc9ff1b3b78f9e98` (tree
+`f3f04c4c3132cf30a9ed9e132011b9140cf18933`, `fix(tui): describe the effective
+routing mode in footer status`, copy-only on top of `adea7c2`).
 
 ## Provenance
 
 | Field | Value |
 |---|---|
-| HEAD | `adea7c29d3e28e903ddbca868448d102bc36af4e` |
-| tree | `05167a250110eb7aae969ab70a08d14af1e323a9` |
+| HEAD | `f68208645492e51a33a104f7dc9ff1b3b78f9e98` |
+| tree | `f3f04c4c3132cf30a9ed9e132011b9140cf18933` |
 | clean source | `true` |
-| fixture binary | `/tmp/opencode/k/kurcl-fixture-e5` |
-| binary SHA-256 | `9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668` |
+| fixture binary | `/tmp/opencode/k/kurcl-fixture-e5b` |
+| binary SHA-256 | `a302b9e96d1b2a5e6d46737bf666e9b908ed9d296cadf4aa3bb9d69ea9687600` |
 | build method | `git-archive` (private `git archive` export; source worktree not used) |
-| archive SHA-256 | `7afab82fbf354ae683810e91ba1eb935755f0b8a6edaac6b1437090dc04c4295` |
-| archive members | `8254` |
+| archive SHA-256 | `68be9524a11db009e2aa575d6a222e1380f2f8cc11062c13bf1ce94b9b308982` |
+| archive members | `8523` |
 | Go | `go version go1.27.4-X:nodwarf5 linux/amd64` |
 
 `build-revision.json` is the complete build record. `manifest.json` is the
@@ -37,12 +38,25 @@ F12 (manual disconnect) and F14 (node disappears).
 |---|---|
 | `D` endpoint diagnostic | 120x40 dark/light/ansi/none, 72x24 dark, 40x12 dark/none; DIRECT, not-proxy-health, HTTPS 443 TLS failure and HTTP 80 403 response; visible `TEST FIXTURE` label |
 | Mode chooser | 120x40 dark/light/ansi/none, 72x24, 40x12; sticky/single/round-robin choices |
-| Applied sticky | Overview 120x40 and 72x24 (`Routing sticky→sticky · APPLIED`) |
-| Applied single | dialog, Overview, Nodes `P` pin marker + detail, Settings Selection at 120x40, 72x24 and 40x12 |
-| Applied round-robin | dialog, Overview, Nodes `M` member markers + detail, Settings Selection at 120x40 and 72x24; Overview/Nodes at 40x12 |
-| Disconnected intent | F12 120x40: `INACTIVE — saved while disconnected`, single pin persisted, no APPLIED claim |
+| Applied sticky | Overview 120x40 and 72x24; footer `Connected · automatic failover enabled` |
+| Applied single | dialog, Overview, Nodes `P` pin marker + detail, Settings Selection at 120x40, 72x24 and 40x12; 120x40 footer `Connected · pinned node — no automatic fallback` |
+| Applied round-robin | dialog, Overview, Nodes `M` member markers + detail, Settings Selection at 120x40 and 72x24; 120x40 footer `Connected · round-robin across verified members` |
+| Disconnected intent | F12 120x40: `INACTIVE — saved while disconnected`, single pin persisted, no APPLIED claim; footer `Disconnected (manual) — proxy is not routing` |
 | Pin transition | F14 120x40: draft alt, one owned-process `fixture_advance` removes main, Enter applies alt (`n-fi-3-alt`), phases exactly `before`/`after` |
 | Modal lifecycle | single 120x40 session: `m` → apply single → Esc → Nodes → Enter detail → `D` → Esc → quit; also Settings `m` → Esc |
+
+## Mode footer (f682086)
+
+The footer/notification line follows the effective routing mode:
+
+- single → `Connected · pinned node — no automatic fallback`
+- round-robin → `Connected · round-robin across verified members`
+- sticky → `Connected · automatic failover enabled` (unchanged)
+
+At 40x12 the compact dashboard omits the notification line and shows
+`Resize for full dashboard.`, so no stale sticky footer is rendered there. No
+frame pairs a single/round-robin route with the old `automatic failover
+enabled` string.
 
 ## Exact key flows
 
@@ -89,6 +103,8 @@ F12 (manual disconnect) and F14 (node disappears).
 - Visible stale/refusal/unavailable routing states are proven by the E4R unit
   tests, not by adding fake fixture guards or source flags for this capture
   set. F12 proves the disconnected `INACTIVE` intent path.
+- The fixture pool is synthetic; an inactive fixture node that carries a
+  historical active flag is labelled fixture and is not a live-network claim.
 
 ## Validation performed
 
@@ -115,8 +131,8 @@ builder correctly refuses an untracked-source worktree.
 ```sh
 TMPDIR=/tmp/opencode/k PYTHONDONTWRITEBYTECODE=1 \
   /tmp/opencode/tui-capture-venv/bin/python tests/visual/scripts/build_fixture_revision.py \
-  --repo . --binary /tmp/opencode/k/kurcl-fixture-e5 \
-  --out /tmp/opencode/capture-feature/build
+  --repo . --binary /tmp/opencode/k/kurcl-fixture-e5b \
+  --out /tmp/opencode/capture-feature/build-f682086
 
 TMPDIR=/tmp/opencode/k PYTHONDONTWRITEBYTECODE=1 \
   /tmp/opencode/tui-capture-venv/bin/python - <<'PY'
@@ -141,7 +157,7 @@ for item in plan['runs']:
         '--manifest', str(runs/(item['label']+'.json')), '--no-append']
     for text in item.get('required', []):
         cmd += ['--require-text', text]
-    cmd += ['--', '/tmp/opencode/k/kurcl-fixture-e5']
+    cmd += ['--', '/tmp/opencode/k/kurcl-fixture-e5b']
     subprocess.run(cmd, check=True)
 manifest = out/'manifest.json'
 if manifest.exists(): manifest.unlink()

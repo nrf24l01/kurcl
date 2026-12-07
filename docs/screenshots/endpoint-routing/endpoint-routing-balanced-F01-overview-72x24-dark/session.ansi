@@ -55,7 +55,7 @@
 [7G[38;2;148;163;184mLive apply only: this dialog never reloads or restarts the[m
 [3G[38;2;165;180;252;1mMe[38;2;129;183;255;22m│[m [38;2;148;163;184mcore. A disconnected save stays INACTIVE until the next[m
 [3G[38;2;226;232;240mRo[38;2;129;183;255m│[m [38;2;148;163;184mexplicit connect.[m 
-[3G[38;2;226;232;240mPe[38;2;129;183;255m│[m[4d[38;2;129;183;255;1mview[m         [38;2;148;163;184mx Disconnect   R Reconnect   y Copy SOCKS   m Routi[m
+[3G[38;2;226;232;240mPe[38;2;129;183;255m│[m[23;13H[38;2;105;217;165mround-robin across verified members[m[4;5H[38;2;129;183;255;1mview[m         [38;2;148;163;184mx Disconnect   R Reconnect   y Copy SOCKS   m Routi[m
 [5G[38;2;105;217;165m────────────────────────────────────────────────────────────────[m
 [5G[38;2;129;183;255;1mnnection[m[56X
 [5G[38;2;105;217;165mCONNECTED[m  [38;2;165;180;252mROUND-ROBIN[m  [38;2;226;232;240m16 members[m[30X

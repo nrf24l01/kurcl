@@ -36,5 +36,5 @@ Settings  Selection                                                             
 │                           │ │ Config read-only · m live routing · L reload · C restart                             │
 ╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · round-robin across verified members
 ? help  q quit UI  enter inspect  m routing mode  esc back/cancel  L reload config  C restar… CONNECTED · v0.1.0-fixture

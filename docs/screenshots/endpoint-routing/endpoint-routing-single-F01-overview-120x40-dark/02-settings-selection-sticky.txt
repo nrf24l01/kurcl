@@ -22,7 +22,7 @@ Settings  Selection                                                             
 │                           │ │ No automatic reload/restart                                                          │
 │                           │ │ Yes — live apply only                                                                │
 │                           │ │                                                                                      │
-│                           │ │ Bootstrap config (read-only)                                                         │
+│                           │ │ Bootstrap config (read-only)
 │                           │ │ Bootstrap strategy (YAML)  Not reported by daemon                                    │
 │                           │ │ Selection timeout          Not reported by daemon                                    │
 │                           │ │ Cooldown initial           Not reported by daemon                                    │

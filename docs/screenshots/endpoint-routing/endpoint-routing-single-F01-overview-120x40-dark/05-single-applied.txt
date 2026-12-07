@@ -23,7 +23,7 @@ Overview                                                         x Disconnect   
 │ Recent activit│   Sweden 3  (n-se-3)  HEALTHY                                                        │             │
 │ 00:00:00 INFO │   Germany 1  (n-de-1)  DEGRADED                                                      │             │
 │ 00:00:00 INFO │   Austria 2  (n-at-2)  FAILED                                                        │             │
-│ 00:00:00 INFO │   Denmark 1  (n-10)  HEALTHY                                                         │             │
+│ 00:00:00 INFO │   Denmark 1  (n-10)  HEALTHY                                                         │
 │               │   Norway 2  (n-11)  HEALTHY                                                          │             │
 │               │   France 3  (n-12)  HEALTHY                                                          │             │
 │               │   Spain 4  (n-13)  HEALTHY                                                           │             │
@@ -36,5 +36,5 @@ Overview                                                         x Disconnect   
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

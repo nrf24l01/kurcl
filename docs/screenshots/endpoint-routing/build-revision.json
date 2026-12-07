@@ -1,7 +1,7 @@
 {
   "binary": {
-    "path": "/tmp/opencode/k/kurcl-fixture-e5",
-    "sha256": "9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668"
+    "path": "/tmp/opencode/k/kurcl-fixture-e5b",
+    "sha256": "a302b9e96d1b2a5e6d46737bf666e9b908ed9d296cadf4aa3bb9d69ea9687600"
   },
   "build_command": [
     "go",
@@ -9,12 +9,12 @@
     "-trimpath",
     "-buildvcs=false",
     "-o",
-    "/tmp/opencode/k/kurcl-fixture-e5",
+    "/tmp/opencode/k/kurcl-fixture-e5b",
     "./internal/tui/cmd/fixture"
   ],
   "build_isolation": {
-    "archive_bytes": 85094400,
-    "archive_sha256": "7afab82fbf354ae683810e91ba1eb935755f0b8a6edaac6b1437090dc04c4295",
+    "archive_bytes": 94976000,
+    "archive_sha256": "68be9524a11db009e2aa575d6a222e1380f2f8cc11062c13bf1ce94b9b308982",
     "build_cwd": "private git-archive export",
     "cleanup": "private TemporaryDirectory removed",
     "go_env": {
@@ -25,26 +25,34 @@
       "GOWORK": "off",
       "SOURCE_DATE_EPOCH": "0"
     },
-    "head": "adea7c29d3e28e903ddbca868448d102bc36af4e",
-    "members": 8254,
+    "head": "f68208645492e51a33a104f7dc9ff1b3b78f9e98",
+    "members": 8523,
     "method": "git-archive",
     "source_worktree_used": false,
-    "tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+    "tree": "f3f04c4c3132cf30a9ed9e132011b9140cf18933",
     "version_cwd": "private git-archive export"
   },
-  "built_at": "2026-12-07T09:55:32Z",
+  "built_at": "2026-12-07T10:19:03Z",
   "clean_source": true,
   "go_version": "go version go1.27.4-X:nodwarf5 linux/amd64",
-  "head": "adea7c29d3e28e903ddbca868448d102bc36af4e",
+  "head": "f68208645492e51a33a104f7dc9ff1b3b78f9e98",
   "schema": "tui-capture/build-revision/v1",
   "source_date_epoch": "0",
   "status": "pass",
   "tracked_dirty_other": [],
   "tracked_dirty_source": [],
-  "tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
+  "tree": "f3f04c4c3132cf30a9ed9e132011b9140cf18933",
   "untracked_generated": [
     "scripts/tui_capture/__pycache__/__init__.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/cli.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/fixture_contract.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/fonts.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/manifest.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/palette.cpython-314.pyc",
     "scripts/tui_capture/__pycache__/pty_session.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/render.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/revision.cpython-314.pyc",
+    "scripts/tui_capture/__pycache__/sanitize.cpython-314.pyc",
     "scripts/tui_capture/__pycache__/script.cpython-314.pyc",
     "scripts/tui_capture/__pycache__/terminal.cpython-314.pyc"
   ],

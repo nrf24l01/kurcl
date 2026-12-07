@@ -6,4 +6,4 @@
 [38;2;52;65;85m│[m [38;2;148;163;184m00:00:00[m [38;2;165;180;252mINFO[m [38;2;129;183;255m│[m [38;2;165;180;252mMembers: [38;2;226;232;240m16[38;2;148;163;184m · per-member checks are on Nodes[m[41X[24;104H[38;2;129;183;255m│[m             [38;2;52;65;85m│[m[25;27H[38;2;148;163;184mnone — round-robin has no single active node[m
 
 [3G[14X[27;17H[38;2;129;183;255m│[m [38;2;105;217;165mAPPLIED — effective route verified live; no core reload/restart[m[28;19H[47X
-[38;2;148;163;184mLive apply only: this dialog never reloads or restarts the core. A disconnected save[m[30;19H[38;2;148;163;184mstays INACTIVE until the next explicit connect.[m
+[38;2;148;163;184mLive apply only: this dialog never reloads or restarts the core. A disconnected save[m[30;19H[38;2;148;163;184mstays INACTIVE until the next explicit connect.[m[39;13H[38;2;105;217;165mround-robin across verified members[m

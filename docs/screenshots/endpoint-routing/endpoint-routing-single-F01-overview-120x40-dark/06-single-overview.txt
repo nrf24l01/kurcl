@@ -23,7 +23,7 @@ Overview                                                         x Disconnect   
 │ Recent activity                                                                                                    │
 │ 00:00:00 INFO proxy core ready                                                                                     │
 │ 00:00:00 INFO initial probe completed: 12 healthy / 18 nodes                                                       │
-│ 00:00:00 INFO selected Finland 3 · main (24 ms)                                                                    │
+│ 00:00:00 INFO selected Finland 3 · main (24 ms)
 │                                                                                                                    │
 │                                                                                                                    │
 │                                                                                                                    │
@@ -36,5 +36,5 @@ Overview                                                         x Disconnect   
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 ? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  m routing mode  1… CONNECTED · v0.1.0-fixture

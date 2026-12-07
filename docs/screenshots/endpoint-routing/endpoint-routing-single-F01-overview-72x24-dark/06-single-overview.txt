@@ -20,5 +20,5 @@ Overview         x Disconnect   R Reconnect   y Copy SOCKS   m Routing
 │ Checked 3s ago                                                     │
 ╰────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 ? help  q quit UI  x disconnect  R reconnect… CONNECTED · v0.1.0-fixture

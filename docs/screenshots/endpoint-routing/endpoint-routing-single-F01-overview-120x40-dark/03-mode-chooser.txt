@@ -22,7 +22,7 @@ Overview                                                         x Disconnect   
 ╭───────────────│ Effective: sticky                                                                    │─────────────╮
 │ Recent activit│ Generation: 1 (expected CAS; latest 1)                                               │             │
 │ 00:00:00 INFO │ Active: Finland 3 · main (n-fi-3-main)                                               │             │
-│ 00:00:00 INFO │ Backend: supported                                                                   │             │
+│ 00:00:00 INFO │ Backend: supported                                                                   │
 │ 00:00:00 INFO │                                                                                      │             │
 │               │ Live apply only: this dialog never reloads or restarts the core. A disconnected save │             │
 │               │ stays INACTIVE until the next explicit connect.                                      │             │

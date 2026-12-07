@@ -109,18 +109,28 @@
 [38;2;165;180;252;1mPinned node (single mode)[m
 [7G[38;2;129;183;255m[›] Finland 3 · main  (n-fi-3-main)  HEALTHY[m[6;7H[13X
 [38;2;165;180;252;1mCurrent live policy[m[41X
-[7G[38;2;165;180;252mApply state: [38;2;105;217;165mAPPLIED[m[24X
-[7G[38;2;165;180;252mConfigured: single[m
-[7G[38;2;165;180;252mEffective: [38;2;105;217;165msingle[m  
-[7G[38;2;165;180;252mGeneration: [38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m2[38;2;148;163;184m)[m
-[7G[38;2;165;180;252mPinned: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m
+[7G[38;2;165;180;252mApply state: [38;2;240;195;107mPENDING[m[24X
+[7G[38;2;165;180;252mConfigured: sticky[m
+[7G[38;2;165;180;252mEffective: [38;2;240;195;107msticky[m  
+[7G[38;2;165;180;252mGeneration: [38;2;226;232;240m1[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m1[38;2;148;163;184m)[m
 [7G[38;2;165;180;252mActive: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m
-[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m[20X
-[7G[38;2;105;217;165mAPPLIED — effective route verified live; no core reload/rest[m
-[7G[18X
+[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m
+[7G[38;2;240;195;107mPENDING — applying; not yet APPLIED/CONNECTED[m
+[7G[38X
 [38;2;165;180;252;1mPinned node (single mode)[m
 [7G[38;2;129;183;255m[›] Finland 3 · main  (n-fi-3-main)  HEALTHY[m
-[7G[38;2;226;232;240m  Finland 3 · alt  (n-fi-3-alt)  HEALTHY[m    [4;5H[38;2;129;183;255;1mview[m         [38;2;148;163;184mx Disconnect   R Reconnect   y Copy SOCKS   m Routi[m
+[7G[38;2;226;232;240m  Finland 3 · alt  (n-fi-3-alt)  HEALTHY[m
+[7G[38;2;226;232;240m  Netherlands 1  (n-nl-1)  HEALTHY[m          
+[7G[38;2;148;163;184mApplying… · Esc close (does not claim APPLIED) · ↑↓ navigat[m[8;20H[38;2;105;217;165mAPPLIED[m[9;20H[38;2;165;180;252mingle[m[10;18H[38;2;105;217;165msingle[m
+[5D[38;2;226;232;240m2[38;2;148;163;184m (expected CAS; latest [38;2;226;232;240m2[m
+[7G[38;2;165;180;252mPinned[m
+[7G[38;2;165;180;252mActive: [38;2;226;232;240mFinland 3 · main (n-fi-3-main)[m
+[7G[38;2;165;180;252mBackend: [38;2;105;217;165msupported[m[27X
+[7G[38;2;105;217;165mAPPLIED — effective route verified live; no core reload/rest[m
+[7G[25X
+[38;2;165;180;252;1mPinned node (single mode)[m[19X
+[7G[38;2;129;183;255m[›] Finland 3 · main  (n-fi-3-main)  HEALTHY[m[19;9H[38;2;226;232;240mFinland 3 · alt  (n-fi-3-alt)  HEALTHY[m
+[7G[38;2;148;163;184m↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc clos[m[23;13H[38;2;105;217;165mpinned node — no automatic fallback[m[4;5H[38;2;129;183;255;1mview[m         [38;2;148;163;184mx Disconnect   R Reconnect   y Copy SOCKS   m Routi[m
 [5G[38;2;105;217;165m────────────────────────────────────────────────────────────────[m
 [5G[38;2;129;183;255;1mnnection[m[56X
 [5G[38;2;105;217;165mCONNECTED[m  [38;2;226;232;240mFinland 3 · main[m  24 ms[30X

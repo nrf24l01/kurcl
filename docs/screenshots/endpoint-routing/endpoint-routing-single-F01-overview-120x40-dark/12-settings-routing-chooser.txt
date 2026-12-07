@@ -36,5 +36,5 @@ Settings  Selection                                                             
 │                           │ │ Config read-only · m live routing · L reload · C restart                             │
 ╰───────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 esc back/cancel  ? help                                                                       CONNECTED · v0.1.0-fixture

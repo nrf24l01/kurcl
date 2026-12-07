@@ -20,5 +20,5 @@ Over╭────────────────────────�
 │ Pe│ ↑↓ choose · Tab mode/pin · Enter apply · r retry · Esc close │ │
 ╰───╰──────────────────────────────────────────────────────────────╯─╯
 ────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · round-robin across verified members
 esc back/cancel  ? help                       CONNECTED · v0.1.0-fixture

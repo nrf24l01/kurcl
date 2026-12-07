@@ -20,5 +20,5 @@ Nodes (18)  Filter: all · Sort: latency ↑ · / Search
 │ 18 matching / 18 total · M member · P pin                          │
 ╰────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────
-Connected · automatic failover enabled
+Connected · pinned node — no automatic fallback
 ? help  q quit UI  enter inspect  s select n… CONNECTED · v0.1.0-fixture

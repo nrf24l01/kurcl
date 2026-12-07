@@ -1,10 +1,10 @@
 {
   "schema": "tui-capture/endpoint-routing-plan/v1",
   "feature": "endpoint routing UI evidence (D diagnostics, m mode control, Nodes M/P roles, Settings Selection)",
-  "source_revision": "adea7c29d3e28e903ddbca868448d102bc36af4e",
-  "source_tree": "05167a250110eb7aae969ab70a08d14af1e323a9",
-  "fixture_binary_sha256": "9288c009fc8022b8493e80e83c697759ae5ca197faf4a772c8f7583e77fc3668",
-  "fixture_binary": "/tmp/opencode/k/kurcl-fixture-e5",
+  "source_revision": "f68208645492e51a33a104f7dc9ff1b3b78f9e98",
+  "source_tree": "f3f04c4c3132cf30a9ed9e132011b9140cf18933",
+  "fixture_binary_sha256": "a302b9e96d1b2a5e6d46737bf666e9b908ed9d296cadf4aa3bb9d69ea9687600",
+  "fixture_binary": "/tmp/opencode/k/kurcl-fixture-e5b",
   "formats": "png,text,ansi",
   "runs": [
     {"label": "endpoint-routing-diag-F01-nodes-120x40-dark", "fixture": "F01", "screen": "nodes", "width": 120, "height": 40, "theme": "dark", "script": "endpoint-routing-diag.json", "required": ["TEST FIXTURE"]},
