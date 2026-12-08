@@ -228,3 +228,7 @@ xegRfUe8XBhy4CCPnlImeGl34vQPEqhfzEBHrjM7UIm/vyW+Jslw6u1sqXgGvtsr
 func extendedKeyMaterial() (priv, pub, ca string) {
 	return testMASQUEPrivateKey, testMASQUEPublicKey, testOpenVPNCA
 }
+
+// testRealityPublicKey is a real x25519 public key: the backend rejects a
+// malformed REALITY key at config construction.
+const testRealityPublicKey = "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0"

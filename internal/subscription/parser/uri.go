@@ -223,11 +223,11 @@ func parseTrojan(parsed *url.URL) (node.Connection, error) {
 	if err != nil {
 		return node.Connection{}, err
 	}
-	allowed := []string{
+	allowed := append([]string{
 		"security", "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure",
 		"type", "network", "path", "host", "serviceName", "mode", "headerType",
-		"extra", "udp", "pcs",
-	}
+		"extra", "udp", "pcs", "pbk", "sid", "spx",
+	}, xhttpDirectKeys...)
 	if err := rejectUnknown(query, allowed...); err != nil {
 		return node.Connection{}, err
 	}
@@ -259,8 +259,8 @@ func parseTrojan(parsed *url.URL) (node.Connection, error) {
 	if err := applySecurity(query, &conn, "tls"); err != nil {
 		return node.Connection{}, err
 	}
-	if conn.Security.Mode != node.SecurityTLS {
-		return node.Connection{}, fmt.Errorf("trojan requires TLS security")
+	if conn.Security.Mode != node.SecurityTLS && conn.Security.Mode != node.SecurityReality {
+		return node.Connection{}, fmt.Errorf("trojan requires TLS or REALITY security")
 	}
 	if udp, ok := query["udp"]; ok {
 		value, err := parseBool("udp", udp)

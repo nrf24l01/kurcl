@@ -106,6 +106,16 @@ proxies:
     public-key: MASQUE_PUBLIC_KEY
     ip: 172.16.0.2/32
     mtu: 1280
+  - name: trojan-reality
+    type: trojan
+    server: 198.51.100.21
+    port: 443
+    password: pass
+    sni: www.microsoft.com
+    client-fingerprint: firefox
+    reality-opts:
+      public-key: TROJAN_REALITY_PBK
+      short-id: f73b7e
   - name: openvpn
     type: openvpn
     server: 198.51.100.20
@@ -130,8 +140,8 @@ func TestExtendedProtocolsParseRenderAndValidate(t *testing.T) {
 	if len(result.Rejected) != 0 {
 		t.Fatalf("parser rejected %d entries: %+v", len(result.Rejected), result.Rejected)
 	}
-	if len(result.Nodes) != 11 {
-		t.Fatalf("parsed %d nodes, want 11", len(result.Nodes))
+	if len(result.Nodes) != 12 {
+		t.Fatalf("parsed %d nodes, want 12", len(result.Nodes))
 	}
 	for _, n := range result.Nodes {
 		if outcome := supportNode(n); !outcome.Supported {
@@ -185,6 +195,7 @@ func extendedFixtureBody(t *testing.T) string {
 	body = replaceAll(body, "MASQUE_PRIVATE_KEY", priv)
 	body = replaceAll(body, "MASQUE_PUBLIC_KEY", pub)
 	body = replaceAll(body, "OVPN_CA", indentBlock(ca, "      "))
+	body = replaceAll(body, "TROJAN_REALITY_PBK", testRealityPublicKey)
 	return body
 }
 

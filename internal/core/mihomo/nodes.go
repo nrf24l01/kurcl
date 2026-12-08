@@ -560,9 +560,12 @@ func validateSecurityFields(n node.Node) error {
 		}
 	}
 	if security.Mode == node.SecurityReality {
-		if n.Protocol != node.ProtocolVLESS {
+		// The pinned backend supports REALITY for VLESS and Trojan. AnyTLS
+		// explicitly does not (mihomo docs), and the remaining types have no
+		// REALITY field, so they are rejected rather than silently downgraded.
+		if n.Protocol != node.ProtocolVLESS && n.Protocol != node.ProtocolTrojan {
 			return unsupportedFields([]string{"security.reality"},
-				"REALITY is only mapped for VLESS nodes")
+				"REALITY is only supported for VLESS and Trojan nodes")
 		}
 		if security.Reality == nil || strings.TrimSpace(security.Reality.PublicKey) == "" {
 			return unsupportedFields([]string{"security.reality.public_key"},
@@ -590,8 +593,8 @@ func validateCredentials(n node.Node) error {
 		if n.Credential.Password == "" {
 			return unsupportedFields([]string{"credential.password"}, "trojan requires a password")
 		}
-		if n.Security.Mode != node.SecurityTLS {
-			return unsupportedFields([]string{"security.mode"}, "trojan requires TLS")
+		if n.Security.Mode != node.SecurityTLS && n.Security.Mode != node.SecurityReality {
+			return unsupportedFields([]string{"security.mode"}, "trojan requires TLS or REALITY")
 		}
 	case node.ProtocolHysteria2:
 		if n.Credential.Password == "" {

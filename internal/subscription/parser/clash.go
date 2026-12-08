@@ -141,7 +141,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		if err := applyClashTransport(object, &conn); err != nil {
 			return node.Node{}, err
 		}
-		if err := applyClashVLESSecurity(object, &conn); err != nil {
+		if err := applyClashRealityOptions(object, &conn); err != nil {
 			return node.Node{}, err
 		}
 		if conn.ProtocolOptions.Flow != "" {
@@ -198,7 +198,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		conn.Protocol = node.ProtocolTrojan
 		if err := rejectUnknownKeys(object, append(common,
 			"password", "sni", "network", "skip-cert-verify", "alpn", "client-fingerprint",
-			"fingerprint", "ws-opts", "grpc-opts", "http-opts", "h2-opts")...); err != nil {
+			"fingerprint", "reality-opts", "ws-opts", "grpc-opts", "http-opts", "h2-opts")...); err != nil {
 			return node.Node{}, err
 		}
 		password, ok, err := clashString(object, "password")
@@ -210,7 +210,15 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		if err := applyClashTransport(object, &conn); err != nil {
 			return node.Node{}, err
 		}
-		if err := applyClashTLSSecurityFields(object, &conn); err != nil {
+		// Trojan supports REALITY in the pinned backend; when reality-opts is
+		// present it selects REALITY, otherwise TLS stays the default.
+		if _, hasReality, err := clashMap(object, "reality-opts"); err != nil {
+			return node.Node{}, err
+		} else if hasReality {
+			if err := applyClashRealityOptions(object, &conn); err != nil {
+				return node.Node{}, err
+			}
+		} else if err := applyClashTLSSecurityFields(object, &conn); err != nil {
 			return node.Node{}, err
 		}
 	case "ss", "shadowsocks":
@@ -1044,7 +1052,7 @@ func allowedClashXHTTPOption(key string) bool {
 	}
 }
 
-func applyClashVLESSecurity(object map[string]any, conn *node.Connection) error {
+func applyClashRealityOptions(object map[string]any, conn *node.Connection) error {
 	realityRaw, hasReality, err := clashMap(object, "reality-opts")
 	if err != nil {
 		return err
