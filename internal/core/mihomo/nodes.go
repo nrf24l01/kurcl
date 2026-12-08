@@ -128,9 +128,13 @@ var allowedFingerprints = map[string]bool{
 // there must be rejected instead of emitted as `fingerprint` (which the backend
 // would treat as a certificate pin and reject).
 var clientFingerprintProtocols = map[node.Protocol]bool{
-	node.ProtocolVLESS:  true,
-	node.ProtocolVMess:  true,
-	node.ProtocolTrojan: true,
+	node.ProtocolVLESS:      true,
+	node.ProtocolVMess:      true,
+	node.ProtocolTrojan:     true,
+	node.ProtocolAnyTLS:     true,
+	node.ProtocolHysteria:   true,
+	node.ProtocolShadowQUIC: true,
+	node.ProtocolMASQUE:     true,
 }
 
 var allowedSSCiphers = map[string]bool{
@@ -627,11 +631,12 @@ func validateCredentials(n node.Node) error {
 	return nil
 }
 
-// extendedUsernameProtocols carry a username credential in the backend.
+// extendedUsernameProtocols carry a username credential in the backend. OpenVPN
+// is deliberately absent: its credentials live in OpenVPNOptions, so a
+// Connection.Credential username there would be silently ignored.
 var extendedUsernameProtocols = map[node.Protocol]bool{
 	node.ProtocolMieru:      true,
 	node.ProtocolShadowQUIC: true,
-	node.ProtocolOpenVPN:    true,
 }
 
 func validateCredentialApplicability(n node.Node) error {
@@ -650,14 +655,23 @@ func validateCredentialApplicability(n node.Node) error {
 					"%s only uses a username and password", n.Protocol)
 			}
 		case node.ProtocolOpenVPN:
-			if n.Credential.UUID != "" || n.Credential.Method != "" {
+			if n.Credential.UUID != "" || n.Credential.Method != "" ||
+				n.Credential.Username != "" || n.Credential.Password != "" {
 				return unsupportedFields([]string{"credential"},
-					"openvpn does not use a UUID or cipher method credential")
+					"openvpn credentials live in openvpn.username/openvpn.password, not in the generic credential")
 			}
 		case node.ProtocolShadowsocksR:
 			if n.Credential.UUID != "" {
 				return unsupportedFields([]string{"credential.uuid"},
 					"shadowsocksr does not use a UUID")
+			}
+		case node.ProtocolWireGuard, node.ProtocolMASQUE:
+			// These authenticate with keys, not a password; a stray password
+			// would be accepted and then ignored.
+			if n.Credential.UUID != "" || n.Credential.Method != "" ||
+				n.Credential.Username != "" || n.Credential.Password != "" {
+				return unsupportedFields([]string{"credential"},
+					"%s authenticates with keys, not a credential", n.Protocol)
 			}
 		default:
 			if n.Credential.UUID != "" || n.Credential.Method != "" {

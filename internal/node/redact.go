@@ -250,3 +250,36 @@ func redactNode(n Node) Node {
 	}
 	return n
 }
+
+// ConnectionSecrets returns every credential-bearing value in a connection so a
+// redactor can scrub it from logs, events and RPC error text. It is used for the
+// display path in addition to Node.Redacted, which clears the typed fields.
+func ConnectionSecrets(c Connection) []string {
+	out := []string{
+		c.Credential.UUID, c.Credential.Username, c.Credential.Password,
+		c.Security.Fingerprint,
+	}
+	if c.WireGuard != nil {
+		out = append(out,
+			c.WireGuard.PrivateKey, c.WireGuard.PublicKey, c.WireGuard.PresharedKey,
+			c.WireGuard.LocalIP, c.WireGuard.LocalIPv6)
+		if a := c.WireGuard.Amnezia; a != nil {
+			out = append(out, a.H1, a.H2, a.H3, a.H4, a.I1, a.I2, a.I3, a.I4, a.I5, a.J1, a.J2, a.J3)
+		}
+	}
+	if c.MASQUE != nil {
+		out = append(out, c.MASQUE.PrivateKey, c.MASQUE.PublicKey, c.MASQUE.LocalIP, c.MASQUE.LocalIPv6)
+	}
+	if c.OpenVPN != nil {
+		out = append(out,
+			c.OpenVPN.CA, c.OpenVPN.Cert, c.OpenVPN.Key,
+			c.OpenVPN.TLSAuth, c.OpenVPN.Username, c.OpenVPN.Password)
+	}
+	if v := c.ProtocolOptions.Extra["protocol-param"]; v != "" {
+		out = append(out, v)
+	}
+	if v := c.ProtocolOptions.Extra["obfs-param"]; v != "" {
+		out = append(out, v)
+	}
+	return out
+}

@@ -344,7 +344,9 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		case "tcp":
 			conn.Transport.Type = node.TransportTCP
 		case "udp":
-			conn.Transport.Type = node.Transport("udp")
+			// The neutral model records Mieru's UDP mode as QUIC; the adapter
+			// maps it back to the backend's "UDP" transport value.
+			conn.Transport.Type = node.TransportQUIC
 		default:
 			return node.Node{}, fmt.Errorf("unsupported mieru transport %q", transport)
 		}

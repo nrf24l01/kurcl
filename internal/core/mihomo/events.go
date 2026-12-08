@@ -31,6 +31,9 @@ func newRedactor(nodes []node.Node, secrets ...string) func(string) string {
 		add(n.Credential.Username)
 		add(n.Credential.Password)
 		add(extraValue(n.ProtocolOptions.Extra, "obfs-password"))
+		for _, secret := range node.ConnectionSecrets(n.Connection) {
+			add(secret)
+		}
 		for _, pin := range node.CertificatePinTokens(n.Connection) {
 			add(pin)
 		}

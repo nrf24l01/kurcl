@@ -115,8 +115,10 @@ func TestParseClashNewProtocols(t *testing.T) {
     transport: UDP
 `,
 			check: func(t *testing.T, n node.Node) {
-				if n.Transport.Type != node.Transport("udp") {
-					t.Fatalf("Transport = %q", n.Transport.Type)
+				// The neutral model records Mieru UDP as QUIC; the adapter maps
+				// it back to the backend's "UDP" transport value.
+				if n.Transport.Type != node.TransportQUIC {
+					t.Fatalf("Transport = %q, want %q", n.Transport.Type, node.TransportQUIC)
 				}
 			},
 		},

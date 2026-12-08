@@ -35,28 +35,6 @@ var extendedProtocols = map[node.Protocol]bool{
 
 func isExtendedProtocol(p node.Protocol) bool { return extendedProtocols[p] }
 
-// extendedTLSProtocols use the standard TLS fields (sni/alpn/skip-cert-verify).
-var extendedTLSProtocols = map[node.Protocol]bool{
-	node.ProtocolAnyTLS:     true,
-	node.ProtocolShadowQUIC: true,
-	node.ProtocolMASQUE:     true,
-	node.ProtocolHysteria:   true,
-}
-
-// extendedNoNetworkProtocols have no `network` field of their own. Mieru is
-// excluded on purpose: it carries its own `transport` value.
-var extendedNoNetworkProtocols = map[node.Protocol]bool{
-	node.ProtocolAnyTLS:       true,
-	node.ProtocolSudoku:       true,
-	node.ProtocolSnell:        true,
-	node.ProtocolShadowsocksR: true,
-	node.ProtocolHysteria:     true,
-	node.ProtocolShadowQUIC:   true,
-	node.ProtocolWireGuard:    true,
-	node.ProtocolMASQUE:       true,
-	node.ProtocolOpenVPN:      true,
-}
-
 // extraKind is how an Extra value is rendered into the backend config.
 type extraKind int
 
@@ -64,8 +42,27 @@ const (
 	extraString extraKind = iota
 	extraBool
 	extraInt
-	extraCSV // comma-joined list rendered as a YAML list
+	extraCSV  // comma-joined list rendered as a YAML list
+	extraEnum // validated string from a fixed set
 )
+
+// extendedCommonExtraKeys are the generic Clash dialer options every extended
+// proxy accepts. They mirror buildExtraProxy's semantics so an extended node
+// behaves like the original six instead of rejecting standard provider keys.
+// dialer-proxy is deliberately absent: it references a generated proxy name a
+// user cannot address, and buildExtraProxy rejects it for the same reason.
+var extendedCommonExtraKeys = map[string]extraKind{
+	"udp":            extraBool,
+	"tfo":            extraBool,
+	"mptcp":          extraBool,
+	"ip-version":     extraEnum,
+	"interface-name": extraString,
+	"routing-mark":   extraInt,
+}
+
+var extendedIPVersions = map[string]bool{
+	"dual": true, "ipv4": true, "ipv6": true, "ipv4-prefer": true, "ipv6-prefer": true,
+}
 
 // extendedExtraKeys is the exact, per-protocol allowlist of Extra keys together
 // with their backend value type. Any Extra key outside this table is rejected so
@@ -146,29 +143,41 @@ var extendedNestedKeys = map[string][2]string{
 // buildExtendedExtras validates and converts the Extra map for an extended
 // protocol into backend-ready YAML values.
 func buildExtendedExtras(n node.Node) (map[string]any, []string, error) {
-	allowed, ok := extendedExtraKeys[n.Protocol]
-	if !ok {
-		if len(n.ProtocolOptions.Extra) > 0 {
-			return nil, nil, unsupportedFields([]string{"protocol_options.extra"},
-				"%s does not accept extra options", n.Protocol)
-		}
-		return nil, nil, nil
-	}
 	if len(n.ProtocolOptions.Extra) == 0 {
 		return nil, nil, nil
 	}
+	allowed := extendedExtraKeys[n.Protocol]
 	keys := make([]string, 0, len(n.ProtocolOptions.Extra))
 	for key := range n.ProtocolOptions.Extra {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
+	var warnings []string
 	out := make(map[string]any, len(keys))
 	for _, key := range keys {
 		value := n.ProtocolOptions.Extra[key]
 		kind, known := allowed[key]
 		if !known {
-			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
-				"unsupported option %q for %s", key, n.Protocol)
+			var common bool
+			kind, common = extendedCommonExtraKeys[key]
+			if !common {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
+					"unsupported option %q for %s", key, n.Protocol)
+			}
+		}
+		if kind == extraEnum {
+			if !extendedIPVersions[strings.ToLower(strings.TrimSpace(value))] {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
+					"unsupported %s %q", key, value)
+			}
+		}
+		if key == "interface-name" && strings.TrimSpace(value) != "" {
+			warnings = append(warnings,
+				"interface-name requires privileged SO_BINDTODEVICE; it is preserved but may fail when Kurcl runs unprivileged")
+		}
+		if key == "routing-mark" {
+			warnings = append(warnings,
+				"routing-mark requires privileged SO_MARK; it is preserved but may fail when Kurcl runs unprivileged")
 		}
 		if hasControl(value) {
 			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
@@ -189,7 +198,7 @@ func buildExtendedExtras(n node.Node) (map[string]any, []string, error) {
 		}
 		out[key] = converted
 	}
-	return out, nil, nil
+	return out, warnings, nil
 }
 
 func convertExtraValue(protocol node.Protocol, key string, kind extraKind, value string) (any, error) {
@@ -241,6 +250,9 @@ func convertExtraValue(protocol node.Protocol, key string, kind extraKind, value
 // validateExtendedCredentials checks the required fields for an extended
 // protocol. It is called from validateCredentials.
 func validateExtendedCredentials(n node.Node) error {
+	if err := validateNonNegative(n); err != nil {
+		return err
+	}
 	switch n.Protocol {
 	case node.ProtocolAnyTLS:
 		if n.Credential.Password == "" {
@@ -399,6 +411,9 @@ func renderExtended(proxy map[string]any, n node.Node, plan proxyPlan) error {
 		renderWireGuard(proxy, n.WireGuard)
 	case node.ProtocolMASQUE:
 		renderMASQUE(proxy, n.MASQUE)
+		// MASQUE is TLS-only and accepts sni/alpn/skip-cert-verify like the
+		// other TLS types; dropping them would silently weaken the connection.
+		applyExtendedTLS(proxy, plan)
 	case node.ProtocolOpenVPN:
 		renderOpenVPN(proxy, n.OpenVPN)
 	}
@@ -421,6 +436,51 @@ func applyExtendedTLS(proxy map[string]any, plan proxyPlan) {
 	if plan.insecure {
 		proxy["skip-cert-verify"] = true
 	}
+	if plan.certPin != "" {
+		// SHA-256 certificate pin; the pinned backend calls this `fingerprint`.
+		proxy["fingerprint"] = plan.certPin
+	}
+}
+
+// validateNonNegative rejects negative tunnel integers instead of silently
+// omitting them (the renderers only emit values > 0).
+func validateNonNegative(n node.Node) error {
+	if wg := n.WireGuard; wg != nil {
+		if wg.MTU < 0 {
+			return unsupportedFields([]string{"wireguard.mtu"}, "wireguard mtu must not be negative")
+		}
+		if wg.PersistentKeepalive < 0 {
+			return unsupportedFields([]string{"wireguard.persistent_keepalive"},
+				"wireguard persistent-keepalive must not be negative")
+		}
+		if a := wg.Amnezia; a != nil {
+			for name, value := range map[string]int{
+				"version": a.Version, "jc": a.JC, "jmin": a.JMin, "jmax": a.JMax,
+				"s1": a.S1, "s2": a.S2, "s3": a.S3, "s4": a.S4,
+			} {
+				if value < 0 {
+					return unsupportedFields([]string{"wireguard.amnezia." + name},
+						"amnezia-wg-option %s must not be negative", name)
+				}
+			}
+		}
+	}
+	if m := n.MASQUE; m != nil && m.MTU < 0 {
+		return unsupportedFields([]string{"masque.mtu"}, "masque mtu must not be negative")
+	}
+	if v := n.ProtocolOptions.Extra["version"]; v != "" && n.Protocol == node.ProtocolSnell {
+		number, err := strconv.Atoi(v)
+		if err != nil || number < 1 {
+			return unsupportedFields([]string{"protocol_options.extra.version"},
+				"snell version must be a positive integer")
+		}
+		// Snell v1 has no UDP support; the backend refuses the whole config.
+		if extraValue(n.ProtocolOptions.Extra, "udp") == "true" && number < 2 {
+			return unsupportedFields([]string{"protocol_options.extra.udp"},
+				"snell version %d does not support UDP; use version 2 or later", number)
+		}
+	}
+	return nil
 }
 
 func renderWireGuard(proxy map[string]any, wg *node.WireGuardOptions) {
