@@ -653,10 +653,20 @@ checksummed `linux/amd64` and `linux/arm64` archives on a `v*` tag.
 - **Node cap.** The default runtime pool is 128 nodes because the adapter
   pre-allocates one probe listener per node. `core.max_nodes` can be raised only
   up to what the adapter advertises.
-- Advanced XHTTP fields, Hysteria2 port hopping/hop/realm/ECH and some TUIC
-  options outside the mapped subset are rejected rather than dropped.
-- VMess, Trojan, Shadowsocks and TUIC mappings are unit-tested but not
-  runtime-verified against remote servers.
+- **Supported outbound protocols** (all validated by the pinned binary): VLESS,
+  VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria, Hysteria2, TUIC, AnyTLS,
+  Mieru, Sudoku, Snell, ShadowQUIC, WireGuard (including AmneziaWG via
+  `amnezia-wg-option`), MASQUE and OpenVPN.
+- **Deliberately not implemented:** Tailscale, ZeroTier, EasyTier, TrustTunnel
+  and SSH. Their subscription entries are reported as unsupported and skipped.
+- **Naive is not implementable here:** mihomo has no `naive` outbound at all, so
+  `naive+https://` links (a sing-box scheme) cannot be mapped.
+- Advanced options outside each protocol's mapped subset — for example XHTTP
+  download-settings edge cases, Hysteria2 port hopping/realm/ECH, and exotic
+  Sudoku HTTP-mask or AmneziaWG v3 fields — are rejected rather than dropped.
+- Mappings are unit-tested and the rendered configuration is validated by the
+  pinned `mihomo -t`; only VLESS/XHTTP, Shadowsocks, Hysteria2 and TUIC have
+  additionally been exercised end-to-end against real servers.
 - Configuration changes are applied by restarting the daemon; `config reload`
   validates and reports `restart required` but never hot-applies or rewrites a
   divergent file. See "Reload behavior".

@@ -318,34 +318,64 @@ func (CheckType) EnumDescriptor() ([]byte, []int) {
 type Protocol int32
 
 const (
-	Protocol_PROTOCOL_UNSPECIFIED Protocol = 0
-	Protocol_PROTOCOL_VLESS       Protocol = 1
-	Protocol_PROTOCOL_VMESS       Protocol = 2
-	Protocol_PROTOCOL_TROJAN      Protocol = 3
-	Protocol_PROTOCOL_HYSTERIA2   Protocol = 4
-	Protocol_PROTOCOL_SHADOWSOCKS Protocol = 5
-	Protocol_PROTOCOL_TUIC        Protocol = 6
+	Protocol_PROTOCOL_UNSPECIFIED  Protocol = 0
+	Protocol_PROTOCOL_VLESS        Protocol = 1
+	Protocol_PROTOCOL_VMESS        Protocol = 2
+	Protocol_PROTOCOL_TROJAN       Protocol = 3
+	Protocol_PROTOCOL_HYSTERIA2    Protocol = 4
+	Protocol_PROTOCOL_SHADOWSOCKS  Protocol = 5
+	Protocol_PROTOCOL_TUIC         Protocol = 6
+	Protocol_PROTOCOL_ANYTLS       Protocol = 7
+	Protocol_PROTOCOL_MIERU        Protocol = 8
+	Protocol_PROTOCOL_SUDOKU       Protocol = 9
+	Protocol_PROTOCOL_SNELL        Protocol = 10
+	Protocol_PROTOCOL_SHADOWSOCKSR Protocol = 11
+	Protocol_PROTOCOL_HYSTERIA     Protocol = 12
+	Protocol_PROTOCOL_SHADOWQUIC   Protocol = 13
+	Protocol_PROTOCOL_WIREGUARD    Protocol = 14
+	Protocol_PROTOCOL_MASQUE       Protocol = 15
+	Protocol_PROTOCOL_OPENVPN      Protocol = 16
 )
 
 // Enum value maps for Protocol.
 var (
 	Protocol_name = map[int32]string{
-		0: "PROTOCOL_UNSPECIFIED",
-		1: "PROTOCOL_VLESS",
-		2: "PROTOCOL_VMESS",
-		3: "PROTOCOL_TROJAN",
-		4: "PROTOCOL_HYSTERIA2",
-		5: "PROTOCOL_SHADOWSOCKS",
-		6: "PROTOCOL_TUIC",
+		0:  "PROTOCOL_UNSPECIFIED",
+		1:  "PROTOCOL_VLESS",
+		2:  "PROTOCOL_VMESS",
+		3:  "PROTOCOL_TROJAN",
+		4:  "PROTOCOL_HYSTERIA2",
+		5:  "PROTOCOL_SHADOWSOCKS",
+		6:  "PROTOCOL_TUIC",
+		7:  "PROTOCOL_ANYTLS",
+		8:  "PROTOCOL_MIERU",
+		9:  "PROTOCOL_SUDOKU",
+		10: "PROTOCOL_SNELL",
+		11: "PROTOCOL_SHADOWSOCKSR",
+		12: "PROTOCOL_HYSTERIA",
+		13: "PROTOCOL_SHADOWQUIC",
+		14: "PROTOCOL_WIREGUARD",
+		15: "PROTOCOL_MASQUE",
+		16: "PROTOCOL_OPENVPN",
 	}
 	Protocol_value = map[string]int32{
-		"PROTOCOL_UNSPECIFIED": 0,
-		"PROTOCOL_VLESS":       1,
-		"PROTOCOL_VMESS":       2,
-		"PROTOCOL_TROJAN":      3,
-		"PROTOCOL_HYSTERIA2":   4,
-		"PROTOCOL_SHADOWSOCKS": 5,
-		"PROTOCOL_TUIC":        6,
+		"PROTOCOL_UNSPECIFIED":  0,
+		"PROTOCOL_VLESS":        1,
+		"PROTOCOL_VMESS":        2,
+		"PROTOCOL_TROJAN":       3,
+		"PROTOCOL_HYSTERIA2":    4,
+		"PROTOCOL_SHADOWSOCKS":  5,
+		"PROTOCOL_TUIC":         6,
+		"PROTOCOL_ANYTLS":       7,
+		"PROTOCOL_MIERU":        8,
+		"PROTOCOL_SUDOKU":       9,
+		"PROTOCOL_SNELL":        10,
+		"PROTOCOL_SHADOWSOCKSR": 11,
+		"PROTOCOL_HYSTERIA":     12,
+		"PROTOCOL_SHADOWQUIC":   13,
+		"PROTOCOL_WIREGUARD":    14,
+		"PROTOCOL_MASQUE":       15,
+		"PROTOCOL_OPENVPN":      16,
 	}
 )
 
@@ -5216,7 +5246,7 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x16CHECK_TYPE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CHECK_TYPE_VPN_CONNECT\x10\x01\x12\x1f\n" +
 	"\x1bCHECK_TYPE_FALLBACK_CONNECT\x10\x02\x12\x13\n" +
-	"\x0fCHECK_TYPE_PING\x10\x03*\xa6\x01\n" +
+	"\x0fCHECK_TYPE_PING\x10\x03*\x86\x03\n" +
 	"\bProtocol\x12\x18\n" +
 	"\x14PROTOCOL_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePROTOCOL_VLESS\x10\x01\x12\x12\n" +
@@ -5224,7 +5254,18 @@ const file_kurcl_v1_common_proto_rawDesc = "" +
 	"\x0fPROTOCOL_TROJAN\x10\x03\x12\x16\n" +
 	"\x12PROTOCOL_HYSTERIA2\x10\x04\x12\x18\n" +
 	"\x14PROTOCOL_SHADOWSOCKS\x10\x05\x12\x11\n" +
-	"\rPROTOCOL_TUIC\x10\x06*\xc1\x01\n" +
+	"\rPROTOCOL_TUIC\x10\x06\x12\x13\n" +
+	"\x0fPROTOCOL_ANYTLS\x10\a\x12\x12\n" +
+	"\x0ePROTOCOL_MIERU\x10\b\x12\x13\n" +
+	"\x0fPROTOCOL_SUDOKU\x10\t\x12\x12\n" +
+	"\x0ePROTOCOL_SNELL\x10\n" +
+	"\x12\x19\n" +
+	"\x15PROTOCOL_SHADOWSOCKSR\x10\v\x12\x15\n" +
+	"\x11PROTOCOL_HYSTERIA\x10\f\x12\x17\n" +
+	"\x13PROTOCOL_SHADOWQUIC\x10\r\x12\x16\n" +
+	"\x12PROTOCOL_WIREGUARD\x10\x0e\x12\x13\n" +
+	"\x0fPROTOCOL_MASQUE\x10\x0f\x12\x14\n" +
+	"\x10PROTOCOL_OPENVPN\x10\x10*\xc1\x01\n" +
 	"\tTransport\x12\x19\n" +
 	"\x15TRANSPORT_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rTRANSPORT_TCP\x10\x01\x12\x10\n" +

@@ -204,6 +204,45 @@ func redactNode(n Node) Node {
 		n.Transport.Path = path
 	}
 	n.ProtocolOptions.Extra = redactProtocolOptions(n.ProtocolOptions.Extra)
+	if n.WireGuard != nil {
+		// WireGuard keys and the local tunnel address are credentials/identity.
+		n.WireGuard.PrivateKey = redactedValue
+		n.WireGuard.PresharedKey = redactedValue
+		n.WireGuard.PublicKey = redactedValue
+		n.WireGuard.LocalIP = redactedValue
+		n.WireGuard.LocalIPv6 = redactedValue
+		if n.WireGuard.Amnezia != nil {
+			a := *n.WireGuard.Amnezia
+			if a.H1 != "" {
+				a.H1 = redactedValue
+			}
+			if a.H2 != "" {
+				a.H2 = redactedValue
+			}
+			if a.H3 != "" {
+				a.H3 = redactedValue
+			}
+			if a.H4 != "" {
+				a.H4 = redactedValue
+			}
+			n.WireGuard.Amnezia = &a
+		}
+	}
+	if n.MASQUE != nil {
+		n.MASQUE.PrivateKey = redactedValue
+		n.MASQUE.PublicKey = redactedValue
+		n.MASQUE.LocalIP = redactedValue
+		n.MASQUE.LocalIPv6 = redactedValue
+	}
+	if n.OpenVPN != nil {
+		// Inline PEM material and credentials are secrets.
+		n.OpenVPN.CA = redactedValue
+		n.OpenVPN.Cert = redactedValue
+		n.OpenVPN.Key = redactedValue
+		n.OpenVPN.TLSAuth = redactedValue
+		n.OpenVPN.Username = redactedValue
+		n.OpenVPN.Password = redactedValue
+	}
 	if n.Security.CertificateSHA256 != "" {
 		// A certificate pin is not a credential, but it identifies the endpoint
 		// and is treated as private diagnostic data.

@@ -487,6 +487,26 @@ func protocolToProto(protocol node.Protocol) kurclv1.Protocol {
 		return kurclv1.Protocol_PROTOCOL_SHADOWSOCKS
 	case node.ProtocolTUIC:
 		return kurclv1.Protocol_PROTOCOL_TUIC
+	case node.ProtocolAnyTLS:
+		return kurclv1.Protocol_PROTOCOL_ANYTLS
+	case node.ProtocolMieru:
+		return kurclv1.Protocol_PROTOCOL_MIERU
+	case node.ProtocolSudoku:
+		return kurclv1.Protocol_PROTOCOL_SUDOKU
+	case node.ProtocolSnell:
+		return kurclv1.Protocol_PROTOCOL_SNELL
+	case node.ProtocolShadowsocksR:
+		return kurclv1.Protocol_PROTOCOL_SHADOWSOCKSR
+	case node.ProtocolHysteria:
+		return kurclv1.Protocol_PROTOCOL_HYSTERIA
+	case node.ProtocolShadowQUIC:
+		return kurclv1.Protocol_PROTOCOL_SHADOWQUIC
+	case node.ProtocolWireGuard:
+		return kurclv1.Protocol_PROTOCOL_WIREGUARD
+	case node.ProtocolMASQUE:
+		return kurclv1.Protocol_PROTOCOL_MASQUE
+	case node.ProtocolOpenVPN:
+		return kurclv1.Protocol_PROTOCOL_OPENVPN
 	default:
 		return kurclv1.Protocol_PROTOCOL_UNSPECIFIED
 	}

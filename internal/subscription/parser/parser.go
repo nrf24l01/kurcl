@@ -170,6 +170,9 @@ func ParseURI(raw string, opts Options) (node.Node, error) {
 	if scheme == "vmess" {
 		return parseVMess(raw, opts)
 	}
+	if scheme == "ssr" {
+		return parseSSR(raw)
+	}
 	name := strings.TrimSpace(parsed.Fragment)
 	if name == "" {
 		name = parsed.Host
@@ -190,6 +193,16 @@ func ParseURI(raw string, opts Options) (node.Node, error) {
 		conn, err = parseShadowsocks(parsed)
 	case "tuic":
 		conn, err = parseTUIC(parsed)
+	case "anytls":
+		conn, err = parseAnyTLS(parsed)
+	case "hysteria":
+		conn, err = parseHysteria(parsed)
+	case "snell":
+		conn, err = parseSnell(parsed)
+	case "wireguard":
+		conn, err = parseWireGuardURI(parsed, false)
+	case "awg":
+		conn, err = parseWireGuardURI(parsed, true)
 	default:
 		return node.Node{}, fmt.Errorf("%w: unsupported URI scheme %q", ErrUnsupportedFeature, scheme)
 	}

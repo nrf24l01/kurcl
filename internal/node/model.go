@@ -23,12 +23,22 @@ const MaxExtensionBytes = 64 * 1024
 type Protocol string
 
 const (
-	ProtocolVLESS       Protocol = "vless"
-	ProtocolVMess       Protocol = "vmess"
-	ProtocolTrojan      Protocol = "trojan"
-	ProtocolHysteria2   Protocol = "hysteria2"
-	ProtocolShadowsocks Protocol = "shadowsocks"
-	ProtocolTUIC        Protocol = "tuic"
+	ProtocolVLESS        Protocol = "vless"
+	ProtocolVMess        Protocol = "vmess"
+	ProtocolTrojan       Protocol = "trojan"
+	ProtocolHysteria2    Protocol = "hysteria2"
+	ProtocolShadowsocks  Protocol = "shadowsocks"
+	ProtocolTUIC         Protocol = "tuic"
+	ProtocolAnyTLS       Protocol = "anytls"
+	ProtocolMieru        Protocol = "mieru"
+	ProtocolSudoku       Protocol = "sudoku"
+	ProtocolSnell        Protocol = "snell"
+	ProtocolShadowsocksR Protocol = "shadowsocksr"
+	ProtocolHysteria     Protocol = "hysteria"
+	ProtocolShadowQUIC   Protocol = "shadowquic"
+	ProtocolWireGuard    Protocol = "wireguard"
+	ProtocolMASQUE       Protocol = "masque"
+	ProtocolOpenVPN      Protocol = "openvpn"
 )
 
 // Transport identifies the proxy transport layer.
@@ -102,6 +112,75 @@ type SecurityOptions struct {
 	Reality           *RealityOptions
 }
 
+// WireGuardOptions carries WireGuard/AmneziaWG tunnel parameters. It is
+// identity-bearing and contains secrets (private and pre-shared keys).
+type WireGuardOptions struct {
+	PrivateKey          string
+	PublicKey           string
+	PresharedKey        string
+	LocalIP             string   // IPv4 address inside the tunnel
+	LocalIPv6           string   // optional IPv6 address inside the tunnel
+	AllowedIPs          []string // forwarded ranges; empty means the backend default
+	Reserved            []int    // WARP reserved header bytes
+	MTU                 int
+	PersistentKeepalive int
+	RemoteDNSResolve    bool
+	DNS                 []string
+	Amnezia             *AmneziaOptions
+}
+
+// AmneziaOptions carries AmneziaWG obfuscation parameters. Only the fields the
+// pinned backend documents are modeled; zero/empty means "not set".
+type AmneziaOptions struct {
+	Version int
+	JC      int
+	JMin    int
+	JMax    int
+	S1      int
+	S2      int
+	S3      int
+	S4      int
+	H1      string
+	H2      string
+	H3      string
+	H4      string
+	I1      string
+	I2      string
+	I3      string
+	I4      string
+	I5      string
+	J1      string
+	J2      string
+	J3      string
+}
+
+// MASQUEOptions carries MASQUE tunnel parameters. PrivateKey/PublicKey are
+// base64 ECDSA keys and are secrets.
+type MASQUEOptions struct {
+	PrivateKey       string
+	PublicKey        string
+	LocalIP          string
+	LocalIPv6        string
+	MTU              int
+	Network          string // quic (default), h2, h3-l4proxy
+	RemoteDNSResolve bool
+	DNS              []string
+}
+
+// OpenVPNOptions carries OpenVPN parameters. CA/Cert/Key/TLSAuth hold inline
+// PEM material and are secrets.
+type OpenVPNOptions struct {
+	Mode             string // tcp or udp
+	CA               string
+	Cert             string
+	Key              string
+	TLSAuth          string
+	Username         string
+	Password         string
+	RemoteDNSResolve bool
+	DNS              []string
+}
+
 // ProtocolOptions carries typed, protocol-specific settings that affect
 // connectivity. Extra is for additional normalized key/value options and is
 // preserved in identity.
@@ -141,6 +220,9 @@ type Connection struct {
 	Transport       TransportOptions
 	Security        SecurityOptions
 	ProtocolOptions ProtocolOptions
+	WireGuard       *WireGuardOptions
+	MASQUE          *MASQUEOptions
+	OpenVPN         *OpenVPNOptions
 	Extensions      Extensions
 }
 
@@ -245,6 +327,27 @@ func (c Connection) Clone() Connection {
 			extra[k] = v
 		}
 		c.ProtocolOptions.Extra = extra
+	}
+	if c.WireGuard != nil {
+		wg := *c.WireGuard
+		wg.AllowedIPs = append([]string(nil), c.WireGuard.AllowedIPs...)
+		wg.Reserved = append([]int(nil), c.WireGuard.Reserved...)
+		wg.DNS = append([]string(nil), c.WireGuard.DNS...)
+		if c.WireGuard.Amnezia != nil {
+			amnezia := *c.WireGuard.Amnezia
+			wg.Amnezia = &amnezia
+		}
+		c.WireGuard = &wg
+	}
+	if c.MASQUE != nil {
+		masque := *c.MASQUE
+		masque.DNS = append([]string(nil), c.MASQUE.DNS...)
+		c.MASQUE = &masque
+	}
+	if c.OpenVPN != nil {
+		ovpn := *c.OpenVPN
+		ovpn.DNS = append([]string(nil), c.OpenVPN.DNS...)
+		c.OpenVPN = &ovpn
 	}
 	c.Extensions.Data = append([]byte(nil), c.Extensions.Data...)
 	return c

@@ -1,0 +1,544 @@
+package mihomo
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/nrf24l01/kurcl/internal/node"
+)
+
+// Extended protocol support.
+//
+// The pinned Mihomo v1.19.34 binary implements these outbound types in addition
+// to the original six. Each one is mapped faithfully: every option the parser
+// accepts is either rendered with its exact backend field name or rejected, so
+// nothing is silently dropped.
+//
+// Protocols deliberately NOT implemented: tailscale, zerotier, easytier,
+// trusttunnel and ssh (explicitly out of scope for this build).
+
+// extendedProtocols lists the proxy types handled by this file.
+var extendedProtocols = map[node.Protocol]bool{
+	node.ProtocolAnyTLS:       true,
+	node.ProtocolMieru:        true,
+	node.ProtocolSudoku:       true,
+	node.ProtocolSnell:        true,
+	node.ProtocolShadowsocksR: true,
+	node.ProtocolHysteria:     true,
+	node.ProtocolShadowQUIC:   true,
+	node.ProtocolWireGuard:    true,
+	node.ProtocolMASQUE:       true,
+	node.ProtocolOpenVPN:      true,
+}
+
+func isExtendedProtocol(p node.Protocol) bool { return extendedProtocols[p] }
+
+// extendedTLSProtocols use the standard TLS fields (sni/alpn/skip-cert-verify).
+var extendedTLSProtocols = map[node.Protocol]bool{
+	node.ProtocolAnyTLS:     true,
+	node.ProtocolShadowQUIC: true,
+	node.ProtocolMASQUE:     true,
+	node.ProtocolHysteria:   true,
+}
+
+// extendedNoNetworkProtocols have no `network` field of their own. Mieru is
+// excluded on purpose: it carries its own `transport` value.
+var extendedNoNetworkProtocols = map[node.Protocol]bool{
+	node.ProtocolAnyTLS:       true,
+	node.ProtocolSudoku:       true,
+	node.ProtocolSnell:        true,
+	node.ProtocolShadowsocksR: true,
+	node.ProtocolHysteria:     true,
+	node.ProtocolShadowQUIC:   true,
+	node.ProtocolWireGuard:    true,
+	node.ProtocolMASQUE:       true,
+	node.ProtocolOpenVPN:      true,
+}
+
+// extraKind is how an Extra value is rendered into the backend config.
+type extraKind int
+
+const (
+	extraString extraKind = iota
+	extraBool
+	extraInt
+	extraCSV // comma-joined list rendered as a YAML list
+)
+
+// extendedExtraKeys is the exact, per-protocol allowlist of Extra keys together
+// with their backend value type. Any Extra key outside this table is rejected so
+// an option can never be dropped silently.
+var extendedExtraKeys = map[node.Protocol]map[string]extraKind{
+	node.ProtocolMieru: {
+		"port-range":      extraString,
+		"multiplexing":    extraString,
+		"traffic-pattern": extraString,
+	},
+	node.ProtocolSudoku: {
+		"aead-method":          extraString,
+		"padding-min":          extraInt,
+		"padding-max":          extraInt,
+		"table-type":           extraString,
+		"custom-table":         extraString,
+		"custom-tables":        extraCSV,
+		"multiplex":            extraString,
+		"enable-pure-downlink": extraBool,
+		"httpmask.disable":     extraBool,
+		"httpmask.mode":        extraString,
+		"httpmask.tls":         extraBool,
+		"httpmask.host":        extraString,
+		"httpmask.path-root":   extraString,
+		"httpmask.multiplex":   extraString,
+	},
+	node.ProtocolSnell: {
+		"version":        extraInt,
+		"obfs-opts.mode": extraString,
+		"obfs-opts.host": extraString,
+	},
+	node.ProtocolShadowsocksR: {
+		"protocol":       extraString,
+		"obfs-param":     extraString,
+		"protocol-param": extraString,
+	},
+	node.ProtocolHysteria: {
+		"protocol": extraString,
+		"ports":    extraString,
+	},
+	node.ProtocolShadowQUIC: {
+		"quic-versions":           extraCSV,
+		"udp-over-stream":         extraBool,
+		"zero-rtt":                extraBool,
+		"keep-alive-interval":     extraInt,
+		"congestion-controller":   extraString,
+		"cwnd":                    extraInt,
+		"bbr-profile":             extraString,
+		"max-datagram-frame-size": extraInt,
+		"max-open-streams":        extraInt,
+		"recv-window-conn":        extraInt,
+		"recv-window":             extraInt,
+		"disable-mtu-discovery":   extraBool,
+	},
+	node.ProtocolMASQUE: {
+		"congestion-controller": extraString,
+		"bbr-profile":           extraString,
+		"handshake-timeout":     extraInt,
+	},
+	node.ProtocolOpenVPN: {
+		"cipher": extraString,
+	},
+}
+
+// extendedNestedKeys maps a dotted Extra key onto the nested YAML object the
+// backend expects, e.g. "httpmask.mode" -> {"httpmask": {"mode": ...}}.
+var extendedNestedKeys = map[string][2]string{
+	"httpmask.disable":   {"httpmask", "disable"},
+	"httpmask.mode":      {"httpmask", "mode"},
+	"httpmask.tls":       {"httpmask", "tls"},
+	"httpmask.host":      {"httpmask", "host"},
+	"httpmask.path-root": {"httpmask", "path-root"},
+	"httpmask.multiplex": {"httpmask", "multiplex"},
+	"obfs-opts.mode":     {"obfs-opts", "mode"},
+	"obfs-opts.host":     {"obfs-opts", "host"},
+}
+
+// buildExtendedExtras validates and converts the Extra map for an extended
+// protocol into backend-ready YAML values.
+func buildExtendedExtras(n node.Node) (map[string]any, []string, error) {
+	allowed, ok := extendedExtraKeys[n.Protocol]
+	if !ok {
+		if len(n.ProtocolOptions.Extra) > 0 {
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra"},
+				"%s does not accept extra options", n.Protocol)
+		}
+		return nil, nil, nil
+	}
+	if len(n.ProtocolOptions.Extra) == 0 {
+		return nil, nil, nil
+	}
+	keys := make([]string, 0, len(n.ProtocolOptions.Extra))
+	for key := range n.ProtocolOptions.Extra {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out := make(map[string]any, len(keys))
+	for _, key := range keys {
+		value := n.ProtocolOptions.Extra[key]
+		kind, known := allowed[key]
+		if !known {
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
+				"unsupported option %q for %s", key, n.Protocol)
+		}
+		if hasControl(value) {
+			return nil, nil, unsupportedFields([]string{"protocol_options.extra." + key},
+				"option %q contains a control character", key)
+		}
+		converted, err := convertExtraValue(n.Protocol, key, kind, value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if parent, ok := extendedNestedKeys[key]; ok {
+			nested, _ := out[parent[0]].(map[string]any)
+			if nested == nil {
+				nested = make(map[string]any)
+				out[parent[0]] = nested
+			}
+			nested[parent[1]] = converted
+			continue
+		}
+		out[key] = converted
+	}
+	return out, nil, nil
+}
+
+func convertExtraValue(protocol node.Protocol, key string, kind extraKind, value string) (any, error) {
+	trimmed := strings.TrimSpace(value)
+	field := "protocol_options.extra." + key
+	switch kind {
+	case extraBool:
+		if trimmed == "" {
+			// An empty value means "not set"; omit rather than guess.
+			return nil, nil
+		}
+		parsed, err := parseExtraBool(trimmed)
+		if err != nil {
+			return nil, unsupportedFields([]string{field}, "%s must be true or false", key)
+		}
+		return parsed, nil
+	case extraInt:
+		if trimmed == "" {
+			return nil, nil
+		}
+		number, err := parseExtraInt(trimmed)
+		if err != nil {
+			return nil, unsupportedFields([]string{field}, "%s must be an integer", key)
+		}
+		return int(number), nil
+	case extraCSV:
+		if trimmed == "" {
+			return nil, nil
+		}
+		parts := strings.Split(trimmed, ",")
+		out := make([]string, 0, len(parts))
+		for _, part := range parts {
+			if item := strings.TrimSpace(part); item != "" {
+				out = append(out, item)
+			}
+		}
+		if len(out) == 0 {
+			return nil, nil
+		}
+		return out, nil
+	default:
+		if trimmed == "" {
+			return nil, nil
+		}
+		return trimmed, nil
+	}
+}
+
+// validateExtendedCredentials checks the required fields for an extended
+// protocol. It is called from validateCredentials.
+func validateExtendedCredentials(n node.Node) error {
+	switch n.Protocol {
+	case node.ProtocolAnyTLS:
+		if n.Credential.Password == "" {
+			return unsupportedFields([]string{"credential.password"}, "anytls requires a password")
+		}
+		if n.Security.Mode != node.SecurityTLS {
+			return unsupportedFields([]string{"security.mode"}, "anytls requires TLS")
+		}
+		if n.Security.Mode == node.SecurityReality {
+			return unsupportedFields([]string{"security.reality"},
+				"Mihomo does not support AnyTLS combined with REALITY")
+		}
+	case node.ProtocolMieru:
+		if n.Credential.Username == "" || n.Credential.Password == "" {
+			return unsupportedFields([]string{"credential"}, "mieru requires a username and password")
+		}
+		switch n.Transport.Type {
+		case node.TransportTCP, node.TransportQUIC:
+		default:
+			return unsupportedFields([]string{"transport.type"},
+				"mieru transport must be TCP or UDP")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "mieru does not use TLS settings")
+		}
+	case node.ProtocolSudoku:
+		if n.Credential.Password == "" {
+			return unsupportedFields([]string{"credential.password"}, "sudoku requires a key")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "sudoku does not use TLS settings")
+		}
+	case node.ProtocolSnell:
+		if n.Credential.Password == "" {
+			return unsupportedFields([]string{"credential.password"}, "snell requires a psk")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "snell does not use TLS settings")
+		}
+	case node.ProtocolShadowsocksR:
+		if n.Credential.Method == "" || n.Credential.Password == "" ||
+			n.ProtocolOptions.Obfuscation == "" {
+			return unsupportedFields([]string{"credential"},
+				"shadowsocksr requires a cipher, password and obfs")
+		}
+		if _, ok := n.ProtocolOptions.Extra["protocol"]; !ok {
+			return unsupportedFields([]string{"protocol_options.extra.protocol"},
+				"shadowsocksr requires a protocol")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "shadowsocksr does not use TLS settings")
+		}
+	case node.ProtocolHysteria:
+		if n.ProtocolOptions.UpMbps <= 0 || n.ProtocolOptions.DownMbps <= 0 {
+			return unsupportedFields([]string{"protocol_options"},
+				"hysteria requires positive up and down bandwidth")
+		}
+		if n.Security.Mode != node.SecurityTLS {
+			return unsupportedFields([]string{"security.mode"}, "hysteria requires TLS")
+		}
+	case node.ProtocolShadowQUIC:
+		if n.Credential.Username == "" || n.Credential.Password == "" {
+			return unsupportedFields([]string{"credential"},
+				"shadowquic requires a username and password")
+		}
+		if n.Security.Mode != node.SecurityTLS {
+			return unsupportedFields([]string{"security.mode"}, "shadowquic requires TLS")
+		}
+	case node.ProtocolWireGuard:
+		wg := n.WireGuard
+		if wg == nil {
+			return unsupportedFields([]string{"wireguard"}, "wireguard requires tunnel options")
+		}
+		if strings.TrimSpace(wg.PrivateKey) == "" {
+			return unsupportedFields([]string{"wireguard.private_key"}, "wireguard requires a private key")
+		}
+		if strings.TrimSpace(wg.PublicKey) == "" {
+			return unsupportedFields([]string{"wireguard.public_key"}, "wireguard requires a server public key")
+		}
+		if strings.TrimSpace(wg.LocalIP) == "" {
+			return unsupportedFields([]string{"wireguard.local_ip"}, "wireguard requires a local IP")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "wireguard does not use TLS settings")
+		}
+	case node.ProtocolMASQUE:
+		m := n.MASQUE
+		if m == nil {
+			return unsupportedFields([]string{"masque"}, "masque requires tunnel options")
+		}
+		if strings.TrimSpace(m.PrivateKey) == "" || strings.TrimSpace(m.PublicKey) == "" {
+			return unsupportedFields([]string{"masque"},
+				"masque requires a private key and server public key")
+		}
+		if n.Security.Mode != node.SecurityTLS {
+			return unsupportedFields([]string{"security.mode"}, "masque requires TLS")
+		}
+	case node.ProtocolOpenVPN:
+		o := n.OpenVPN
+		if o == nil || strings.TrimSpace(o.CA) == "" {
+			return unsupportedFields([]string{"openvpn.ca"}, "openvpn requires a CA certificate")
+		}
+		if n.Security.Mode != node.SecurityNone {
+			return unsupportedFields([]string{"security.mode"}, "openvpn manages its own transport security")
+		}
+	}
+	return nil
+}
+
+// renderExtended writes the backend fields for an extended protocol.
+func renderExtended(proxy map[string]any, n node.Node, plan proxyPlan) error {
+	switch n.Protocol {
+	case node.ProtocolAnyTLS:
+		proxy["password"] = plan.password
+		applyExtendedTLS(proxy, plan)
+	case node.ProtocolMieru:
+		proxy["username"] = n.Credential.Username
+		proxy["password"] = plan.password
+		transport := "TCP"
+		if n.Transport.Type == node.TransportQUIC {
+			transport = "UDP"
+		}
+		proxy["transport"] = transport
+	case node.ProtocolSudoku:
+		proxy["key"] = plan.password
+	case node.ProtocolSnell:
+		proxy["psk"] = plan.password
+		if version := extraValue(plan.extra, "version"); version != "" {
+			number, err := strconv.Atoi(version)
+			if err != nil {
+				return unsupportedFields([]string{"protocol_options.extra.version"},
+					"snell version must be an integer")
+			}
+			proxy["version"] = number
+		}
+	case node.ProtocolShadowsocksR:
+		proxy["cipher"] = strings.ToLower(plan.method)
+		proxy["password"] = plan.password
+		proxy["obfs"] = strings.ToLower(plan.obfs)
+		proxy["protocol"] = extraValue(plan.extra, "protocol")
+	case node.ProtocolHysteria:
+		if plan.password != "" {
+			proxy["auth-str"] = plan.password
+		}
+		proxy["up"] = fmt.Sprintf("%d Mbps", plan.upMbps)
+		proxy["down"] = fmt.Sprintf("%d Mbps", plan.downMbps)
+		if plan.obfs != "" {
+			proxy["obfs"] = plan.obfs
+		}
+		applyExtendedTLS(proxy, plan)
+	case node.ProtocolShadowQUIC:
+		proxy["username"] = n.Credential.Username
+		proxy["password"] = plan.password
+		applyExtendedTLS(proxy, plan)
+	case node.ProtocolWireGuard:
+		renderWireGuard(proxy, n.WireGuard)
+	case node.ProtocolMASQUE:
+		renderMASQUE(proxy, n.MASQUE)
+	case node.ProtocolOpenVPN:
+		renderOpenVPN(proxy, n.OpenVPN)
+	}
+	return nil
+}
+
+// applyExtendedTLS renders the shared TLS fields for the extended types. All of
+// them use `sni` rather than `servername`.
+func applyExtendedTLS(proxy map[string]any, plan proxyPlan) {
+	proxy["tls"] = true
+	if plan.sni != "" {
+		proxy["sni"] = plan.sni
+	}
+	if len(plan.alpn) > 0 {
+		proxy["alpn"] = append([]string(nil), plan.alpn...)
+	}
+	if plan.clientFingerprint != "" {
+		proxy["client-fingerprint"] = strings.ToLower(plan.clientFingerprint)
+	}
+	if plan.insecure {
+		proxy["skip-cert-verify"] = true
+	}
+}
+
+func renderWireGuard(proxy map[string]any, wg *node.WireGuardOptions) {
+	if wg == nil {
+		return
+	}
+	proxy["private-key"] = wg.PrivateKey
+	proxy["public-key"] = wg.PublicKey
+	if wg.PresharedKey != "" {
+		proxy["pre-shared-key"] = wg.PresharedKey
+	}
+	if wg.LocalIP != "" {
+		proxy["ip"] = wg.LocalIP
+	}
+	if wg.LocalIPv6 != "" {
+		proxy["ipv6"] = wg.LocalIPv6
+	}
+	if len(wg.AllowedIPs) > 0 {
+		proxy["allowed-ips"] = append([]string(nil), wg.AllowedIPs...)
+	}
+	if len(wg.Reserved) > 0 {
+		proxy["reserved"] = append([]int(nil), wg.Reserved...)
+	}
+	if wg.MTU > 0 {
+		proxy["mtu"] = wg.MTU
+	}
+	if wg.PersistentKeepalive > 0 {
+		proxy["persistent-keepalive"] = wg.PersistentKeepalive
+	}
+	if wg.RemoteDNSResolve {
+		proxy["remote-dns-resolve"] = true
+		if len(wg.DNS) > 0 {
+			proxy["dns"] = append([]string(nil), wg.DNS...)
+		}
+	}
+	if a := wg.Amnezia; a != nil {
+		proxy["amnezia-wg-option"] = renderAmnezia(a)
+	}
+}
+
+func renderAmnezia(a *node.AmneziaOptions) map[string]any {
+	out := map[string]any{}
+	if a.Version > 0 {
+		out["version"] = a.Version
+	}
+	for key, value := range map[string]int{
+		"jc": a.JC, "jmin": a.JMin, "jmax": a.JMax,
+		"s1": a.S1, "s2": a.S2, "s3": a.S3, "s4": a.S4,
+	} {
+		if value > 0 {
+			out[key] = value
+		}
+	}
+	for key, value := range map[string]string{
+		"h1": a.H1, "h2": a.H2, "h3": a.H3, "h4": a.H4,
+		"i1": a.I1, "i2": a.I2, "i3": a.I3, "i4": a.I4, "i5": a.I5,
+		"j1": a.J1, "j2": a.J2, "j3": a.J3,
+	} {
+		if strings.TrimSpace(value) != "" {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+func renderMASQUE(proxy map[string]any, m *node.MASQUEOptions) {
+	if m == nil {
+		return
+	}
+	proxy["private-key"] = m.PrivateKey
+	proxy["public-key"] = m.PublicKey
+	if m.LocalIP != "" {
+		proxy["ip"] = m.LocalIP
+	}
+	if m.LocalIPv6 != "" {
+		proxy["ipv6"] = m.LocalIPv6
+	}
+	if m.MTU > 0 {
+		proxy["mtu"] = m.MTU
+	}
+	if m.Network != "" {
+		proxy["network"] = m.Network
+	}
+	if m.RemoteDNSResolve {
+		proxy["remote-dns-resolve"] = true
+		if len(m.DNS) > 0 {
+			proxy["dns"] = append([]string(nil), m.DNS...)
+		}
+	}
+}
+
+func renderOpenVPN(proxy map[string]any, o *node.OpenVPNOptions) {
+	if o == nil {
+		return
+	}
+	if o.Mode != "" {
+		proxy["mode"] = strings.ToLower(o.Mode)
+	}
+	proxy["ca"] = o.CA
+	if o.Cert != "" {
+		proxy["cert"] = o.Cert
+	}
+	if o.Key != "" {
+		proxy["key"] = o.Key
+	}
+	if o.TLSAuth != "" {
+		proxy["tls-auth"] = o.TLSAuth
+	}
+	if o.Username != "" {
+		proxy["username"] = o.Username
+	}
+	if o.Password != "" {
+		proxy["password"] = o.Password
+	}
+	if o.RemoteDNSResolve {
+		proxy["remote-dns-resolve"] = true
+		if len(o.DNS) > 0 {
+			proxy["dns"] = append([]string(nil), o.DNS...)
+		}
+	}
+}

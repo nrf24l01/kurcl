@@ -299,6 +299,505 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 				setExtra(&conn, key, value)
 			}
 		}
+	case "anytls":
+		conn.Protocol = node.ProtocolAnyTLS
+		conn.Security.Mode = node.SecurityTLS
+		if err := rejectUnknownKeys(object, append(common,
+			"password", "sni", "alpn", "skip-cert-verify", "client-fingerprint")...); err != nil {
+			return node.Node{}, err
+		}
+		password, ok, err := clashString(object, "password")
+		if err != nil || !ok || password == "" {
+			return node.Node{}, fmt.Errorf("password is required")
+		}
+		conn.Credential.Password = password
+		if err := applyClashTLSSecurityFields(object, &conn); err != nil {
+			return node.Node{}, err
+		}
+	case "mieru":
+		conn.Protocol = node.ProtocolMieru
+		if err := rejectUnknownKeys(object, append(common,
+			"username", "password", "transport", "port-range", "multiplexing", "traffic-pattern")...); err != nil {
+			return node.Node{}, err
+		}
+		username, ok, err := clashString(object, "username")
+		if err != nil || !ok || username == "" {
+			return node.Node{}, fmt.Errorf("username is required")
+		}
+		password, ok, err := clashString(object, "password")
+		if err != nil || !ok || password == "" {
+			return node.Node{}, fmt.Errorf("password is required")
+		}
+		transport, ok, err := clashString(object, "transport")
+		if err != nil || !ok || transport == "" {
+			return node.Node{}, fmt.Errorf("transport is required")
+		}
+		switch strings.ToLower(transport) {
+		case "tcp":
+			conn.Transport.Type = node.TransportTCP
+		case "udp":
+			conn.Transport.Type = node.Transport("udp")
+		default:
+			return node.Node{}, fmt.Errorf("unsupported mieru transport %q", transport)
+		}
+		conn.Credential.Username = username
+		conn.Credential.Password = password
+		for _, key := range []string{"port-range", "multiplexing", "traffic-pattern"} {
+			if value, ok, err := clashScalar(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+	case "sudoku":
+		conn.Protocol = node.ProtocolSudoku
+		if err := rejectUnknownKeys(object, append(common,
+			"key", "aead-method", "padding-min", "padding-max", "table-type", "custom-table",
+			"custom-tables", "multiplex", "enable-pure-downlink", "httpmask")...); err != nil {
+			return node.Node{}, err
+		}
+		key, ok, err := clashString(object, "key")
+		if err != nil || !ok || key == "" {
+			return node.Node{}, fmt.Errorf("key is required")
+		}
+		conn.Credential.Password = key
+		for _, key := range []string{"aead-method", "table-type", "custom-table", "multiplex"} {
+			if value, ok, err := clashScalar(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+		for _, key := range []string{"padding-min", "padding-max"} {
+			if value, ok, err := clashInt(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				if value < 0 {
+					return node.Node{}, fmt.Errorf("%s must be a non-negative integer", key)
+				}
+				setExtra(&conn, key, strconv.Itoa(value))
+			}
+		}
+		if value, ok, err := clashBool(object, "enable-pure-downlink"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			setExtra(&conn, "enable-pure-downlink", strconv.FormatBool(value))
+		}
+		if values, ok, err := clashStringListValue(object, "custom-tables"); err != nil {
+			return node.Node{}, fmt.Errorf("custom-tables: %w", err)
+		} else if ok {
+			setExtra(&conn, "custom-tables", strings.Join(values, ","))
+		}
+		if httpmask, ok, err := clashMap(object, "httpmask"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			if err := applyClashSudokuHTTPMask(httpmask, &conn); err != nil {
+				return node.Node{}, err
+			}
+		}
+	case "snell":
+		conn.Protocol = node.ProtocolSnell
+		if err := rejectUnknownKeys(object, append(common, "psk", "version", "obfs-opts")...); err != nil {
+			return node.Node{}, err
+		}
+		psk, ok, err := clashString(object, "psk")
+		if err != nil || !ok || psk == "" {
+			return node.Node{}, fmt.Errorf("psk is required")
+		}
+		conn.Credential.Password = psk
+		if value, ok, err := clashInt(object, "version"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			setExtra(&conn, "version", strconv.Itoa(value))
+		}
+		if obfs, ok, err := clashMap(object, "obfs-opts"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			if err := rejectUnknownKeys(obfs, "mode", "host"); err != nil {
+				return node.Node{}, err
+			}
+			for _, key := range []string{"mode", "host"} {
+				if value, ok, err := clashString(obfs, key); err != nil {
+					return node.Node{}, fmt.Errorf("obfs-opts.%s: %w", key, err)
+				} else if ok {
+					setExtra(&conn, "obfs-opts."+key, value)
+				}
+			}
+		}
+	case "ssr", "shadowsocksr":
+		conn.Protocol = node.ProtocolShadowsocksR
+		if err := rejectUnknownKeys(object, append(common,
+			"cipher", "password", "obfs", "protocol", "obfs-param", "protocol-param")...); err != nil {
+			return node.Node{}, err
+		}
+		cipher, ok, err := clashString(object, "cipher")
+		if err != nil || !ok || cipher == "" {
+			return node.Node{}, fmt.Errorf("cipher is required")
+		}
+		password, ok, err := clashString(object, "password")
+		if err != nil || !ok || password == "" {
+			return node.Node{}, fmt.Errorf("password is required")
+		}
+		obfs, ok, err := clashString(object, "obfs")
+		if err != nil || !ok || obfs == "" {
+			return node.Node{}, fmt.Errorf("obfs is required")
+		}
+		protocol, ok, err := clashString(object, "protocol")
+		if err != nil || !ok || protocol == "" {
+			return node.Node{}, fmt.Errorf("protocol is required")
+		}
+		conn.Credential.Method = cipher
+		conn.Credential.Password = password
+		conn.ProtocolOptions.Obfuscation = obfs
+		setExtra(&conn, "protocol", protocol)
+		for _, key := range []string{"obfs-param", "protocol-param"} {
+			if value, ok, err := clashScalar(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+	case "hysteria":
+		conn.Protocol = node.ProtocolHysteria
+		conn.Security.Mode = node.SecurityTLS
+		if err := rejectUnknownKeys(object, append(common,
+			"up", "down", "auth", "auth-str", "obfs", "obfs-protocol", "sni", "peer",
+			"alpn", "skip-cert-verify", "protocol", "ports")...); err != nil {
+			return node.Node{}, err
+		}
+		password, hasPassword, err := clashAliasString(object, "auth-str", "auth")
+		if err != nil {
+			return node.Node{}, err
+		}
+		if !hasPassword || password == "" {
+			return node.Node{}, fmt.Errorf("auth-str or auth is required")
+		}
+		conn.Credential.Password = password
+		for _, key := range []string{"up", "down"} {
+			value, ok, err := clashScalar(object, key)
+			if err != nil {
+				return node.Node{}, err
+			}
+			if !ok {
+				return node.Node{}, fmt.Errorf("%s is required", key)
+			}
+			mbps, err := parseMbps(key, value)
+			if err != nil {
+				return node.Node{}, err
+			}
+			if key == "up" {
+				conn.ProtocolOptions.UpMbps = mbps
+			} else {
+				conn.ProtocolOptions.DownMbps = mbps
+			}
+		}
+		if obfs, ok, err := clashAliasString(object, "obfs", "obfs-protocol"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.ProtocolOptions.Obfuscation = strings.TrimSpace(obfs)
+		}
+		if sni, ok, err := clashAliasString(object, "sni", "peer"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ServerName = sni
+		}
+		if alpn, ok, err := clashStringListValue(object, "alpn"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ALPN = alpn
+		}
+		if skip, ok, err := clashBool(object, "skip-cert-verify"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.AllowInsecure = skip
+		}
+		for _, key := range []string{"protocol", "ports"} {
+			if value, ok, err := clashScalar(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+	case "shadowquic":
+		conn.Protocol = node.ProtocolShadowQUIC
+		conn.Security.Mode = node.SecurityTLS
+		if err := rejectUnknownKeys(object, append(common,
+			"username", "password", "sni", "alpn", "skip-cert-verify", "quic-versions",
+			"udp-over-stream", "zero-rtt", "keep-alive-interval", "congestion-controller",
+			"cwnd", "bbr-profile", "max-datagram-frame-size", "max-open-streams",
+			"recv-window-conn", "recv-window", "disable-mtu-discovery")...); err != nil {
+			return node.Node{}, err
+		}
+		username, ok, err := clashString(object, "username")
+		if err != nil || !ok || username == "" {
+			return node.Node{}, fmt.Errorf("username is required")
+		}
+		password, ok, err := clashString(object, "password")
+		if err != nil || !ok || password == "" {
+			return node.Node{}, fmt.Errorf("password is required")
+		}
+		conn.Credential.Username = username
+		conn.Credential.Password = password
+		if sni, ok, err := clashString(object, "sni"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ServerName = sni
+		}
+		if alpn, ok, err := clashStringListValue(object, "alpn"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ALPN = alpn
+		}
+		if skip, ok, err := clashBool(object, "skip-cert-verify"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.AllowInsecure = skip
+		}
+		if values, ok, err := clashStringListValue(object, "quic-versions"); err != nil {
+			return node.Node{}, fmt.Errorf("quic-versions: %w", err)
+		} else if ok {
+			setExtra(&conn, "quic-versions", strings.Join(values, ","))
+		}
+		for _, key := range []string{"udp-over-stream", "zero-rtt", "disable-mtu-discovery"} {
+			if value, ok, err := clashBool(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, strconv.FormatBool(value))
+			}
+		}
+		for _, key := range []string{
+			"keep-alive-interval", "cwnd", "max-datagram-frame-size", "max-open-streams",
+			"recv-window-conn", "recv-window",
+		} {
+			if value, ok, err := clashInt(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				if value < 0 {
+					return node.Node{}, fmt.Errorf("%s must be a non-negative integer", key)
+				}
+				setExtra(&conn, key, strconv.Itoa(value))
+			}
+		}
+		for _, key := range []string{"congestion-controller", "bbr-profile"} {
+			if value, ok, err := clashString(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+	case "wireguard":
+		conn.Protocol = node.ProtocolWireGuard
+		conn.Security.Mode = node.SecurityNone
+		conn.Transport.Type = node.TransportTCP
+		if err := rejectUnknownKeys(object, append(common,
+			"private-key", "public-key", "preshared-key", "pre-shared-key", "ip", "ipv6",
+			"allowed-ips", "reserved", "mtu", "persistent-keepalive", "remote-dns-resolve",
+			"dns", "amnezia-wg-option")...); err != nil {
+			return node.Node{}, err
+		}
+		privateKey, ok, err := clashString(object, "private-key")
+		if err != nil || !ok || privateKey == "" {
+			return node.Node{}, fmt.Errorf("private-key is required")
+		}
+		publicKey, ok, err := clashString(object, "public-key")
+		if err != nil || !ok || publicKey == "" {
+			return node.Node{}, fmt.Errorf("public-key is required")
+		}
+		localIP, ok, err := clashString(object, "ip")
+		if err != nil || !ok || localIP == "" {
+			return node.Node{}, fmt.Errorf("ip is required")
+		}
+		wg := &node.WireGuardOptions{PrivateKey: privateKey, PublicKey: publicKey, LocalIP: localIP}
+		if preshared, ok, err := clashAliasString(object, "preshared-key", "pre-shared-key"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			wg.PresharedKey = preshared
+		}
+		if ipv6, ok, err := clashString(object, "ipv6"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			wg.LocalIPv6 = ipv6
+		}
+		if values, ok, err := clashStringListValue(object, "allowed-ips"); err != nil {
+			return node.Node{}, fmt.Errorf("allowed-ips: %w", err)
+		} else if ok {
+			wg.AllowedIPs = values
+		}
+		if values, ok, err := clashIntListValue(object, "reserved"); err != nil {
+			return node.Node{}, fmt.Errorf("reserved: %w", err)
+		} else if ok {
+			for _, value := range values {
+				if value < 0 || value > 255 {
+					return node.Node{}, fmt.Errorf("reserved values must be between 0 and 255")
+				}
+			}
+			wg.Reserved = values
+		}
+		if value, ok, err := clashInt(object, "mtu"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			wg.MTU = value
+		}
+		if value, ok, err := clashInt(object, "persistent-keepalive"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			wg.PersistentKeepalive = value
+		}
+		if value, ok, err := clashBool(object, "remote-dns-resolve"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			wg.RemoteDNSResolve = value
+		}
+		if values, ok, err := clashStringListValue(object, "dns"); err != nil {
+			return node.Node{}, fmt.Errorf("dns: %w", err)
+		} else if ok {
+			wg.DNS = values
+		}
+		if amnezia, ok, err := clashMap(object, "amnezia-wg-option"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			options, err := parseClashAmnezia(amnezia)
+			if err != nil {
+				return node.Node{}, err
+			}
+			wg.Amnezia = options
+		}
+		conn.WireGuard = wg
+	case "masque":
+		conn.Protocol = node.ProtocolMASQUE
+		conn.Security.Mode = node.SecurityTLS
+		if err := rejectUnknownKeys(object, append(common,
+			"private-key", "public-key", "ip", "ipv6", "mtu", "network", "remote-dns-resolve",
+			"dns", "congestion-controller", "bbr-profile", "handshake-timeout",
+			"sni", "alpn", "skip-cert-verify")...); err != nil {
+			return node.Node{}, err
+		}
+		privateKey, ok, err := clashString(object, "private-key")
+		if err != nil || !ok || privateKey == "" {
+			return node.Node{}, fmt.Errorf("private-key is required")
+		}
+		publicKey, ok, err := clashString(object, "public-key")
+		if err != nil || !ok || publicKey == "" {
+			return node.Node{}, fmt.Errorf("public-key is required")
+		}
+		masque := &node.MASQUEOptions{PrivateKey: privateKey, PublicKey: publicKey}
+		for _, field := range []struct {
+			key string
+			set func(string)
+		}{
+			{"ip", func(v string) { masque.LocalIP = v }},
+			{"ipv6", func(v string) { masque.LocalIPv6 = v }},
+			{"network", func(v string) { masque.Network = v }},
+		} {
+			if value, ok, err := clashString(object, field.key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				field.set(value)
+			}
+		}
+		if value, ok, err := clashInt(object, "mtu"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			masque.MTU = value
+		}
+		if value, ok, err := clashBool(object, "remote-dns-resolve"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			masque.RemoteDNSResolve = value
+		}
+		if values, ok, err := clashStringListValue(object, "dns"); err != nil {
+			return node.Node{}, fmt.Errorf("dns: %w", err)
+		} else if ok {
+			masque.DNS = values
+		}
+		conn.MASQUE = masque
+		if sni, ok, err := clashString(object, "sni"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ServerName = sni
+		}
+		if alpn, ok, err := clashStringListValue(object, "alpn"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.ALPN = alpn
+		}
+		if skip, ok, err := clashBool(object, "skip-cert-verify"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			conn.Security.AllowInsecure = skip
+		}
+		for _, key := range []string{"congestion-controller", "bbr-profile"} {
+			if value, ok, err := clashString(object, key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				setExtra(&conn, key, value)
+			}
+		}
+		if value, ok, err := clashInt(object, "handshake-timeout"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			if value < 0 {
+				return node.Node{}, fmt.Errorf("handshake-timeout must be a non-negative integer")
+			}
+			setExtra(&conn, "handshake-timeout", strconv.Itoa(value))
+		}
+	case "openvpn":
+		conn.Protocol = node.ProtocolOpenVPN
+		conn.Security.Mode = node.SecurityNone
+		conn.Transport.Type = node.TransportTCP
+		if err := rejectUnknownKeys(object, append(common,
+			"mode", "proto", "ca", "cert", "key", "tls-auth", "username", "password",
+			"remote-dns-resolve", "dns", "cipher")...); err != nil {
+			return node.Node{}, err
+		}
+		ca, ok, err := clashString(object, "ca")
+		if err != nil || !ok || ca == "" {
+			return node.Node{}, fmt.Errorf("ca is required")
+		}
+		openvpn := &node.OpenVPNOptions{CA: ca}
+		if mode, ok, err := clashAliasString(object, "mode", "proto"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			mode = strings.ToLower(strings.TrimSpace(mode))
+			switch mode {
+			case "", "tcp", "udp":
+				openvpn.Mode = mode
+			default:
+				return node.Node{}, fmt.Errorf("unsupported OpenVPN mode %q", mode)
+			}
+		}
+		for _, field := range []struct {
+			key string
+			set func(string)
+		}{
+			{"cert", func(v string) { openvpn.Cert = v }},
+			{"key", func(v string) { openvpn.Key = v }},
+			{"tls-auth", func(v string) { openvpn.TLSAuth = v }},
+			{"username", func(v string) { openvpn.Username = v }},
+			{"password", func(v string) { openvpn.Password = v }},
+		} {
+			if value, ok, err := clashString(object, field.key); err != nil {
+				return node.Node{}, err
+			} else if ok {
+				field.set(value)
+			}
+		}
+		if value, ok, err := clashBool(object, "remote-dns-resolve"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			openvpn.RemoteDNSResolve = value
+		}
+		if values, ok, err := clashStringListValue(object, "dns"); err != nil {
+			return node.Node{}, fmt.Errorf("dns: %w", err)
+		} else if ok {
+			openvpn.DNS = values
+		}
+		conn.OpenVPN = openvpn
+		if value, ok, err := clashString(object, "cipher"); err != nil {
+			return node.Node{}, err
+		} else if ok {
+			setExtra(&conn, "cipher", value)
+		}
 	default:
 		return node.Node{}, fmt.Errorf("unsupported proxy type %q", proxyType)
 	}
@@ -843,27 +1342,88 @@ func clashInt(object map[string]any, key string) (int, bool, error) {
 	if !ok {
 		return 0, false, nil
 	}
+	value, err := clashIntFromValue(key, raw)
+	return value, true, err
+}
+
+func clashIntFromValue(field string, raw any) (int, error) {
 	switch typed := raw.(type) {
 	case int:
-		return typed, true, nil
+		return typed, nil
 	case int64:
-		return int(typed), true, nil
+		return int(typed), nil
 	case uint64:
-		return int(typed), true, nil
+		return int(typed), nil
 	case float64:
 		if typed != float64(int(typed)) {
-			return 0, true, fmt.Errorf("%s must be an integer", key)
+			return 0, fmt.Errorf("%s must be an integer", field)
 		}
-		return int(typed), true, nil
+		return int(typed), nil
 	case string:
 		parsed, err := strconv.Atoi(typed)
 		if err != nil {
-			return 0, true, fmt.Errorf("%s must be an integer", key)
+			return 0, fmt.Errorf("%s must be an integer", field)
 		}
-		return parsed, true, nil
+		return parsed, nil
 	default:
-		return 0, true, fmt.Errorf("%s must be an integer", key)
+		return 0, fmt.Errorf("%s must be an integer", field)
 	}
+}
+
+func clashIntListValue(object map[string]any, key string) ([]int, bool, error) {
+	raw, ok := object[key]
+	if !ok {
+		return nil, false, nil
+	}
+	switch typed := raw.(type) {
+	case []any:
+		values := make([]int, 0, len(typed))
+		for _, item := range typed {
+			value, err := clashIntFromValue(key, item)
+			if err != nil {
+				return nil, true, err
+			}
+			values = append(values, value)
+		}
+		return values, true, nil
+	case []int:
+		return append([]int(nil), typed...), true, nil
+	case string:
+		fields := strings.FieldsFunc(typed, func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t'
+		})
+		values := make([]int, 0, len(fields))
+		for _, field := range fields {
+			value, err := strconv.Atoi(field)
+			if err != nil {
+				return nil, true, fmt.Errorf("%s must be a list of integers", key)
+			}
+			values = append(values, value)
+		}
+		return values, true, nil
+	default:
+		return nil, true, fmt.Errorf("%s must be a list of integers", key)
+	}
+}
+
+func clashAliasString(object map[string]any, keys ...string) (string, bool, error) {
+	value := ""
+	found := false
+	for _, key := range keys {
+		current, ok, err := clashString(object, key)
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			continue
+		}
+		if found && current != value {
+			return "", false, fmt.Errorf("conflicting keys %q", strings.Join(keys, "/"))
+		}
+		value = current
+		found = true
+	}
+	return value, found, nil
 }
 
 func clashBool(object map[string]any, key string) (bool, bool, error) {
@@ -994,4 +1554,65 @@ func clashHeaders(options map[string]any) ([]node.Header, error) {
 		out = append(out, node.Header{Name: key, Value: value})
 	}
 	return out, nil
+}
+
+func applyClashSudokuHTTPMask(options map[string]any, conn *node.Connection) error {
+	if err := rejectUnknownKeys(options, "disable", "mode", "tls", "host", "path-root", "multiplex"); err != nil {
+		return fmt.Errorf("httpmask: %w", err)
+	}
+	for _, key := range []string{"disable", "tls"} {
+		if value, ok, err := clashBool(options, key); err != nil {
+			return fmt.Errorf("httpmask.%s: %w", key, err)
+		} else if ok {
+			setExtra(conn, "httpmask."+key, strconv.FormatBool(value))
+		}
+	}
+	for _, key := range []string{"mode", "host", "path-root", "multiplex"} {
+		if value, ok, err := clashString(options, key); err != nil {
+			return fmt.Errorf("httpmask.%s: %w", key, err)
+		} else if ok {
+			setExtra(conn, "httpmask."+key, value)
+		}
+	}
+	return nil
+}
+
+func parseClashAmnezia(options map[string]any) (*node.AmneziaOptions, error) {
+	if err := rejectUnknownKeys(options,
+		"version", "jc", "jmin", "jmax", "s1", "s2", "s3", "s4",
+		"h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3"); err != nil {
+		return nil, fmt.Errorf("amnezia-wg-option: %w", err)
+	}
+	amnezia := &node.AmneziaOptions{}
+	intFields := []struct {
+		key string
+		dst *int
+	}{
+		{"version", &amnezia.Version}, {"jc", &amnezia.JC}, {"jmin", &amnezia.JMin},
+		{"jmax", &amnezia.JMax}, {"s1", &amnezia.S1}, {"s2", &amnezia.S2},
+		{"s3", &amnezia.S3}, {"s4", &amnezia.S4},
+	}
+	for _, field := range intFields {
+		if value, ok, err := clashInt(options, field.key); err != nil {
+			return nil, fmt.Errorf("amnezia-wg-option.%s: %w", field.key, err)
+		} else if ok {
+			*field.dst = value
+		}
+	}
+	stringFields := []struct {
+		key string
+		dst *string
+	}{
+		{"h1", &amnezia.H1}, {"h2", &amnezia.H2}, {"h3", &amnezia.H3}, {"h4", &amnezia.H4},
+		{"i1", &amnezia.I1}, {"i2", &amnezia.I2}, {"i3", &amnezia.I3}, {"i4", &amnezia.I4},
+		{"i5", &amnezia.I5}, {"j1", &amnezia.J1}, {"j2", &amnezia.J2}, {"j3", &amnezia.J3},
+	}
+	for _, field := range stringFields {
+		if value, ok, err := clashScalar(options, field.key); err != nil {
+			return nil, fmt.Errorf("amnezia-wg-option.%s: %w", field.key, err)
+		} else if ok {
+			*field.dst = value
+		}
+	}
+	return amnezia, nil
 }

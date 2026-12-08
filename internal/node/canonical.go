@@ -56,6 +56,9 @@ type canonicalConnection struct {
 	Transport       canonicalTransport     `json:"transport"`
 	Security        canonicalSecurity      `json:"security"`
 	ProtocolOptions canonicalProtocol      `json:"protocol_options"`
+	WireGuard       *canonicalWireGuard    `json:"wireguard,omitempty"`
+	MASQUE          *canonicalMASQUE       `json:"masque,omitempty"`
+	OpenVPN         *canonicalOpenVPN      `json:"openvpn,omitempty"`
 	Extensions      canonicalExtensionBlob `json:"extensions"`
 }
 
@@ -102,6 +105,67 @@ type canonicalProtocol struct {
 	UpMbps      int               `json:"up_mbps,omitempty"`
 	DownMbps    int               `json:"down_mbps,omitempty"`
 	Extra       map[string]string `json:"extra,omitempty"`
+}
+
+type canonicalWireGuard struct {
+	PrivateKey          string            `json:"private_key,omitempty"`
+	PublicKey           string            `json:"public_key,omitempty"`
+	PresharedKey        string            `json:"preshared_key,omitempty"`
+	LocalIP             string            `json:"local_ip,omitempty"`
+	LocalIPv6           string            `json:"local_ipv6,omitempty"`
+	AllowedIPs          []string          `json:"allowed_ips,omitempty"`
+	Reserved            []int             `json:"reserved,omitempty"`
+	MTU                 int               `json:"mtu,omitempty"`
+	PersistentKeepalive int               `json:"persistent_keepalive,omitempty"`
+	RemoteDNSResolve    bool              `json:"remote_dns_resolve,omitempty"`
+	DNS                 []string          `json:"dns,omitempty"`
+	Amnezia             *canonicalAmnezia `json:"amnezia,omitempty"`
+}
+
+type canonicalAmnezia struct {
+	Version int    `json:"version,omitempty"`
+	JC      int    `json:"jc,omitempty"`
+	JMin    int    `json:"jmin,omitempty"`
+	JMax    int    `json:"jmax,omitempty"`
+	S1      int    `json:"s1,omitempty"`
+	S2      int    `json:"s2,omitempty"`
+	S3      int    `json:"s3,omitempty"`
+	S4      int    `json:"s4,omitempty"`
+	H1      string `json:"h1,omitempty"`
+	H2      string `json:"h2,omitempty"`
+	H3      string `json:"h3,omitempty"`
+	H4      string `json:"h4,omitempty"`
+	I1      string `json:"i1,omitempty"`
+	I2      string `json:"i2,omitempty"`
+	I3      string `json:"i3,omitempty"`
+	I4      string `json:"i4,omitempty"`
+	I5      string `json:"i5,omitempty"`
+	J1      string `json:"j1,omitempty"`
+	J2      string `json:"j2,omitempty"`
+	J3      string `json:"j3,omitempty"`
+}
+
+type canonicalMASQUE struct {
+	PrivateKey       string   `json:"private_key,omitempty"`
+	PublicKey        string   `json:"public_key,omitempty"`
+	LocalIP          string   `json:"local_ip,omitempty"`
+	LocalIPv6        string   `json:"local_ipv6,omitempty"`
+	MTU              int      `json:"mtu,omitempty"`
+	Network          string   `json:"network,omitempty"`
+	RemoteDNSResolve bool     `json:"remote_dns_resolve,omitempty"`
+	DNS              []string `json:"dns,omitempty"`
+}
+
+type canonicalOpenVPN struct {
+	Mode             string   `json:"mode,omitempty"`
+	CA               string   `json:"ca,omitempty"`
+	Cert             string   `json:"cert,omitempty"`
+	Key              string   `json:"key,omitempty"`
+	TLSAuth          string   `json:"tls_auth,omitempty"`
+	Username         string   `json:"username,omitempty"`
+	Password         string   `json:"password,omitempty"`
+	RemoteDNSResolve bool     `json:"remote_dns_resolve,omitempty"`
+	DNS              []string `json:"dns,omitempty"`
 }
 
 type canonicalExtensionBlob struct {
@@ -166,6 +230,69 @@ func newCanonicalConnection(c Connection) (canonicalConnection, error) {
 		return canonicalConnection{}, err
 	}
 
+	var wireguard *canonicalWireGuard
+	if c.WireGuard != nil {
+		wg := c.WireGuard
+		wireguard = &canonicalWireGuard{
+			PrivateKey:          strings.TrimSpace(wg.PrivateKey),
+			PublicKey:           strings.TrimSpace(wg.PublicKey),
+			PresharedKey:        strings.TrimSpace(wg.PresharedKey),
+			LocalIP:             strings.TrimSpace(wg.LocalIP),
+			LocalIPv6:           strings.TrimSpace(wg.LocalIPv6),
+			MTU:                 wg.MTU,
+			PersistentKeepalive: wg.PersistentKeepalive,
+			RemoteDNSResolve:    wg.RemoteDNSResolve,
+			DNS:                 append([]string(nil), wg.DNS...),
+		}
+		for _, cidr := range wg.AllowedIPs {
+			if trimmed := strings.TrimSpace(cidr); trimmed != "" {
+				wireguard.AllowedIPs = append(wireguard.AllowedIPs, trimmed)
+			}
+		}
+		if len(wg.Reserved) > 0 {
+			wireguard.Reserved = append([]int(nil), wg.Reserved...)
+		}
+		if a := wg.Amnezia; a != nil {
+			wireguard.Amnezia = &canonicalAmnezia{
+				Version: a.Version, JC: a.JC, JMin: a.JMin, JMax: a.JMax,
+				S1: a.S1, S2: a.S2, S3: a.S3, S4: a.S4,
+				H1: strings.TrimSpace(a.H1), H2: strings.TrimSpace(a.H2),
+				H3: strings.TrimSpace(a.H3), H4: strings.TrimSpace(a.H4),
+				I1: a.I1, I2: a.I2, I3: a.I3, I4: a.I4, I5: a.I5,
+				J1: a.J1, J2: a.J2, J3: a.J3,
+			}
+		}
+	}
+	var masque *canonicalMASQUE
+	if c.MASQUE != nil {
+		m := c.MASQUE
+		masque = &canonicalMASQUE{
+			PrivateKey:       strings.TrimSpace(m.PrivateKey),
+			PublicKey:        strings.TrimSpace(m.PublicKey),
+			LocalIP:          strings.TrimSpace(m.LocalIP),
+			LocalIPv6:        strings.TrimSpace(m.LocalIPv6),
+			MTU:              m.MTU,
+			Network:          strings.ToLower(strings.TrimSpace(m.Network)),
+			RemoteDNSResolve: m.RemoteDNSResolve,
+			DNS:              append([]string(nil), m.DNS...),
+		}
+	}
+	var openvpn *canonicalOpenVPN
+	if c.OpenVPN != nil {
+		o := c.OpenVPN
+		openvpn = &canonicalOpenVPN{
+			Mode:             strings.ToLower(strings.TrimSpace(o.Mode)),
+			CA:               o.CA,
+			Cert:             o.Cert,
+			Key:              o.Key,
+			TLSAuth:          o.TLSAuth,
+			Username:         strings.TrimSpace(o.Username),
+			Password:         o.Password,
+			RemoteDNSResolve: o.RemoteDNSResolve,
+			DNS:              append([]string(nil), o.DNS...),
+		}
+	}
+
 	return canonicalConnection{
 		Version:  1,
 		Protocol: strings.ToLower(strings.TrimSpace(string(c.Protocol))),
@@ -202,6 +329,9 @@ func newCanonicalConnection(c Connection) (canonicalConnection, error) {
 			DownMbps:    c.ProtocolOptions.DownMbps,
 			Extra:       extra,
 		},
+		WireGuard: wireguard,
+		MASQUE:    masque,
+		OpenVPN:   openvpn,
 		Extensions: canonicalExtensionBlob{
 			Format: strings.ToLower(strings.TrimSpace(c.Extensions.Format)),
 			Data:   append([]byte(nil), c.Extensions.Data...),

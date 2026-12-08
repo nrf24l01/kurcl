@@ -25,6 +25,8 @@ func backendProxyType(protocol node.Protocol) string {
 	switch protocol {
 	case node.ProtocolShadowsocks:
 		return "ss"
+	case node.ProtocolShadowsocksR:
+		return "ssr"
 	default:
 		return string(protocol)
 	}
@@ -177,15 +179,26 @@ func planNode(n node.Node) (proxyPlan, error) {
 	if err := validateTransport(n); err != nil {
 		return proxyPlan{}, err
 	}
-	extraProxy, extraWarnings, err := buildExtraProxy(n)
-	if err != nil {
-		return proxyPlan{}, err
-	}
-	// Cross-field XHTTP constraints that the pinned backend enforces at config
-	// construction (not at `-t`), so a violation would otherwise be reported
-	// supported and then invalidate the entire runtime config at Start/Reload.
-	if err := validateXHTTPCrossFields(n, extraProxy); err != nil {
-		return proxyPlan{}, err
+	var extraProxy map[string]any
+	var extraWarnings []string
+	var err error
+	if isExtendedProtocol(n.Protocol) {
+		extraProxy, extraWarnings, err = buildExtendedExtras(n)
+		if err != nil {
+			return proxyPlan{}, err
+		}
+	} else {
+		extraProxy, extraWarnings, err = buildExtraProxy(n)
+		if err != nil {
+			return proxyPlan{}, err
+		}
+		// Cross-field XHTTP constraints that the pinned backend enforces at
+		// config construction (not at `-t`), so a violation would otherwise be
+		// reported supported and then invalidate the entire runtime config at
+		// Start/Reload. Extended protocols have no XHTTP transport.
+		if err := validateXHTTPCrossFields(n, extraProxy); err != nil {
+			return proxyPlan{}, err
+		}
 	}
 
 	certPin, err := node.NormalizeCertificateSHA256(n.Security.CertificateSHA256)
@@ -603,12 +616,54 @@ func validateCredentials(n node.Node) error {
 			return unsupportedFields([]string{"security.mode"}, "tuic requires TLS")
 		}
 	default:
+		if isExtendedProtocol(n.Protocol) {
+			return validateExtendedCredentials(n)
+		}
 		return unsupportedFields([]string{"protocol"}, "protocol %q is not supported by the mihomo adapter", n.Protocol)
 	}
 	return nil
 }
 
+// extendedUsernameProtocols carry a username credential in the backend.
+var extendedUsernameProtocols = map[node.Protocol]bool{
+	node.ProtocolMieru:      true,
+	node.ProtocolShadowQUIC: true,
+	node.ProtocolOpenVPN:    true,
+}
+
 func validateCredentialApplicability(n node.Node) error {
+	if isExtendedProtocol(n.Protocol) {
+		// Only the extended types whose backend struct has a username field may
+		// carry one; every other credential slot must be empty.
+		if n.Credential.Username != "" && !extendedUsernameProtocols[n.Protocol] {
+			return unsupportedFields([]string{"credential.username"},
+				"username is not mapped for %s", n.Protocol)
+		}
+		switch n.Protocol {
+		case node.ProtocolMieru, node.ProtocolShadowQUIC:
+			// username + password only
+			if n.Credential.UUID != "" || n.Credential.Method != "" {
+				return unsupportedFields([]string{"credential"},
+					"%s only uses a username and password", n.Protocol)
+			}
+		case node.ProtocolOpenVPN:
+			if n.Credential.UUID != "" || n.Credential.Method != "" {
+				return unsupportedFields([]string{"credential"},
+					"openvpn does not use a UUID or cipher method credential")
+			}
+		case node.ProtocolShadowsocksR:
+			if n.Credential.UUID != "" {
+				return unsupportedFields([]string{"credential.uuid"},
+					"shadowsocksr does not use a UUID")
+			}
+		default:
+			if n.Credential.UUID != "" || n.Credential.Method != "" {
+				return unsupportedFields([]string{"credential"},
+					"%s only uses a password credential", n.Protocol)
+			}
+		}
+		return nil
+	}
 	if n.Credential.Username != "" {
 		return unsupportedFields([]string{"credential.username"},
 			"username is not mapped for %s", n.Protocol)
@@ -641,6 +696,27 @@ func validateCredentialApplicability(n node.Node) error {
 func validateTransport(n node.Node) error {
 	transport := n.Transport
 	kind := transport.Type
+	if isExtendedProtocol(n.Protocol) {
+		// Extended types have no `network` field of their own. TCP is the neutral
+		// default; mieru additionally records its UDP mode as QUIC.
+		switch kind {
+		case node.TransportTCP:
+		case node.TransportQUIC:
+			if n.Protocol != node.ProtocolMieru {
+				return unsupportedFields([]string{"transport.type"},
+					"%s does not support transport %q", n.Protocol, kind)
+			}
+		default:
+			return unsupportedFields([]string{"transport.type"},
+				"%s does not support transport %q", n.Protocol, kind)
+		}
+		if len(transport.Headers) > 0 || transport.Host != "" || transport.Path != "" ||
+			transport.ServiceName != "" || transport.Mode != "" {
+			return unsupportedFields([]string{"transport"},
+				"%s cannot carry transport options", n.Protocol)
+		}
+		return nil
+	}
 	if n.Protocol == node.ProtocolShadowsocks || n.Protocol == node.ProtocolHysteria2 || n.Protocol == node.ProtocolTUIC {
 		// TUIC is QUIC-based and the neutral parser records it as such; the
 		// pinned Mihomo TUIC proxy has no `network` field, so both the neutral
@@ -1595,6 +1671,10 @@ func buildProxyFromPlan(n node.Node, plan proxyPlan) (map[string]any, error) {
 		proxy["uuid"] = plan.uuid
 		proxy["password"] = plan.password
 		applyTLS(proxy, plan, false)
+	default:
+		if err := renderExtended(proxy, n, plan); err != nil {
+			return nil, err
+		}
 	}
 	if err := applyTransport(proxy, plan); err != nil {
 		return nil, err
@@ -1672,7 +1752,8 @@ func applyTLS(proxy map[string]any, plan proxyPlan, explicit bool) {
 
 func applyTransport(proxy map[string]any, plan proxyPlan) error {
 	switch plan.kind {
-	case "ss", "hysteria2", "tuic":
+	case "ss", "hysteria2", "tuic", "anytls", "mieru", "sudoku", "snell", "ssr",
+		"hysteria", "shadowquic", "wireguard", "masque", "openvpn":
 		// These Mihomo proxy types have no network field.
 		return nil
 	}

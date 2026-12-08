@@ -73,13 +73,23 @@ const (
 type Protocol string
 
 const (
-	ProtocolUnspecified Protocol = "UNSPECIFIED"
-	ProtocolVLESS       Protocol = "VLESS"
-	ProtocolVMess       Protocol = "VMESS"
-	ProtocolTrojan      Protocol = "TROJAN"
-	ProtocolHysteria2   Protocol = "HYSTERIA2"
-	ProtocolShadowsocks Protocol = "SHADOWSOCKS"
-	ProtocolTUIC        Protocol = "TUIC"
+	ProtocolUnspecified  Protocol = "UNSPECIFIED"
+	ProtocolVLESS        Protocol = "VLESS"
+	ProtocolVMess        Protocol = "VMESS"
+	ProtocolTrojan       Protocol = "TROJAN"
+	ProtocolHysteria2    Protocol = "HYSTERIA2"
+	ProtocolShadowsocks  Protocol = "SHADOWSOCKS"
+	ProtocolTUIC         Protocol = "TUIC"
+	ProtocolAnyTLS       Protocol = "ANYTLS"
+	ProtocolMieru        Protocol = "MIERU"
+	ProtocolSudoku       Protocol = "SUDOKU"
+	ProtocolSnell        Protocol = "SNELL"
+	ProtocolShadowsocksR Protocol = "SHADOWSOCKSR"
+	ProtocolHysteria     Protocol = "HYSTERIA"
+	ProtocolShadowQUIC   Protocol = "SHADOWQUIC"
+	ProtocolWireGuard    Protocol = "WIREGUARD"
+	ProtocolMASQUE       Protocol = "MASQUE"
+	ProtocolOpenVPN      Protocol = "OPENVPN"
 )
 
 // Transport is the proxy transport label.

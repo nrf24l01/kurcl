@@ -351,6 +351,26 @@ func ProtocolLabel(p viewmodel.Protocol) string {
 		return "SS"
 	case viewmodel.ProtocolTUIC:
 		return "TUIC"
+	case viewmodel.ProtocolAnyTLS:
+		return "ANYTLS"
+	case viewmodel.ProtocolMieru:
+		return "MIERU"
+	case viewmodel.ProtocolSudoku:
+		return "SUDOKU"
+	case viewmodel.ProtocolSnell:
+		return "SNELL"
+	case viewmodel.ProtocolShadowsocksR:
+		return "SSR"
+	case viewmodel.ProtocolHysteria:
+		return "HY"
+	case viewmodel.ProtocolShadowQUIC:
+		return "SQUIC"
+	case viewmodel.ProtocolWireGuard:
+		return "WG"
+	case viewmodel.ProtocolMASQUE:
+		return "MASQUE"
+	case viewmodel.ProtocolOpenVPN:
+		return "OVPN"
 	default:
 		return "UNKNOWN"
 	}

@@ -914,3 +914,497 @@ func hasAny(query map[string]string, keys ...string) bool {
 	}
 	return false
 }
+
+func parseAnyTLS(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{"security", "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure"}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User == nil {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	password := parsed.User.Username()
+	if password == "" {
+		return node.Connection{}, fmt.Errorf("password is required")
+	}
+	if _, hasPassword := parsed.User.Password(); hasPassword {
+		return node.Connection{}, fmt.Errorf("anytls userinfo must be a single password")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolAnyTLS,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{Password: password},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityTLS},
+	}
+	if err := applySecurity(query, &conn, "tls"); err != nil {
+		return node.Connection{}, err
+	}
+	if conn.Security.Mode != node.SecurityTLS {
+		return node.Connection{}, fmt.Errorf("anytls requires TLS security")
+	}
+	return conn, nil
+}
+
+func parseHysteria(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{
+		"protocol", "auth", "auth-str", "peer", "sni", "insecure", "allowInsecure",
+		"allow_insecure", "skip-cert-verify", "up", "upmbps", "up-speed",
+		"down", "downmbps", "down-speed", "alpn", "obfs", "obfs-protocol", "ports",
+	}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	password, hasPassword, err := alias(query, "auth-str", "auth")
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if parsed.User != nil {
+		username := parsed.User.Username()
+		if _, hasPasswordComponent := parsed.User.Password(); hasPasswordComponent {
+			return node.Connection{}, fmt.Errorf("hysteria userinfo must be a single password")
+		}
+		if username != "" {
+			if hasPassword && password != username {
+				return node.Connection{}, fmt.Errorf("conflicting auth in userinfo and query")
+			}
+			password = username
+			hasPassword = true
+		}
+	}
+	if !hasPassword || password == "" {
+		return node.Connection{}, fmt.Errorf("auth or auth-str is required")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolHysteria,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{Password: password},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityTLS},
+	}
+	for _, field := range []struct {
+		name string
+		keys []string
+		dst  *int
+	}{
+		{"up", []string{"up", "upmbps", "up-speed"}, &conn.ProtocolOptions.UpMbps},
+		{"down", []string{"down", "downmbps", "down-speed"}, &conn.ProtocolOptions.DownMbps},
+	} {
+		value, found, err := alias(query, field.keys...)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		if !found {
+			return node.Connection{}, fmt.Errorf("%s is required", field.name)
+		}
+		mbps, err := parseMbps(field.name, value)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		*field.dst = mbps
+	}
+	if obfs, ok, err := alias(query, "obfs", "obfs-protocol"); err != nil {
+		return node.Connection{}, err
+	} else if ok {
+		conn.ProtocolOptions.Obfuscation = strings.TrimSpace(obfs)
+	}
+	if sni, ok, err := alias(query, "peer", "sni"); err != nil {
+		return node.Connection{}, err
+	} else if ok {
+		conn.Security.ServerName = strings.TrimSpace(sni)
+	}
+	if alpn, ok := query["alpn"]; ok {
+		values, err := splitALPN(alpn)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		conn.Security.ALPN = values
+	}
+	insecure, err := parseOptionalBool(query, "insecure", "allowInsecure", "allow_insecure", "skip-cert-verify")
+	if err != nil {
+		return node.Connection{}, err
+	}
+	conn.Security.AllowInsecure = insecure
+	if value := strings.TrimSpace(query["protocol"]); value != "" {
+		setExtra(&conn, "protocol", value)
+	}
+	if value := strings.TrimSpace(query["ports"]); value != "" {
+		setExtra(&conn, "ports", value)
+	}
+	return conn, nil
+}
+
+func parseSnell(parsed *url.URL) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{"psk", "version", "obfs", "obfs-host", "obfs-opts.mode", "obfs-opts.host"}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	psk := ""
+	if parsed.User != nil {
+		psk = parsed.User.Username()
+		if _, hasPassword := parsed.User.Password(); hasPassword {
+			return node.Connection{}, fmt.Errorf("snell userinfo must be a single psk")
+		}
+	}
+	if queryPSK, ok := query["psk"]; ok {
+		if psk != "" && psk != queryPSK {
+			return node.Connection{}, fmt.Errorf("conflicting psk in userinfo and query")
+		}
+		psk = queryPSK
+	}
+	if psk == "" {
+		return node.Connection{}, fmt.Errorf("psk is required")
+	}
+	conn := node.Connection{
+		Protocol:   node.ProtocolSnell,
+		Server:     host,
+		Port:       port,
+		Credential: node.Credential{Password: psk},
+		Transport:  node.TransportOptions{Type: node.TransportTCP},
+		Security:   node.SecurityOptions{Mode: node.SecurityNone},
+	}
+	if value, ok := query["version"]; ok {
+		version, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || version < 0 {
+			return node.Connection{}, fmt.Errorf("version must be a non-negative integer")
+		}
+		setExtra(&conn, "version", strconv.Itoa(version))
+	}
+	if value, ok, err := alias(query, "obfs", "obfs-opts.mode"); err != nil {
+		return node.Connection{}, err
+	} else if ok {
+		setExtra(&conn, "obfs-opts.mode", value)
+	}
+	if value, ok, err := alias(query, "obfs-host", "obfs-opts.host"); err != nil {
+		return node.Connection{}, err
+	} else if ok {
+		setExtra(&conn, "obfs-opts.host", value)
+	}
+	return conn, nil
+}
+
+func parseWireGuardURI(parsed *url.URL, amnezia bool) (node.Connection, error) {
+	query, err := parseQuery(parsed.RawQuery)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	allowed := []string{
+		"private-key", "public-key", "preshared-key", "pre-shared-key", "ip", "address",
+		"ipv6", "allowed-ips", "reserved", "mtu", "persistent-keepalive",
+		"remote-dns-resolve", "dns",
+	}
+	if amnezia {
+		allowed = append(allowed,
+			"version", "jc", "jmin", "jmax", "s1", "s2", "s3", "s4",
+			"h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3")
+	}
+	if err := rejectUnknown(query, allowed...); err != nil {
+		return node.Connection{}, err
+	}
+	host, port, err := hostPort(parsed)
+	if err != nil {
+		return node.Connection{}, err
+	}
+	privateKey := strings.TrimSpace(query["private-key"])
+	if parsed.User != nil {
+		username := parsed.User.Username()
+		if _, hasPassword := parsed.User.Password(); hasPassword {
+			return node.Connection{}, fmt.Errorf("wireguard userinfo must be a single private key")
+		}
+		if username != "" {
+			if privateKey != "" && privateKey != username {
+				return node.Connection{}, fmt.Errorf("conflicting private key in userinfo and query")
+			}
+			privateKey = username
+		}
+	}
+	if privateKey == "" {
+		return node.Connection{}, fmt.Errorf("private-key is required")
+	}
+	publicKey := strings.TrimSpace(query["public-key"])
+	if publicKey == "" {
+		return node.Connection{}, fmt.Errorf("public-key is required")
+	}
+	localIP, _, err := alias(query, "ip", "address")
+	if err != nil {
+		return node.Connection{}, err
+	}
+	if localIP == "" {
+		return node.Connection{}, fmt.Errorf("ip is required")
+	}
+	wg := &node.WireGuardOptions{PrivateKey: privateKey, PublicKey: publicKey, LocalIP: localIP}
+	if value, ok, err := alias(query, "preshared-key", "pre-shared-key"); err != nil {
+		return node.Connection{}, err
+	} else if ok {
+		wg.PresharedKey = value
+	}
+	wg.LocalIPv6 = strings.TrimSpace(query["ipv6"])
+	if value, ok := query["allowed-ips"]; ok {
+		values, err := splitALPN(value)
+		if err != nil {
+			return node.Connection{}, fmt.Errorf("allowed-ips: %w", err)
+		}
+		wg.AllowedIPs = values
+	}
+	if value, ok := query["reserved"]; ok {
+		values, err := parseReservedList(value)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		wg.Reserved = values
+	}
+	for _, field := range []struct {
+		key string
+		dst *int
+	}{
+		{"mtu", &wg.MTU},
+		{"persistent-keepalive", &wg.PersistentKeepalive},
+	} {
+		if value, ok := query[field.key]; ok {
+			number, err := strconv.Atoi(strings.TrimSpace(value))
+			if err != nil || number < 0 {
+				return node.Connection{}, fmt.Errorf("%s must be a non-negative integer", field.key)
+			}
+			*field.dst = number
+		}
+	}
+	if value, ok := query["remote-dns-resolve"]; ok {
+		parsedBool, err := parseBool("remote-dns-resolve", value)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		wg.RemoteDNSResolve = parsedBool
+	}
+	if value, ok := query["dns"]; ok {
+		values, err := splitALPN(value)
+		if err != nil {
+			return node.Connection{}, fmt.Errorf("dns: %w", err)
+		}
+		wg.DNS = values
+	}
+	if amnezia {
+		options, err := parseAmneziaQuery(query)
+		if err != nil {
+			return node.Connection{}, err
+		}
+		wg.Amnezia = options
+	}
+	return node.Connection{
+		Protocol:  node.ProtocolWireGuard,
+		Server:    host,
+		Port:      port,
+		Transport: node.TransportOptions{Type: node.TransportTCP},
+		Security:  node.SecurityOptions{Mode: node.SecurityNone},
+		WireGuard: wg,
+	}, nil
+}
+
+func parseAmneziaQuery(query map[string]string) (*node.AmneziaOptions, error) {
+	amnezia := &node.AmneziaOptions{}
+	intFields := []struct {
+		key string
+		dst *int
+	}{
+		{"version", &amnezia.Version}, {"jc", &amnezia.JC}, {"jmin", &amnezia.JMin},
+		{"jmax", &amnezia.JMax}, {"s1", &amnezia.S1}, {"s2", &amnezia.S2},
+		{"s3", &amnezia.S3}, {"s4", &amnezia.S4},
+	}
+	for _, field := range intFields {
+		if value, ok := query[field.key]; ok {
+			number, err := strconv.Atoi(strings.TrimSpace(value))
+			if err != nil || number < 0 {
+				return nil, fmt.Errorf("%s must be a non-negative integer", field.key)
+			}
+			*field.dst = number
+		}
+	}
+	stringFields := []struct {
+		key string
+		dst *string
+	}{
+		{"h1", &amnezia.H1}, {"h2", &amnezia.H2}, {"h3", &amnezia.H3}, {"h4", &amnezia.H4},
+		{"i1", &amnezia.I1}, {"i2", &amnezia.I2}, {"i3", &amnezia.I3}, {"i4", &amnezia.I4},
+		{"i5", &amnezia.I5}, {"j1", &amnezia.J1}, {"j2", &amnezia.J2}, {"j3", &amnezia.J3},
+	}
+	for _, field := range stringFields {
+		if value, ok := query[field.key]; ok {
+			*field.dst = value
+		}
+	}
+	return amnezia, nil
+}
+
+func parseReservedList(raw string) ([]int, error) {
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t'
+	})
+	values := make([]int, 0, len(fields))
+	for _, field := range fields {
+		value, err := strconv.Atoi(field)
+		if err != nil || value < 0 || value > 255 {
+			return nil, fmt.Errorf("reserved values must be integers between 0 and 255")
+		}
+		values = append(values, value)
+	}
+	return values, nil
+}
+
+// parseSSR implements the standard ShadowsocksR share-link format:
+// ssr://base64(host:port:protocol:method:obfs:base64url(password)/?obfsparam=base64url&protoparam=base64url&remarks=base64url&group=base64url).
+func parseSSR(raw string) (node.Node, error) {
+	payload := raw
+	if index := strings.Index(payload, "://"); index >= 0 {
+		payload = payload[index+3:]
+	}
+	if index := strings.IndexByte(payload, '#'); index >= 0 {
+		payload = payload[:index]
+	}
+	decoded, err := decodeBase64Any(payload)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("ssr URI: invalid base64 payload")
+	}
+	text := strings.TrimSpace(string(decoded))
+	main, queryRaw, _ := strings.Cut(text, "/?")
+
+	host, portText, protocol, method, obfs, encodedPassword, err := splitSSRMain(main)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("ssr URI: %w", err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return node.Node{}, fmt.Errorf("ssr URI: invalid port")
+	}
+	if protocol == "" {
+		return node.Node{}, fmt.Errorf("ssr URI: protocol is required")
+	}
+	if method == "" {
+		return node.Node{}, fmt.Errorf("ssr URI: cipher is required")
+	}
+	if obfs == "" {
+		return node.Node{}, fmt.Errorf("ssr URI: obfs is required")
+	}
+	password, err := decodeBase64Any(encodedPassword)
+	if err != nil || len(password) == 0 {
+		return node.Node{}, fmt.Errorf("ssr URI: invalid password encoding")
+	}
+
+	name := ""
+	conn := node.Connection{
+		Protocol:        node.ProtocolShadowsocksR,
+		Server:          host,
+		Port:            uint16(port),
+		Credential:      node.Credential{Method: method, Password: string(password)},
+		Transport:       node.TransportOptions{Type: node.TransportTCP},
+		Security:        node.SecurityOptions{Mode: node.SecurityNone},
+		ProtocolOptions: node.ProtocolOptions{Obfuscation: obfs},
+	}
+	setExtra(&conn, "protocol", protocol)
+	if queryRaw != "" {
+		params, err := url.ParseQuery(queryRaw)
+		if err != nil {
+			return node.Node{}, fmt.Errorf("ssr URI: invalid query encoding")
+		}
+		for key, values := range params {
+			if len(values) > 1 {
+				return node.Node{}, fmt.Errorf("ssr URI: duplicate query parameter %q", key)
+			}
+		}
+		allowed := []string{"obfsparam", "protoparam", "remarks", "group"}
+		if err := rejectUnknown(paramsToStringMap(params), allowed...); err != nil {
+			return node.Node{}, err
+		}
+		decode := func(key string) (string, error) {
+			rawValue, ok := params[key]
+			if !ok || len(rawValue) == 0 || rawValue[0] == "" {
+				return "", nil
+			}
+			decoded, err := decodeBase64Any(rawValue[0])
+			if err != nil {
+				return "", fmt.Errorf("ssr URI: invalid %s encoding", key)
+			}
+			return string(decoded), nil
+		}
+		if value, err := decode("obfsparam"); err != nil {
+			return node.Node{}, err
+		} else {
+			setExtra(&conn, "obfs-param", value)
+		}
+		if value, err := decode("protoparam"); err != nil {
+			return node.Node{}, err
+		} else {
+			setExtra(&conn, "protocol-param", value)
+		}
+		if value, err := decode("remarks"); err != nil {
+			return node.Node{}, err
+		} else {
+			name = value
+		}
+		if _, err := decode("group"); err != nil {
+			return node.Node{}, err
+		}
+	}
+	if name == "" {
+		name = fmt.Sprintf("%s:%d", host, port)
+	}
+	return node.New(name, conn)
+}
+
+func splitSSRMain(main string) (host, port, protocol, method, obfs, password string, err error) {
+	if strings.HasPrefix(main, "[") {
+		end := strings.IndexByte(main, ']')
+		if end < 0 {
+			return "", "", "", "", "", "", fmt.Errorf("invalid IPv6 host")
+		}
+		host = main[1:end]
+		rest := main[end+1:]
+		if !strings.HasPrefix(rest, ":") {
+			return "", "", "", "", "", "", fmt.Errorf("invalid host:port")
+		}
+		parts := strings.SplitN(rest[1:], ":", 5)
+		if len(parts) != 5 {
+			return "", "", "", "", "", "", fmt.Errorf("invalid ssr payload")
+		}
+		return host, parts[0], parts[1], parts[2], parts[3], parts[4], nil
+	}
+	parts := strings.SplitN(main, ":", 6)
+	if len(parts) != 6 {
+		return "", "", "", "", "", "", fmt.Errorf("invalid ssr payload")
+	}
+	return parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], nil
+}
+
+func paramsToStringMap(params url.Values) map[string]string {
+	out := make(map[string]string, len(params))
+	for key, values := range params {
+		if len(values) > 0 {
+			out[key] = values[0]
+		}
+	}
+	return out
+}

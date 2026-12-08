@@ -110,6 +110,10 @@ func supportedCapabilities(maxNodes int) core.Capabilities {
 	for _, protocol := range []node.Protocol{
 		node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan,
 		node.ProtocolHysteria2, node.ProtocolShadowsocks, node.ProtocolTUIC,
+		node.ProtocolAnyTLS, node.ProtocolMieru, node.ProtocolSudoku,
+		node.ProtocolSnell, node.ProtocolShadowsocksR, node.ProtocolHysteria,
+		node.ProtocolShadowQUIC, node.ProtocolWireGuard, node.ProtocolMASQUE,
+		node.ProtocolOpenVPN,
 	} {
 		protocols[protocol] = core.ProtocolCapability{Supported: true}
 	}
@@ -141,6 +145,10 @@ func unsupportedCapabilities(maxNodes int, reason string) core.Capabilities {
 	for _, protocol := range []node.Protocol{
 		node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan,
 		node.ProtocolHysteria2, node.ProtocolShadowsocks, node.ProtocolTUIC,
+		node.ProtocolAnyTLS, node.ProtocolMieru, node.ProtocolSudoku,
+		node.ProtocolSnell, node.ProtocolShadowsocksR, node.ProtocolHysteria,
+		node.ProtocolShadowQUIC, node.ProtocolWireGuard, node.ProtocolMASQUE,
+		node.ProtocolOpenVPN,
 	} {
 		protocols[protocol] = core.ProtocolCapability{Supported: false, Reason: reason}
 	}

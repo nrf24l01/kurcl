@@ -114,6 +114,10 @@ func diagnosticCapabilities(state core.State, versionCheck core.CapabilityStatus
 	for _, protocol := range []node.Protocol{
 		node.ProtocolVLESS, node.ProtocolVMess, node.ProtocolTrojan,
 		node.ProtocolHysteria2, node.ProtocolShadowsocks, node.ProtocolTUIC,
+		node.ProtocolAnyTLS, node.ProtocolMieru, node.ProtocolSudoku,
+		node.ProtocolSnell, node.ProtocolShadowsocksR, node.ProtocolHysteria,
+		node.ProtocolShadowQUIC, node.ProtocolWireGuard, node.ProtocolMASQUE,
+		node.ProtocolOpenVPN,
 	} {
 		out = append(out, core.CapabilityStatus{
 			Name: "protocol:" + string(protocol), Support: core.SupportSupported,
