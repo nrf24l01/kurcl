@@ -832,6 +832,21 @@ func buildExtraProxy(n node.Node) (map[string]any, []string, error) {
 			if parsed {
 				out["tfo"] = true
 			}
+		case "udp-over-tcp":
+			// Shadowsocks UDP-over-TCP. Only meaningful for SS, and only when
+			// explicitly requested; other protocols must not silently accept it.
+			parsed, err := parseExtraBool(value)
+			if err != nil {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp-over-tcp"},
+					"udp-over-tcp must be exactly true or false")
+			}
+			if n.Protocol != node.ProtocolShadowsocks {
+				return nil, nil, unsupportedFields([]string{"protocol_options.extra.udp-over-tcp"},
+					"udp-over-tcp is only applicable to shadowsocks, not %s", n.Protocol)
+			}
+			if parsed {
+				out["udp-over-tcp"] = true
+			}
 		case "mptcp":
 			parsed, err := parseExtraBool(value)
 			if err != nil {

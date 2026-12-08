@@ -265,7 +265,9 @@ func TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood(t *testing.T) {
 	}
 	fetcher.bodies["https://provider.example/sub"] = []byte(strings.Join([]string{
 		"vless://11111111-2222-3333-4444-121212121212@198.51.100.60:443?encryption=none&security=tls&type=tcp&sni=example.net#Good",
-		"vless://11111111-2222-3333-4444-131313131313@198.51.100.61:443?encryption=none&security=tls&type=tcp&bogus=1#Bad",
+		// Genuinely malformed: no port, so this is a corrupt payload rather
+		// than an unimplemented feature.
+		"vless://11111111-2222-3333-4444-131313131313@198.51.100.61?encryption=none&security=tls&type=tcp&sni=example.net#Bad",
 	}, "\n"))
 	if _, err := manager.Refresh(ctx, view.ID); err == nil {
 		t.Fatalf("Refresh(partial) error = nil, want fail-closed rejection")
@@ -281,6 +283,37 @@ func TestRefreshPartialPayloadFailsClosedAndRetainsLastKnownGood(t *testing.T) {
 		if before[i].ID != after[i].ID {
 			t.Fatalf("pool membership changed after partial payload")
 		}
+	}
+}
+
+// An entry this build cannot represent (unsupported protocol or option) is not
+// a malformed payload: the supported entries are imported and the rest are
+// reported, so a provider mixing node types stays usable.
+func TestRefreshUnsupportedEntriesImportSupportedOnes(t *testing.T) {
+	fetcher := &fakeFetcher{bodies: map[string][]byte{}, errs: map[string]error{}}
+	manager, store, _ := testManager(t, fetcher, Options{})
+	ctx := context.Background()
+	view, err := manager.AddSubscription(ctx, AddRequest{URL: "https://provider.example/sub"})
+	if err != nil {
+		t.Fatalf("AddSubscription() error = %v", err)
+	}
+	fetcher.bodies["https://provider.example/sub"] = []byte(strings.Join([]string{
+		"vless://11111111-2222-3333-4444-121212121212@198.51.100.60:443?encryption=none&security=tls&type=tcp&sni=example.net#Good",
+		"naive+https://user:pass@198.51.100.62:443#UnsupportedScheme",
+	}, "\n"))
+	result, err := manager.Refresh(ctx, view.ID)
+	if err != nil {
+		t.Fatalf("Refresh() error = %v, want partial success", err)
+	}
+	if len(result.Warnings) == 0 {
+		t.Fatal("partial import produced no warning")
+	}
+	pool, err := store.Pool(ctx)
+	if err != nil {
+		t.Fatalf("Pool() error = %v", err)
+	}
+	if len(pool) != 1 {
+		t.Fatalf("pool size = %d, want the one supported node", len(pool))
 	}
 }
 

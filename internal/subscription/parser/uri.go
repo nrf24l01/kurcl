@@ -26,7 +26,7 @@ func parseVLESS(parsed *url.URL) (node.Connection, error) {
 		"encryption", "flow", "security", "sni", "serverName", "fp", "alpn",
 		"allowInsecure", "insecure", "pbk", "sid", "spx", "type", "network",
 		"path", "host", "serviceName", "mode", "headerType", "extra", "udp",
-		"packetEncoding", "quicSecurity", "key", "seed",
+		"packetEncoding", "quicSecurity", "key", "seed", "pcs",
 	}, xhttpDirectKeys...)
 	if err := rejectUnknown(query, allowed...); err != nil {
 		return node.Connection{}, err
@@ -226,7 +226,7 @@ func parseTrojan(parsed *url.URL) (node.Connection, error) {
 	allowed := []string{
 		"security", "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure",
 		"type", "network", "path", "host", "serviceName", "mode", "headerType",
-		"extra", "udp",
+		"extra", "udp", "pcs",
 	}
 	if err := rejectUnknown(query, allowed...); err != nil {
 		return node.Connection{}, err
@@ -277,7 +277,7 @@ func parseShadowsocks(parsed *url.URL) (node.Connection, error) {
 	if err != nil {
 		return node.Connection{}, err
 	}
-	if err := rejectUnknown(query, "plugin", "udp", "tfo"); err != nil {
+	if err := rejectUnknown(query, "plugin", "udp", "tfo", "uot"); err != nil {
 		return node.Connection{}, err
 	}
 	if plugin := strings.TrimSpace(query["plugin"]); plugin != "" {
@@ -375,6 +375,13 @@ func applyShadowsocksExtras(query map[string]string, conn *node.Connection) erro
 			return err
 		}
 		setExtra(conn, "tfo", strconv.FormatBool(value))
+	}
+	if uot, ok := query["uot"]; ok {
+		value, err := parseBool("uot", uot)
+		if err != nil {
+			return err
+		}
+		setExtra(conn, "udp-over-tcp", strconv.FormatBool(value))
 	}
 	return nil
 }
@@ -824,7 +831,7 @@ func applySecurity(query map[string]string, conn *node.Connection, defaultMode s
 		modeRaw = defaultMode
 	}
 	mode := strings.ToLower(strings.TrimSpace(modeRaw))
-	tlsFields := hasAny(query, "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure")
+	tlsFields := hasAny(query, "sni", "serverName", "fp", "alpn", "allowInsecure", "insecure", "pcs")
 	realityFields := hasAny(query, "pbk", "sid", "spx")
 	switch mode {
 	case "", "none":
@@ -864,6 +871,12 @@ func applySecurity(query map[string]string, conn *node.Connection, defaultMode s
 			return err
 		}
 		conn.Security.AllowInsecure = insecure
+		// pcs is the Hiddify-style SHA-256 certificate pin; kurcl stores it in
+		// the dedicated pin field, which the adapter enforces independently of
+		// insecure/chain verification.
+		if pin := strings.TrimSpace(query["pcs"]); pin != "" {
+			conn.Security.CertificateSHA256 = pin
+		}
 	}
 	if conn.Security.Mode == node.SecurityReality {
 		publicKey := strings.TrimSpace(query["pbk"])

@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/base64"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,11 @@ import (
 
 	"github.com/nrf24l01/kurcl/internal/node"
 )
+
+// ErrUnsupportedFeature marks a rejection caused by a node type or option this
+// build does not implement, as opposed to a malformed payload. Callers may
+// accept the rest of a subscription when every rejection is of this kind.
+var ErrUnsupportedFeature = errors.New("unsupported feature")
 
 func parseURL(raw string) (*url.URL, error) {
 	return url.Parse(raw)
@@ -58,7 +64,7 @@ func rejectUnknown(query map[string]string, allowed ...string) error {
 	sort.Strings(keys)
 	for _, key := range keys {
 		if _, ok := set[key]; !ok {
-			return fmt.Errorf("unsupported query parameter %q", key)
+			return fmt.Errorf("%w: unsupported query parameter %q", ErrUnsupportedFeature, key)
 		}
 	}
 	return nil

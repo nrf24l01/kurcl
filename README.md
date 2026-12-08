@@ -372,6 +372,11 @@ rejects them rather than half-applying them.
 
 - A fallback-only success means `DEGRADED` and the node stays usable; it does
   not trigger failover.
+- Share links with an option this build does not implement (for example
+  `naive+https` or trojan+REALITY) are skipped with a warning instead of
+  rejecting the whole subscription; a genuinely malformed payload still fails
+  closed and keeps the last known-good set. `hiddify`, `uot` (Shadowsocks
+  UDP-over-TCP) and `pcs` (SHA-256 certificate pin) are understood.
 - Two consecutive **dual-target** failures (configurable) trigger sticky failover,
   balanced-member removal, or fail-closed rejection of a single pinned node.
 - Ping uses a cold SOCKS5 + TLS + HTTPS response-header measurement. It never

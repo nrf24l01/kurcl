@@ -375,12 +375,27 @@ func (m *Manager) fetchAndParse(ctx context.Context, sub storage.Subscription) (
 	if len(parsed.Nodes) == 0 {
 		return parser.Result{}, fmt.Errorf("parse failed: no valid nodes")
 	}
-	// Fail closed on any rejected entry. A transiently malformed line must not
-	// silently shrink a source or drop previously good nodes; the last known
+	// A malformed entry still fails closed: a transiently corrupt line must not
+	// silently shrink a source or drop previously good nodes, and the last known
 	// good membership is retained until a fully valid payload arrives.
-	if len(parsed.Rejected) > 0 {
+	//
+	// An entry rejected only because this build does not implement its protocol
+	// or an option is a different case: the provider is well-formed, and failing
+	// the whole subscription would make it permanently unimportable. Those are
+	// reported as warnings while the supported nodes are imported.
+	var malformed []parser.EntryError
+	for _, rejected := range parsed.Rejected {
+		if !rejected.Unsupported {
+			malformed = append(malformed, rejected)
+		}
+	}
+	if len(malformed) > 0 {
 		return parser.Result{}, fmt.Errorf("parse failed: %d rejected entries; first: %s",
-			len(parsed.Rejected), parsed.Rejected[0].Error())
+			len(malformed), malformed[0].Error())
+	}
+	if len(parsed.Rejected) > 0 {
+		parsed.Warnings = append(parsed.Warnings, fmt.Sprintf(
+			"skipped %d unsupported entries; first: %s", len(parsed.Rejected), parsed.Rejected[0].Error()))
 	}
 	for i := range parsed.Nodes {
 		parsed.Nodes[i].Metadata = nodeMetadata(sub.ID)

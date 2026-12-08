@@ -69,6 +69,9 @@ type EntryError struct {
 	Index  int
 	Scheme string
 	Reason string
+	// Unsupported is true when the entry was rejected because this build does
+	// not implement its protocol or an option, not because it is malformed.
+	Unsupported bool
 }
 
 func (e EntryError) Error() string {
@@ -188,7 +191,7 @@ func ParseURI(raw string, opts Options) (node.Node, error) {
 	case "tuic":
 		conn, err = parseTUIC(parsed)
 	default:
-		return node.Node{}, fmt.Errorf("unsupported URI scheme %q", scheme)
+		return node.Node{}, fmt.Errorf("%w: unsupported URI scheme %q", ErrUnsupportedFeature, scheme)
 	}
 	if err != nil {
 		return node.Node{}, fmt.Errorf("%s URI: %w", scheme, err)
@@ -224,9 +227,10 @@ func parseURIList(body []byte, opts Options, format Format) (Result, error) {
 		n, err := ParseURI(string(line), opts)
 		if err != nil {
 			result.Rejected = append(result.Rejected, EntryError{
-				Index:  i + 1,
-				Scheme: schemeOf(string(line)),
-				Reason: sanitizeReason(err),
+				Index:       i + 1,
+				Scheme:      schemeOf(string(line)),
+				Reason:      sanitizeReason(err),
+				Unsupported: errors.Is(err, ErrUnsupportedFeature),
 			})
 			continue
 		}
