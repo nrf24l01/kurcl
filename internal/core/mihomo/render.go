@@ -135,13 +135,15 @@ func renderRuntime(cfg core.RuntimeConfig, opts renderOptions) ([]byte, error) {
 	})
 
 	doc := map[string]any{
-		"mode":                     "rule",
-		"log-level":                logLevel,
-		"allow-lan":                false,
-		"bind-address":             host,
-		"port":                     0,
-		"socks-port":               port,
-		"mixed-port":               0,
+		"mode":         "rule",
+		"log-level":    logLevel,
+		"allow-lan":    false,
+		"bind-address": host,
+		"port":         0,
+		// A single mixed port serves both SOCKS5 and HTTP proxy so one address
+		// works for every client. socks-port stays 0 to avoid a second listener.
+		"socks-port":               0,
+		"mixed-port":               port,
 		"redir-port":               0,
 		"tproxy-port":              0,
 		"external-controller":      "",

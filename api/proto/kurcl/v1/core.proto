@@ -56,6 +56,9 @@ message CoreCapabilities {
   bool select = 5;
   RejectCapability reject = 6;
   bool udp_associate = 7;
+  // mixed_proxy reports that the single application listener serves SOCKS5 and
+  // an HTTP proxy on the same address.
+  bool mixed_proxy = 17;
   uint32 max_nodes = 8;
   CapabilityStatus select_status = 9;
   CapabilityStatus udp_status = 10;

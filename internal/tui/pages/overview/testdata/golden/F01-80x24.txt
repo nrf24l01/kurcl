@@ -2,7 +2,7 @@ Overview                 x Disconnect   R Reconnect   y Copy SOCKS   m Routing
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ Connection                                                                 │
 │ ● CONNECTED  Finland 3 · main  24 ms                                       │
-│ Routing sticky→sticky · APPLIED · SOCKS5 127.0.0.1:1080                    │
+│ Routing sticky→sticky · APPLIED · SOCKS5/HTTP 127.0.0.1:1080               │
 ╰────────────────────────────────────────────────────────────────────────────╯
                                                                               
 ╭────────────────────────────────────────────────────────────────────────────╮

@@ -131,6 +131,7 @@ func supportedCapabilities(maxNodes int) core.Capabilities {
 			Modes:          []core.RouteMode{core.RouteModeSticky, core.RouteModeSingle, core.RouteModeRoundRobin},
 		},
 		UDPAssociate: false,
+		MixedProxy:   true,
 		MaxNodes:     maxNodes,
 	}
 }
@@ -152,6 +153,7 @@ func unsupportedCapabilities(maxNodes int, reason string) core.Capabilities {
 		Reject:       core.RejectCapability{Supported: false, Reason: reason},
 		Routing:      core.RoutingCapability{Supported: false, Reason: reason},
 		UDPAssociate: false,
+		MixedProxy:   false,
 		MaxNodes:     maxNodes,
 	}
 }

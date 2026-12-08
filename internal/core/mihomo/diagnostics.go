@@ -104,6 +104,9 @@ func diagnosticCapabilities(state core.State, versionCheck core.CapabilityStatus
 		})
 	}
 	out = append(out, core.CapabilityStatus{
+		Name: "mixed_proxy", Support: core.SupportSupported, Availability: availability, Reason: reason,
+	})
+	out = append(out, core.CapabilityStatus{
 		Name: "udp_associate", Support: core.SupportUnsupported,
 		Availability: core.AvailabilityBlocked,
 		Reason:       core.Reason{Code: core.ReasonCapabilityUnsupported, Message: "UDP ASSOCIATE is not verified for this adapter"},

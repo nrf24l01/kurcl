@@ -84,11 +84,17 @@ type Capabilities struct {
 	Reject       RejectCapability
 	Routing      RoutingCapability
 	UDPAssociate bool
-	MaxNodes     int
+	// MixedProxy reports that the application listener serves SOCKS5 and an
+	// HTTP proxy (CONNECT and absolute-URI) on the same address. Clients may
+	// configure either protocol against ListenerConfig.Socks5Address.
+	MixedProxy bool
+	MaxNodes   int
 }
 
 // ListenerConfig holds generic application listener settings.
 type ListenerConfig struct {
+	// Socks5Address is the single application listener. Adapters that advertise
+	// MixedProxy serve SOCKS5 and HTTP proxy on this one address.
 	Socks5Address string
 	AllowUDP      bool
 }

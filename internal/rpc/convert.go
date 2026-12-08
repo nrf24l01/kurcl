@@ -892,6 +892,7 @@ func capabilitiesToProtoWithDiagnostics(capabilities core.Capabilities, diagnost
 	selectStatus := status("select", capabilities.Select, "")
 	reject := status("reject", capabilities.Reject.Supported, capabilities.Reject.Reason)
 	udp := status("udp_associate", capabilities.UDPAssociate, "")
+	mixed := status("mixed_proxy", capabilities.MixedProxy, "")
 
 	message := &kurclv1.CoreCapabilities{
 		Reload: &kurclv1.ReloadCapability{
@@ -916,6 +917,7 @@ func capabilitiesToProtoWithDiagnostics(capabilities core.Capabilities, diagnost
 			Reason:          sanitizeMessage(capabilities.Probe.Reason),
 			Status:          capabilityStatusToProto(probe),
 		},
+		MixedProxy:   mixed.Support == core.SupportSupported,
 		Select:       selectStatus.Support == core.SupportSupported,
 		SelectStatus: capabilityStatusToProto(selectStatus),
 		Reject: &kurclv1.RejectCapability{

@@ -11,9 +11,11 @@ Kurcl is a Linux-first SOCKS5 proxy client made of two Go executables:
   private Unix socket and never reads the database, renders core configuration
   or starts a proxy itself.
 
-The managed core (Mihomo by default) owns the SOCKS5 listener. The daemon is a
-control plane, not a traffic forwarder. Applications point at a stable endpoint,
-by default `127.0.0.1:1080`. Nodes from all enabled subscriptions form one
+The managed core (Mihomo by default) owns the application listener. The daemon
+is a control plane, not a traffic forwarder. Applications point at a stable
+endpoint, by default `127.0.0.1:1080`, which serves **SOCKS5 and an HTTP proxy on
+the same port** (Mihomo mixed port), so any client works without a second
+listener. Nodes from all enabled subscriptions form one
 shared pool. The default is **sticky lowest-latency**: the fastest healthy node is
 chosen at connect/failover time and kept until it fails, leaves the pool or the
 user explicitly reconnects. Faster standbys never preempt a healthy active node.
@@ -227,7 +229,8 @@ kurctctl sub add 'https://provider-a.example/sub'
 kurctctl sub add 'https://provider-b.example/sub'
 kurctctl status
 kurctctl tui
-curl --proxy socks5h://127.0.0.1:1080 https://example.com/
+curl --proxy socks5h://127.0.0.1:1080 https://example.com/   # SOCKS5
+curl --proxy http://127.0.0.1:1080   https://example.com/   # HTTP proxy, same port
 ```
 
 Auto-connect is enabled by default. Adding the **first usable subscription**
@@ -634,7 +637,8 @@ checksummed `linux/amd64` and `linux/arm64` archives on a `v*` tag.
   diagnostics do not establish interoperability for every provider or protocol;
   no certificate pin is removed to obtain a successful result.
 - **Client SOCKS5 UDP is unimplemented; node UDP flags are preserved.** The
-  production listener advertises only TCP CONNECT. Kurcl does not expose SOCKS5
+  production listener advertises only TCP CONNECT (and HTTP CONNECT) on one
+  mixed port. Kurcl does not expose SOCKS5
   UDP ASSOCIATE and reports `udp_associate=false` in core capabilities, so
   applications cannot send UDP through the local proxy. Separately, per-node
   protocol UDP flags (for example `udp: true` on VLESS/VMess/Trojan/Shadowsocks)

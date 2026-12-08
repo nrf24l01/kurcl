@@ -344,6 +344,7 @@ func (m *Model) buildSOCKS5(b *detailBuilder) {
 		}
 	}
 	b.field("Configured address", valueOr(addr, "Not reported"), theme.StatusNeutral)
+	b.field("Protocols", "SOCKS5 and HTTP proxy on one port", theme.StatusSuccess)
 	stateLabel, state := listenerLabel(m.snap.socks.State)
 	b.field("Listener state", stateLabel, state)
 	b.field("Verified at", formatTimePtr(m.snap.socks.VerifiedAt), theme.StatusNeutral)
@@ -352,7 +353,7 @@ func (m *Model) buildSOCKS5(b *detailBuilder) {
 		b.field("Listener reason", r, theme.StatusWarning)
 	}
 	if addr != "" && !loopbackAddress(addr) {
-		b.note("Warning: the configured SOCKS5 bind is not loopback. Kurcl rejects non-loopback binds unless explicitly opted in with authentication.", theme.StatusDanger)
+		b.note("Warning: the configured SOCKS5/HTTP bind is not loopback. Kurcl rejects non-loopback binds unless explicitly opted in with authentication.", theme.StatusDanger)
 	}
 
 	b.section("Capabilities")

@@ -164,6 +164,11 @@ func (c *Core) Start(ctx context.Context, cfg core.RuntimeConfig) error {
 	if err := verifySOCKSListener(startCtx, cfg.Listener.Socks5Address); err != nil {
 		return c.failStart(sup, api, err)
 	}
+	// The mixed listener also serves an HTTP proxy on the same address; verify
+	// that protocol instead of only advertising it.
+	if err := verifyHTTPProxyListener(startCtx, cfg.Listener.Socks5Address); err != nil {
+		return c.failStart(sup, api, err)
+	}
 	if err := verifyProbeListeners(startCtx, listeners); err != nil {
 		return c.failStart(sup, api, err)
 	}

@@ -7,7 +7,7 @@ Overview                                                         x Disconnect   
 │ ● CONNECTED                                                            │ │ Imported         18 Eligible         16 │  
 │ Finland 3 · main                                                 24 ms │ │ Loaded           16 Tested           16 │  
 │ Routing sticky→sticky · APPLIED · active n-fi-3-main                   │ │ Healthy          14 Degraded          1 │  
-│ SOCKS5 127.0.0.1:1080                                                  │ │ Failed            1 Untested          2 │  
+│ SOCKS5/HTTP 127.0.0.1:1080                                             │ │ Failed            1 Untested          2 │  
 │ up 18m 42s · mihomo 1.19.34                                            │ │ Incompat          1 Disabled          1 │  
 │ VLESS/XHTTP · TLS                                                      │ │ Sources   2 subscriptions               │  
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯  

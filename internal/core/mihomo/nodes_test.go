@@ -247,8 +247,13 @@ func TestRenderRuntimeFailClosedAndStable(t *testing.T) {
 	if got := doc["unified-delay"]; got != false {
 		t.Fatalf("unified-delay = %v", got)
 	}
-	if got := doc["socks-port"]; got != 1080 {
-		t.Fatalf("socks-port = %v", got)
+	// One mixed listener serves SOCKS5 and HTTP proxy; a second SOCKS-only
+	// listener would duplicate the port and is explicitly disabled.
+	if got := doc["mixed-port"]; got != 1080 {
+		t.Fatalf("mixed-port = %v", got)
+	}
+	if got := doc["socks-port"]; got != 0 {
+		t.Fatalf("socks-port = %v, want 0 (mixed port owns the listener)", got)
 	}
 	if got := doc["port"]; got != 0 {
 		t.Fatalf("port = %v", got)

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,6 +53,16 @@ func newCountingHTTPS(t *testing.T) *countingHTTPS {
 
 func (c *countingHTTPS) URL(path string) string { return c.server.URL + path }
 func (c *countingHTTPS) Count() int64           { return c.count.Load() }
+
+// Host returns the host:port of the test server so a raw proxy request can
+// address it without parsing the URL.
+func (c *countingHTTPS) Host() string {
+	parsed, err := url.Parse(c.server.URL)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host
+}
 
 func realShadowsocksNode(t *testing.T, name, address, password string) node.Node {
 	t.Helper()

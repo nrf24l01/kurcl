@@ -140,7 +140,7 @@ func printSnapshot(cmdOut io.Writer, snapshot *kurclv1.GetSnapshotResponse) {
 	fmt.Fprintf(cmdOut, "Desired:      %s\n", desiredLabel(status.GetDesiredConnectivity()))
 	core := status.GetCore()
 	fmt.Fprintf(cmdOut, "Core:         %s %s (%s)\n", sanitizeLine(core.GetId()), sanitizeLine(core.GetVersion()), coreStateLabel(core.GetState()))
-	fmt.Fprintf(cmdOut, "SOCKS5:       %s\n", sanitizeLine(status.GetSocks5Address()))
+	fmt.Fprintf(cmdOut, "SOCKS5/HTTP:  %s\n", sanitizeLine(status.GetSocks5Address()))
 	if selection := status.GetSelection(); selection != nil {
 		label := sanitizeLine(selection.GetNodeId())
 		if node := selectedNode(snapshot.GetNodes(), selection.GetNodeId()); node != nil {

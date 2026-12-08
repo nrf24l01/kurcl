@@ -196,7 +196,7 @@ func TestConnectActionAndDisconnectConfirmDefaultsCancel(t *testing.T) {
 func TestHeroKeepsEssentialFactsAt100x30(t *testing.T) {
 	m := newPage(t, fixtures.F01)
 	out := view(m, 100, 30)
-	for _, want := range []string{"Overview", "CONNECTED", "Finland 3 · main", "24 ms", "SOCKS5 127.0.0.1:1080", "18m 42s", "1.19.34", "VLESS/XHTTP"} {
+	for _, want := range []string{"Overview", "CONNECTED", "Finland 3 · main", "24 ms", "SOCKS5/HTTP 127.0.0.1:1080", "18m 42s", "1.19.34", "VLESS/XHTTP"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("100x30 hero missing %q:\n%s", want, out)
 		}

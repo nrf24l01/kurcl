@@ -158,7 +158,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 			addr = m.snap.Status.SOCKS5Address
 		}
 		return m, func() tea.Msg {
-			return pages.Notify{Message: "SOCKS5 " + addr, Detail: "clipboard integration is not available; copy manually"}
+			return pages.Notify{Message: "SOCKS5/HTTP " + addr, Detail: "clipboard integration is not available; copy manually"}
 		}
 	case keymap.ActionInspect:
 		if id := m.snap.ActiveNodeID(); id != "" {
@@ -426,7 +426,7 @@ func (m *Model) compactHeroLines(h heroView, rows, width int) []string {
 		if ver == "" {
 			ver = m.snap.Diagnostics.InstalledVersion
 		}
-		line2 := m.routingCompactLine() + m.th.Styles.Muted.Render(" · SOCKS5 "+dash(addr))
+		line2 := m.routingCompactLine() + m.th.Styles.Muted.Render(" · SOCKS5/HTTP "+dash(addr))
 		out := []string{components.FitLine(line1, width), components.FitLine(line2, width)}
 		if rows >= 3 {
 			out = append(out, m.th.Styles.Muted.Render(components.FitLine("up "+format.Uptime(st.Uptime)+" · "+dash(core)+" "+dash(ver), width)))
@@ -633,7 +633,7 @@ func (m *Model) viewPlain(r layout.Rect) string {
 		lines = append(lines, m.th.Styles.Muted.Render(format.ProtocolTransport(n.Protocol, n.Transport)))
 	}
 	if addr := m.snap.Status.SOCKS5.ConfiguredAddress; addr != "" {
-		lines = append(lines, m.th.Styles.Muted.Render("SOCKS5 "+addr))
+		lines = append(lines, m.th.Styles.Muted.Render("SOCKS5/HTTP "+addr))
 	}
 	if op := m.progressLine(); op != "" && m.pending() {
 		lines = append(lines, op)
@@ -997,9 +997,9 @@ func (m *Model) hero() heroView {
 		if addr == "" {
 			addr = status.SOCKS5Address
 		}
-		socks := "SOCKS5 " + dash(addr)
+		socks := "SOCKS5/HTTP " + dash(addr)
 		if !m.proxyVerified() {
-			socks = "Configured SOCKS5 " + dash(addr) + " (not verified)"
+			socks = "Configured SOCKS5/HTTP " + dash(addr) + " (not verified)"
 		}
 		core := status.Core.ID
 		if core == "" {

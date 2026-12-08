@@ -404,17 +404,20 @@ func (x *RejectCapability) GetStatus() *CapabilityStatus {
 // CoreCapabilities is a truthful inventory. Unsupported optional features are
 // visible to users instead of being silently simulated.
 type CoreCapabilities struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Protocols     []*ProtocolCapability  `protobuf:"bytes,1,rep,name=protocols,proto3" json:"protocols,omitempty"`
-	Reload        *ReloadCapability      `protobuf:"bytes,2,opt,name=reload,proto3" json:"reload,omitempty"`
-	Streams       *StreamCapabilities    `protobuf:"bytes,3,opt,name=streams,proto3" json:"streams,omitempty"`
-	Probe         *ProbeCapabilities     `protobuf:"bytes,4,opt,name=probe,proto3" json:"probe,omitempty"`
-	Select        bool                   `protobuf:"varint,5,opt,name=select,proto3" json:"select,omitempty"`
-	Reject        *RejectCapability      `protobuf:"bytes,6,opt,name=reject,proto3" json:"reject,omitempty"`
-	UdpAssociate  bool                   `protobuf:"varint,7,opt,name=udp_associate,json=udpAssociate,proto3" json:"udp_associate,omitempty"`
-	MaxNodes      uint32                 `protobuf:"varint,8,opt,name=max_nodes,json=maxNodes,proto3" json:"max_nodes,omitempty"`
-	SelectStatus  *CapabilityStatus      `protobuf:"bytes,9,opt,name=select_status,json=selectStatus,proto3" json:"select_status,omitempty"`
-	UdpStatus     *CapabilityStatus      `protobuf:"bytes,10,opt,name=udp_status,json=udpStatus,proto3" json:"udp_status,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Protocols    []*ProtocolCapability  `protobuf:"bytes,1,rep,name=protocols,proto3" json:"protocols,omitempty"`
+	Reload       *ReloadCapability      `protobuf:"bytes,2,opt,name=reload,proto3" json:"reload,omitempty"`
+	Streams      *StreamCapabilities    `protobuf:"bytes,3,opt,name=streams,proto3" json:"streams,omitempty"`
+	Probe        *ProbeCapabilities     `protobuf:"bytes,4,opt,name=probe,proto3" json:"probe,omitempty"`
+	Select       bool                   `protobuf:"varint,5,opt,name=select,proto3" json:"select,omitempty"`
+	Reject       *RejectCapability      `protobuf:"bytes,6,opt,name=reject,proto3" json:"reject,omitempty"`
+	UdpAssociate bool                   `protobuf:"varint,7,opt,name=udp_associate,json=udpAssociate,proto3" json:"udp_associate,omitempty"`
+	// mixed_proxy reports that the single application listener serves SOCKS5 and
+	// an HTTP proxy on the same address.
+	MixedProxy    bool              `protobuf:"varint,17,opt,name=mixed_proxy,json=mixedProxy,proto3" json:"mixed_proxy,omitempty"`
+	MaxNodes      uint32            `protobuf:"varint,8,opt,name=max_nodes,json=maxNodes,proto3" json:"max_nodes,omitempty"`
+	SelectStatus  *CapabilityStatus `protobuf:"bytes,9,opt,name=select_status,json=selectStatus,proto3" json:"select_status,omitempty"`
+	UdpStatus     *CapabilityStatus `protobuf:"bytes,10,opt,name=udp_status,json=udpStatus,proto3" json:"udp_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -494,6 +497,13 @@ func (x *CoreCapabilities) GetReject() *RejectCapability {
 func (x *CoreCapabilities) GetUdpAssociate() bool {
 	if x != nil {
 		return x.UdpAssociate
+	}
+	return false
+}
+
+func (x *CoreCapabilities) GetMixedProxy() bool {
+	if x != nil {
+		return x.MixedProxy
 	}
 	return false
 }
@@ -1004,7 +1014,7 @@ const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12%\n" +
 	"\x0estops_listener\x18\x02 \x01(\bR\rstopsListener\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x122\n" +
-	"\x06status\x18\x04 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\xf7\x03\n" +
+	"\x06status\x18\x04 \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\x06status\"\x98\x04\n" +
 	"\x10CoreCapabilities\x12:\n" +
 	"\tprotocols\x18\x01 \x03(\v2\x1c.kurcl.v1.ProtocolCapabilityR\tprotocols\x122\n" +
 	"\x06reload\x18\x02 \x01(\v2\x1a.kurcl.v1.ReloadCapabilityR\x06reload\x126\n" +
@@ -1012,7 +1022,9 @@ const file_kurcl_v1_core_proto_rawDesc = "" +
 	"\x05probe\x18\x04 \x01(\v2\x1b.kurcl.v1.ProbeCapabilitiesR\x05probe\x12\x16\n" +
 	"\x06select\x18\x05 \x01(\bR\x06select\x122\n" +
 	"\x06reject\x18\x06 \x01(\v2\x1a.kurcl.v1.RejectCapabilityR\x06reject\x12#\n" +
-	"\rudp_associate\x18\a \x01(\bR\fudpAssociate\x12\x1b\n" +
+	"\rudp_associate\x18\a \x01(\bR\fudpAssociate\x12\x1f\n" +
+	"\vmixed_proxy\x18\x11 \x01(\bR\n" +
+	"mixedProxy\x12\x1b\n" +
 	"\tmax_nodes\x18\b \x01(\rR\bmaxNodes\x12?\n" +
 	"\rselect_status\x18\t \x01(\v2\x1a.kurcl.v1.CapabilityStatusR\fselectStatus\x129\n" +
 	"\n" +

@@ -63,7 +63,7 @@ func TestStatusJSONAndHuman(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr=%s", code, errOut)
 	}
-	for _, want := range []string{"State:", "CONNECTED", "SOCKS5:", "Node A", "Selected:"} {
+	for _, want := range []string{"State:", "CONNECTED", "SOCKS5/HTTP:", "Node A", "Selected:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("human output missing %q: %s", want, out)
 		}
