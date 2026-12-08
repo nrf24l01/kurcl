@@ -794,8 +794,11 @@ func validateTransport(n node.Node) error {
 		return unsupportedFields([]string{"transport.type"},
 			"transport %q is not verified for this adapter", kind)
 	case node.TransportXHTTP:
-		if n.Protocol != node.ProtocolVLESS {
-			return unsupportedFields([]string{"transport.type"}, "xhttp transport is only mapped for VLESS")
+		// The pinned backend accepts xhttp on both VLESS and Trojan (verified
+		// with mihomo -t); other protocols have no xhttp transport.
+		if n.Protocol != node.ProtocolVLESS && n.Protocol != node.ProtocolTrojan {
+			return unsupportedFields([]string{"transport.type"},
+				"xhttp transport is only supported for VLESS and Trojan")
 		}
 		if transport.Mode != "" && !allowedXHTTPModes[transport.Mode] {
 			return unsupportedFields([]string{"transport.mode"}, "unsupported xhttp mode %q", transport.Mode)

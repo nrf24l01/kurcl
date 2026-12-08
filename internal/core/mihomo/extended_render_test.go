@@ -521,3 +521,51 @@ proxies:
 		t.Fatalf("mieru UDP transport = %#v", got["mieru-udp"]["transport"])
 	}
 }
+
+// TestTrojanXHTTPRendered covers the transport restriction: the pinned backend
+// accepts xhttp on Trojan as well as VLESS (verified with mihomo -t), so the
+// adapter must render it instead of excluding the node.
+func TestTrojanXHTTPRendered(t *testing.T) {
+	n, err := node.New("trojan-xhttp", node.Connection{
+		Protocol:   node.ProtocolTrojan,
+		Server:     "198.51.100.10",
+		Port:       443,
+		Credential: node.Credential{Password: "pass"},
+		Transport: node.TransportOptions{
+			Type: node.TransportXHTTP, Path: "/abc", Host: "example.com", Mode: "auto",
+		},
+		Security: node.SecurityOptions{Mode: node.SecurityTLS, ServerName: "example.com"},
+	})
+	if err != nil {
+		t.Fatalf("node.New error = %v", err)
+	}
+	if outcome := supportNode(n); !outcome.Supported {
+		t.Fatalf("trojan+xhttp unsupported: %+v", outcome)
+	}
+	proxy, err := buildProxy(n)
+	if err != nil {
+		t.Fatalf("buildProxy error = %v", err)
+	}
+	if proxy["network"] != "xhttp" {
+		t.Fatalf("network = %#v", proxy["network"])
+	}
+	opts, ok := proxy["xhttp-opts"].(map[string]any)
+	if !ok || opts["path"] != "/abc" || opts["mode"] != "auto" {
+		t.Fatalf("xhttp-opts = %+v", proxy["xhttp-opts"])
+	}
+	// A protocol with no xhttp transport must still be refused.
+	bad, err := node.New("anytls-xhttp", node.Connection{
+		Protocol:   node.ProtocolAnyTLS,
+		Server:     "198.51.100.10",
+		Port:       443,
+		Credential: node.Credential{Password: "pass"},
+		Transport:  node.TransportOptions{Type: node.TransportXHTTP, Path: "/a"},
+		Security:   node.SecurityOptions{Mode: node.SecurityTLS, ServerName: "example.com"},
+	})
+	if err != nil {
+		t.Fatalf("node.New error = %v", err)
+	}
+	if outcome := supportNode(bad); outcome.Supported {
+		t.Fatal("anytls+xhttp must stay rejected")
+	}
+}
