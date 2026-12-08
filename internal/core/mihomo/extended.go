@@ -522,16 +522,32 @@ func validateNonNegative(n node.Node) error {
 	if m := n.MASQUE; m != nil && m.MTU < 0 {
 		return unsupportedFields([]string{"masque.mtu"}, "masque mtu must not be negative")
 	}
-	if v := n.ProtocolOptions.Extra["version"]; v != "" && n.Protocol == node.ProtocolSnell {
-		number, err := strconv.Atoi(v)
-		if err != nil || number < 1 {
-			return unsupportedFields([]string{"protocol_options.extra.version"},
-				"snell version must be a positive integer")
+	if n.Protocol == node.ProtocolSnell {
+		// The pinned backend defaults to v1 and rejects UDP for both v1 and v2
+		// ("snell version N not support UDP"), which would invalidate the whole
+		// runtime config. Parse the flag exactly as the renderer does, because
+		// the parser also accepts "1"/"0" forms.
+		version := 1
+		if v := extraValue(n.ProtocolOptions.Extra, "version"); v != "" {
+			number, err := strconv.Atoi(v)
+			if err != nil || number < 1 {
+				return unsupportedFields([]string{"protocol_options.extra.version"},
+					"snell version must be a positive integer")
+			}
+			version = number
 		}
-		// Snell v1 has no UDP support; the backend refuses the whole config.
-		if extraValue(n.ProtocolOptions.Extra, "udp") == "true" && number < 2 {
+		udp := false
+		if raw := extraValue(n.ProtocolOptions.Extra, "udp"); raw != "" {
+			parsed, err := parseExtraBool(raw)
+			if err != nil {
+				return unsupportedFields([]string{"protocol_options.extra.udp"},
+					"udp must be exactly true or false")
+			}
+			udp = parsed
+		}
+		if udp && version < 3 {
 			return unsupportedFields([]string{"protocol_options.extra.udp"},
-				"snell version %d does not support UDP; use version 2 or later", number)
+				"snell version %d does not support UDP; the pinned backend requires version 3", version)
 		}
 	}
 	return nil

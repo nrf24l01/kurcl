@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/nrf24l01/kurcl/internal/node"
+	"github.com/nrf24l01/kurcl/internal/subscription/parser"
 )
 
 // TestExtendedRenderFields locks the exact backend field names and types per
@@ -363,5 +364,160 @@ func TestExtendedRejectsUnparseableKeys(t *testing.T) {
 	}
 	if outcome := supportNode(masque); outcome.Supported {
 		t.Fatal("unparseable masque key accepted")
+	}
+}
+
+// TestSnellUDPVersionGuard covers B1: the guard must parse the flag the same way
+// the renderer does ("1" counts as true) and must default to v1 when the version
+// is absent. The pinned backend rejects UDP for v1 AND v2.
+func TestSnellUDPVersionGuard(t *testing.T) {
+	mk := func(extra map[string]string) node.Node {
+		n, err := node.New("snell", node.Connection{
+			Protocol: node.ProtocolSnell, Server: "198.51.100.13", Port: 443,
+			Credential:      node.Credential{Password: "psk"},
+			Transport:       node.TransportOptions{Type: node.TransportTCP},
+			Security:        node.SecurityOptions{Mode: node.SecurityNone},
+			ProtocolOptions: node.ProtocolOptions{Extra: extra},
+		})
+		if err != nil {
+			t.Fatalf("node.New error = %v", err)
+		}
+		return n
+	}
+	for _, tc := range []struct {
+		name  string
+		extra map[string]string
+		ok    bool
+	}{
+		{"v1 numeric udp", map[string]string{"version": "1", "udp": "1"}, false},
+		{"v1 quoted udp", map[string]string{"version": "1", "udp": "true"}, false},
+		{"v2 udp", map[string]string{"version": "2", "udp": "true"}, false},
+		{"missing version udp", map[string]string{"udp": "true"}, false},
+		{"v3 udp", map[string]string{"version": "3", "udp": "true"}, true},
+		{"v2 no udp", map[string]string{"version": "2"}, true},
+		{"v1 no udp", map[string]string{"version": "1"}, true},
+	} {
+		outcome := supportNode(mk(tc.extra))
+		if outcome.Supported != tc.ok {
+			t.Fatalf("%s: supported=%t want %t (%+v)", tc.name, outcome.Supported, tc.ok, outcome)
+		}
+	}
+}
+
+// TestExtendedClientFingerprintRendered covers B2: the Clash parser must accept
+// client-fingerprint for every type the adapter renders it for.
+func TestExtendedClientFingerprintRendered(t *testing.T) {
+	for _, name := range []string{"anytls", "hysteria", "shadowquic", "masque"} {
+		var target node.Node
+		for _, n := range extendedTestNodes(t) {
+			if n.Name == name {
+				target = n
+			}
+		}
+		target.Security.Fingerprint = "chrome"
+		target.ID = ""
+		fresh, err := node.New(target.Name, target.Connection)
+		if err != nil {
+			t.Fatalf("%s: node.New error = %v", name, err)
+		}
+		if outcome := supportNode(fresh); !outcome.Supported {
+			t.Fatalf("%s: client-fingerprint unsupported: %+v", name, outcome)
+		}
+		proxy, err := buildProxy(fresh)
+		if err != nil {
+			t.Fatalf("%s: buildProxy error = %v", name, err)
+		}
+		if proxy["client-fingerprint"] != "chrome" {
+			t.Fatalf("%s: client-fingerprint dropped: %+v", name, proxy)
+		}
+	}
+}
+
+// TestExtendedClashParserToRender covers the parser->render path for the keys
+// that only the Clash parser produces, so an allowlist entry cannot drift from
+// the renderer again.
+func TestExtendedClashParserToRender(t *testing.T) {
+	body := `
+proxies:
+  - name: snell-udp
+    type: snell
+    server: 198.51.100.13
+    port: 443
+    psk: pskvalue
+    version: 3
+    udp: 1
+  - name: hysteria-fp
+    type: hysteria
+    server: 198.51.100.15
+    port: 443
+    auth-str: auth
+    up: 50
+    down: 100
+    sni: example.com
+    client-fingerprint: chrome
+  - name: shadowquic-fp
+    type: shadowquic
+    server: 198.51.100.16
+    port: 443
+    username: user
+    password: pass
+    sni: example.com
+    client-fingerprint: firefox
+  - name: masque-fp
+    type: masque
+    server: 198.51.100.19
+    port: 443
+    private-key: MASQUE_PRIVATE_KEY
+    public-key: MASQUE_PUBLIC_KEY
+    ip: 172.16.0.2/32
+    sni: example.com
+    client-fingerprint: safari
+  - name: mieru-udp
+    type: mieru
+    server: 198.51.100.11
+    port: 443
+    transport: UDP
+    username: user
+    password: pass
+`
+	priv, pub, _ := extendedKeyMaterial()
+	body = replaceAll(body, "MASQUE_PRIVATE_KEY", priv)
+	body = replaceAll(body, "MASQUE_PUBLIC_KEY", pub)
+
+	result, err := parser.Parse([]byte(body), parser.Options{})
+	if err != nil {
+		t.Fatalf("parser.Parse error = %v", err)
+	}
+	if len(result.Rejected) != 0 {
+		t.Fatalf("parser rejected entries: %+v", result.Rejected)
+	}
+	if len(result.Nodes) != 5 {
+		t.Fatalf("parsed %d nodes, want 5", len(result.Nodes))
+	}
+	got := map[string]map[string]any{}
+	for _, n := range result.Nodes {
+		if outcome := supportNode(n); !outcome.Supported {
+			t.Fatalf("%s unsupported after parse: %+v", n.Name, outcome)
+		}
+		proxy, err := buildProxy(n)
+		if err != nil {
+			t.Fatalf("%s buildProxy error = %v", n.Name, err)
+		}
+		got[n.Name] = proxy
+	}
+	if got["snell-udp"]["udp"] != true || got["snell-udp"]["version"] != 3 {
+		t.Fatalf("snell udp/version = %+v", got["snell-udp"])
+	}
+	if got["hysteria-fp"]["client-fingerprint"] != "chrome" {
+		t.Fatalf("hysteria client-fingerprint = %+v", got["hysteria-fp"])
+	}
+	if got["shadowquic-fp"]["client-fingerprint"] != "firefox" {
+		t.Fatalf("shadowquic client-fingerprint = %+v", got["shadowquic-fp"])
+	}
+	if got["masque-fp"]["client-fingerprint"] != "safari" || got["masque-fp"]["sni"] != "example.com" {
+		t.Fatalf("masque tls fields = %+v", got["masque-fp"])
+	}
+	if got["mieru-udp"]["transport"] != "UDP" {
+		t.Fatalf("mieru UDP transport = %#v", got["mieru-udp"]["transport"])
 	}
 }

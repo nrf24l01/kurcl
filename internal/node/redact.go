@@ -225,6 +225,12 @@ func redactNode(n Node) Node {
 			if a.H4 != "" {
 				a.H4 = redactedValue
 			}
+			// I/J headers are equally fingerprintable obfuscation material.
+			for _, value := range []*string{&a.I1, &a.I2, &a.I3, &a.I4, &a.I5, &a.J1, &a.J2, &a.J3} {
+				if *value != "" {
+					*value = redactedValue
+				}
+			}
 			n.WireGuard.Amnezia = &a
 		}
 	}

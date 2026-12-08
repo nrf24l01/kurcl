@@ -472,7 +472,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		conn.Security.Mode = node.SecurityTLS
 		if err := rejectUnknownKeys(object, append(common,
 			"up", "down", "auth", "auth-str", "obfs", "obfs-protocol", "sni", "peer",
-			"alpn", "skip-cert-verify", "protocol", "ports")...); err != nil {
+			"alpn", "skip-cert-verify", "client-fingerprint", "protocol", "ports")...); err != nil {
 			return node.Node{}, err
 		}
 		password, hasPassword, err := clashAliasString(object, "auth-str", "auth")
@@ -521,6 +521,9 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		} else if ok {
 			conn.Security.AllowInsecure = skip
 		}
+		if err := applyClashClientFingerprint(object, &conn); err != nil {
+			return node.Node{}, err
+		}
 		for _, key := range []string{"protocol", "ports"} {
 			if value, ok, err := clashScalar(object, key); err != nil {
 				return node.Node{}, err
@@ -532,10 +535,10 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		conn.Protocol = node.ProtocolShadowQUIC
 		conn.Security.Mode = node.SecurityTLS
 		if err := rejectUnknownKeys(object, append(common,
-			"username", "password", "sni", "alpn", "skip-cert-verify", "quic-versions",
-			"udp-over-stream", "zero-rtt", "keep-alive-interval", "congestion-controller",
-			"cwnd", "bbr-profile", "max-datagram-frame-size", "max-open-streams",
-			"recv-window-conn", "recv-window", "disable-mtu-discovery")...); err != nil {
+			"username", "password", "sni", "alpn", "skip-cert-verify", "client-fingerprint",
+			"quic-versions", "udp-over-stream", "zero-rtt", "keep-alive-interval",
+			"congestion-controller", "cwnd", "bbr-profile", "max-datagram-frame-size",
+			"max-open-streams", "recv-window-conn", "recv-window", "disable-mtu-discovery")...); err != nil {
 			return node.Node{}, err
 		}
 		username, ok, err := clashString(object, "username")
@@ -562,6 +565,9 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 			return node.Node{}, err
 		} else if ok {
 			conn.Security.AllowInsecure = skip
+		}
+		if err := applyClashClientFingerprint(object, &conn); err != nil {
+			return node.Node{}, err
 		}
 		if values, ok, err := clashStringListValue(object, "quic-versions"); err != nil {
 			return node.Node{}, fmt.Errorf("quic-versions: %w", err)
@@ -679,7 +685,7 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 		if err := rejectUnknownKeys(object, append(common,
 			"private-key", "public-key", "ip", "ipv6", "mtu", "network", "remote-dns-resolve",
 			"dns", "congestion-controller", "bbr-profile", "handshake-timeout",
-			"sni", "alpn", "skip-cert-verify")...); err != nil {
+			"sni", "alpn", "skip-cert-verify", "client-fingerprint")...); err != nil {
 			return node.Node{}, err
 		}
 		privateKey, ok, err := clashString(object, "private-key")
@@ -735,6 +741,9 @@ func parseClashProxy(object map[string]any) (node.Node, error) {
 			return node.Node{}, err
 		} else if ok {
 			conn.Security.AllowInsecure = skip
+		}
+		if err := applyClashClientFingerprint(object, &conn); err != nil {
+			return node.Node{}, err
 		}
 		for _, key := range []string{"congestion-controller", "bbr-profile"} {
 			if value, ok, err := clashString(object, key); err != nil {
@@ -1204,6 +1213,25 @@ func applyClashTLSSecurityFields(object map[string]any, conn *node.Connection) e
 	if _, exists := object["ech-opts"]; exists {
 		return fmt.Errorf("ECH options are not supported")
 	}
+	return nil
+}
+
+// applyClashClientFingerprint reads the browser TLS identity for the extended
+// TLS protocols. It is separate from applyClashTLSSecurityFields because those
+// types use `sni` rather than `servername` and have their own allowlists.
+func applyClashClientFingerprint(object map[string]any, conn *node.Connection) error {
+	value, ok, err := clashString(object, "client-fingerprint")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+	if trimmed == "" {
+		return fmt.Errorf("client-fingerprint must not be empty")
+	}
+	conn.Security.Fingerprint = trimmed
 	return nil
 }
 
