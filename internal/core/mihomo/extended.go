@@ -1,6 +1,9 @@
 package mihomo
 
 import (
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"fmt"
 	"sort"
 	"strconv"
@@ -253,6 +256,9 @@ func validateExtendedCredentials(n node.Node) error {
 	if err := validateNonNegative(n); err != nil {
 		return err
 	}
+	if err := validateKeyMaterial(n); err != nil {
+		return err
+	}
 	switch n.Protocol {
 	case node.ProtocolAnyTLS:
 		if n.Credential.Password == "" {
@@ -440,6 +446,54 @@ func applyExtendedTLS(proxy map[string]any, plan proxyPlan) {
 		// SHA-256 certificate pin; the pinned backend calls this `fingerprint`.
 		proxy["fingerprint"] = plan.certPin
 	}
+}
+
+// validateKeyMaterial rejects key material the backend cannot parse. Without
+// this, one malformed node would make the pinned binary reject the ENTIRE
+// runtime config, failing every node closed instead of just that one.
+func validateKeyMaterial(n node.Node) error {
+	if wg := n.WireGuard; wg != nil {
+		for name, value := range map[string]string{
+			"private_key": wg.PrivateKey, "public_key": wg.PublicKey, "preshared_key": wg.PresharedKey,
+		} {
+			if value == "" {
+				continue
+			}
+			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value))
+			if err != nil || len(decoded) != 32 {
+				return unsupportedFields([]string{"wireguard." + name},
+					"wireguard %s must be base64 of exactly 32 bytes (an x25519 key)", name)
+			}
+		}
+	}
+	if m := n.MASQUE; m != nil {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(m.PrivateKey))
+		if err != nil {
+			return unsupportedFields([]string{"masque.private_key"},
+				"masque private key must be base64 DER")
+		}
+		if _, err := x509.ParseECPrivateKey(raw); err != nil {
+			return unsupportedFields([]string{"masque.private_key"},
+				"masque private key must be a DER-encoded EC private key")
+		}
+		pubRaw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(m.PublicKey))
+		if err != nil {
+			return unsupportedFields([]string{"masque.public_key"},
+				"masque public key must be base64 DER")
+		}
+		if _, err := x509.ParsePKIXPublicKey(pubRaw); err != nil {
+			return unsupportedFields([]string{"masque.public_key"},
+				"masque public key must be a DER-encoded PKIX public key")
+		}
+	}
+	if o := n.OpenVPN; o != nil && strings.TrimSpace(o.CA) != "" {
+		block, _ := pem.Decode([]byte(o.CA))
+		if block == nil || block.Type != "CERTIFICATE" {
+			return unsupportedFields([]string{"openvpn.ca"},
+				"openvpn ca must contain a PEM CERTIFICATE block")
+		}
+	}
+	return nil
 }
 
 // validateNonNegative rejects negative tunnel integers instead of silently

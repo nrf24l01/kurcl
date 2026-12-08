@@ -321,3 +321,47 @@ func TestRedactorCoversExtendedSecrets(t *testing.T) {
 		}
 	}
 }
+
+// TestExtendedRejectsUnparseableKeys proves a malformed key is rejected per
+// node. Otherwise the pinned binary would reject the entire runtime config and
+// every node would fail closed.
+func TestExtendedRejectsUnparseableKeys(t *testing.T) {
+	wg := func(key string) node.Connection {
+		return node.Connection{
+			Protocol: node.ProtocolWireGuard, Server: "198.51.100.17", Port: 51820,
+			Transport: node.TransportOptions{Type: node.TransportTCP},
+			Security:  node.SecurityOptions{Mode: node.SecurityNone},
+			WireGuard: &node.WireGuardOptions{
+				PrivateKey: key, PublicKey: key, LocalIP: "172.16.0.2",
+			},
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		key  string
+	}{
+		{"not base64", "PRIVKEYTESTVALUE"},
+		{"wrong length", "c2hvcnQ="},
+	} {
+		n, err := node.New("wg", wg(tc.key))
+		if err != nil {
+			t.Fatalf("%s: node.New error = %v", tc.name, err)
+		}
+		if outcome := supportNode(n); outcome.Supported {
+			t.Fatalf("%s: unparseable wireguard key accepted", tc.name)
+		}
+	}
+
+	masque, err := node.New("masque", node.Connection{
+		Protocol: node.ProtocolMASQUE, Server: "198.51.100.19", Port: 443,
+		Transport: node.TransportOptions{Type: node.TransportTCP},
+		Security:  node.SecurityOptions{Mode: node.SecurityTLS, ServerName: "example.com"},
+		MASQUE:    &node.MASQUEOptions{PrivateKey: "bm90LWEta2V5", PublicKey: "bm90LWEta2V5", LocalIP: "172.16.0.2/32"},
+	})
+	if err != nil {
+		t.Fatalf("node.New error = %v", err)
+	}
+	if outcome := supportNode(masque); outcome.Supported {
+		t.Fatal("unparseable masque key accepted")
+	}
+}
