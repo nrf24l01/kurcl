@@ -25,8 +25,13 @@ on:
 permissions:
   contents: read
 
+# Scope the group by event as well as ref. Without the event name a manual
+# workflow_dispatch shares the group with the in-flight push run for the same
+# commit and cancels it, so the push-triggered validation never completes and
+# the commit shows a cancelled check. Rapid pushes to one ref still cancel each
+# other, which is the intended behaviour.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
