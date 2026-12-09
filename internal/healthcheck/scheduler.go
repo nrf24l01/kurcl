@@ -628,3 +628,10 @@ func (s *Scheduler) wakeLocked() {
 	default:
 	}
 }
+
+// Config returns the scheduler's active configuration.
+func (s *Scheduler) Config() Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
