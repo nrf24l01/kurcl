@@ -19,7 +19,7 @@ func (s *Service) CoreDiagnostics(ctx context.Context) (core.Diagnostics, error)
 
 	diagnostics := core.Diagnostics{
 		CoreID:     s.core.ID(),
-		BinaryPath: s.cfg.CoreBinaryPath,
+		BinaryPath: s.config().CoreBinaryPath,
 	}
 	if statusErr == nil {
 		diagnostics.ProcessState = status.State

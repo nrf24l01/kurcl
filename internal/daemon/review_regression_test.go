@@ -665,17 +665,17 @@ func TestTestNodesFallbackOnlyIsNotSuccessMock(t *testing.T) {
 	// Per-check signal is carried by Target and StatusCode: the primary check
 	// targets the vpn URL and did not return the expected status; the fallback
 	// check targets the fallback URL and returned it.
-	if vpn.Target != h.svc.cfg.Health.VPNConnect.URL {
+	if vpn.Target != h.svc.config().Health.VPNConnect.URL {
 		t.Fatalf("vpn target = %q", vpn.Target)
 	}
-	if vpn.StatusCode == h.svc.cfg.Health.VPNConnect.ExpectedStatus {
+	if vpn.StatusCode == h.svc.config().Health.VPNConnect.ExpectedStatus {
 		t.Fatalf("vpn check reported expected status %d despite failing", vpn.StatusCode)
 	}
-	if fallback.Target != h.svc.cfg.Health.FallbackConnect.URL {
+	if fallback.Target != h.svc.config().Health.FallbackConnect.URL {
 		t.Fatalf("fallback target = %q", fallback.Target)
 	}
-	if fallback.StatusCode != h.svc.cfg.Health.FallbackConnect.ExpectedStatus {
-		t.Fatalf("fallback status = %d, want %d", fallback.StatusCode, h.svc.cfg.Health.FallbackConnect.ExpectedStatus)
+	if fallback.StatusCode != h.svc.config().Health.FallbackConnect.ExpectedStatus {
+		t.Fatalf("fallback status = %d, want %d", fallback.StatusCode, h.svc.config().Health.FallbackConnect.ExpectedStatus)
 	}
 }
 

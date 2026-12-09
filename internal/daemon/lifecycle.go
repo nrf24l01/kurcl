@@ -17,7 +17,7 @@ func (s *Service) coreLifecycleLoop() {
 		}
 		eventsCh, err := s.core.WatchLifecycle(s.runCtx)
 		if err != nil {
-			if !s.sleep(s.cfg.RetryInitial) {
+			if !s.sleep(s.config().RetryInitial) {
 				return
 			}
 			continue
@@ -34,7 +34,7 @@ func (s *Service) coreLifecycleLoop() {
 				s.signalLifecycle(event)
 			}
 		}
-		if !s.sleep(s.cfg.RetryInitial) {
+		if !s.sleep(s.config().RetryInitial) {
 			return
 		}
 	}
@@ -56,7 +56,7 @@ func (s *Service) coreLogLoop() {
 				s.appendLog(core.LogWarn, "daemon", "core log stream unsupported", nil)
 				return
 			}
-			if !s.sleep(s.cfg.RetryInitial) {
+			if !s.sleep(s.config().RetryInitial) {
 				return
 			}
 			continue
@@ -73,7 +73,7 @@ func (s *Service) coreLogLoop() {
 				s.appendLog(entry.Level, entry.Source, entry.Message, entry.Fields)
 			}
 		}
-		if !s.sleep(s.cfg.RetryInitial) {
+		if !s.sleep(s.config().RetryInitial) {
 			return
 		}
 	}

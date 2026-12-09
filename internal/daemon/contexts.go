@@ -12,7 +12,7 @@ import (
 // It is used for fail-closed cleanup and durable state persistence so a canceled
 // RPC cannot skip a safety-critical transition.
 func (s *Service) detachedOp() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	return context.WithTimeout(context.Background(), s.config().CoreOpTimeout)
 }
 
 // persistCtx returns a bounded context that survives cancellation of parent.
@@ -20,7 +20,7 @@ func (s *Service) persistCtx(parent context.Context) (context.Context, context.C
 	if parent == nil {
 		parent = context.Background()
 	}
-	return context.WithTimeout(context.WithoutCancel(parent), s.cfg.CoreOpTimeout)
+	return context.WithTimeout(context.WithoutCancel(parent), s.config().CoreOpTimeout)
 }
 
 // membershipSignature is a stable signature of the eligible node set. Node IDs

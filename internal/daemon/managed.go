@@ -16,7 +16,7 @@ import (
 // A core that is already definitively stopped (core.StateStopped) emits no
 // LifecycleStopped, so no credit is recorded for it.
 func (s *Service) noteManagedStop() {
-	statusCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	statusCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreOpTimeout)
 	status, err := s.core.Status(statusCtx)
 	cancel()
 	if err == nil && status.State == core.StateStopped {

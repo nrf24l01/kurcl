@@ -61,7 +61,7 @@ func versionReason(diagnostics core.Diagnostics) core.Reason {
 // snapshots at the same pool revision agree.
 func (s *Service) evaluateEligibility(ctx context.Context, pool []node.Node) (eligibilityProjection, error) {
 	projection := newEligibilityProjection()
-	capCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
+	capCtx, cancel := context.WithTimeout(ctx, s.config().CoreOpTimeout)
 	capabilities, err := s.core.Capabilities(capCtx)
 	cancel()
 	if err != nil {
@@ -97,8 +97,8 @@ func (s *Service) evaluateEligibility(ctx context.Context, pool []node.Node) (el
 	sort.Slice(eligible, func(i, j int) bool { return eligible[i].ID < eligible[j].ID })
 
 	limit := capabilities.MaxNodes
-	if s.cfg.MaxNodes > 0 && (limit <= 0 || s.cfg.MaxNodes < limit) {
-		limit = s.cfg.MaxNodes
+	if s.config().MaxNodes > 0 && (limit <= 0 || s.config().MaxNodes < limit) {
+		limit = s.config().MaxNodes
 	}
 	if limit > 0 && len(eligible) > limit {
 		for _, n := range eligible[limit:] {

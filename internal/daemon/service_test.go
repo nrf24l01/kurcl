@@ -117,7 +117,7 @@ func TestExplicitDisconnectSurvivesRestart(t *testing.T) {
 	// because InitDesiredConnectivity is first-init only.
 	clock2 := newFakeClock(time.Unix(1_700_001_000, 0))
 	fakeCore2 := h.core
-	svc2, err := New(h.svc.cfg, Deps{
+	svc2, err := New(h.svc.config(), Deps{
 		Core:          fakeCore2,
 		Store:         h.store,
 		Subscriptions: h.subs,

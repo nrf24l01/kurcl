@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nrf24l01/kurcl/internal/core"
@@ -51,7 +52,9 @@ type Deps struct {
 // goroutine, so reconciliation is strictly ordered. The global state lock (mu)
 // is only ever held for short in-memory reads/writes and never during I/O.
 type Service struct {
-	cfg  Config
+	// cfg holds the active configuration. Reconfigure replaces it atomically so
+	// readers never observe a torn config and never need to hold a lock.
+	cfg  atomic.Pointer[Config]
 	deps Deps
 	log  *slog.Logger
 
@@ -248,7 +251,6 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	}
 
 	s := &Service{
-		cfg:           cfg,
 		deps:          deps,
 		log:           logger,
 		core:          deps.Core,
@@ -280,6 +282,7 @@ func New(cfg Config, deps Deps) (*Service, error) {
 		refreshCh:     make(chan struct{}, 1),
 		roundResults:  make(chan roundResult, 4),
 	}
+	s.cfg.Store(&cfg)
 	s.hub.SetSnapshotID(s.snapshot)
 	s.logHub.SetSnapshotID(s.snapshot)
 	if s.endpointDiag == nil {
@@ -292,6 +295,12 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	}
 	return s, nil
 }
+
+// config returns the active configuration by value.
+func (s *Service) config() Config { return *s.cfg.Load() }
+
+// setConfig atomically replaces the active configuration.
+func (s *Service) setConfig(next Config) { s.cfg.Store(&next) }
 
 // Start initializes desired connectivity once, starts the control loop, the
 // health scheduler and the periodic subscription ticker, and kicks off automatic
@@ -353,8 +362,8 @@ func (s *Service) Start(ctx context.Context) error {
 
 	s.publishStatus()
 	s.appendLog(core.LogInfo, "daemon", "daemon control plane started", map[string]string{
-		"app_version": s.cfg.AppVersion,
-		"config":      s.cfg.ConfigPath,
+		"app_version": s.config().AppVersion,
+		"config":      s.config().ConfigPath,
 	})
 	if desired == storage.DesiredConnected {
 		s.signal(signal{kind: signalReconnect})
@@ -416,11 +425,11 @@ func (s *Service) stop(ctx context.Context) error {
 	s.roundWG.Wait()
 
 	// Fail closed and terminate the core with bounded detached contexts.
-	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), s.config().CoreOpTimeout)
 	_ = s.sel.Invalidate(cleanupCtx)
 	cancelCleanup()
 
-	stopCtx, cancelStop := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	stopCtx, cancelStop := context.WithTimeout(context.Background(), s.config().CoreStopTimeout)
 	coreErr := s.managedStop(stopCtx)
 	cancelStop()
 
@@ -438,7 +447,7 @@ func (s *Service) stop(ctx context.Context) error {
 func (s *Service) loop() {
 	defer s.wg.Done()
 	runCtx := s.runCtx
-	subTimer := s.clock.NewTimer(s.cfg.SubscriptionTick)
+	subTimer := s.clock.NewTimer(s.config().SubscriptionTick)
 	defer subTimer.Stop()
 
 	var retryC <-chan time.Time
@@ -466,7 +475,7 @@ func (s *Service) loop() {
 		case <-subTimer.C():
 			subTimer.Stop()
 			s.handleSubscriptionTick(runCtx)
-			subTimer = s.clock.NewTimer(s.cfg.SubscriptionTick)
+			subTimer = s.clock.NewTimer(s.config().SubscriptionTick)
 		case <-retryC:
 			retryC = nil
 			s.setRetryAt(time.Time{})
@@ -618,12 +627,12 @@ func (s *Service) retryDelay() time.Duration {
 	s.mu.Lock()
 	attempt := s.retryAttempt
 	s.mu.Unlock()
-	delay := s.cfg.RetryInitial
-	for i := 0; i < attempt && delay < s.cfg.RetryMax; i++ {
+	delay := s.config().RetryInitial
+	for i := 0; i < attempt && delay < s.config().RetryMax; i++ {
 		delay *= 2
 	}
-	if delay > s.cfg.RetryMax {
-		delay = s.cfg.RetryMax
+	if delay > s.config().RetryMax {
+		delay = s.config().RetryMax
 	}
 	return delay
 }

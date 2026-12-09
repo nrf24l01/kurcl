@@ -240,7 +240,7 @@ func (s *Service) runOneTest(ctx context.Context, n node.Node, check core.ProbeK
 				Outcome:        core.CheckFail,
 				At:             ping.At,
 				Failure:        ping.Failure,
-				ExpectedStatus: s.cfg.Health.Ping.ExpectedStatus,
+				ExpectedStatus: s.config().Health.Ping.ExpectedStatus,
 				SamplesTotal:   ping.SamplesTotal,
 				SamplesFailed:  ping.SamplesFailed,
 			}
@@ -286,16 +286,16 @@ func (s *Service) probeConnectivity(ctx context.Context, n node.Node, kind core.
 			Status:         selector.HealthUnknown,
 			Outcome:        core.CheckNotNeeded,
 			At:             outcome.At,
-			ExpectedStatus: s.cfg.Health.FallbackConnect.ExpectedStatus,
-			Target:         s.cfg.Health.FallbackConnect.URL,
+			ExpectedStatus: s.config().Health.FallbackConnect.ExpectedStatus,
+			Target:         s.config().Health.FallbackConnect.URL,
 			FailureCode:    core.Reason{Code: core.ReasonPrimarySucceeded},
 		}, nil
 	}
 	probe := outcome.Primary
-	expected := s.cfg.Health.VPNConnect.ExpectedStatus
+	expected := s.config().Health.VPNConnect.ExpectedStatus
 	if kind == core.ProbeFallbackConnect {
 		probe = outcome.Fallback
-		expected = s.cfg.Health.FallbackConnect.ExpectedStatus
+		expected = s.config().Health.FallbackConnect.ExpectedStatus
 	}
 	result := TestResult{
 		NodeID:         n.ID,

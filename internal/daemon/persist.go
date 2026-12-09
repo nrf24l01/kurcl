@@ -33,7 +33,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 	}
 	primaryTarget := result.Primary.Target
 	if primaryTarget == "" {
-		primaryTarget = s.cfg.Health.VPNConnect.URL
+		primaryTarget = s.config().Health.VPNConnect.URL
 	}
 	primary := HealthResult{
 		NodeID:         result.NodeID,
@@ -44,7 +44,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		Duration:       probeDuration(result.Primary),
 		Latency:        probeLatency(result.Primary),
 		StatusCode:     result.Primary.StatusCode,
-		ExpectedStatus: s.cfg.Health.VPNConnect.ExpectedStatus,
+		ExpectedStatus: s.config().Health.VPNConnect.ExpectedStatus,
 		ErrorCategory:  string(result.Primary.Failure),
 		Target:         primaryTarget,
 		SamplesTotal:   probeSamplesTotal(result.Primary),
@@ -73,7 +73,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 	fallbackReason := "not needed: primary connectivity succeeded"
 	fallbackTarget := result.Fallback.Target
 	if fallbackTarget == "" {
-		fallbackTarget = s.cfg.Health.FallbackConnect.URL
+		fallbackTarget = s.config().Health.FallbackConnect.URL
 	}
 	fallback := HealthResult{
 		NodeID:         result.NodeID,
@@ -84,7 +84,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		Duration:       probeDuration(result.Fallback),
 		Latency:        probeLatency(result.Fallback),
 		StatusCode:     result.Fallback.StatusCode,
-		ExpectedStatus: s.cfg.Health.FallbackConnect.ExpectedStatus,
+		ExpectedStatus: s.config().Health.FallbackConnect.ExpectedStatus,
 		ErrorCategory:  string(result.Fallback.Failure),
 		Target:         fallbackTarget,
 		SamplesTotal:   probeSamplesTotal(result.Fallback),
@@ -141,7 +141,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 	}
 	pingTarget := result.Ping.Target
 	if pingTarget == "" {
-		pingTarget = s.cfg.Health.Ping.URL
+		pingTarget = s.config().Health.Ping.URL
 	}
 	ping := HealthResult{
 		NodeID:         result.NodeID,
@@ -154,7 +154,7 @@ func (s *Service) persistHealth(ctx context.Context, result healthcheck.CycleRes
 		SamplesTotal:   uint32(result.Ping.SamplesTotal),
 		SamplesFailed:  uint32(result.Ping.SamplesFailed),
 		FailureReason:  result.Ping.Failure,
-		ExpectedStatus: s.cfg.Health.Ping.ExpectedStatus,
+		ExpectedStatus: s.config().Health.Ping.ExpectedStatus,
 		FailureCode:    core.Reason{Code: core.ReasonNone},
 	}
 	if hasLatency {

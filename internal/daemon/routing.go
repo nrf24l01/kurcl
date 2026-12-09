@@ -151,7 +151,7 @@ func (s *Service) setRouteState(state RouteApplyState, reason core.Reason) {
 }
 
 func (s *Service) routeCapability(ctx context.Context) (core.RoutingCapability, error) {
-	capCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
+	capCtx, cancel := context.WithTimeout(ctx, s.config().CoreOpTimeout)
 	defer cancel()
 	caps, err := s.core.Capabilities(capCtx)
 	if err != nil {
@@ -268,10 +268,10 @@ func (s *Service) probeBalancedMembers(ctx context.Context, eligible []node.Node
 	if len(eligible) == 0 {
 		return nil, nil
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, s.cfg.Selector.SelectionTimeout)
+	probeCtx, cancel := context.WithTimeout(ctx, s.config().Selector.SelectionTimeout)
 	defer cancel()
 
-	workers := s.cfg.Selector.ProbeConcurrency
+	workers := s.config().Selector.ProbeConcurrency
 	if workers < 1 {
 		workers = 1
 	}

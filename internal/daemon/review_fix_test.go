@@ -192,8 +192,8 @@ func TestPersistedPrimarySuccessFallbackIsNotNeededInSnapshot(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 	primary := probeSuccess(core.ProbeRequest{
-		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: svc.cfg.Health.VPNConnect.URL,
-		ExpectedStatus: svc.cfg.Health.VPNConnect.ExpectedStatus,
+		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: svc.config().Health.VPNConnect.URL,
+		ExpectedStatus: svc.config().Health.VPNConnect.ExpectedStatus,
 	}, 20*time.Millisecond)
 	svc.persistHealth(context.Background(), healthcheck.CycleResult{
 		NodeID:      n.ID,
@@ -205,7 +205,7 @@ func TestPersistedPrimarySuccessFallbackIsNotNeededInSnapshot(t *testing.T) {
 		Completed:   true,
 		Ping: healthcheck.PingOutcome{
 			Valid: true, Latency: 22 * time.Millisecond, At: time.Unix(1_700_000_001, 0),
-			Target: svc.cfg.Health.Ping.URL, SamplesTotal: 3,
+			Target: svc.config().Health.Ping.URL, SamplesTotal: 3,
 		},
 	})
 

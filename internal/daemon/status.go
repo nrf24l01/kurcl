@@ -62,12 +62,12 @@ func (s *Service) statusWithSequence(ctx context.Context, sequence uint64) (Stat
 		Core:          coreStatus,
 		Selection:     selection,
 		Routing:       s.routingStatus(ctx),
-		SOCKS5Address: s.cfg.SOCKS5Address,
+		SOCKS5Address: s.config().SOCKS5Address,
 		SOCKS5:        s.socksStatus(coreStatus, socksVerifiedAt, socksLastResult, socksLastReason),
 		EventSequence: sequence,
 		Revision:      sequence,
-		AppVersion:    s.cfg.AppVersion,
-		ConfigPath:    s.cfg.ConfigPath,
+		AppVersion:    s.config().AppVersion,
+		ConfigPath:    s.config().ConfigPath,
 		LastError:     lastError,
 		RetryPhase:    retryPhase,
 		RetryAt:       retryAt,
@@ -140,7 +140,7 @@ func (s *Service) routingStatus(ctx context.Context) RoutingStatus {
 
 func (s *Service) socksStatus(coreStatus CoreStatus, verifiedAt time.Time, lastResult core.CheckOutcome, reason core.Reason) Socks5Status {
 	status := Socks5Status{
-		ConfiguredAddress: s.cfg.SOCKS5Address,
+		ConfiguredAddress: s.config().SOCKS5Address,
 		State:             core.ListenerStateConfigured,
 		VerifiedAt:        verifiedAt,
 		LastResult:        lastResult,

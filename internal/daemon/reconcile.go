@@ -411,7 +411,7 @@ func (s *Service) roundStillCurrent(revision uint64) bool {
 }
 
 func (s *Service) rejectLateRoute() {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), s.config().CoreOpTimeout)
 	defer cancel()
 	_ = s.core.Reject(ctx)
 }
@@ -613,7 +613,7 @@ func (s *Service) resolveCorePool(ctx context.Context, pool []node.Node, origin 
 	if len(eligible) == 0 {
 		if origin.lifecycleAllowed() {
 			if status, statusErr := s.core.Status(ctx); statusErr == nil && status.State != core.StateStopped {
-				stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+				stopCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreStopTimeout)
 				_ = s.managedStop(stopCtx)
 				cancel()
 			}
@@ -663,7 +663,7 @@ func (s *Service) resolveCorePool(ctx context.Context, pool []node.Node, origin 
 		if cfg.Route.Generation <= currentRouteGen {
 			cfg.Route.Generation = s.nextRouteGeneration()
 		}
-		reloadCtx, cancelReload := context.WithTimeout(ctx, s.cfg.CoreReloadTimeout)
+		reloadCtx, cancelReload := context.WithTimeout(ctx, s.config().CoreReloadTimeout)
 		err := s.core.Reload(reloadCtx, cfg)
 		cancelReload()
 		if err == nil {
@@ -685,11 +685,11 @@ func (s *Service) resolveCorePool(ctx context.Context, pool []node.Node, origin 
 		return corePoolResult{eligible: eligible}, nil
 	}
 	if statusErr == nil && status.State != core.StateStopped {
-		stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+		stopCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreStopTimeout)
 		_ = s.managedStop(stopCtx)
 		cancel()
 	}
-	startCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreStartTimeout)
+	startCtx, cancel := context.WithTimeout(ctx, s.config().CoreStartTimeout)
 	s.routeMu.Lock()
 	err = s.core.Start(startCtx, cfg)
 	cancel()
@@ -772,7 +772,7 @@ func (s *Service) setMembershipSignature(signature string) {
 // (Ready/Degraded/Starting/Stopping/Error) or a Status error is NOT proof that
 // nothing is routing. It is the single predicate every fail-closed path uses.
 func (s *Service) coreDefinitivelyStopped(ctx context.Context) bool {
-	statusCtx, cancel := context.WithTimeout(ctx, s.cfg.CoreOpTimeout)
+	statusCtx, cancel := context.WithTimeout(ctx, s.config().CoreOpTimeout)
 	status, err := s.core.Status(statusCtx)
 	cancel()
 	return err == nil && status.State == core.StateStopped
@@ -793,7 +793,7 @@ func (s *Service) closeProduction(ctx context.Context, cause error) error {
 	if s.coreDefinitivelyStopped(ctx) {
 		return nil
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreOpTimeout)
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreOpTimeout)
 	rejectErr := s.sel.Invalidate(cleanupCtx)
 	cancel()
 	if rejectErr != nil {
@@ -862,7 +862,7 @@ func (s *Service) nextRuntimeConfig(nodes []node.Node) core.RuntimeConfig {
 	return core.RuntimeConfig{
 		Generation: generation,
 		Nodes:      cloneNodes(nodes),
-		Listener:   core.ListenerConfig{Socks5Address: s.cfg.SOCKS5Address},
+		Listener:   core.ListenerConfig{Socks5Address: s.config().SOCKS5Address},
 		Route:      route,
 	}
 }
@@ -1215,7 +1215,7 @@ func (s *Service) refreshLoop() {
 // true when at least one source refreshed successfully.
 func (s *Service) refreshDueSubscriptions() bool {
 	base := s.backgroundCtx()
-	ctx, cancel := context.WithTimeout(base, s.cfg.SubscriptionFetchTimeout*4)
+	ctx, cancel := context.WithTimeout(base, s.config().SubscriptionFetchTimeout*4)
 	defer cancel()
 	views, err := s.subs.ListSubscriptions(ctx)
 	if err != nil {
@@ -1233,12 +1233,12 @@ func (s *Service) refreshDueSubscriptions() bool {
 		}
 		interval := view.RefreshInterval
 		if interval <= 0 {
-			interval = s.cfg.SubscriptionRefresh
+			interval = s.config().SubscriptionRefresh
 		}
 		if !view.LastRefresh.IsZero() && now.Before(view.LastRefresh.Add(interval)) {
 			continue
 		}
-		fetchCtx, fetchCancel := context.WithTimeout(ctx, s.cfg.SubscriptionFetchTimeout*3)
+		fetchCtx, fetchCancel := context.WithTimeout(ctx, s.config().SubscriptionFetchTimeout*3)
 		_, refreshErr := s.subs.Refresh(fetchCtx, view.ID)
 		fetchCancel()
 		if refreshErr != nil {
@@ -1314,7 +1314,7 @@ func (s *Service) failClosedEmpty(ctx context.Context, reason string) {
 // verified. The desired state is unchanged; recovery restarts the core later.
 func (s *Service) stopCoreFailClosed(cause error) {
 	s.cancelRound()
-	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	stopCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreStopTimeout)
 	err := s.managedStop(stopCtx)
 	cancel()
 	detail := "fail-closed state could not be verified; core stopped"
@@ -1332,7 +1332,7 @@ func (s *Service) stopCoreFailClosed(cause error) {
 // stopCoreQuietly stops the core so the retry loop can restart it cleanly after
 // a backend fault. It does not change desired connectivity.
 func (s *Service) stopCoreQuietly() {
-	stopCtx, cancel := context.WithTimeout(context.Background(), s.cfg.CoreStopTimeout)
+	stopCtx, cancel := context.WithTimeout(context.Background(), s.config().CoreStopTimeout)
 	_ = s.managedStop(stopCtx)
 	cancel()
 }

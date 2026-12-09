@@ -50,7 +50,8 @@ func TestCoreDiagnosticsSeparatesSupportFromStoppedAvailability(t *testing.T) {
 			}},
 		},
 	}
-	svc := &Service{core: coreImpl, cfg: Config{CoreBinaryPath: "/usr/bin/mihomo"}}
+	svc := &Service{core: coreImpl}
+	svc.setConfig(Config{CoreBinaryPath: "/usr/bin/mihomo"})
 	diag, err := svc.CoreDiagnostics(context.Background())
 	if err != nil {
 		t.Fatalf("CoreDiagnostics() error = %v", err)
@@ -75,7 +76,8 @@ func TestCoreDiagnosticsSeparatesSupportFromStoppedAvailability(t *testing.T) {
 
 func TestCoreDiagnosticsWithoutProviderIsTypedUnknown(t *testing.T) {
 	base := fake.New(fake.Config{ID: "fake", Version: "fake-1"})
-	svc := &Service{core: base, cfg: Config{CoreBinaryPath: "/usr/bin/mihomo"}}
+	svc := &Service{core: base}
+	svc.setConfig(Config{CoreBinaryPath: "/usr/bin/mihomo"})
 	diag, err := svc.CoreDiagnostics(context.Background())
 	if err != nil {
 		t.Fatalf("CoreDiagnostics() error = %v", err)
@@ -167,13 +169,13 @@ func TestFallbackNotNeededIsNotFailure(t *testing.T) {
 	store := newFakeStore()
 	svc := &Service{
 		store: store,
-		cfg: Config{Health: healthcheck.Config{
-			VPNConnect:      healthcheck.TargetConfig{URL: "https://vpn.example/204", ExpectedStatus: 204},
-			FallbackConnect: healthcheck.TargetConfig{URL: "https://fallback.example/204", ExpectedStatus: 204},
-			Ping:            healthcheck.TargetConfig{URL: "https://vpn.example/204", ExpectedStatus: 204},
-		}},
 		clock: newFakeClock(time.Unix(1_700_000_000, 0)),
 	}
+	svc.setConfig(Config{Health: healthcheck.Config{
+		VPNConnect:      healthcheck.TargetConfig{URL: "https://vpn.example/204", ExpectedStatus: 204},
+		FallbackConnect: healthcheck.TargetConfig{URL: "https://fallback.example/204", ExpectedStatus: 204},
+		Ping:            healthcheck.TargetConfig{URL: "https://vpn.example/204", ExpectedStatus: 204},
+	}})
 	n := testNode(t, "A")
 	primary := probeSuccess(core.ProbeRequest{
 		NodeID: n.ID, Kind: core.ProbeVPNConnect, URL: "https://vpn.example/204", ExpectedStatus: 204,
