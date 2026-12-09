@@ -158,3 +158,45 @@ func containsFieldValue(view *kurclv1.GetConfigResponse, key, value string) bool
 	}
 	return false
 }
+
+// TestReloadConfirmedListenerMovesLivePort proves a confirmed listener change is
+// actually applied to the running daemon and persisted.
+func TestReloadConfirmedListenerMovesLivePort(t *testing.T) {
+	cfg := config.Default()
+	cfg.Core.Type = "fake"
+	cfg.Daemon.AutoConnect = false
+	cfg.SOCKS5.Port = 11090
+	paths := tempPaths(t)
+	if err := config.WriteFile(paths.ConfigFile, cfg); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	_, cl := startAt(t, cfg, paths, fake.New(fake.Config{ID: "fake", Version: "fake-1"}), nil)
+	ctx := context.Background()
+
+	next := cfg
+	next.SOCKS5.Port = 11091
+	resp, err := cl.ReloadConfig(ctx, reloadYAMLForTest(t, next), true)
+	if err != nil {
+		t.Fatalf("ReloadConfig() error = %v", err)
+	}
+	if !resp.GetApplied() {
+		t.Fatalf("confirmed listener change not applied: %s", resp.GetWarnings())
+	}
+	if len(resp.GetDisruptive()) == 0 {
+		t.Fatal("applied disruptive change did not report what it broke")
+	}
+	status, err := cl.Snapshot(ctx)
+	if err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	if got := status.GetStatus().GetSocks5Address(); got != next.SOCKS5.Address() {
+		t.Fatalf("listener = %q, want %q", got, next.SOCKS5.Address())
+	}
+	onDisk, err := config.Load(paths.ConfigFile)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if onDisk.SOCKS5.Port != 11091 {
+		t.Fatalf("on-disk port = %d", onDisk.SOCKS5.Port)
+	}
+}

@@ -115,7 +115,9 @@ func runDaemon(parent context.Context, opts *options) error {
 		cfg.Logging.Format = opts.logFormat
 	}
 
-	logger := newLogger(cfg.Logging, os.Stderr)
+	levelVar := &slog.LevelVar{}
+	levelVar.Set(configLevel(cfg.Logging.Level))
+	logger := newLoggerWithLevel(cfg.Logging, os.Stderr, levelVar)
 	slog.SetDefault(logger)
 
 	registry := core.NewRegistry()
@@ -127,12 +129,13 @@ func runDaemon(parent context.Context, opts *options) error {
 	defer stop()
 
 	runtime, err := app.New(ctx, app.Options{
-		Config:     cfg,
-		Paths:      paths,
-		Version:    version,
-		Logger:     logger,
-		Registry:   registry,
-		SocketPath: opts.socketPath,
+		Config:      cfg,
+		Paths:       paths,
+		Version:     version,
+		Logger:      logger,
+		LoggerLevel: levelVar,
+		Registry:    registry,
+		SocketPath:  opts.socketPath,
 	})
 	if err != nil {
 		return err
@@ -146,17 +149,31 @@ func runDaemon(parent context.Context, opts *options) error {
 	return nil
 }
 
-func newLogger(cfg config.LoggingConfig, out io.Writer) *slog.Logger {
-	level := slog.LevelInfo
-	switch strings.ToLower(cfg.Level) {
+// configLevel maps a configured level name to a slog level.
+func configLevel(level string) slog.Level {
+	switch strings.ToLower(level) {
 	case "debug":
-		level = slog.LevelDebug
+		return slog.LevelDebug
 	case "warn":
-		level = slog.LevelWarn
+		return slog.LevelWarn
 	case "error":
-		level = slog.LevelError
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
 	}
-	handlerOptions := &slog.HandlerOptions{Level: level}
+}
+
+func newLogger(cfg config.LoggingConfig, out io.Writer) *slog.Logger {
+	return newLoggerWithLevel(cfg, out, nil)
+}
+
+// newLoggerWithLevel builds the logger over a shared LevelVar so a configuration
+// reload can change logging.level without recreating the handler.
+func newLoggerWithLevel(cfg config.LoggingConfig, out io.Writer, level *slog.LevelVar) *slog.Logger {
+	handlerOptions := &slog.HandlerOptions{Level: configLevel(cfg.Level)}
+	if level != nil {
+		handlerOptions.Level = level
+	}
 	if strings.EqualFold(cfg.Format, "json") {
 		return slog.New(slog.NewJSONHandler(out, handlerOptions))
 	}

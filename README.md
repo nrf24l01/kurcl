@@ -335,30 +335,47 @@ be larger: Kurcl never silently drops nodes and never fails the whole pool.
 
 ### Reload behavior
 
-The running daemon's policy (core backend, SOCKS5 listener, selector, health
-checks, subscription scheduling and logging) is fixed at construction. MVP
-configuration changes are applied by **restarting the daemon**, not hot-reloaded.
+`kurctctl config reload` applies the on-disk configuration to the **running**
+daemon; a restart is not needed for most settings. Every difference is
+classified first:
 
-`kurctctl config reload` is a safe validation step:
+| Change | Applies | Consequence |
+|---|---|---|
+| `logging.level` | live | log level changes immediately |
+| `healthcheck.*` | live | new targets, intervals and thresholds are rebuilt |
+| `selector.*` | live | selection timeout, cooldown and failback are rebuilt |
+| `subscriptions.*` | live | refresh interval and fetch limits are rebuilt |
+| `socks5.listen` / `port` | live, after confirmation | **closes existing connections** |
+| `core.max_nodes` | live, after confirmation | **reinterprets the core's listeners; connections drop** |
+| `core.type` / `core.binary` | live, after confirmation | **the mihomo process is restarted** |
+| `logging.format` | restart only | a logger's handler cannot be swapped |
+| `daemon.auto_connect` | restart only | applies only at first initialization |
 
-- It parses and validates the on-disk configuration (or a supplied replacement)
-  and checks that `core.type` names a registered backend **before** anything is
-  written.
-- If the candidate matches the running daemon it reports `applied=false` with an
-  "unchanged" note and does nothing.
-- If it differs it reports `applied=false` with explicit `restart required: …`
-  warnings and leaves the on-disk file untouched. It never reports
-  `applied=true` for a change it did not apply, and it never persists an unknown
-  backend (which would prevent the next start).
+A change that would interrupt live connections is never applied silently. The
+daemon first answers `requires_confirmation` with the list of affected settings;
+nothing is applied and nothing is written until you confirm:
+
+```sh
+kurctctl config reload          # asks before breaking connections
+kurctctl config reload --yes    # confirms non-interactively
+kurctctl config set socks5.port=1081 --apply
+```
+
+In the TUI, `L` asks and then shows a second dialog listing exactly what will
+break before applying.
+
+Safety properties:
+
+- A candidate that fails validation leaves the running daemon untouched.
+- An unknown `core.type` is never persisted.
+- If applying fails, the previous configuration is restored and the daemon fails
+  closed; it never reports `applied=true` for a change it did not apply.
+- `config reload` never connects, disconnects, or starts a stopped core.
 - `kurctctl config show` always returns the **active** configuration plus a
-  warning when the on-disk file differs, so you can see whether a restart is
-  pending.
+  warning when the on-disk file differs.
 
-To apply a change: edit `~/.config/kurcl/config.yaml` (or your
-`$XDG_CONFIG_HOME/kurcl/config.yaml`) and run
-`systemctl --user restart kurcld.service`. Safe live listener reloads are a
-future enhancement once the daemon exposes a reload API; the current release
-rejects them rather than half-applying them.
+Restarting the service is still correct and remains the recovery path if the
+daemon itself cannot be reached.
 
 ---
 
@@ -492,7 +509,7 @@ verified proxy connectivity are displayed separately.
 | `/`, `f`, `l`, `Space`, `End` | Logs | Search / source / level / pause / follow |
 | `e` | Settings | Edit any configuration setting (saved to disk) |
 | `I` | Settings | Install the pinned Mihomo binary |
-| `L` / `C` | Relevant Settings category | Validate config reload / restart core |
+| `L` / `C` | Relevant Settings category | Apply config live / restart core |
 | `?` | Normal mode | Contextual full help |
 | `q` / `Ctrl+C` | Normal / all modes | Quit the UI, not the daemon |
 
@@ -501,7 +518,8 @@ in an input does not navigate or quit. Moving the node cursor never changes the
 production selection. Destructive or disruptive actions use confirmations.
 Press `e` on Settings to edit every configuration value through the typed config
 API: each save is validated as a whole and written to the on-disk file, then the
-UI reports `RESTART_REQUIRED` when the change differs from the running daemon.
+UI reports the resulting apply state. Run `L` (or `config reload`) to apply the
+saved change live; connection-breaking changes ask first.
 The UI never claims a saved edit is live; `kurcld` applies configuration at
 startup. `L` validates/reloads the file and `C` restarts the core. Use the
 contextual footer and `?` for the actions available in the current mode.

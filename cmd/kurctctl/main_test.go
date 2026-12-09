@@ -90,7 +90,7 @@ func (f *fakeAPI) UpdateConfig(context.Context, uint64, []*kurclv1.ConfigFieldUp
 	return &kurclv1.UpdateConfigResponse{}, nil
 }
 
-func (f *fakeAPI) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
+func (f *fakeAPI) ReloadConfig(context.Context, string, bool) (*kurclv1.ReloadConfigResponse, error) {
 	return &kurclv1.ReloadConfigResponse{}, nil
 }
 func (f *fakeAPI) WatchEvents(context.Context, *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error) {
