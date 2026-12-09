@@ -88,7 +88,7 @@ func (r *Runtime) diskDriftWarning(active config.Config) string {
 	if onDisk == active {
 		return ""
 	}
-	return "on-disk configuration differs from the running daemon; restart kurcld to apply it"
+	return "on-disk configuration differs from the running daemon; run `kurctctl config reload` to apply it"
 }
 
 // Reload validates a candidate configuration (empty reloads from disk) and
@@ -461,14 +461,20 @@ func (r *Runtime) Update(ctx context.Context, expectedRevision uint64, updates [
 		return daemon.ConfigUpdateResult{}, fmt.Errorf("%w: write configuration: %v", contract.ErrConfigValidation, err)
 	}
 
-	restart := restartRequiredReasons(active, candidate)
-	applyState := daemon.ConfigRestartRequired
-	warnings := []string{"saved to " + r.paths.ConfigFile + "; restart kurcld to apply it"}
-	if len(restart) == 0 {
-		applyState = daemon.ConfigApplied
-		warnings = []string{"saved to " + r.paths.ConfigFile + "; matches the running daemon"}
-	} else if saved && candidate == active {
+	// Report only what genuinely cannot apply live, using the same classifier as
+	// reload, so a saved logging.level is not mislabelled restart-only.
+	restart := restartOnlyKeys(classifyChanges(active, candidate))
+	// A saved change is never applied by saving it. The state says whether a
+	// restart is unavoidable or whether `config reload` can apply it.
+	applyState := daemon.ConfigNotApplied
+	warnings := []string{"saved to " + r.paths.ConfigFile + "; run `kurctctl config reload` to apply it"}
+	if len(restart) > 0 {
+		applyState = daemon.ConfigRestartRequired
+		warnings = append(warnings, "these settings still need a restart: "+strings.Join(restart, "; "))
+	}
+	if !saved {
 		warnings = []string{"saved to " + r.paths.ConfigFile + "; running daemon already matches it"}
+		applyState = daemon.ConfigApplied
 	}
 	r.setConfigApplyState(applyState, restart)
 

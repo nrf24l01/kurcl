@@ -34,7 +34,7 @@ func newUpdateRuntime(t *testing.T, cfg config.Config) (*Runtime, string) {
 	return rt, path
 }
 
-func TestUpdatePersistsEditedSettingAndReportsRestart(t *testing.T) {
+func TestUpdatePersistsEditedSettingAsNotApplied(t *testing.T) {
 	cfg := config.Default()
 	rt, path := newUpdateRuntime(t, cfg)
 
@@ -47,8 +47,10 @@ func TestUpdatePersistsEditedSettingAndReportsRestart(t *testing.T) {
 	if !result.Saved {
 		t.Fatal("saved = false, want true")
 	}
-	if result.ApplyState != daemon.ConfigRestartRequired {
-		t.Fatalf("apply state = %q", result.ApplyState)
+	// logging.level can be applied by a reload, so saving it is NOT_APPLIED
+	// rather than restart-required.
+	if result.ApplyState != daemon.ConfigNotApplied {
+		t.Fatalf("apply state = %q, want NOT_APPLIED", result.ApplyState)
 	}
 	if result.Revision != 2 {
 		t.Fatalf("revision = %d, want 2", result.Revision)
