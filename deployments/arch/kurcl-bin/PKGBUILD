@@ -1,6 +1,6 @@
 # Maintainer: Kurcl contributors <https://github.com/nrf24l01/kurcl/issues>
 pkgname=kurcl-bin
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Linux-first SOCKS5 proxy client: user-level daemon plus TUI/CLI (prebuilt)"
 arch=('x86_64' 'aarch64')
@@ -14,8 +14,8 @@ provides=("kurcl=$pkgver")
 conflicts=('kurcl' 'kurcl-git')
 source_x86_64=("kurcl_${pkgver}_linux_amd64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("kurcl_${pkgver}_linux_arm64.tar.gz::$url/releases/download/v$pkgver/kurcl_${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('2d4ae5da0fec35066943bc6a67f16d9c2a921f04aa6f831c425d893e31214b79')
-sha256sums_aarch64=('b8b1a5c2bd87ee7cbf1423fe273504600000c7940e39823faf7b5e7eab294eb4')
+sha256sums_x86_64=('236ea6729556f3f6b572743f7d917cae66efaa1735effd8494ebf328082581d0')
+sha256sums_aarch64=('d6113f78138c104a59e35515716ec1b7670f5ee5683be5015cfae96faaf8755c')
 
 package() {
   install -Dm755 kurcld "$pkgdir/usr/bin/kurcld"

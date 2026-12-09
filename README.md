@@ -158,7 +158,7 @@ makepkg -si
 ```
 
 `kurcl-bin` installs the prebuilt `x86_64`/`aarch64` release; `kurcl` builds from
-the `v0.2.0` source tarball with Go. Both install to `/usr/bin` with a user unit
+the `v0.3.0` source tarball with Go. Both install to `/usr/bin` with a user unit
 at `/usr/lib/systemd/user/kurcld.service`. The package installs no core binary;
 run `kurctctl core install-mihomo` or install `mihomo` yourself.
 

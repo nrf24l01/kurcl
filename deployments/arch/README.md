@@ -4,7 +4,7 @@ Two PKGBUILDs are maintained here:
 
 | Package | Source | Use |
 |---|---|---|
-| `kurcl` | builds from the `v0.2.0` source tarball | normal Arch package |
+| `kurcl` | builds from the `v0.3.0` source tarball | normal Arch package |
 | `kurcl-bin` | prebuilt `linux/amd64` or `linux/arm64` release archive | no Go toolchain needed |
 
 Both install the same layout:
@@ -34,7 +34,7 @@ makechrootpkg -c -r "$CHROOT"
 ## Install
 
 ```sh
-sudo pacman -U kurcl-0.2.0-1-x86_64.pkg.tar.zst
+sudo pacman -U kurcl-0.3.0-1-x86_64.pkg.tar.zst
 systemctl --user daemon-reload
 systemctl --user enable --now kurcld.service
 ```
