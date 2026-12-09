@@ -418,10 +418,15 @@ func (c *Client) GetConfig(ctx context.Context) (*kurclv1.GetConfigResponse, err
 	return response, nil
 }
 
-func (c *Client) ReloadConfig(ctx context.Context, yaml string) (*kurclv1.ReloadConfigResponse, error) {
+// ReloadConfig validates and applies a configuration. confirm authorises changes
+// that break live connections or replace the core process.
+func (c *Client) ReloadConfig(ctx context.Context, yaml string, confirm bool) (*kurclv1.ReloadConfigResponse, error) {
 	callCtx, cancel := c.callContext(ctx)
 	defer cancel()
-	response, err := c.config.Reload(callCtx, &kurclv1.ReloadConfigRequest{Yaml: yaml})
+	response, err := c.config.Reload(callCtx, &kurclv1.ReloadConfigRequest{
+		Yaml:              yaml,
+		ConfirmDisruptive: confirm,
+	})
 	if err != nil {
 		return nil, wrapError(err)
 	}

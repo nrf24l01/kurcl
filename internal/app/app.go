@@ -46,6 +46,9 @@ type Options struct {
 	Paths   config.Paths
 	Version string
 	Logger  *slog.Logger
+	// LoggerLevel, when set, is the live level behind Logger. A reload updates
+	// it so logging.level applies without a restart.
+	LoggerLevel *slog.LevelVar
 
 	// Registry selects the core backend by config.Core.Type. cmd/kurcld
 	// registers the real Mihomo factory; tests register a fake backend instead.
@@ -79,6 +82,11 @@ type Runtime struct {
 	manager  *subscription.Manager
 	service  *daemon.Service
 	rpc      *rpc.Server
+
+	// logLevel is the live logger level, when the caller supplied one. It lets
+	// a reload change logging.level without recreating the logger.
+	logLevel *slog.LevelVar
+	version  string
 
 	mu sync.Mutex
 	// cfgMu serializes configuration edits so two concurrent saves cannot
@@ -254,6 +262,8 @@ func New(ctx context.Context, opts Options) (*Runtime, error) {
 		service:          service,
 		configRevision:   1,
 		configApplyState: daemon.ConfigApplied,
+		logLevel:         opts.LoggerLevel,
+		version:          opts.Version,
 		operations:       make(map[string]daemon.Operation),
 	}
 	service.SetConfigController(rt)

@@ -417,7 +417,13 @@ const (
 // tell the user to restart. MembershipChanged tells the daemon whether to
 // reconcile the node pool; it is ignored unless Applied is true.
 type ReloadResult struct {
-	Applied           bool
+	Applied bool
+	// RequiresConfirmation is set when the change would break live connections
+	// or replace the core process and the caller did not confirm it. Nothing is
+	// applied or written in that case.
+	RequiresConfirmation bool
+	// Disruptive names each change that would break connections.
+	Disruptive        []string
 	RestartRequired   []string
 	MembershipChanged bool
 	Warnings          []string

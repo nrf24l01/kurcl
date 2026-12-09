@@ -129,7 +129,7 @@ func (d *minimalDaemon) UpdateConfig(context.Context, uint64, []contract.ConfigU
 	return contract.ConfigUpdateResult{}, nil
 }
 
-func (d *minimalDaemon) ReloadConfig(context.Context, string) (contract.ReloadResult, error) {
+func (d *minimalDaemon) ReloadConfig(context.Context, string, bool) (contract.ReloadResult, error) {
 	return contract.ReloadResult{Applied: true}, nil
 }
 

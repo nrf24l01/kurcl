@@ -479,7 +479,7 @@ func TestCompositionConfigRedactionAndInvalidReload(t *testing.T) {
 	}
 
 	invalid := "core:\n  type: mihomo\n  binary: /usr/bin/mihomo\n  max_nodes: 0\n"
-	result, err := h.client.ReloadConfig(context.Background(), invalid)
+	result, err := h.client.ReloadConfig(context.Background(), invalid, false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(invalid) error = %v", err)
 	}

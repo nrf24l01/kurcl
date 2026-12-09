@@ -551,7 +551,7 @@ func (f *fakeAPI) UpdateConfig(_ context.Context, revision uint64, updates []*ku
 	return &kurclv1.UpdateConfigResponse{Saved: true, Revision: revision + 1, ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
 }
 
-func (f *fakeAPI) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
+func (f *fakeAPI) ReloadConfig(_ context.Context, _ string, confirm bool) (*kurclv1.ReloadConfigResponse, error) {
 	f.record("ReloadConfig")
 	if f.reload == nil {
 		return &kurclv1.ReloadConfigResponse{Applied: true, Status: &kurclv1.DaemonStatus{}}, nil

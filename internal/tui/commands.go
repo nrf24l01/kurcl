@@ -77,9 +77,9 @@ func selectNodeCmd(ctx context.Context, c Client, id string) tea.Cmd {
 	}
 }
 
-func reloadConfigCmd(ctx context.Context, c Client) tea.Cmd {
+func reloadConfigCmd(ctx context.Context, c Client, confirm bool) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := c.ReloadConfig(ctx, "")
+		resp, err := c.ReloadConfig(ctx, "", confirm)
 		return reloadConfigResultMsg{resp: resp, err: err}
 	}
 }

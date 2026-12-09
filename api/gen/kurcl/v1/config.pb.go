@@ -163,9 +163,13 @@ type ReloadConfigRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Optional replacement YAML. Empty reloads the on-disk configuration.
 	// Validation failure preserves the working runtime configuration.
-	Yaml          string `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Yaml string `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	// confirm_disruptive authorises changes that break live connections or
+	// replace the core process. Without it such a change is described but not
+	// applied.
+	ConfirmDisruptive bool `protobuf:"varint,2,opt,name=confirm_disruptive,json=confirmDisruptive,proto3" json:"confirm_disruptive,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ReloadConfigRequest) Reset() {
@@ -205,6 +209,13 @@ func (x *ReloadConfigRequest) GetYaml() string {
 	return ""
 }
 
+func (x *ReloadConfigRequest) GetConfirmDisruptive() bool {
+	if x != nil {
+		return x.ConfirmDisruptive
+	}
+	return false
+}
+
 type ReloadConfigResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Applied         bool                   `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
@@ -213,8 +224,13 @@ type ReloadConfigResponse struct {
 	Revision        uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	ApplyState      ConfigApplyState       `protobuf:"varint,5,opt,name=apply_state,json=applyState,proto3,enum=kurcl.v1.ConfigApplyState" json:"apply_state,omitempty"`
 	RestartRequired []string               `protobuf:"bytes,6,rep,name=restart_required,json=restartRequired,proto3" json:"restart_required,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// requires_confirmation is set when the change was described but not applied
+	// because it would break live connections.
+	RequiresConfirmation bool `protobuf:"varint,7,opt,name=requires_confirmation,json=requiresConfirmation,proto3" json:"requires_confirmation,omitempty"`
+	// disruptive names each change that would break connections.
+	Disruptive    []string `protobuf:"bytes,8,rep,name=disruptive,proto3" json:"disruptive,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReloadConfigResponse) Reset() {
@@ -285,6 +301,20 @@ func (x *ReloadConfigResponse) GetApplyState() ConfigApplyState {
 func (x *ReloadConfigResponse) GetRestartRequired() []string {
 	if x != nil {
 		return x.RestartRequired
+	}
+	return nil
+}
+
+func (x *ReloadConfigResponse) GetRequiresConfirmation() bool {
+	if x != nil {
+		return x.RequiresConfirmation
+	}
+	return false
+}
+
+func (x *ReloadConfigResponse) GetDisruptive() []string {
+	if x != nil {
+		return x.Disruptive
 	}
 	return nil
 }
@@ -511,9 +541,10 @@ const file_kurcl_v1_config_proto_rawDesc = "" +
 	"categories\x18\x06 \x03(\v2\x18.kurcl.v1.ConfigCategoryR\n" +
 	"categories\x122\n" +
 	"\x06status\x18\a \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\x06status\x12)\n" +
-	"\x10restart_required\x18\b \x03(\tR\x0frestartRequired\")\n" +
+	"\x10restart_required\x18\b \x03(\tR\x0frestartRequired\"X\n" +
 	"\x13ReloadConfigRequest\x12\x12\n" +
-	"\x04yaml\x18\x01 \x01(\tR\x04yaml\"\x80\x02\n" +
+	"\x04yaml\x18\x01 \x01(\tR\x04yaml\x12-\n" +
+	"\x12confirm_disruptive\x18\x02 \x01(\bR\x11confirmDisruptive\"\xd5\x02\n" +
 	"\x14ReloadConfigResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x01(\tR\bwarnings\x12.\n" +
@@ -521,7 +552,11 @@ const file_kurcl_v1_config_proto_rawDesc = "" +
 	"\brevision\x18\x04 \x01(\x04R\brevision\x12;\n" +
 	"\vapply_state\x18\x05 \x01(\x0e2\x1a.kurcl.v1.ConfigApplyStateR\n" +
 	"applyState\x12)\n" +
-	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired\";\n" +
+	"\x10restart_required\x18\x06 \x03(\tR\x0frestartRequired\x123\n" +
+	"\x15requires_confirmation\x18\a \x01(\bR\x14requiresConfirmation\x12\x1e\n" +
+	"\n" +
+	"disruptive\x18\b \x03(\tR\n" +
+	"disruptive\";\n" +
 	"\x11ConfigFieldUpdate\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"y\n" +

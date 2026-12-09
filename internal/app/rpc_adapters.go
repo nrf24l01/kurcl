@@ -293,8 +293,8 @@ func (r *Runtime) UpdateConfig(ctx context.Context, expectedRevision uint64, upd
 }
 
 // ReloadConfig validates and applies a configuration reload via the controller.
-func (r *Runtime) ReloadConfig(ctx context.Context, yaml string) (contract.ReloadResult, error) {
-	result, err := r.service.ReloadConfig(ctx, yaml)
+func (r *Runtime) ReloadConfig(ctx context.Context, yaml string, confirm bool) (contract.ReloadResult, error) {
+	result, err := r.service.ReloadConfig(ctx, yaml, confirm)
 	if err != nil {
 		return contract.ReloadResult{}, err
 	}

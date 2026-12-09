@@ -30,6 +30,10 @@ message ReloadConfigRequest {
   // Optional replacement YAML. Empty reloads the on-disk configuration.
   // Validation failure preserves the working runtime configuration.
   string yaml = 1;
+  // confirm_disruptive authorises changes that break live connections or
+  // replace the core process. Without it such a change is described but not
+  // applied.
+  bool confirm_disruptive = 2;
 }
 message ReloadConfigResponse {
   bool applied = 1;
@@ -38,6 +42,11 @@ message ReloadConfigResponse {
   uint64 revision = 4;
   ConfigApplyState apply_state = 5;
   repeated string restart_required = 6;
+  // requires_confirmation is set when the change was described but not applied
+  // because it would break live connections.
+  bool requires_confirmation = 7;
+  // disruptive names each change that would break connections.
+  repeated string disruptive = 8;
 }
 
 message ConfigFieldUpdate {

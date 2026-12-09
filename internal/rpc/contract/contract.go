@@ -442,12 +442,14 @@ const (
 
 // ReloadResult reports a safe configuration reload.
 type ReloadResult struct {
-	Applied         bool
-	Warnings        []string
-	Status          Status
-	Revision        uint64
-	ApplyState      ConfigApplyState
-	RestartRequired []string
+	Applied              bool
+	RequiresConfirmation bool
+	Disruptive           []string
+	Warnings             []string
+	Status               Status
+	Revision             uint64
+	ApplyState           ConfigApplyState
+	RestartRequired      []string
 }
 
 // EventKind identifies the Event payload.
@@ -580,7 +582,7 @@ type Core interface {
 // Config provides redacted configuration, safe reload and typed editing.
 type Config interface {
 	GetConfig(ctx context.Context) (ConfigView, error)
-	ReloadConfig(ctx context.Context, yaml string) (ReloadResult, error)
+	ReloadConfig(ctx context.Context, yaml string, confirm bool) (ReloadResult, error)
 	UpdateConfig(ctx context.Context, expectedRevision uint64, updates []ConfigUpdate) (ConfigUpdateResult, error)
 }
 

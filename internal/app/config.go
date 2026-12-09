@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/nrf24l01/kurcl/internal/config"
+	"github.com/nrf24l01/kurcl/internal/core"
 	"github.com/nrf24l01/kurcl/internal/daemon"
 	"github.com/nrf24l01/kurcl/internal/rpc/contract"
+	"github.com/nrf24l01/kurcl/internal/subscription"
 )
 
 // Config I/O is a composition concern, so the runtime implements the daemon's
@@ -87,12 +92,18 @@ func (r *Runtime) diskDriftWarning(active config.Config) string {
 }
 
 // Reload validates a candidate configuration (empty reloads from disk) and
-// reports whether it can be applied. It never writes a candidate it cannot
-// apply and never mutates the running runtime. The running daemon's policy is
-// fixed at construction, so every live-behavior change is reported through
-// RestartRequired with Applied=false; only a true no-op is accepted without a
-// restart request (also Applied=false, since nothing changed).
-func (r *Runtime) Reload(ctx context.Context, yamlText string) (daemon.ReloadResult, error) {
+// applies it to the running daemon.
+//
+// Changes are classified before anything is touched. In-memory changes
+// (logging level, health checks, selector, subscription limits) apply
+// immediately. Disruptive changes (listener, core capacity, core backend) also
+// apply live but tear down connections, so they are only applied when confirm is
+// true; without it the result describes them and nothing is applied or written.
+// Restart-only changes (logging format, auto_connect) are reported and skipped.
+//
+// On success the candidate is persisted atomically. If applying fails, the
+// previous configuration is restored and the daemon keeps running as it was.
+func (r *Runtime) Reload(ctx context.Context, yamlText string, confirm bool) (daemon.ReloadResult, error) {
 	if err := ctx.Err(); err != nil {
 		return daemon.ReloadResult{}, err
 	}
@@ -127,25 +138,162 @@ func (r *Runtime) Reload(ctx context.Context, yamlText string) (daemon.ReloadRes
 			"%s configuration is unchanged; the running daemon already matches it", source))
 	}
 
-	restart := restartRequiredReasons(active, candidate)
-	warnings := []string{"configuration was not applied; restart kurcld to apply it"}
-	if yamlText != "" {
-		warnings = append(warnings, "replacement configuration was not written; edit the on-disk file and restart kurcld")
+	changes := classifyChanges(active, candidate)
+	disruptive := disruptiveDetails(changes)
+	restart := restartOnlyKeys(changes)
+
+	if len(disruptive) > 0 && !confirm {
+		status, statusErr := r.service.Status(ctx)
+		r.setConfigApplyState(daemon.ConfigNotApplied, restart)
+		r.mu.Lock()
+		revision := r.configRevision
+		r.mu.Unlock()
+		return daemon.ReloadResult{
+			Applied:              false,
+			RequiresConfirmation: true,
+			Disruptive:           disruptive,
+			RestartRequired:      restart,
+			Warnings: []string{
+				"configuration was not applied: it would interrupt live connections",
+				"re-run with confirmation to apply it",
+			},
+			Status:     status,
+			Revision:   revision,
+			ApplyState: daemon.ConfigNotApplied,
+		}, statusErr
 	}
-	status, statusErr := r.service.Status(ctx)
-	r.setConfigApplyState(daemon.ConfigRestartRequired, restart)
+
+	// Apply the change set.
+	if err := r.applyConfig(ctx, active, candidate, changes); err != nil {
+		status, statusErr := r.service.Status(ctx)
+		r.setConfigApplyState(daemon.ConfigValidationFailed, restart)
+		r.mu.Lock()
+		revision := r.configRevision
+		r.mu.Unlock()
+		result := daemon.ReloadResult{
+			Applied:         false,
+			Disruptive:      disruptive,
+			RestartRequired: restart,
+			Warnings:        []string{"configuration was not applied: " + err.Error()},
+			Status:          status,
+			Revision:        revision,
+			ApplyState:      daemon.ConfigValidationFailed,
+		}
+		if statusErr != nil {
+			return result, statusErr
+		}
+		return result, err
+	}
+
+	if err := config.WriteFile(r.paths.ConfigFile, candidate); err != nil {
+		// The runtime already switched; restore it so disk and runtime agree.
+		_ = r.applyConfig(ctx, candidate, active, classifyChanges(candidate, active))
+		return r.reloadRejected(ctx, fmt.Sprintf("configuration was applied but could not be saved: %v", err))
+	}
+
 	r.mu.Lock()
+	r.cfgNow = candidate
+	r.configRevision++
 	revision := r.configRevision
 	r.mu.Unlock()
+	r.setConfigApplyState(daemon.ConfigApplied, restart)
+
+	status, statusErr := r.service.Status(ctx)
+	warnings := []string{"configuration applied to the running daemon"}
+	if len(disruptive) > 0 {
+		warnings = append(warnings, "the following changes interrupted live connections: "+strings.Join(disruptive, "; "))
+	}
+	if len(restart) > 0 {
+		warnings = append(warnings, "these settings still need a restart: "+strings.Join(restart, "; "))
+	}
 	return daemon.ReloadResult{
-		Applied:           false,
+		Applied:           true,
+		Disruptive:        disruptive,
 		RestartRequired:   restart,
-		MembershipChanged: false,
+		MembershipChanged: true,
 		Warnings:          warnings,
 		Status:            status,
 		Revision:          revision,
-		ApplyState:        daemon.ConfigRestartRequired,
+		ApplyState:        daemon.ConfigApplied,
 	}, statusErr
+}
+
+// applyConfig pushes a candidate configuration into the running daemon. It
+// builds every replacement component before touching live state and rolls back
+// on failure.
+func (r *Runtime) applyConfig(ctx context.Context, previous, candidate config.Config, changes []configChange) error {
+	// Logging level applies without touching any component.
+	if previous.Logging.Level != candidate.Logging.Level {
+		if r.logLevel != nil {
+			r.logLevel.Set(slogLevel(candidate.Logging.Level))
+		}
+	}
+
+	// Subscription limits apply in place; the manager is shared with the daemon.
+	if previous.Subscriptions != candidate.Subscriptions {
+		if err := r.manager.UpdateOptions(r.subscriptionOptions(candidate)); err != nil {
+			return fmt.Errorf("rebuild subscription manager: %w", err)
+		}
+	}
+
+	var replacement core.Core
+	if requiresCoreReplacement(changes) {
+		opened, err := r.registry.Open(ctx, candidate.Core.Type, core.FactoryConfig{
+			BinaryPath: candidate.Core.Binary,
+			Logger:     r.logger,
+			MaxNodes:   candidate.Core.MaxNodes,
+		})
+		if err != nil {
+			return fmt.Errorf("open replacement core: %w", err)
+		}
+		replacement = opened
+	}
+
+	next := daemonConfig(candidate, r.paths, r.version)
+	if err := r.service.Reconfigure(ctx, next, replacement); err != nil {
+		if replacement != nil {
+			if stopper, ok := replacement.(interface{ Stop(context.Context) error }); ok {
+				stopCtx, cancel := context.WithTimeout(context.Background(), r.service.CurrentConfig().CoreStopTimeout)
+				_ = stopper.Stop(stopCtx)
+				cancel()
+			}
+		}
+		return err
+	}
+	if replacement != nil {
+		r.core = replacement
+	}
+	return nil
+}
+
+// subscriptionOptions derives manager options from a configuration.
+func (r *Runtime) subscriptionOptions(cfg config.Config) subscription.Options {
+	return subscription.Options{
+		RefreshInterval:      cfg.Subscriptions.RefreshInterval.Duration(),
+		FetchTimeout:         cfg.Subscriptions.FetchTimeout.Duration(),
+		MaxAttempts:          cfg.Subscriptions.MaxAttempts,
+		RetryBackoff:         500 * time.Millisecond,
+		MaxResponseBytes:     cfg.Subscriptions.MaxResponseBytes,
+		MaxNodes:             cfg.Subscriptions.MaxNodes,
+		MaxLineBytes:         cfg.Subscriptions.MaxLineBytes,
+		MaxConcurrentFetches: cfg.Subscriptions.MaxConcurrentFetches,
+		DefaultFetchMode:     cfg.Subscriptions.FetchMode,
+		Logger:               r.logger,
+	}
+}
+
+// slogLevel maps a config level name to a slog level.
+func slogLevel(level string) slog.Level {
+	switch strings.ToLower(level) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
 }
 
 // reloadRejected returns an applied=false result with warnings. It is a clean

@@ -33,6 +33,10 @@ type Fake struct {
 	ConfigValue      contract.ConfigView
 	// ConfigUpdateValue, when set, is returned by UpdateConfig. An error set in
 	// ConfigUpdateErr takes precedence, so tests can exercise rejection.
+	// ReloadResult, when set, is returned by ReloadConfig instead of the default
+	// applied result.
+	ReloadResult contract.ReloadResult
+
 	ConfigUpdateValue contract.ConfigUpdateResult
 	ConfigUpdateErr   error
 	ConfigUpdates     []contract.ConfigUpdate
@@ -571,12 +575,18 @@ func (f *Fake) GetConfig(context.Context) (contract.ConfigView, error) {
 	return f.ConfigValue, nil
 }
 
-func (f *Fake) ReloadConfig(context.Context, string) (contract.ReloadResult, error) {
+func (f *Fake) ReloadConfig(_ context.Context, _ string, confirm bool) (contract.ReloadResult, error) {
 	if err := f.record("ReloadConfig"); err != nil {
 		return contract.ReloadResult{}, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.ReloadResult.RequiresConfirmation && !confirm {
+		return f.ReloadResult, nil
+	}
+	if f.ReloadResult.ApplyState != "" || f.ReloadResult.Disruptive != nil {
+		return f.ReloadResult, nil
+	}
 	return contract.ReloadResult{Applied: true, Status: f.StatusValue}, nil
 }
 

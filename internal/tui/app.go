@@ -1058,7 +1058,7 @@ func (m *Model) handleActionMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case pages.RestartCore:
 		return true, restartCoreCmd(m.ctx, m.client)
 	case pages.ReloadConfig:
-		return true, reloadConfigCmd(m.ctx, m.client)
+		return true, reloadConfigCmd(m.ctx, m.client, a.Confirm)
 	case pages.OpBegin:
 		m.pending[a.ID] = pendingOp{id: a.ID, kind: a.Kind, entityIDs: a.EntityIDs, total: a.Total}
 		return true, nil
@@ -1310,6 +1310,13 @@ func (m *Model) handleReloadConfigResult(msg reloadConfigResultMsg) (tea.Model, 
 		default:
 			res.Message = "not applied"
 		}
+	}
+	if msg.err == nil && msg.resp.GetRequiresConfirmation() {
+		// The daemon described a connection-breaking change instead of applying
+		// it. Show exactly what breaks and only re-issue the reload with
+		// confirmation if the user accepts.
+		m.pushModal(newDisruptiveReloadModal(m.theme, msg.resp.GetDisruptive()))
+		return m, nil
 	}
 	status := theme.StatusSuccess
 	if msg.err != nil {

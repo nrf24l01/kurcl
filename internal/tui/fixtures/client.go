@@ -30,12 +30,15 @@ type Client struct {
 	calls         []string
 	routing       []*kurclv1.SetRoutingPolicyRequest
 	configUpdates []*kurclv1.UpdateConfigRequest
-	clock         pages.Clock
-	logs          []*kurclv1.LogEntry
-	traffic       []*kurclv1.TrafficSample
-	eventSeq      uint64
-	history       []*kurclv1.Event
-	streams       []*eventStream
+	// reloadNeedsConfirm makes ReloadConfig ask for confirmation until the
+	// caller confirms, exercising the disruptive path in fixtures.
+	reloadNeedsConfirm bool
+	clock              pages.Clock
+	logs               []*kurclv1.LogEntry
+	traffic            []*kurclv1.TrafficSample
+	eventSeq           uint64
+	history            []*kurclv1.Event
+	streams            []*eventStream
 }
 
 var (
@@ -330,9 +333,19 @@ func (c *Client) GetConfig(context.Context) (*kurclv1.GetConfigResponse, error) 
 	return proto.Clone(c.config).(*kurclv1.GetConfigResponse), nil
 }
 
-func (c *Client) ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error) {
-	c.record("ReloadConfig")
-	return &kurclv1.ReloadConfigResponse{ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_RESTART_REQUIRED}, nil
+func (c *Client) ReloadConfig(_ context.Context, _ string, confirm bool) (*kurclv1.ReloadConfigResponse, error) {
+	c.mu.Lock()
+	c.calls = append(c.calls, "ReloadConfig")
+	needConfirm := c.reloadNeedsConfirm && !confirm
+	c.mu.Unlock()
+	if needConfirm {
+		return &kurclv1.ReloadConfigResponse{
+			RequiresConfirmation: true,
+			Disruptive:           []string{"socks5.listener: existing connections will be closed"},
+			ApplyState:           kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_NOT_APPLIED,
+		}, nil
+	}
+	return &kurclv1.ReloadConfigResponse{Applied: true, ApplyState: kurclv1.ConfigApplyState_CONFIG_APPLY_STATE_APPLIED}, nil
 }
 
 // UpdateConfig records an edited-settings save. The fixture pretends the file

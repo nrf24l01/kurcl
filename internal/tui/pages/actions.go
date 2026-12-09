@@ -149,7 +149,7 @@ type RefreshSubscriptions struct {
 type RestartCore struct{}
 
 // ReloadConfig validates/reloads the on-disk config (read-only in this release).
-type ReloadConfig struct{}
+type ReloadConfig struct{ Confirm bool }
 
 // OpBegin registers a tracked operation with root. ID must be stable and unique
 // for the request; EntityIDs identify affected rows. Total is a real counter

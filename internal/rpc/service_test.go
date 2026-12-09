@@ -224,7 +224,7 @@ func TestDaemonNodeSubscriptionCoreConfigHandlers(t *testing.T) {
 	if err != nil || !strings.Contains(config.GetYaml(), "auto_connect") {
 		t.Fatalf("GetConfig = %+v, %v", config, err)
 	}
-	if reload, err := cl.ReloadConfig(ctx, ""); err != nil || !reload.GetApplied() {
+	if reload, err := cl.ReloadConfig(ctx, "", false); err != nil || !reload.GetApplied() {
 		t.Fatalf("ReloadConfig = %+v, %v", reload, err)
 	}
 

@@ -24,9 +24,32 @@ import (
 type Manager struct {
 	store   storage.Store
 	fetcher Fetcher
-	opts    Options
-	logger  *slog.Logger
-	locks   keyedLocker
+	// optsMu guards opts so a live configuration reload can replace it while
+	// refresh goroutines read it.
+	optsMu sync.RWMutex
+	opts   Options
+	logger *slog.Logger
+	locks  keyedLocker
+}
+
+// options returns the active options under the read lock.
+func (m *Manager) options() Options {
+	m.optsMu.RLock()
+	defer m.optsMu.RUnlock()
+	return m.opts
+}
+
+// UpdateOptions replaces the manager options in place. In-flight operations keep
+// the options they started with; the next one uses the new values.
+func (m *Manager) UpdateOptions(opts Options) error {
+	opts = opts.withDefaults()
+	if opts.Logger == nil {
+		opts.Logger = m.logger
+	}
+	m.optsMu.Lock()
+	m.opts = opts
+	m.optsMu.Unlock()
+	return nil
 }
 
 // New constructs a subscription manager.
@@ -68,11 +91,11 @@ func (m *Manager) AddSubscription(ctx context.Context, req AddRequest) (Subscrip
 	}
 	interval := req.RefreshInterval
 	if interval <= 0 {
-		interval = m.opts.RefreshInterval
+		interval = m.options().RefreshInterval
 	}
 	fetchMode := strings.TrimSpace(req.FetchMode)
 	if fetchMode == "" {
-		fetchMode = m.opts.DefaultFetchMode
+		fetchMode = m.options().DefaultFetchMode
 	}
 	if err := m.validateFetchMode(fetchMode); err != nil {
 		return SubscriptionView{}, err
@@ -198,7 +221,7 @@ func (m *Manager) Refresh(ctx context.Context, id string) (RefreshResult, error)
 		return RefreshResult{}, err
 	}
 	parsed, err := m.fetchAndParse(ctx, sub)
-	now := m.opts.Now().UTC()
+	now := m.options().Now().UTC()
 	if err != nil {
 		safe := sanitizeRefreshError(err)
 		// Preserve the last successful refresh timestamp; record only the error.
@@ -257,7 +280,7 @@ func (m *Manager) RefreshAll(ctx context.Context, progress func(RefreshProgress)
 		return result, nil
 	}
 
-	workers := m.opts.MaxConcurrentFetches
+	workers := m.options().MaxConcurrentFetches
 	if workers > total {
 		workers = total
 	}
@@ -360,10 +383,10 @@ func (m *Manager) fetchAndParse(ctx context.Context, sub storage.Subscription) (
 		return parser.Result{}, err
 	}
 	fetched, err := fetcher.Fetch(ctx, sub.URL, FetchOptions{
-		Timeout:      m.opts.FetchTimeout,
-		MaxBytes:     m.opts.MaxResponseBytes,
-		MaxAttempts:  m.opts.MaxAttempts,
-		RetryBackoff: m.opts.RetryBackoff,
+		Timeout:      m.options().FetchTimeout,
+		MaxBytes:     m.options().MaxResponseBytes,
+		MaxAttempts:  m.options().MaxAttempts,
+		RetryBackoff: m.options().RetryBackoff,
 	})
 	if err != nil {
 		return parser.Result{}, fmt.Errorf("fetch failed: %w", err)
@@ -408,7 +431,7 @@ func (m *Manager) validateFetchMode(mode string) error {
 	case "direct":
 		return nil
 	case "proxy":
-		if m.opts.ProxyFetcher == nil {
+		if m.options().ProxyFetcher == nil {
 			return fmt.Errorf("%w: proxy fetch mode requires a working configured SOCKS fetch proxy", storage.ErrInvalid)
 		}
 		return nil
@@ -422,10 +445,10 @@ func (m *Manager) fetcherFor(mode string) (Fetcher, error) {
 	case "", "direct":
 		return m.fetcher, nil
 	case "proxy":
-		if m.opts.ProxyFetcher == nil {
+		if m.options().ProxyFetcher == nil {
 			return nil, fmt.Errorf("%w: proxy fetch mode requires a working configured SOCKS fetch proxy", storage.ErrInvalid)
 		}
-		return m.opts.ProxyFetcher, nil
+		return m.options().ProxyFetcher, nil
 	default:
 		return nil, fmt.Errorf("%w: fetch mode must be direct or proxy", storage.ErrInvalid)
 	}
@@ -433,7 +456,7 @@ func (m *Manager) fetcherFor(mode string) (Fetcher, error) {
 
 func (m *Manager) parserOptions() parser.Options {
 	return parser.Options{
-		MaxBytes:     m.opts.MaxResponseBytes,
+		MaxBytes:     m.options().MaxResponseBytes,
 		MaxNodes:     m.opts.MaxNodes,
 		MaxLineBytes: m.opts.MaxLineBytes,
 	}

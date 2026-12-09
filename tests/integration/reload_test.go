@@ -42,7 +42,7 @@ func TestReloadNoOpIsNotAppliedAndDoesNotReloadCore(t *testing.T) {
 	_, cl := startAt(t, cfg, paths, backend, staticFetcher{})
 
 	before, _, _ := backend.Counts()
-	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, cfg))
+	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, cfg), false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(noop) error = %v", err)
 	}
@@ -70,7 +70,7 @@ func TestReloadUnknownBackendIsRejectedWithoutPersisting(t *testing.T) {
 
 	unknown := cfg
 	unknown.Core.Type = "does-not-exist"
-	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, unknown))
+	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, unknown), false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(unknown) error = %v", err)
 	}
@@ -88,10 +88,10 @@ func TestReloadUnknownBackendIsRejectedWithoutPersisting(t *testing.T) {
 	}
 }
 
-// TestReloadRestartRequiredIsNotApplied proves a live-behavior change is
-// reported as restart-required, the runtime is unchanged and the working file is
-// not overwritten.
-func TestReloadRestartRequiredIsNotApplied(t *testing.T) {
+// TestReloadListenerRequiresConfirmation proves a listener change is described
+// but not applied until confirmed, the runtime is unchanged and the working file
+// is not overwritten.
+func TestReloadListenerRequiresConfirmation(t *testing.T) {
 	cfg := config.Default()
 	cfg.Core.Type = "fake"
 	backend := &countingCore{Core: fake.New(fake.Config{ID: "fake"})}
@@ -100,32 +100,35 @@ func TestReloadRestartRequiredIsNotApplied(t *testing.T) {
 
 	next := cfg
 	next.SOCKS5.Port = 2080
-	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, next))
+	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, next), false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(restart) error = %v", err)
 	}
 	if result.GetApplied() {
-		t.Fatalf("restart-required reload reported applied=true")
+		t.Fatalf("unconfirmed disruptive reload reported applied=true")
 	}
-	if !strings.Contains(result.GetWarnings(), "restart required: socks5") {
-		t.Fatalf("warnings = %q, want socks5 restart notice", result.GetWarnings())
+	if !result.GetRequiresConfirmation() {
+		t.Fatalf("expected requires_confirmation, warnings = %q", result.GetWarnings())
+	}
+	if len(result.GetDisruptive()) == 0 {
+		t.Fatal("no disruptive item listed")
 	}
 	status := reloadStatus(t, cl)
 	if status.GetSocks5Address() != cfg.SOCKS5.Address() {
 		t.Fatalf("runtime listener changed to %q, want unchanged %q", status.GetSocks5Address(), cfg.SOCKS5.Address())
 	}
 	if data, readErr := os.ReadFile(paths.ConfigFile); readErr == nil && strings.Contains(string(data), "port: 2080") {
-		t.Fatalf("restart-required replacement was written to disk")
+		t.Fatalf("unconfirmed replacement was written to disk")
 	}
 	if _, _, reloads := backend.Counts(); reloads != 0 {
-		t.Fatalf("restart-required reload reloaded the core %d times", reloads)
+		t.Fatalf("unconfirmed reload reloaded the core %d times", reloads)
 	}
 }
 
-// TestReloadOnDiskDriftReportsRestartRequiredAndShowsActive proves GetConfig
-// reports the active runtime (not a diverged file) and that reloading the file
-// requires a restart without rewriting it.
-func TestReloadOnDiskDriftReportsRestartRequiredAndShowsActive(t *testing.T) {
+// TestReloadOnDiskDriftAsksBeforeApplying proves GetConfig reports the active
+// runtime (not a diverged file) and that reloading a diverged listener asks for
+// confirmation without rewriting the file.
+func TestReloadOnDiskDriftAsksBeforeApplying(t *testing.T) {
 	cfg := config.Default()
 	cfg.Core.Type = "fake"
 	backend := &countingCore{Core: fake.New(fake.Config{ID: "fake"})}
@@ -149,15 +152,15 @@ func TestReloadOnDiskDriftReportsRestartRequiredAndShowsActive(t *testing.T) {
 		t.Fatalf("GetConfig warnings = %v, want drift warning", view.GetWarnings())
 	}
 
-	result, err := cl.ReloadConfig(context.Background(), "")
+	result, err := cl.ReloadConfig(context.Background(), "", false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(on-disk) error = %v", err)
 	}
 	if result.GetApplied() {
-		t.Fatalf("on-disk restart-required reload reported applied=true")
+		t.Fatalf("on-disk unconfirmed reload reported applied=true")
 	}
-	if !strings.Contains(result.GetWarnings(), "restart required: socks5") {
-		t.Fatalf("warnings = %q, want socks5 restart notice", result.GetWarnings())
+	if !result.GetRequiresConfirmation() {
+		t.Fatalf("expected requires_confirmation, warnings = %q", result.GetWarnings())
 	}
 	// The working file is preserved for the next restart.
 	if data, readErr := os.ReadFile(paths.ConfigFile); readErr != nil || !strings.Contains(string(data), "port: 2080") {
@@ -165,9 +168,9 @@ func TestReloadOnDiskDriftReportsRestartRequiredAndShowsActive(t *testing.T) {
 	}
 }
 
-// TestReloadLoggingOnlyDoesNotReloadCore proves a logging-only change is
-// rejected as restart-required without a spurious membership/core reload.
-func TestReloadLoggingOnlyDoesNotReloadCore(t *testing.T) {
+// TestReloadLoggingLevelAppliesWithoutCoreReload proves a logging level change
+// applies live and does not reload the core.
+func TestReloadLoggingLevelAppliesWithoutCoreReload(t *testing.T) {
 	cfg := config.Default()
 	cfg.Core.Type = "fake"
 	backend := &countingCore{Core: fake.New(fake.Config{ID: "fake"})}
@@ -176,19 +179,16 @@ func TestReloadLoggingOnlyDoesNotReloadCore(t *testing.T) {
 
 	next := cfg
 	next.Logging.Level = "debug"
-	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, next))
+	result, err := cl.ReloadConfig(context.Background(), reloadYAML(t, next), false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(logging) error = %v", err)
 	}
-	if result.GetApplied() {
-		t.Fatalf("logging-only reload reported applied=true")
-	}
-	if !strings.Contains(result.GetWarnings(), "restart required: logging") {
-		t.Fatalf("warnings = %q, want logging restart notice", result.GetWarnings())
+	if !result.GetApplied() {
+		t.Fatalf("logging level reload reported applied=false: %q", result.GetWarnings())
 	}
 	time.Sleep(200 * time.Millisecond)
 	if _, _, reloads := backend.Counts(); reloads != 0 {
-		t.Fatalf("logging-only reload reloaded the core %d times", reloads)
+		t.Fatalf("logging reload reloaded the core %d times", reloads)
 	}
 }
 
@@ -200,7 +200,7 @@ func TestReloadMissingFileIsRejected(t *testing.T) {
 	paths := tempPaths(t)
 	_, cl := startAt(t, cfg, paths, backend, staticFetcher{})
 
-	result, err := cl.ReloadConfig(context.Background(), "")
+	result, err := cl.ReloadConfig(context.Background(), "", false)
 	if err != nil {
 		t.Fatalf("ReloadConfig(missing) error = %v", err)
 	}

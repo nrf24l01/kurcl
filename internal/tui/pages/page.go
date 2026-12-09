@@ -64,7 +64,7 @@ type Client interface {
 	RestartCore(context.Context, bool) (*kurclv1.RestartCoreResponse, error)
 
 	GetConfig(context.Context) (*kurclv1.GetConfigResponse, error)
-	ReloadConfig(context.Context, string) (*kurclv1.ReloadConfigResponse, error)
+	ReloadConfig(context.Context, string, bool) (*kurclv1.ReloadConfigResponse, error)
 	UpdateConfig(context.Context, uint64, []*kurclv1.ConfigFieldUpdate) (*kurclv1.UpdateConfigResponse, error)
 
 	WatchEvents(context.Context, *kurclv1.WatchEventsRequest) (client.Stream[*kurclv1.Event], error)

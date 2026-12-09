@@ -487,12 +487,14 @@ func reloadResultFromDaemon(result daemon.ReloadResult) contract.ReloadResult {
 	}
 	warnings = append(warnings, result.Warnings...)
 	return contract.ReloadResult{
-		Applied:         result.Applied,
-		Warnings:        warnings,
-		Status:          statusFromDaemon(result.Status),
-		Revision:        result.Revision,
-		ApplyState:      contract.ConfigApplyState(result.ApplyState),
-		RestartRequired: append([]string(nil), result.RestartRequired...),
+		Applied:              result.Applied,
+		RequiresConfirmation: result.RequiresConfirmation,
+		Disruptive:           append([]string(nil), result.Disruptive...),
+		Warnings:             warnings,
+		Status:               statusFromDaemon(result.Status),
+		Revision:             result.Revision,
+		ApplyState:           contract.ConfigApplyState(result.ApplyState),
+		RestartRequired:      append([]string(nil), result.RestartRequired...),
 	}
 }
 

@@ -35,7 +35,7 @@ func (s *configServer) GetConfig(ctx context.Context, _ *kurclv1.GetConfigReques
 }
 
 func (s *configServer) Reload(ctx context.Context, req *kurclv1.ReloadConfigRequest) (*kurclv1.ReloadConfigResponse, error) {
-	result, err := s.deps.Config.ReloadConfig(ctx, req.GetYaml())
+	result, err := s.deps.Config.ReloadConfig(ctx, req.GetYaml(), req.GetConfirmDisruptive())
 	if err != nil {
 		return nil, statusError(ctx, "ConfigService.Reload", err)
 	}
@@ -44,12 +44,14 @@ func (s *configServer) Reload(ctx context.Context, req *kurclv1.ReloadConfigRequ
 		safeWarnings = append(safeWarnings, sanitizeMessage(warning))
 	}
 	return &kurclv1.ReloadConfigResponse{
-		Applied:         result.Applied,
-		Warnings:        strings.Join(safeWarnings, "; "),
-		Status:          statusToProto(result.Status),
-		Revision:        result.Revision,
-		ApplyState:      configApplyStateToProto(result.ApplyState),
-		RestartRequired: append([]string(nil), result.RestartRequired...),
+		Applied:              result.Applied,
+		Warnings:             strings.Join(safeWarnings, "; "),
+		Status:               statusToProto(result.Status),
+		Revision:             result.Revision,
+		ApplyState:           configApplyStateToProto(result.ApplyState),
+		RestartRequired:      append([]string(nil), result.RestartRequired...),
+		RequiresConfirmation: result.RequiresConfirmation,
+		Disruptive:           append([]string(nil), result.Disruptive...),
 	}, nil
 }
 
