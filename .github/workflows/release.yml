@@ -124,7 +124,13 @@ jobs:
           tag="${{ inputs.tag || github.ref_name }}"
           version="${tag#v}"
           commit="$(git rev-parse --short HEAD)"
-          date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          # Reproducible inputs: the commit time, not the wall clock, so rebuilding
+          # the same tag produces the same binary and therefore the same checksum.
+          # Wall-clock dates made every re-run change the published SHA-256 and
+          # silently invalidated pinned package checksums.
+          epoch="$(git log -1 --format=%ct HEAD)"
+          date="$(git log -1 --format=%cI HEAD)"
+          export SOURCE_DATE_EPOCH="$epoch"
           ldflags="-s -w -X main.version=${tag} -X main.commit=${commit} -X main.date=${date}"
 
           stage="dist/kurcl_${version}_linux_${GOARCH}"
@@ -136,8 +142,11 @@ jobs:
             go build -trimpath -ldflags "$ldflags" -o "$stage/kurctctl" ./cmd/kurctctl
           install -m 0644 deployments/systemd/kurcld.service "$stage/kurcld.service"
 
-          tar -C "$stage" -czf "dist/kurcl_${version}_linux_${GOARCH}.tar.gz" \
-            kurcld kurctctl kurcld.service
+          # Deterministic archive: sorted entries, fixed mtime/owner, and gzip -n so
+          # neither tar nor gzip embeds a timestamp.
+          tar --sort=name --mtime="@${epoch}" --owner=0 --group=0 --numeric-owner \
+            -C "$stage" -cf - kurcld kurctctl kurcld.service \
+            | gzip -9n > "dist/kurcl_${version}_linux_${GOARCH}.tar.gz"
           (cd dist && sha256sum "kurcl_${version}_linux_${GOARCH}.tar.gz" \
             > "kurcl_${version}_linux_${GOARCH}.sha256")
 
