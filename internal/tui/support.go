@@ -58,7 +58,7 @@ func (m *helpModal) View(width, height int) string {
 		Rect:     layout.Rect{W: width, H: height},
 		Title:    m.title,
 		Body:     body,
-		Footer:   "Esc / ? close · ↑↓ scroll",
+		Footer:   "esc close · ↑↓ scroll",
 		Focused:  true,
 		PaddingH: 1,
 	})

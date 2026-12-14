@@ -47,6 +47,27 @@ func newTestPage(t *testing.T, id fixtures.ID) (*Model, *fixtures.Client, viewmo
 func r(k rune) tea.KeyPressMsg     { return tea.KeyPressMsg{Code: k, Text: string(k)} }
 func kc(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code} }
 
+func TestFooterLegendMarkedAsBadges(t *testing.T) {
+	clock := fixtures.FixedClock{At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	fake := fixtures.NewClient(fixtures.MustLookup(fixtures.F01), clock)
+	resp, err := fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	snap := viewmodel.Project(resp, clock.Now())
+	snap.Nodes[0].Pinned = true
+	deps := pages.Deps{Client: fake, Clock: clock, Theme: theme.DarkTheme(), Keys: keymap.Default()}
+	m := New(deps).(*Model)
+	m.SetSnapshot(snap)
+	m.Resize(layout.Rect{W: 120, H: 35})
+	if !strings.Contains(m.footer, "badges: M member · P pin") {
+		t.Fatalf("footer legend not marked as badges: %q", m.footer)
+	}
+	if strings.Contains(m.footer, " · M member · P pin") {
+		t.Fatalf("legend rendered as bare keys: %q", m.footer)
+	}
+}
+
 func TestCursorMovementNeverSelectsProduction(t *testing.T) {
 	m, fake, snap := newTestPage(t, fixtures.F01)
 	active := snap.ActiveNodeID()

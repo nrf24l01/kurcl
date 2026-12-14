@@ -321,6 +321,27 @@ func TestHelpIsGeneratedFromBindings(t *testing.T) {
 	}
 }
 
+func TestHelpModalAdvertisesEscClose(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	_, _ = m.Update(keyRune('?'))
+	hm, ok := m.modals[0].(*helpModal)
+	if !ok {
+		t.Fatal("help modal did not open")
+	}
+	out := hm.View(72, 20)
+	if !strings.Contains(out, "esc close") {
+		t.Fatalf("help footer must advertise esc close:\n%s", out)
+	}
+	if strings.Contains(out, "? close") {
+		t.Fatalf("help footer must not advertise a ?-closes key it renders first:\n%s", out)
+	}
+	// Behavior guard: ? still closes the overlay it opened.
+	next, _ := hm.Update(tea.KeyPressMsg{Code: '?'})
+	if !next.Closed() {
+		t.Fatal("? no longer closes the help modal")
+	}
+}
+
 func TestAllPagesRenderWithinBounds(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{60, 18}, {72, 24}, {80, 24}, {100, 30}, {120, 40}, {150, 70}, {40, 12}} {
 		for page := keymap.PageOverview; page <= keymap.PageSettings; page++ {

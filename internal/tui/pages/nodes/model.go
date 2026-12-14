@@ -578,7 +578,7 @@ func (m *Model) sync() {
 		}
 	}
 	if roles {
-		m.footer += " · M member · P pin"
+		m.footer += " · badges: M member · P pin"
 	}
 	if previous != "" && m.table.SelectedID() != previous {
 		found := false
