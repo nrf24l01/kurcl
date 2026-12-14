@@ -94,7 +94,28 @@ func (m *Model) Hints() []keymap.Action {
 		add(keymap.ActionInspect)
 	}
 	add(keymap.ActionRouteMode)
+	// Advertise exactly what the hero shows: install only while the version
+	// gate blocks the core, test-all only while failover/no-usable screens
+	// print `t`.
+	if !m.coreUsable() {
+		add(keymap.ActionInstallCore)
+	}
+	if st.State == viewmodel.StateFailover || st.State == viewmodel.StateNoAvailable ||
+		(m.snap.Pool.Imported > 0 && m.snap.Pool.Eligible == 0) {
+		add(keymap.ActionTestAll)
+	}
 	return out
+}
+
+// coreUsable mirrors the hero's CORE NOT FOUND / CORE VERSION BLOCKED gate.
+func (m *Model) coreUsable() bool {
+	switch m.snap.Diagnostics.VersionCheck.Reason.Code {
+	case viewmodel.ReasonVersionMismatch, viewmodel.ReasonVersionUnverified,
+		viewmodel.ReasonVersionDetectionFailed, viewmodel.ReasonBinaryNotFound,
+		viewmodel.ReasonBinaryNotExecutable:
+		return false
+	}
+	return true
 }
 func (m *Model) Update(msg tea.Msg) (pages.Page, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -173,6 +194,13 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 		return m, func() tea.Msg { return pages.ReloadSnapshot{} }
 	case keymap.ActionTestAll:
 		return m, func() tea.Msg { return pages.TestNodes{All: true} }
+	case keymap.ActionInstallCore:
+		if m.snap.RPCOffline {
+			return m, func() tea.Msg {
+				return pages.Notify{Message: "Daemon unreachable", Detail: "the installer runs locally in the TUI and does not need the daemon; press I again when online to refresh afterwards", Status: theme.StatusWarning}
+			}
+		}
+		return m, func() tea.Msg { return pages.OpenInstallCore{} }
 	case keymap.ActionRestartCore:
 		return m, func() tea.Msg {
 			return pages.OpenModal{Modal: confirmdialog.New(m.th,
@@ -961,7 +989,7 @@ func (m *Model) hero() heroView {
 		}
 		lines = append(lines,
 			m.th.Styles.Warning.Render(components.SanitizeLine(format.ReasonText(d.VersionCheck.Reason))),
-			m.heroActions("5 Core diagnostics", "R Retry"),
+			m.heroActions("I Install core", "R Retry"),
 		)
 		return heroView{title: title, status: theme.StatusDanger, lines: lines}
 	case d.ProcessState == viewmodel.CoreStateStopped:
@@ -1038,7 +1066,7 @@ func (m *Model) hero() heroView {
 				m.routingHeroLine(),
 				m.progressLine(),
 			}, m.retryLine()...),
-			footer: []string{"t Test all", "4 Logs", "R Retry"}}
+			footer: []string{"T Test all", "4 Logs", "R Retry"}}
 	case viewmodel.StateConnecting:
 		return heroView{title: "CONNECTING", status: theme.StatusInfo,
 			lines: append([]string{
@@ -1054,7 +1082,7 @@ func (m *Model) hero() heroView {
 				m.th.Styles.Warning.Render(components.SanitizeLine(m.blockerReason())),
 				"The proxy is fail-closed; application traffic is not routed.",
 			}, m.retryLine()...),
-			footer: []string{"2 Inspect nodes", "t Test all", "R Retry"}}
+			footer: []string{"2 Inspect nodes", "T Test all", "R Retry"}}
 	case viewmodel.StateCoreError:
 		return heroView{title: "CORE ERROR", status: theme.StatusDanger,
 			lines: []string{

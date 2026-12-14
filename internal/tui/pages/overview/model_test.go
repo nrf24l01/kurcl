@@ -69,6 +69,84 @@ func view(m *Model, w, h int) string {
 	return out
 }
 
+func TestOverviewKeysWorkWhereShown(t *testing.T) {
+	// FAILOVER advertises `t Test all`; the key must fire on Overview.
+	m := newPage(t, fixtures.F01)
+	snap := m.snap
+	snap.Status.State = viewmodel.StateFailover
+	m.SetSnapshot(snap)
+	next, cmd := m.Update(tea.KeyPressMsg{Code: 'T', Text: "T"})
+	if next != m {
+		t.Fatalf("t mutated the model: %T", next)
+	}
+	msg := cmdMsgOverview(t, cmd)
+	if tn, ok := msg.(pages.TestNodes); !ok || !tn.All {
+		t.Fatalf("T on failover overview = %#v, want TestNodes{All:true}", msg)
+	}
+
+	// CORE NOT FOUND advertises `I Install core`; the key must fire.
+	m = newPage(t, fixtures.F07)
+	next, cmd = m.Update(tea.KeyPressMsg{Code: 'I', Text: "I"})
+	if got := cmdMsgOverview(t, cmd); got == nil {
+		t.Fatalf("I on core-missing overview produced no command")
+	}
+	if _, ok := cmdMsgOverview(t, cmd).(pages.OpenInstallCore); !ok {
+		t.Fatalf("I on core-missing overview = %#v, want OpenInstallCore", cmdMsgOverview(t, cmd))
+	}
+	_ = next
+
+	// Offline: I must explain, not open the installer (Settings parity).
+	m = newPage(t, fixtures.F07)
+	snap = m.snap
+	snap.RPCOffline = true
+	snap.Stale = true
+	m.SetSnapshot(snap)
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'I', Text: "I"})
+	if _, ok := cmdMsgOverview(t, cmd).(pages.Notify); !ok {
+		t.Fatalf("I offline = %#v, want Notify", cmdMsgOverview(t, cmd))
+	}
+}
+
+func cmdMsgOverview(t *testing.T, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	if cmd == nil {
+		return nil
+	}
+	return cmd()
+}
+
+func TestOverviewHintsMatchAdvertisedKeys(t *testing.T) {
+	// Version-blocked: I advertised; connected healthy: not.
+	m := newPage(t, fixtures.F07)
+	if !containsAction(m.Hints(), keymap.ActionInstallCore) {
+		t.Fatal("core-missing overview does not advertise I install")
+	}
+	m = newPage(t, fixtures.F01)
+	if containsAction(m.Hints(), keymap.ActionInstallCore) {
+		t.Fatal("healthy overview advertises I install")
+	}
+	// Failover: t advertised; connected: not.
+	snap := m.snap
+	snap.Status.State = viewmodel.StateFailover
+	m.SetSnapshot(snap)
+	if !containsAction(m.Hints(), keymap.ActionTestAll) {
+		t.Fatal("failover overview does not advertise T test all")
+	}
+	m.SetSnapshot(newPage(t, fixtures.F01).snap)
+	if containsAction(m.Hints(), keymap.ActionTestAll) {
+		t.Fatal("connected overview advertises t test all")
+	}
+}
+
+func containsAction(hints []keymap.Action, want keymap.Action) bool {
+	for _, a := range hints {
+		if a == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestConnectedHero(t *testing.T) {
 	m := newPage(t, fixtures.F01)
 	out := view(m, 120, 35)

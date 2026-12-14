@@ -9,7 +9,7 @@ Overview                                                                   2 Ins
 │ Installed  1.19.3  required 1.19.34                                    │ │ Healthy           0 Degraded          0 │  
 │ Binary     /usr/bin/mihomo                                             │ │ Failed            0 Untested          4 │  
 │ requires Mihomo v1.19.34; detected v1.19.3                             │ │ Incompat          0 Disabled          0 │  
-│ [ 5 Core diagnostics ]  [ R Retry ]                                    │ │ Sources   1 subscriptions               │  
+│ [ I Install core ]  [ R Retry ]                                        │ │ Sources   1 subscriptions               │  
 ╰────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────╯  
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮  
 │ Live traffic                                                           │ │ Active node checks                      │  
@@ -37,4 +37,4 @@ Overview                                                                   2 Ins
                                                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 No usable nodes — proxy fail-closed                                                                                     
-? help  q quit UI  c connect  C restart core  a add  y copy SOCKS  m routing mode    NO AVAILABLE NODES · v0.1.0-fixture
+? help  q quit UI  c connect  C restart core  a add  y copy SOCKS  m routing mode  … NO AVAILABLE NODES · v0.1.0-fixture

@@ -499,7 +499,7 @@ type Context struct {
 var pageActions = map[Page][]Action{
 	PageOverview: {
 		ActionConnect, ActionDisconnect, ActionReconnect, ActionAdd, ActionCopy,
-		ActionRouteMode,
+		ActionRouteMode, ActionTestAll, ActionInstallCore,
 	},
 	PageNodes: {
 		ActionInspect, ActionSelectNode, ActionDiagnose, ActionTest, ActionTestAll,
