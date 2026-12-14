@@ -655,7 +655,6 @@ func (m *Model) renderFooter() string {
 		if p := m.activePage(); p != nil {
 			actions = append(actions, p.Hints()...)
 		}
-		actions = append(actions, keymap.ActionPages)
 		hints = m.keys.Hints(actions)
 	}
 	notification := ""

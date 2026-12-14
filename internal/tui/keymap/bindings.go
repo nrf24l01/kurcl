@@ -566,17 +566,17 @@ func (k KeyMap) HintsFor(ctx Context, enabled func(Action) bool) []key.Binding {
 		if ctx.Page == PageSettings || ctx.Page == PageOverview {
 			actions = append(actions, ActionRouteMode)
 		}
-		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
+		actions = append(actions, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusActions:
 		actions = append(actions, pageActions[ctx.Page]...)
-		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
+		actions = append(actions, ActionFocusNext, ActionFocusPrev, ActionBack, ActionHelp, ActionQuit)
 	case FocusPrimary, FocusNav:
 		actions = append(actions, pageActions[ctx.Page]...)
 		actions = append(actions, nav...)
-		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
+		actions = append(actions, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
 	default:
 		actions = append(actions, pageActions[ctx.Page]...)
-		actions = append(actions, ActionPages, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
+		actions = append(actions, ActionFocusNext, ActionFocusPrev, ActionHelp, ActionQuit)
 	}
 	return k.HintsEnabled(dedupeActions(actions), enabled)
 }
@@ -633,13 +633,13 @@ func (k KeyMap) FullHelpFor(ctx Context, enabled func(Action) bool) [][]key.Bind
 		if ctx.Page == PageSettings || ctx.Page == PageOverview {
 			detail = append(detail, ActionRouteMode)
 		}
-		groups = [][]Action{detail, {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
+		groups = [][]Action{detail, {ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusActions:
-		groups = [][]Action{pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
+		groups = [][]Action{pageActions[ctx.Page], {ActionFocusNext, ActionFocusPrev, ActionBack}, {ActionHelp, ActionQuit}}
 	case FocusPrimary, FocusNav:
-		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
 	default:
-		groups = [][]Action{nav, pageActions[ctx.Page], {ActionPages, ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
+		groups = [][]Action{nav, pageActions[ctx.Page], {ActionFocusNext, ActionFocusPrev}, {ActionHelp, ActionQuit}}
 	}
 	return k.fullHelpEnabled(groups, enabled)
 }

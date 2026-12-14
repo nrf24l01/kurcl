@@ -37,4 +37,4 @@ Overview                                                                        
                                                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Disconnected (manual) — proxy is not routing                                                                            
-? help  q quit UI  c connect  y copy SOCKS  m routing mode  1–5 tabs                               IDLE · v0.1.0-fixture
+? help  q quit UI  c connect  y copy SOCKS  m routing mode                                         IDLE · v0.1.0-fixture

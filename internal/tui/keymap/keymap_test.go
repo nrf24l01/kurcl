@@ -1,6 +1,7 @@
 package keymap
 
 import (
+	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/key"
@@ -216,6 +217,30 @@ func TestPrimaryHelpAdvertisesBothFocusDirections(t *testing.T) {
 		}
 		if !hasKey(flat, "tab") || !hasKey(flat, "shift+tab") {
 			t.Fatalf("%s primary full help lacks tab/shift+tab: %+v", page, bindingHelps(flat))
+		}
+	}
+}
+
+func TestHintsForOmitPageTabsAggregate(t *testing.T) {
+	km := Default()
+	foci := []Focus{FocusPrimary, FocusNav, FocusActions, FocusDetail}
+	for _, page := range []Page{PageOverview, PageNodes, PageSubscriptions, PageLogs, PageSettings} {
+		for _, focus := range foci {
+			hints := km.HintsFor(Context{Page: page, Focus: focus}, nil)
+			for _, b := range hints {
+				if strings.Contains(b.Help().Desc, "tabs") || strings.Contains(b.Help().Key, "1-5") {
+					t.Fatalf("%s/%v hints advertise the tabs aggregate: %+v", page, focus, b.Help())
+				}
+			}
+			var flat []key.Binding
+			for _, g := range km.FullHelpFor(Context{Page: page, Focus: focus}, nil) {
+				flat = append(flat, g...)
+			}
+			for _, b := range flat {
+				if strings.Contains(b.Help().Desc, "tabs") || strings.Contains(b.Help().Key, "1-5") {
+					t.Fatalf("%s/%v full help advertises the tabs aggregate: %+v", page, focus, b.Help())
+				}
+			}
 		}
 	}
 }
