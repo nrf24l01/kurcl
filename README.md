@@ -429,29 +429,31 @@ Press **`m` on Overview or Settings → Selection**:
 
 | Mode | Behavior |
 |---|---|
-| Sticky lowest ping | Default: choose the fastest usable node at connect/failover and keep it until failure. |
-| Single node | Persist a chosen node ID; reject traffic if it fails or disappears. No automatic replacement. |
-| Round-robin | Distribute new connections across verified usable members; no single globally active node. |
+| Auto-switch (recommended) | Default (`sticky` internally): if a proxy stops working, kurcl automatically moves you to the next working proxy. Fastest ping wins. |
+| Pin this node (`single`) | Persist a chosen node ID; reject traffic if it fails or disappears. Nothing switches automatically. |
+| Spread traffic (`round-robin`) | Distribute new connections across verified usable members; no single globally active node. |
 
 ```sh
 kurctctl routing show
-kurctctl routing set sticky
-kurctctl routing set single --node <id>
+kurctctl routing set auto        # sticky, spelled by outcome
+kurctctl routing set pin --node <id>
 kurctctl routing set balancer
 ```
 
-Mode/pin intent persists. Saving while disconnected does not connect; it stays
-`INACTIVE` until explicit connect. The UI shows configured/effective mode and
-apply state; `P`/`M` mark pins/balanced members independently of cursor and health.
+`kurctctl status` answers the question directly with `Auto-switch: on` /
+`off (pinned)`. Mode/pin intent persists. Saving while disconnected does not
+connect; it stays `INACTIVE` until explicit connect. The UI shows the
+auto-switch state, configured/effective mode and apply state; `P`/`M` mark
+pins/balanced members independently of cursor and health.
 
 **No automatic core reload/restart for mode or balanced membership changes.**
 Already-loaded members update live. Newly imported nodes without prepared core
 entries stay not loaded with an explicit reconfiguration-required reason;
 unsupported or unprepared cores refuse the change rather than reload.
 Use an explicit core restart/reconfiguration when you want to load that pool.
-In single/balancer mode, a stopped/crashed core likewise requires explicit
+In pin/spread mode, a stopped/crashed core likewise requires explicit
 connect/restart: an automatic policy retry cannot inherit permission to start it.
-Ordinary sticky supervision/membership behavior remains the baseline behavior.
+Ordinary auto-switch supervision/membership behavior remains the baseline behavior.
 
 ---
 
