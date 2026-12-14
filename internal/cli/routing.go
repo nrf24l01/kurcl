@@ -103,14 +103,14 @@ func newRoutingSetCommand(opts *Options, socketPath *string) *cobra.Command {
 
 func routeModeFromCLI(value string) (kurclv1.RouteMode, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "sticky":
+	case "sticky", "auto":
 		return kurclv1.RouteMode_ROUTE_MODE_STICKY, nil
-	case "single":
+	case "single", "pin", "pinned":
 		return kurclv1.RouteMode_ROUTE_MODE_SINGLE, nil
 	case "balancer", "balance", "round-robin", "roundrobin", "round_robin":
 		return kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN, nil
 	default:
-		return kurclv1.RouteMode_ROUTE_MODE_UNSPECIFIED, fmt.Errorf("unknown routing mode %q (want sticky, single or balancer)", value)
+		return kurclv1.RouteMode_ROUTE_MODE_UNSPECIFIED, fmt.Errorf("unknown routing mode %q (want auto, pin or spread)", value)
 	}
 }
 
@@ -152,8 +152,18 @@ func printRoutingStatus(out io.Writer, routing *kurclv1.RoutingStatus) {
 	}
 }
 
+// routeModeLabel names the mode by its outcome, matching the TUI vocabulary.
 func routeModeLabel(mode kurclv1.RouteMode) string {
-	return enumLabel(mode, "ROUTE_MODE_")
+	switch mode {
+	case kurclv1.RouteMode_ROUTE_MODE_STICKY:
+		return "auto-switch"
+	case kurclv1.RouteMode_ROUTE_MODE_SINGLE:
+		return "pinned"
+	case kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+		return "round-robin"
+	default:
+		return enumLabel(mode, "ROUTE_MODE_")
+	}
 }
 
 func routeStateLabel(state kurclv1.RouteApplyState) string {

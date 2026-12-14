@@ -22,11 +22,32 @@ func enumLabel(value fmt.Stringer, prefix string) string {
 }
 
 func daemonStateLabel(state kurclv1.DaemonState) string {
+	if state == kurclv1.DaemonState_DAEMON_STATE_NO_AVAILABLE_NODES {
+		return "NO WORKING PROXY"
+	}
 	return enumLabel(state, "DAEMON_STATE_")
 }
 
 func desiredLabel(desired kurclv1.DesiredConnectivity) string {
 	return enumLabel(desired, "DESIRED_CONNECTIVITY_")
+}
+
+// autoSwitchLabel answers "will kurcl move me if this proxy dies?" from the
+// effective routing mode; absent/unsupported routing reports honestly.
+func autoSwitchLabel(routing *kurclv1.RoutingStatus) string {
+	if routing == nil || !routing.GetSupported() {
+		return "unsupported by this daemon"
+	}
+	switch routing.GetEffectiveMode() {
+	case kurclv1.RouteMode_ROUTE_MODE_SINGLE:
+		return "off (pinned)"
+	case kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN:
+		return "on (round-robin)"
+	case kurclv1.RouteMode_ROUTE_MODE_STICKY:
+		return "on"
+	default:
+		return "unknown"
+	}
 }
 
 func coreStateLabel(state kurclv1.CoreLifecycleState) string {
@@ -138,6 +159,7 @@ func printSnapshot(cmdOut io.Writer, snapshot *kurclv1.GetSnapshotResponse) {
 	status := snapshot.GetStatus()
 	fmt.Fprintf(cmdOut, "State:        %s\n", daemonStateLabel(status.GetState()))
 	fmt.Fprintf(cmdOut, "Desired:      %s\n", desiredLabel(status.GetDesiredConnectivity()))
+	fmt.Fprintf(cmdOut, "Auto-switch:  %s\n", autoSwitchLabel(status.GetRouting()))
 	core := status.GetCore()
 	fmt.Fprintf(cmdOut, "Core:         %s %s (%s)\n", sanitizeLine(core.GetId()), sanitizeLine(core.GetVersion()), coreStateLabel(core.GetState()))
 	fmt.Fprintf(cmdOut, "SOCKS5/HTTP:  %s\n", sanitizeLine(status.GetSocks5Address()))

@@ -577,6 +577,65 @@ func (f *fakeAPI) WatchLogs(context.Context, *kurclv1.WatchLogsRequest) (client.
 	return &sliceStream[*kurclv1.LogEntry]{values: f.logEvents}, nil
 }
 
+func TestRoutingSetAcceptsAutoAlias(t *testing.T) {
+	fake := &fakeAPI{routingResponse: &kurclv1.SetRoutingPolicyResponse{
+		Status:  &kurclv1.DaemonStatus{},
+		Routing: &kurclv1.RoutingStatus{ConfiguredMode: kurclv1.RouteMode_ROUTE_MODE_STICKY, EffectiveMode: kurclv1.RouteMode_ROUTE_MODE_STICKY},
+	}}
+	out, errOut, code := runCommand(t, fake, "routing", "set", "auto")
+	if code != 0 {
+		t.Fatalf("exit = %d stderr=%s out=%s", code, errOut, out)
+	}
+	if fake.routingRequest == nil || fake.routingRequest.GetMode() != kurclv1.RouteMode_ROUTE_MODE_STICKY {
+		t.Fatalf("auto alias request = %+v, want STICKY", fake.routingRequest)
+	}
+	if _, _, code := runCommand(t, fake, "routing", "set", "bogus"); code != 2 {
+		t.Fatalf("unknown mode exit = %d, want 2", code)
+	}
+}
+
+func TestRoutingLabelsSpeakUserVocabulary(t *testing.T) {
+	fake := &fakeAPI{snapshot: &kurclv1.GetSnapshotResponse{Status: &kurclv1.DaemonStatus{
+		State: kurclv1.DaemonState_DAEMON_STATE_CONNECTED,
+		Routing: &kurclv1.RoutingStatus{
+			ConfiguredMode: kurclv1.RouteMode_ROUTE_MODE_STICKY,
+			EffectiveMode:  kurclv1.RouteMode_ROUTE_MODE_STICKY,
+			State:          kurclv1.RouteApplyState_ROUTE_APPLY_STATE_APPLIED,
+			Supported:      true,
+		},
+	}}}
+	out, errOut, code := runCommand(t, fake, "routing", "show")
+	if code != 0 {
+		t.Fatalf("exit = %d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "Configured:   auto-switch") || !strings.Contains(out, "Effective:    auto-switch") {
+		t.Fatalf("routing show labels = %s", out)
+	}
+}
+
+func TestStatusPrintsAutoSwitchLine(t *testing.T) {
+	fake := &fakeAPI{snapshot: &kurclv1.GetSnapshotResponse{Status: &kurclv1.DaemonStatus{
+		State:   kurclv1.DaemonState_DAEMON_STATE_CONNECTED,
+		Routing: &kurclv1.RoutingStatus{ConfiguredMode: kurclv1.RouteMode_ROUTE_MODE_STICKY, EffectiveMode: kurclv1.RouteMode_ROUTE_MODE_STICKY, Supported: true},
+	}}}
+	out, _, code := runCommand(t, fake, "status")
+	if code != 0 || !strings.Contains(out, "Auto-switch:  on") {
+		t.Fatalf("status out=%s code=%d, want Auto-switch line", out, code)
+	}
+
+	fake.snapshot.Status.Routing.EffectiveMode = kurclv1.RouteMode_ROUTE_MODE_SINGLE
+	out, _, _ = runCommand(t, fake, "status")
+	if !strings.Contains(out, "Auto-switch:  off (pinned)") {
+		t.Fatalf("status out=%s, want Auto-switch off (pinned)", out)
+	}
+
+	fake.snapshot.Status.State = kurclv1.DaemonState_DAEMON_STATE_NO_AVAILABLE_NODES
+	out, _, _ = runCommand(t, fake, "status")
+	if !strings.Contains(out, "State:        NO WORKING PROXY") {
+		t.Fatalf("status out=%s, want NO WORKING PROXY", out)
+	}
+}
+
 func TestRoutingShowHumanAndJSON(t *testing.T) {
 	fake := &fakeAPI{snapshot: &kurclv1.GetSnapshotResponse{Status: &kurclv1.DaemonStatus{
 		State: kurclv1.DaemonState_DAEMON_STATE_CONNECTED,
@@ -595,7 +654,7 @@ func TestRoutingShowHumanAndJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d stderr=%s", code, errOut)
 	}
-	for _, want := range []string{"Configured:", "ROUND_ROBIN", "APPLIED", "Members:", "node-a, node-b", "Live changes: true"} {
+	for _, want := range []string{"Configured:", "round-robin", "APPLIED", "Members:", "node-a, node-b", "Live changes: true"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("routing show missing %q: %s", want, out)
 		}
@@ -630,7 +689,7 @@ func TestRoutingSetModesAndValidation(t *testing.T) {
 		fake.routingRequest.GetPinnedNodeId() != "node-a" {
 		t.Fatalf("request = %+v", fake.routingRequest)
 	}
-	if !strings.Contains(out, "SINGLE") || !strings.Contains(out, "Pinned:       node-a") {
+	if !strings.Contains(out, "pinned") || !strings.Contains(out, "Pinned:       node-a") {
 		t.Fatalf("human output = %s", out)
 	}
 
