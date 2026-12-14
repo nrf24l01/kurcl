@@ -221,8 +221,9 @@ func notifyCmd(message, detail string, status theme.Status) tea.Cmd {
 	}
 }
 
-// Hints returns only actions that work. Edit is deliberately absent: there is
-// no typed config write RPC, so advertising `e` would be a no-op affordance.
+// Hints returns only actions that work. The typed settings editor exists
+// (WriteSupported), so edit is advertised when the RPC is up; live actions are
+// hidden while offline because there is no daemon to apply them to.
 func (m *Model) Hints() []keymap.Action {
 	h := make([]keymap.Action, 0, 6)
 	// Enter works in both places: it opens a category from the list and the
@@ -233,7 +234,7 @@ func (m *Model) Hints() []keymap.Action {
 		h = append(h, keymap.ActionBack)
 	}
 	if !m.snap.rpcOffline {
-		h = append(h, keymap.ActionReloadConfig, keymap.ActionRestartCore)
+		h = append(h, keymap.ActionEdit, keymap.ActionInstallCore, keymap.ActionReloadConfig, keymap.ActionRestartCore)
 	}
 	return h
 }

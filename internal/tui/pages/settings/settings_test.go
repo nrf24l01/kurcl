@@ -318,6 +318,49 @@ func TestReloadRequiresConfirmationAndDoesNotMutateAppliedConfig(t *testing.T) {
 	}
 }
 
+func TestSettingsHintsAdvertiseEditAndInstallWhenOnline(t *testing.T) {
+	m := newSettings(t, baseSnapshot())
+	resizeSettings(m, 120, 40)
+	if !hasHint(m.Hints(), keymap.ActionEdit) {
+		t.Fatal("Edit hint missing while online: the typed settings editor exists")
+	}
+	if !hasHint(m.Hints(), keymap.ActionInstallCore) {
+		t.Fatal("Install hint missing while online")
+	}
+
+	snap := baseSnapshot()
+	snap.RPCOffline = true
+	snap.Stale = true
+	off := newSettings(t, snap)
+	resizeSettings(off, 120, 40)
+	if hasHint(off.Hints(), keymap.ActionEdit) {
+		t.Fatal("Edit hint advertised while RPC offline")
+	}
+	if hasHint(off.Hints(), keymap.ActionInstallCore) {
+		t.Fatal("Install hint advertised while RPC offline")
+	}
+}
+
+func TestSettingsDetailFooterIsStateOnly(t *testing.T) {
+	m := newSettings(t, baseSnapshot())
+	resizeSettings(m, 120, 40)
+	out := m.View(m.rect)
+	for _, want := range []string{"e edit", "I install mihomo", "L reload", "C restart"} {
+		if strings.Contains(out, want) {
+			t.Fatalf("detail panel footer advertises key %q; generated hints own keys:\n%s", want, out)
+		}
+	}
+
+	snap := baseSnapshot()
+	snap.RPCOffline = true
+	snap.Stale = true
+	off := newSettings(t, snap)
+	resizeSettings(off, 120, 40)
+	if out := off.View(off.rect); !strings.Contains(out, "RPC offline") {
+		t.Fatalf("offline state string missing:\n%s", out)
+	}
+}
+
 func TestRestartAndEditControls(t *testing.T) {
 	m := newSettings(t, baseSnapshot())
 	resizeSettings(m, 120, 40)
@@ -437,7 +480,7 @@ func TestReadOnlyAndSecretFields(t *testing.T) {
 	rect := resizeSettings(m, 100, 30)
 	m.OpenCategory(CategorySubscriptions)
 	out := m.View(rect)
-	if !strings.Contains(out, "e edit") {
+	if !strings.Contains(out, "Editable · e") {
 		t.Fatalf("editable affordance missing:\n%s", out)
 	}
 	if strings.Contains(out, "super-secret-value") {
@@ -540,8 +583,8 @@ func TestFocusAndSplitBoundaries(t *testing.T) {
 	if !hasHint(m.Hints(), keymap.ActionBack) {
 		t.Fatal("Back hint missing for detail focus")
 	}
-	if hasHint(m.Hints(), keymap.ActionEdit) {
-		t.Fatal("Edit hint advertised without a write RPC")
+	if !hasHint(m.Hints(), keymap.ActionEdit) {
+		t.Fatal("Edit hint missing while the typed write RPC exists")
 	}
 	// 95/96 transition.
 	m.SetFocus(keymap.FocusPrimary)

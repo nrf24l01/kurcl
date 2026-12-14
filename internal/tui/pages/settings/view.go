@@ -110,18 +110,15 @@ func (m *Model) detailPanel() string {
 	if m.detailRect.Empty() {
 		return ""
 	}
-	footer := "e edit · I install mihomo · L reload · C restart"
+	footer := ""
 	raw := m.selectedCategory().name == CategoryRaw
-	selection := m.selectedCategory().name == CategorySelection
 	if m.snap.rpcOffline {
 		footer = "RPC offline — reload/restart disabled"
 		if raw {
 			footer = "Read-only viewport · RPC offline — reload/restart disabled"
 		}
 	} else if raw {
-		footer = "Read-only YAML view · L reload · C restart"
-	} else if selection {
-		footer = "e edit · m live routing · L reload · C restart"
+		footer = "Read-only YAML view"
 	}
 	return components.BoundedPanel(m.theme, components.PanelSpec{
 		Rect:     m.detailRect,
