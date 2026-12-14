@@ -15,4 +15,4 @@ Ove… x Disconnect   R Reconnect   y Copy SOCKS   m Routing
 ╰────────────────────────────────────────────────────────╯  
                                                             
 ────────────────────────────────────────────────────────────
-? help  q quit UI  x disconnect … CONNECTED · v0.1.0-fixture
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  

@@ -342,6 +342,17 @@ func TestHelpModalAdvertisesEscClose(t *testing.T) {
 	}
 }
 
+func TestFooterRightCarriesNoDuplicateStateOrVersion(t *testing.T) {
+	m, _ := newModelForTest(t, fixtures.F01, 120, 40)
+	out := renderLines(m)
+	for _, line := range out {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "· v0.1.0-fixture") || strings.Contains(plain, "CONNECTED · v") {
+			t.Fatalf("footer right still duplicates state/version: %q", plain)
+		}
+	}
+}
+
 func TestAllPagesRenderWithinBounds(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{60, 18}, {72, 24}, {80, 24}, {100, 30}, {120, 40}, {150, 70}, {40, 12}} {
 		for page := keymap.PageOverview; page <= keymap.PageSettings; page++ {

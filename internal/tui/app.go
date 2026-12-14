@@ -770,11 +770,10 @@ func (m *Model) notificationStatus() theme.Status {
 }
 
 func (m *Model) footerRight() string {
-	version := m.snap.Status.AppVersion
-	if version == "" {
-		version = "kurcld"
-	}
-	return format.StateLabel(m.snap.Status.State) + " · " + version
+	// The bottom-right used to duplicate the state (top bar + hero) and the
+	// app version (Settings → General). Leave it empty; tiny-height layouts
+	// still borrow it for toasts.
+	return ""
 }
 
 func (m *Model) proxyVerified() bool {

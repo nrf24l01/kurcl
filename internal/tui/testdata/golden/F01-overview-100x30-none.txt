@@ -27,4 +27,4 @@ KURCL                                                                      RPC *
                                                                                                     
 ----------------------------------------------------------------------------------------------------
 Connected · auto-switch on — moves you if this proxy dies                                           
-? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter insp... CONNECTED · v0.1.0-fixture
+? help  q quit UI  x disconnect  R reconnect  y copy SOCKS  enter inspect  m routing mode           

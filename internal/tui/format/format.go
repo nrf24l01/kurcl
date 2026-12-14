@@ -184,7 +184,7 @@ func StateLabel(s viewmodel.State) string {
 	case viewmodel.StateFailover:
 		return "FAILOVER"
 	case viewmodel.StateNoAvailable:
-		return "NO AVAILABLE NODES"
+		return "NO WORKING PROXY"
 	case viewmodel.StateCoreError:
 		return "CORE ERROR"
 	case viewmodel.StateStopping:
