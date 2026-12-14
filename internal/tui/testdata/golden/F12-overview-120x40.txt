@@ -5,7 +5,7 @@ Overview                                                                        
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮  
 │ DISCONNECTED (manual)                                                  │ │ Proxy pool                              │  
 │ Desired connectivity is manual-off. The proxy is not routing traffic.  │ │ Imported          6 Eligible          5 │  
-│ Routing sticky→sticky · INACTIVE                                       │ │ Loaded            5 Tested            5 │  
+│ Auto-switch: ON · INACTIVE                                             │ │ Loaded            5 Tested            5 │  
 │ Auto-connect will not run until you connect explicitly.                │ │ Healthy           4 Degraded          1 │  
 │ [ c Connect ]  [ m Routing mode ]                                      │ │ Failed            0 Untested          1 │  
 │                                                                        │ │ Incompat          1 Disabled          0 │  

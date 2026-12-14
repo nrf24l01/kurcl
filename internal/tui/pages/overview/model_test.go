@@ -147,6 +147,82 @@ func containsAction(hints []keymap.Action, want keymap.Action) bool {
 	return false
 }
 
+func TestRoutingTextSaysAutoSwitch(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	base := m.snap
+
+	// Sticky applied: plain ON, no jargon, no apply-state noise.
+	snap := base
+	snap.Status.Routing.ConfiguredMode = viewmodel.RouteModeSticky
+	snap.Status.Routing.EffectiveMode = viewmodel.RouteModeSticky
+	snap.Status.Routing.State = viewmodel.RouteApplyStateApplied
+	snap.Status.Routing.ActiveID = "n-fi-3-main"
+	m.SetSnapshot(snap)
+	if got := m.routingText(); got != "Auto-switch: ON" {
+		t.Fatalf("sticky routingText = %q, want Auto-switch: ON", got)
+	}
+
+	// Single: OFF, names the pin.
+	snap.Status.Routing.ConfiguredMode = viewmodel.RouteModeSingle
+	snap.Status.Routing.EffectiveMode = viewmodel.RouteModeSingle
+	snap.Status.Routing.PinnedID = "n-fi-3-main"
+	m.SetSnapshot(snap)
+	if got := m.routingText(); !strings.HasPrefix(got, "Auto-switch: OFF") || !strings.Contains(got, "pinned") {
+		t.Fatalf("single routingText = %q, want Auto-switch: OFF · pinned …", got)
+	}
+
+	// Round-robin: ON, names the member count.
+	snap.Status.Routing.ConfiguredMode = viewmodel.RouteModeRoundRobin
+	snap.Status.Routing.EffectiveMode = viewmodel.RouteModeRoundRobin
+	snap.Status.Routing.PinnedID = ""
+	snap.Status.Routing.Members = []string{"a", "b", "c", "d"}
+	m.SetSnapshot(snap)
+	if got := m.routingText(); got != "Auto-switch: ON · spreading across 4 members" {
+		t.Fatalf("round-robin routingText = %q, want spreading across 4 members", got)
+	}
+
+	// Pending apply states stay visible.
+	snap.Status.Routing.State = viewmodel.RouteApplyStatePending
+	m.SetSnapshot(snap)
+	if got := m.routingText(); !strings.Contains(got, "PENDING") {
+		t.Fatalf("pending routingText = %q, want PENDING suffix", got)
+	}
+
+	// Legacy daemon: honest, not "sticky".
+	snap.Status.Routing.Present = false
+	m.SetSnapshot(snap)
+	if got := m.routingText(); !strings.Contains(got, "Auto-switch: unavailable") {
+		t.Fatalf("legacy routingText = %q", got)
+	}
+}
+
+func TestFailoverHeroIsPlain(t *testing.T) {
+	m := newPage(t, fixtures.F01)
+	snap := m.snap
+	snap.Status.State = viewmodel.StateFailover
+	m.SetSnapshot(snap)
+	out := view(m, 120, 40)
+	for _, want := range []string{"Your proxy stopped responding", "Auto-switch"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("failover hero missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "connectivity targets") || strings.Contains(out, "sticky") {
+		t.Fatalf("failover hero still speaks jargon:\n%s", out)
+	}
+
+	snap = newPage(t, fixtures.F01).snap
+	snap.Status.State = viewmodel.StateNoAvailable
+	m.SetSnapshot(snap)
+	out = view(m, 120, 40)
+	if strings.Contains(out, "fail-closed") {
+		t.Fatalf("no-usable hero still says fail-closed:\n%s", out)
+	}
+	if !strings.Contains(out, "traffic is NOT proxied") {
+		t.Fatalf("no-usable hero must state the plain consequence:\n%s", out)
+	}
+}
+
 func TestConnectedHero(t *testing.T) {
 	m := newPage(t, fixtures.F01)
 	out := view(m, 120, 35)

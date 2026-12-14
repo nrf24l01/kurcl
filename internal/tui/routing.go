@@ -847,21 +847,34 @@ func (m *routingModal) bodyLines() ([]string, []int, []int) {
 	}
 
 	add(m.th.Styles.Section.Render("Choose a routing mode"))
+	// State first: the user opens this dialog to answer "is auto-switch on?".
+	// Narrow dialogs drop it — the option labels themselves answer the question.
+	if width >= 60 {
+		switch m.effective {
+		case viewmodel.RouteModeSingle:
+			add(m.th.Styles.Warning.Render("Auto-switch: OFF"))
+		case viewmodel.RouteModeRoundRobin:
+			add(m.th.Styles.Success.Render("Auto-switch: ON · spreading traffic"))
+		default:
+			add(m.th.Styles.Success.Render("Auto-switch: ON"))
+		}
+		add("")
+	}
 	modeLabels := []string{
-		"Sticky lowest ping (default)",
-		"Single node",
-		"Round-robin",
+		"Auto-switch (recommended)",
+		"Pin this node",
+		"Spread traffic (round-robin)",
 	}
 	modeDescriptions := []string{
-		"Choose the lowest comparable healthy latency at connect/failover; stay until failure or explicit change.",
-		"Pin one eligible node; no automatic fallback. If the pin fails, traffic is rejected until you change it.",
-		"Balance new connections across verified healthy members. There is no single globally active node.",
+		"If a proxy stops working, kurcl automatically moves you to the next working proxy. The lowest ping wins.",
+		"Always use one node. Nothing switches automatically while it stays healthy.",
+		"New connections rotate across verified healthy nodes.",
 	}
 	if width < 60 {
 		modeDescriptions = []string{
-			"Lowest healthy ping until failure.",
-			"Pin one node; no automatic fallback.",
-			"Balance new connections; no single active node.",
+			"Auto-switch: moves you if a proxy dies.",
+			"Always one node; nothing switches.",
+			"Rotate connections across healthy nodes.",
 		}
 	}
 	for i, label := range modeLabels {

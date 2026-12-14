@@ -16,14 +16,14 @@ import (
 // timeout or an untested node.
 const Dash = "—"
 
-// RouteModeLabel renders a routing mode in the same lowercase vocabulary used
-// by the CLI and daemon.
+// RouteModeLabel renders a routing mode in user vocabulary: the mode is named
+// by its outcome (auto-switch vs pinned), matching the CLI labels.
 func RouteModeLabel(m viewmodel.RouteMode) string {
 	switch m {
 	case viewmodel.RouteModeSticky:
-		return "sticky"
+		return "auto-switch"
 	case viewmodel.RouteModeSingle:
-		return "single"
+		return "pinned"
 	case viewmodel.RouteModeRoundRobin:
 		return "round-robin"
 	default:

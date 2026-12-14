@@ -13,9 +13,9 @@ func TestRoutingNotificationMatchesEffectiveMode(t *testing.T) {
 		state viewmodel.State
 		want  string
 	}{
-		{viewmodel.RouteModeSingle, viewmodel.StateConnected, "no automatic fallback"},
-		{viewmodel.RouteModeRoundRobin, viewmodel.StateConnected, "round-robin"},
-		{viewmodel.RouteModeSticky, viewmodel.StateConnected, "automatic failover enabled"},
+		{viewmodel.RouteModeSingle, viewmodel.StateConnected, "auto-switch off (pinned)"},
+		{viewmodel.RouteModeRoundRobin, viewmodel.StateConnected, "auto-switch on"},
+		{viewmodel.RouteModeSticky, viewmodel.StateConnected, "auto-switch on"},
 		{viewmodel.RouteModeSingle, viewmodel.StateFailover, "pinned"},
 		{viewmodel.RouteModeRoundRobin, viewmodel.StateFailover, "members"},
 		{viewmodel.RouteModeSingle, viewmodel.StateConnecting, "pinned"},
@@ -31,8 +31,19 @@ func TestRoutingNotificationMatchesEffectiveMode(t *testing.T) {
 		if !strings.Contains(got, tc.want) {
 			t.Errorf("%s/%s notification=%q, want %q", tc.mode, tc.state, got, tc.want)
 		}
-		if tc.mode != viewmodel.RouteModeSticky && strings.Contains(got, "sticky lowest latency") {
-			t.Errorf("%s notification falsely describes sticky routing: %q", tc.mode, got)
+		if strings.Contains(got, "sticky") {
+			t.Errorf("%s notification still speaks sticky: %q", tc.mode, got)
 		}
+	}
+}
+
+func TestFailoverNotificationNamesAutoSwitch(t *testing.T) {
+	m := Model{snap: viewmodel.Snapshot{Status: viewmodel.DaemonView{
+		State:   viewmodel.StateFailover,
+		Routing: viewmodel.RoutingView{Present: true, EffectiveMode: viewmodel.RouteModeSticky, ConfiguredMode: viewmodel.RouteModeSticky},
+	}}}
+	got := m.notificationLine()
+	if !strings.Contains(got, "Auto-switch") || !strings.Contains(got, "working proxy") {
+		t.Fatalf("failover notification = %q, want auto-switch moving to a working proxy", got)
 	}
 }

@@ -205,7 +205,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (pages.Page, tea.Cmd) {
 		return m, func() tea.Msg {
 			return pages.OpenModal{Modal: confirmdialog.New(m.th,
 				"Restart core?",
-				"The proxy core stops and restarts. Routing is fail-closed until it is ready again.",
+				"The proxy core stops and restarts. Traffic is not proxied until it is ready again.",
 				"Restart", true, pages.RestartCore{})}
 		}
 	case keymap.ActionNavDown, keymap.ActionPageDn:
@@ -996,7 +996,7 @@ func (m *Model) hero() heroView {
 		return heroView{title: "CORE STOPPED", status: theme.StatusWarning,
 			lines: []string{
 				"The daemon is alive, but the proxy core is not running.",
-				"Daemon logs remain available. Proxy routing is fail-closed.",
+				"Daemon logs remain available. Traffic is NOT proxied while the core is stopped.",
 				m.heroActions("4 Logs"),
 			}}
 	case len(s.Nodes) == 0 && len(s.Subs) > 0:
@@ -1014,7 +1014,7 @@ func (m *Model) hero() heroView {
 				fmtPool(s.Pool.Imported, s.Pool.Eligible, s.Pool.Loaded, s.Pool.Tested),
 				m.field("Excluded", fmtCount(s.Pool.Incompatible)+" incompatible", fmtCount(s.Pool.Disabled)+" disabled"),
 				m.th.Styles.Warning.Render(components.SanitizeLine(m.blockerReason())),
-				"The proxy is fail-closed; application traffic is not routed.",
+				"No working proxy right now — traffic is NOT proxied.",
 			},
 			footer: []string{"2 Inspect nodes", "5 Core diagnostics", "R Retry"}}
 	}
@@ -1062,7 +1062,7 @@ func (m *Model) hero() heroView {
 	case viewmodel.StateFailover:
 		return heroView{title: "FAILOVER", status: theme.StatusWarning,
 			lines: append([]string{
-				"Active node failed both connectivity targets. Selecting the next candidate.",
+				"Your proxy stopped responding.",
 				m.routingHeroLine(),
 				m.progressLine(),
 			}, m.retryLine()...),
@@ -1080,13 +1080,13 @@ func (m *Model) hero() heroView {
 			lines: append([]string{
 				fmtPool(s.Pool.Imported, s.Pool.Eligible, s.Pool.Loaded, s.Pool.Tested),
 				m.th.Styles.Warning.Render(components.SanitizeLine(m.blockerReason())),
-				"The proxy is fail-closed; application traffic is not routed.",
+				"No working proxy right now — traffic is NOT proxied.",
 			}, m.retryLine()...),
 			footer: []string{"2 Inspect nodes", "T Test all", "R Retry"}}
 	case viewmodel.StateCoreError:
 		return heroView{title: "CORE ERROR", status: theme.StatusDanger,
 			lines: []string{
-				"The proxy core reported an error. Routing is fail-closed.",
+				"The proxy core reported an error. Traffic is NOT proxied.",
 				m.th.Styles.Warning.Render(components.SanitizeLine(dash(status.Core.LastError))),
 			},
 			footer: []string{"5 Core diagnostics", "C Restart core", "4 Logs"}}
@@ -1223,16 +1223,22 @@ func dash(s string) string {
 func (m *Model) routingText() string {
 	r := m.snap.Status.Routing
 	if !r.Present {
-		return "Routing sticky (legacy default) · live control unavailable"
+		return "Auto-switch: unavailable (legacy default)"
 	}
-	text := "Routing " + format.RouteModeLabel(r.ConfiguredMode) + "→" + format.RouteModeLabel(r.EffectiveMode) +
-		" · " + format.RouteApplyStateLabel(r.State)
-	if r.Balanced() {
-		text += " · " + format.Progress(uint32(len(r.Members)), 0) + " members"
-	} else if r.PinnedID != "" {
-		text += " · pin " + m.routingIDRef(r.PinnedID)
-	} else if r.ActiveID != "" {
-		text += " · active " + m.routingIDRef(r.ActiveID)
+	var text string
+	switch r.EffectiveMode {
+	case viewmodel.RouteModeSingle:
+		text = "Auto-switch: OFF"
+		if r.PinnedID != "" {
+			text += " · pinned to " + m.routingIDRef(r.PinnedID)
+		}
+	case viewmodel.RouteModeRoundRobin:
+		text = "Auto-switch: ON · spreading across " + format.Progress(uint32(len(r.Members)), 0) + " members"
+	default:
+		text = "Auto-switch: ON"
+	}
+	if r.State != viewmodel.RouteApplyStateApplied {
+		text += " · " + format.RouteApplyStateLabel(r.State)
 	}
 	if r.State == viewmodel.RouteApplyStateRejected || r.State == viewmodel.RouteApplyStateUnavailable {
 		if reason := strings.TrimSpace(format.ReasonText(r.Reason)); reason != "" {
@@ -1262,12 +1268,19 @@ func (m *Model) routingHeroLine() string {
 func (m *Model) routingCompactText() string {
 	r := m.snap.Status.Routing
 	if !r.Present {
-		return "Routing sticky (legacy)"
+		return "Auto-switch: unavailable"
 	}
-	text := "Routing " + format.RouteModeLabel(r.ConfiguredMode) + "→" + format.RouteModeLabel(r.EffectiveMode) +
-		" · " + format.RouteApplyStateLabel(r.State)
-	if r.Balanced() {
-		text += " · " + format.Progress(uint32(len(r.Members)), 0) + " members"
+	var text string
+	switch r.EffectiveMode {
+	case viewmodel.RouteModeSingle:
+		text = "Auto-switch: OFF"
+	case viewmodel.RouteModeRoundRobin:
+		text = "Auto-switch: ON · " + format.Progress(uint32(len(r.Members)), 0) + " members"
+	default:
+		text = "Auto-switch: ON"
+	}
+	if r.State != viewmodel.RouteApplyStateApplied {
+		text += " · " + format.RouteApplyStateLabel(r.State)
 	}
 	return text
 }

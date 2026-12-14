@@ -106,7 +106,7 @@ func TestRouteModeDialogOpensFromOverviewAndSettings(t *testing.T) {
 		t.Fatalf("m pushed %T, want routingModal", m.modals[0])
 	}
 	out := ansi.Strip(m.View().Content)
-	for _, want := range []string{"Routing mode", "Sticky lowest ping", "Single node", "Round-robin", "Configured: sticky", "Effective: sticky", "APPLIED", "Generation: 1", "never reloads or restarts"} {
+	for _, want := range []string{"Routing mode", "Auto-switch (recommended)", "Pin this node", "Spread traffic", "Auto-switch: ON", "Configured: auto-switch", "Effective: auto-switch", "APPLIED", "Generation: 1", "never reloads or restarts"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("routing dialog missing %q:\n%s", want, out)
 		}
@@ -181,7 +181,7 @@ func TestRouteModeSingleApplySendsTypedRequestAndCAS(t *testing.T) {
 	}
 	pump(t, m, keyCode(tea.KeyEsc))
 	overview := ansi.Strip(m.View().Content)
-	if !strings.Contains(overview, "Routing single→single · APPLIED") || !strings.Contains(overview, "pin n-fi-3-main") {
+	if !strings.Contains(overview, "Auto-switch: OFF") || !strings.Contains(overview, "pinned") {
 		t.Fatalf("Overview does not show single routing/pin:\n%s", overview)
 	}
 }
@@ -418,7 +418,7 @@ func TestRouteModeDialogBoundsAllSizesAndThemes(t *testing.T) {
 				}
 			}
 			plain := ansi.Strip(out)
-			for _, want := range []string{"Routing mode", "Sticky lowest ping", "Single node", "Round-robin"} {
+			for _, want := range []string{"Routing mode", "Auto-switch (recommended)", "Pin this node", "Spread traffic"} {
 				if !strings.Contains(plain, want) {
 					t.Fatalf("%dx%d theme %v missing %q:\n%s", size.w, size.h, th.Profile, want, plain)
 				}

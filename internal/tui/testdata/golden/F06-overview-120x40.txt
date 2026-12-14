@@ -5,7 +5,7 @@ Overview                                                                        
 ╭────────────────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────╮  
 │ CORE STOPPED                                                           │ │ Proxy pool                              │  
 │ The daemon is alive, but the proxy core is not running.                │ │ Imported          4 Eligible          4 │  
-│ Daemon logs remain available. Proxy routing is fail-closed.            │ │ Loaded            4 Tested            4 │  
+│ Daemon logs remain available. Traffic is NOT proxied while the core is │ │ Loaded            4 Tested            4 │  
 │ [ 4 Logs ]                                                             │ │ Healthy           4 Degraded          0 │  
 │                                                                        │ │ Failed            0 Untested          0 │  
 │                                                                        │ │ Incompat          0 Disabled          0 │  
@@ -36,5 +36,5 @@ Overview                                                                        
                                                                                                                         
                                                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-No usable nodes — proxy fail-closed                                                                                     
+No working proxy — traffic is not proxied                                                                               
 ? help  q quit UI  c connect  C restart core  y copy SOCKS  m routing mode  T test … NO AVAILABLE NODES · v0.1.0-fixture

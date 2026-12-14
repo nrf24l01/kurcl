@@ -718,20 +718,20 @@ func (m *Model) notificationLine() string {
 	switch m.snap.Status.State {
 	case viewmodel.StateConnected:
 		if mode == viewmodel.RouteModeSingle {
-			return "Connected · pinned node — no automatic fallback"
+			return "Connected · auto-switch off (pinned)"
 		}
 		if mode == viewmodel.RouteModeRoundRobin {
-			return "Connected · round-robin across verified members"
+			return "Connected · auto-switch on (round-robin)"
 		}
-		return "Connected · automatic failover enabled"
+		return "Connected · auto-switch on — moves you if this proxy dies"
 	case viewmodel.StateFailover:
 		if mode == viewmodel.RouteModeSingle {
-			return "Checking pinned route — no automatic fallback"
+			return "Checking pinned route — auto-switch off"
 		}
 		if mode == viewmodel.RouteModeRoundRobin {
-			return "Updating balanced members — no core reload"
+			return "Auto-switch in progress — updating balanced members"
 		}
-		return "Failover in progress — sticky lowest latency"
+		return "Auto-switch in progress — moving you to a working proxy"
 	case viewmodel.StateConnecting:
 		if mode == viewmodel.RouteModeSingle {
 			return "Connecting — verifying pinned node"
@@ -741,7 +741,7 @@ func (m *Model) notificationLine() string {
 		}
 		return "Connecting — testing candidates"
 	case viewmodel.StateNoAvailable:
-		return "No usable nodes — proxy fail-closed"
+		return "No working proxy — traffic is not proxied"
 	case viewmodel.StateCoreError:
 		return "Core error — see Settings diagnostics"
 	}
