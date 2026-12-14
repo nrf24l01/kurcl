@@ -709,6 +709,10 @@ func TestRoutingSetModesAndValidation(t *testing.T) {
 	if fake.routingRequest.GetMode() != kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN {
 		t.Fatalf("balancer request = %+v", fake.routingRequest)
 	}
+	out, _, code = runCommand(t, fake, "routing", "set", "spread")
+	if code != 0 || fake.routingRequest.GetMode() != kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN {
+		t.Fatalf("spread exit=%d request=%+v, want ROUND_ROBIN", code, fake.routingRequest)
+	}
 }
 
 func TestRoutingSetLegacyClientUnsupported(t *testing.T) {

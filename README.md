@@ -5,7 +5,7 @@
 Kurcl is a Linux-first SOCKS5 proxy client made of two Go executables:
 
 - `kurcld` — a single long-lived **user-level daemon**. It owns configuration,
-  SQLite state, subscription refresh, health checks, sticky selection, the event
+  SQLite state, subscription refresh, health checks, auto-switch selection, the event
   stream and the lifecycle of the managed core process.
 - `kurctctl` — the CLI and Bubble Tea TUI. It talks to the daemon over gRPC on a
   private Unix socket and never reads the database, renders core configuration
@@ -16,7 +16,7 @@ is a control plane, not a traffic forwarder. Applications point at a stable
 endpoint, by default `127.0.0.1:1080`, which serves **SOCKS5 and an HTTP proxy on
 the same port** (Mihomo mixed port), so any client works without a second
 listener. Nodes from all enabled subscriptions form one
-shared pool. The default is **sticky lowest-latency**: the fastest healthy node is
+shared pool. The default is **auto-switch** (sticky lowest-latency): if a proxy stops working, the next working node is
 chosen at connect/failover time and kept until it fails, leaves the pool or the
 user explicitly reconnects. Faster standbys never preempt a healthy active node.
 You can also select a persistent single-node pin or round-robin balancing.
@@ -394,7 +394,7 @@ daemon itself cannot be reached.
   rejecting the whole subscription; a genuinely malformed payload still fails
   closed and keeps the last known-good set. `hiddify`, `uot` (Shadowsocks
   UDP-over-TCP) and `pcs` (SHA-256 certificate pin) are understood.
-- Two consecutive **dual-target** failures (configurable) trigger sticky failover,
+- Two consecutive **dual-target** failures (configurable) trigger auto-switch failover,
   balanced-member removal, or fail-closed rejection of a single pinned node.
 - Ping uses a cold SOCKS5 + TLS + HTTPS response-header measurement. It never
   uses ICMP or raw TCP RTT, and timings from different targets are never
@@ -474,7 +474,7 @@ kurctctl core install-mihomo [--dir <path>] [--force] [--json]
 kurctctl config settings [--json]
 kurctctl config set key=value [key=value ...] [--expected-revision N] [--json]
 kurctctl routing show [--json]
-kurctctl routing set sticky|single|balancer [--node <id>] [--expected-generation N]
+kurctctl routing set auto|pin|spread [--node <id>] [--expected-generation N]
 kurctctl core status | version | restart [--no-restore]
 kurctctl logs [-f] [--level] [--source]
 kurctctl traffic
@@ -629,7 +629,7 @@ go test -race ./...
 
 Composition/integration tests use the real daemon, gRPC server and shared client
 with the neutral fake backend (`tests/integration`). They cover auto-connect on
-the first subscription, multi-subscription merge without preemption, sticky
+the first subscription, multi-subscription merge without preemption, auto-switch
 selection, persisted disconnect across restart, node-capacity partitioning,
 control-plane availability when the core cannot start, and bounded shutdown.
 

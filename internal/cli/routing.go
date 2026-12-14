@@ -51,10 +51,12 @@ func newRoutingSetCommand(opts *Options, socketPath *string) *cobra.Command {
 	var nodeID string
 	var expectedGeneration uint64
 	cmd := &cobra.Command{
-		Use:   "set sticky|single|balancer",
+		Use:   "set auto|pin|spread",
 		Short: "Apply a persistent routing mode",
-		Long: "Apply a persistent routing mode. single requires --node <id>; " +
-			"balancer round-robins new connections across verified healthy members. " +
+		Long: "Apply a persistent routing mode by outcome: auto (auto-switch to a " +
+			"working proxy when one dies, also accepted: sticky), pin (always one node, " +
+			"also accepted: single; requires --node <id>), or spread (round-robin new " +
+			"connections, also accepted: balancer). " +
 			"The daemon applies changes live and never reloads the core.",
 		Args: positional(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -107,7 +109,7 @@ func routeModeFromCLI(value string) (kurclv1.RouteMode, error) {
 		return kurclv1.RouteMode_ROUTE_MODE_STICKY, nil
 	case "single", "pin", "pinned":
 		return kurclv1.RouteMode_ROUTE_MODE_SINGLE, nil
-	case "balancer", "balance", "round-robin", "roundrobin", "round_robin":
+	case "balancer", "balance", "round-robin", "roundrobin", "round_robin", "spread":
 		return kurclv1.RouteMode_ROUTE_MODE_ROUND_ROBIN, nil
 	default:
 		return kurclv1.RouteMode_ROUTE_MODE_UNSPECIFIED, fmt.Errorf("unknown routing mode %q (want auto, pin or spread)", value)
